@@ -411,7 +411,7 @@
                                 <Button Grid.Row="3" Grid.Column="3" Content="Bỏ" Command="{Binding ClearUninstallScriptCommand}"
                                         Style="{StaticResource SmallButton}" Margin="6,0,0,8" AutomationProperties.Name="Bỏ script gỡ"/>
                             </Grid>
-                            <TextBlock Text="Hoặc viết nội dung script (.cmd) trực tiếp — ô có nội dung sẽ được dùng thay cho file đã chọn; để trống nếu giữ file."
+                            <TextBlock Text="Hoặc viết nội dung script trực tiếp — app tự nhận cmd hay PowerShell (.ps1) theo nội dung. Ô có nội dung sẽ được dùng thay cho file đã chọn; để trống nếu giữ file."
                                        Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,8"/>
                             <TextBlock Text="Script trước khi cài" Style="{StaticResource Label}" Margin="0,0,0,2"/>
                             <TextBox Text="{Binding PreScriptText}" AcceptsReturn="True" Height="54" FontFamily="Consolas"

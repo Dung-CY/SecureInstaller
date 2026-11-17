@@ -395,4 +395,19 @@ public class PackageEditorViewModelTests
         Assert.EndsWith("truoc-cai.cmd", path);
         Assert.Contains("reg import", File.ReadAllText(path!));
     }
+
+    [Theory]
+    [InlineData("@echo off\r\nreg add HKLM", ".cmd")]
+    [InlineData("$f = 1\r\nGet-Process rustdesk", ".ps1")]
+    [InlineData("Stop-Service RustDesk -ErrorAction SilentlyContinue", ".ps1")]
+    [InlineData("echo hello", ".cmd")]
+    public void Inline_script_extension_is_detected(string text, string ext)
+    {
+        var vm = Make();
+        _nextFile = @"D:\setup.exe"; vm.PickInstallerCommand.Execute(null);
+        vm.Name = "App"; vm.Id = "app"; vm.Version = "1.0"; vm.ScriptTimeoutText = "600";
+        vm.PostScriptText = text;
+        vm.SaveCommand.Execute(null);
+        Assert.EndsWith("sau-cai" + ext, _saved!.PostScriptPath);
+    }
 }

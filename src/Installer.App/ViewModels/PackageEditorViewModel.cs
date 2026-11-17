@@ -189,12 +189,18 @@ public partial class PackageEditorViewModel : ObservableObject
     [ObservableProperty] private string _postScriptText = "";
     [ObservableProperty] private string _uninstallScriptText = "";
 
-    static string? ScriptFromText(string text, string name)
+    /// <summary>True when the text reads as PowerShell ($ variables or Verb-Noun cmdlets), so it is saved as .ps1 not .cmd.</summary>
+    internal static bool LooksLikePowerShell(string s) =>
+        Regex.IsMatch(s, @"\$\w") ||
+        Regex.IsMatch(s, @"\b(Get|Set|New|Remove|Start|Stop|Add|Test|Out|Where|ForEach|Select|Invoke|Import|Export|Copy|Move|Write|Join|Split|Convert)-[A-Z]\w+") ||
+        s.Contains("-ErrorAction", StringComparison.OrdinalIgnoreCase);
+
+    static string? ScriptFromText(string text, string baseName)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
         var dir = Path.Combine(Path.GetTempPath(), "SI_script_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
-        var path = Path.Combine(dir, name);
+        var path = Path.Combine(dir, baseName + (LooksLikePowerShell(text) ? ".ps1" : ".cmd"));
         File.WriteAllText(path, text);   // WPF multiline text already uses CRLF
         return path;
     }
@@ -305,9 +311,9 @@ public partial class PackageEditorViewModel : ObservableObject
         string? Pick(string? picked, ExistingFileRow? row) => picked ?? (row?.IsReplace == true ? row.Replacement : null);
         string? Kept(string? picked, ExistingFileRow? row) => picked is null && row?.IsKeep == true ? row.Name : null;
         // Typed content wins over a picked file.
-        var pre = ScriptFromText(PreScriptText, "truoc-cai.cmd") ?? Pick(PreScriptPath, _preRow);
-        var post = ScriptFromText(PostScriptText, "sau-cai.cmd") ?? Pick(PostScriptPath, _postRow);
-        var uninst = ScriptFromText(UninstallScriptText, "go-cai.cmd") ?? Pick(UninstallScriptPath, _uninstRow);
+        var pre = ScriptFromText(PreScriptText, "truoc-cai") ?? Pick(PreScriptPath, _preRow);
+        var post = ScriptFromText(PostScriptText, "sau-cai") ?? Pick(PostScriptPath, _postRow);
+        var uninst = ScriptFromText(UninstallScriptText, "go-cai") ?? Pick(UninstallScriptPath, _uninstRow);
         var keptPre = Kept(PreScriptPath, _preRow); var keptPost = Kept(PostScriptPath, _postRow); var keptUninst = Kept(UninstallScriptPath, _uninstRow);
         if ((pre ?? post ?? uninst ?? keptPre ?? keptPost ?? keptUninst) is not null && !TryParseSeconds(ScriptTimeoutText, out scriptTimeout))
             return "Thời gian chờ của script phải từ 1 đến 86400 giây";
