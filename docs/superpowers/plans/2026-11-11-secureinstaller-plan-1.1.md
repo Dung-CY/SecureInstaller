@@ -1248,3 +1248,16 @@ Both are admin fleet actions on the organisation's own machines; the app already
   - "Kiểm tra lại": re-reads the registry (after the user disables it and reboots, the app restarts and re-checks anyway).
   - Secure Boot off or legacy (null): no gate, straight to the install list.
 - `SecureBootGuide`: manufacturer (`Win32_ComputerSystem.Manufacturer`) → BIOS key + menu path for Dell, HP, Lenovo, Asus, MSI, Acer; a generic guide otherwise.
+
+---
+
+## Addendum 6 (2026-11-17, approved): unit capitals, inline scripts, toggle switches
+
+### Unit name keeps typed capitals (item 3)
+`ComputerName.NormalizeUnit` now only upper-cases the first letter of each word and keeps the rest exactly as typed (after stripping marks/spaces). So `UBND`→`UBND`, `BanQLDA`→`BanQLDA`, `lâm thao`→`LamThao`; typing all-caps keeps all-caps (`LAM THAO`→`LAMTHAO`). The live "Sẽ lưu là: …" preview shows the result.
+
+### Inline pre/post/uninstall scripts (item 1)
+Under each script picker, a multiline box to type the `.cmd` content. If the box has text, it is saved as the script (written to a temp `.cmd` and fed as the script file); an empty box falls back to the picked file.
+
+### Toggle switches (item 2, approved scope: options/config only)
+A `ToggleSwitch` style (templated CheckBox → slider) replaces the check boxes on **option/config** controls only: Admin (scan options, crack rules, security, per-package "Hiện", "Giữ phiên bản cũ") and the package editor (block_if_* rules, "Chép dữ liệu", require internet, etc.). Row-selection check boxes (pick packages to install, select-all) and the bundle item ticks stay as check boxes.

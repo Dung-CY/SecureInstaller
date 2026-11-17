@@ -184,6 +184,20 @@ public partial class PackageEditorViewModel : ObservableObject
     [ObservableProperty] private string? _preScriptPath;
     [ObservableProperty] private string? _postScriptPath;
     [ObservableProperty] private string? _uninstallScriptPath;
+    // Typed script content; when non-empty it is saved as the script instead of a picked file.
+    [ObservableProperty] private string _preScriptText = "";
+    [ObservableProperty] private string _postScriptText = "";
+    [ObservableProperty] private string _uninstallScriptText = "";
+
+    static string? ScriptFromText(string text, string name)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var dir = Path.Combine(Path.GetTempPath(), "SI_script_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, name);
+        File.WriteAllText(path, text);   // WPF multiline text already uses CRLF
+        return path;
+    }
     /// <summary>Off: nothing is copied. On: the listed files of DuLieu\&lt;mã phần mềm&gt; go to DataTargetDir after a successful install.</summary>
     [ObservableProperty] private bool _dataEnabled;
     [ObservableProperty] private string _dataTargetDir = "";
@@ -290,7 +304,10 @@ public partial class PackageEditorViewModel : ObservableObject
         // A picked script wins over the stored one; otherwise the row decides (kept name, replacement, or removed).
         string? Pick(string? picked, ExistingFileRow? row) => picked ?? (row?.IsReplace == true ? row.Replacement : null);
         string? Kept(string? picked, ExistingFileRow? row) => picked is null && row?.IsKeep == true ? row.Name : null;
-        var pre = Pick(PreScriptPath, _preRow); var post = Pick(PostScriptPath, _postRow); var uninst = Pick(UninstallScriptPath, _uninstRow);
+        // Typed content wins over a picked file.
+        var pre = ScriptFromText(PreScriptText, "truoc-cai.cmd") ?? Pick(PreScriptPath, _preRow);
+        var post = ScriptFromText(PostScriptText, "sau-cai.cmd") ?? Pick(PostScriptPath, _postRow);
+        var uninst = ScriptFromText(UninstallScriptText, "go-cai.cmd") ?? Pick(UninstallScriptPath, _uninstRow);
         var keptPre = Kept(PreScriptPath, _preRow); var keptPost = Kept(PostScriptPath, _postRow); var keptUninst = Kept(UninstallScriptPath, _uninstRow);
         if ((pre ?? post ?? uninst ?? keptPre ?? keptPost ?? keptUninst) is not null && !TryParseSeconds(ScriptTimeoutText, out scriptTimeout))
             return "Thời gian chờ của script phải từ 1 đến 86400 giây";
@@ -314,7 +331,7 @@ public partial class PackageEditorViewModel : ObservableObject
                 _existing.Extras is null ? null : Rows("File đi kèm").Where(r => r.IsKeep).Select(r => r.Name).ToList(),
                 Rows("Tài liệu").Where(r => r.IsKeep).Select(r => r.Name).ToList(), keptPre, keptPost, keptUninst);
             var changed = InstallerPath is not null || IconPath is not null || extras.Count > 0 || docs.Count > 0 || entries is not null
-                || (PreScriptPath ?? PostScriptPath ?? UninstallScriptPath) is not null || ExistingFiles.Any(r => !r.IsKeep);
+                || (pre ?? post ?? uninst) is not null || ExistingFiles.Any(r => !r.IsKeep);
             edit = new PackageEdit(_existing, kept, changed);
         }
         DataCopy? data = null;

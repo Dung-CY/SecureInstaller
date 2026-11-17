@@ -34,8 +34,8 @@ public static class ComputerName
     {
         var words = new string(StripMarks(input).Select(c => char.IsLetterOrDigit(c) ? c : ' ').ToArray())
             .Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        // An all-caps word becomes "Hoa"; a word already typed in mixed case ("HoaBinh") keeps its inner capitals.
-        return string.Concat(words.Select(w => char.ToUpperInvariant(w[0]) + (w.All(c => !char.IsLower(c)) ? w[1..].ToLowerInvariant() : w[1..])));
+        // Keep the capitals the user typed (so "UBND" and "BanQLDA" survive); only force the first letter of each word upper.
+        return string.Concat(words.Select(w => char.ToUpperInvariant(w[0]) + w[1..]));
     }
 
     static string StripMarks(string s)

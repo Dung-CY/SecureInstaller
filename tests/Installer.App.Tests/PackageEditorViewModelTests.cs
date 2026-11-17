@@ -380,4 +380,19 @@ public class PackageEditorViewModelTests
         Assert.Equal("^Bit4id", old.DisplayNameText);
         Assert.Equal("^Bit4id", old.DisplayNameRegex);
     }
+
+    [Fact]
+    public void Typed_script_content_is_saved_as_a_cmd_file()
+    {
+        var vm = Make();
+        _nextFile = @"D:\setup.exe"; vm.PickInstallerCommand.Execute(null);
+        vm.Name = "App"; vm.Id = "app"; vm.Version = "1.0";
+        vm.PreScriptText = "@echo off" + "\r\n" + @"reg import ""..\installer\key.reg""";
+        vm.ScriptTimeoutText = "600";
+        vm.SaveCommand.Execute(null);
+        var path = _saved!.PreScriptPath;
+        Assert.NotNull(path);
+        Assert.EndsWith("truoc-cai.cmd", path);
+        Assert.Contains("reg import", File.ReadAllText(path!));
+    }
 }
