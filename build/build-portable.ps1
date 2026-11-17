@@ -101,7 +101,9 @@ function Add-DemoInstaller($i, [string]$file) {
     elseif ($kind -eq 'Zip') { $m.installer_type = 'zip'; $m.target_dir = $i.target_dir }
     else {
         $m.installer_type = 'exe'
-        $m.silent_args = switch ($kind) { 'Inno' { '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' } 'Nsis' { '/S' } 'Burn' { '/quiet /norestart' } }
+        # An explicit silent_args in the list wins (e.g. RustDesk needs --silent-install); otherwise by kind.
+        if ($i.PSObject.Properties.Name -contains 'silent_args' -and $i.silent_args) { $m.silent_args = $i.silent_args }
+        else { $m.silent_args = switch ($kind) { 'Inno' { '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' } 'Nsis' { '/S' } 'Burn' { '/quiet /norestart' } } }
     }
     $t = Join-Path ([System.IO.Path]::GetTempPath()) ('SI_demo_' + [guid]::NewGuid().ToString('N'))
     try {
