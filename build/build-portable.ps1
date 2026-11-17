@@ -75,6 +75,9 @@ function Publish-Project([string]$proj, [string]$dest) {
 Publish-Project 'src\Installer.App' $appDir
 Publish-Project 'src\Installer.Packager' $toolsDir
 
+# User guide ships next to the exe in every build.
+Copy-Item (Join-Path $repo 'docs\HUONG-DAN-SU-DUNG.txt') (Join-Path $appDir 'HUONG-DAN-SU-DUNG.txt') -Force
+
 $packager = Join-Path $toolsDir 'SecureInstaller.Packager.exe'
 if (-not (Test-Path -LiteralPath $packager)) { throw "Không thấy $packager sau khi publish." }
 

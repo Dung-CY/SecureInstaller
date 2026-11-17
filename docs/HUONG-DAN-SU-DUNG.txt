@@ -1,0 +1,121 @@
+========================================================================
+ SECUREINSTALLER - HƯỚNG DẪN SỬ DỤNG
+ (Phát triển bởi DungCY)
+========================================================================
+
+Tài liệu này đi kèm bản chương trình. Mở bằng Notepad hay WordPad đều được.
+
+
+1. BẮT ĐẦU: TẠO KHO VÀ TÀI KHOẢN
+------------------------------------------------------------------------
+Bản tải về là "bản trắng": chưa có kho, chưa có phần mềm, chưa có tài khoản.
+
+  1) Giải nén thư mục SecureInstaller ra ổ cứng (hoặc USB).
+  2) Tạo kho và tài khoản quản trị (lệnh sẽ hỏi mật khẩu):
+        cd SecureInstaller
+        tools\SecureInstaller.Packager.exe init . --user admin
+  3) Chạy SecureInstaller.exe (cần quyền quản trị), đăng nhập admin.
+  4) Vào Quản trị -> Phần mềm -> Thêm phần mềm để đưa bộ cài vào kho.
+  5) Chép nguyên thư mục SecureInstaller sang USB/máy khác để dùng.
+
+Yêu cầu máy đích: Windows 10/11 64-bit. Không cần cài .NET.
+
+
+2. SAU KHI ĐĂNG NHẬP
+------------------------------------------------------------------------
+- Nhập TÊN ĐƠN VỊ: viết liền không dấu, app giữ đúng chữ hoa bạn gõ
+  (ví dụ: LamThao, HoaBinh, UBND, BanQLDA). Dòng "Sẽ lưu là:..." cho xem trước.
+- ĐỔI TÊN MÁY (tùy chọn): gõ tên mới, nên tối đa 15 ký tự để không trùng khi
+  chia sẻ qua mạng LAN. Có hiệu lực sau khi khởi động lại.
+- Máy chỉ quét lần đầu; lần sau dùng lại kết quả cũ. Bấm "Quét lại" nếu cần.
+
+
+3. THÊM / SỬA PHẦN MỀM
+------------------------------------------------------------------------
+- "Chọn file cài": chọn 1 file .msi/.exe/.zip. CHỈ lấy đúng file đó.
+- "File đi kèm" / "Thêm thư mục": thêm các file phải nằm CẠNH bộ cài khi chạy.
+- App tự nhận loại bộ cài (MSI, Inno, NSIS, Burn, zip, script) và tự chọn
+  tham số cài ngầm. File .msi để trống ô tham số là được.
+- "Tên phần mềm trên máy": chỉ sửa khi app nhận sai trạng thái đã cài; gõ tên
+  như trong Settings -> Apps (ví dụ Notepad++). File .msi thường để trống.
+
+
+4. PHẦN MỀM CẦN KEY BẢN QUYỀN (CHỈ DÙNG KEY HỢP LỆ)
+------------------------------------------------------------------------
+- Key nhập khi cài ngầm: ghi vào ô "Tham số cài ngầm"
+  (ví dụ PIDKEY=..., /key=...).
+- File license của nhà phát hành: thêm vào "File đi kèm", hoặc chép theo
+  từng đơn vị (xem mục 6), ví dụ dòng:  {DonVi}.lic => license.lic
+- Công cụ kích hoạt chính thức: thêm vào "File đi kèm" và dùng "Script sau
+  khi cài" để mở (xem mục 5).
+LƯU Ý: không đưa keygen/crack vào kho. App có phần quét phát hiện crack.
+
+
+5. SCRIPT TRƯỚC / SAU / GỠ (VIẾT TRỰC TIẾP)
+------------------------------------------------------------------------
+Trong form phần mềm, phần "Icon và script", có thể GÕ THẲNG nội dung .cmd
+cho: Script trước khi cài, Script sau khi cài, Script gỡ. Ô có nội dung sẽ
+được dùng; để trống thì dùng file đã chọn.
+- Thư mục chứa file đi kèm là  ..\installer  (vì script chạy trong scripts\).
+
+Ví dụ nhập key qua file .reg trước khi cài:
+    @echo off
+    reg import "..\installer\key.reg"
+
+Ví dụ sửa shortcut trỏ sai file (dùng .ps1 ở ô Script sau khi cài):
+    $ws = New-Object -ComObject WScript.Shell
+    $lnk = $ws.CreateShortcut("C:\Users\Public\Desktop\ABC.lnk")
+    $lnk.TargetPath = "C:\Program Files\ABC\ABC x64.exe"
+    $lnk.Save()
+  (Tên hiển thị ngoài Desktop và Target là hai thứ độc lập; chỉ Target quyết
+   định mở được hay không.)
+
+
+6. CHÉP DỮ LIỆU THEO ĐƠN VỊ (THƯ MỤC DuLieu)
+------------------------------------------------------------------------
+Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
+  - Đặt file trong:  DuLieu\<mã phần mềm>\   (cạnh SecureInstaller.exe, KHÔNG mã hóa)
+  - Trong form phần mềm, bật "Chép dữ liệu theo đơn vị sau khi cài", nhập
+    thư mục nhận và danh sách file. Mỗi dòng:
+        tên trong DuLieu => tên khi chép
+    Ví dụ:  {DonVi}.txt => config.txt   (máy đơn vị LamThao lấy LamThao.txt)
+  - Chỉ file được liệt kê mới được chép; file của đơn vị khác không lọt sang.
+
+
+7. MÀN HÌNH CHÍNH
+------------------------------------------------------------------------
+- Bộ lọc: Toàn bộ / Chưa cài / Cần cập nhật / Đã cài (có số lượng). Chưa cài
+  và cần cập nhật xếp lên đầu.
+- Nút "Cài đặt" mờ khi máy đã có bản bằng hoặc mới hơn.
+- Tab "Bộ cài đặt": cài theo nhóm phần mềm.
+
+
+8. QUẢN TRỊ
+------------------------------------------------------------------------
+- Cột "Hiện": tắt để ẩn phần mềm khỏi danh sách cài của người dùng (vẫn ở trong kho).
+- Cấu hình quét: từ khóa, đường dẫn, dấu hiệu crack; các tùy chọn là nút gạt.
+- Bảo mật máy:
+    * Tự tắt BitLocker sau khi đăng nhập (không có trên Windows Home).
+    * Bắt buộc tắt Secure Boot trước khi cài: máy còn bật Secure Boot sẽ bị chặn
+      cho tới khi tắt trong BIOS và khởi động lại. Nội dung cảnh báo sửa được.
+- Lịch sử quét: xuất CSV (chia cột) hoặc "Xuất theo mẫu" (file .txt dùng dấu |):
+    Người dùng | Đơn vị | Hãng máy | Số seri máy | MAC card vật lý | Seri ổ cứng
+
+
+9. NÂNG CẤP LÊN BẢN CHƯƠNG TRÌNH MỚI
+------------------------------------------------------------------------
+Kho (thư mục vault) không phụ thuộc phiên bản chương trình.
+  - Tải bản mới, giải nén.
+  - Chép đè thư mục  SecureInstaller\vault  (và DuLieu nếu có) từ bản cũ sang.
+  - Phần mềm, tài khoản, mật khẩu giữ nguyên.
+
+
+10. ĐIỀU KHIỂN TỪ XA TRONG LAN (RustDesk / TeamViewer)
+------------------------------------------------------------------------
+- RustDesk: bật "Enable direct IP access" để kết nối theo IP trong LAN. Có thể
+  preset bằng Script sau khi cài hoặc chép file RustDesk2.toml (direct-server = 'Y').
+- TeamViewer: bật "Incoming LAN connections = accept" rồi kết nối theo IP.
+  Preset bằng file cấu hình nạp lúc cài.
+- Không đặt mật khẩu cố định thì khi điều khiển vào, máy vẫn hỏi đồng ý một lần.
+
+========================================================================
