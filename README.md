@@ -24,9 +24,15 @@ Tác giả: DungCY
 
 Yêu cầu: Windows 10/11 64-bit. Không cần cài .NET (đã đóng gói sẵn).
 
-## Nâng cấp lên bản mới
+## Nâng cấp lên bản mới (chỉ ghi đè file chương trình)
 
-Kho (`vault`) không phụ thuộc phiên bản chương trình. Tải bản mới, giải nén, rồi chép đè thư mục `SecureInstaller\vault` (và `DuLieu` nếu có) từ bản cũ sang. Phần mềm, tài khoản và mật khẩu giữ nguyên.
+Từ nay, cập nhật bản mới chỉ cần **chép đè file chương trình**, **không đụng** `vault\` và `DuLieu\`:
+
+- Thường chỉ **`SecureInstaller.exe`** thay đổi → đóng app, chép đè đúng file này là xong. Kho, tài khoản, mật khẩu, phần mềm giữ nguyên, không phải cấu hình lại.
+- Khi có bản mỗi lần giao, kèm **mã SHA-256** để đối chiếu, và ghi rõ nếu cần chép thêm file nào (hiếm: các `*_cor3.dll` cạnh exe khi đổi bản .NET nền, hoặc `tools\SecureInstaller.Packager.exe` khi sửa công cụ CLI).
+- Tuyệt đối **không** xóa/ghi đè thư mục `vault\` và `DuLieu\`.
+
+Cách này chạy hoàn toàn offline. Nếu cần mang kho sang máy/bản khác, chép thư mục `vault\` (và `DuLieu\` nếu có) — kho không phụ thuộc phiên bản chương trình.
 
 ## Build từ mã nguồn
 
