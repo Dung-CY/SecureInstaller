@@ -272,7 +272,7 @@
                                 <TextBlock Style="{StaticResource Hint}"
                                            Text="Gõ tên như trong Settings → Apps, ví dụ Notepad++. Tự điền khi chọn file .exe; để trống với file .msi. Chỉ sửa khi app nhận sai trạng thái đã cài."/>
                             </StackPanel>
-                            <CheckBox Content="Chép dữ liệu theo đơn vị sau khi cài" IsChecked="{Binding DataEnabled}" Margin="0,4,0,8"/>
+                            <CheckBox Style="{StaticResource ToggleSwitch}" Content="Chép dữ liệu theo đơn vị sau khi cài" IsChecked="{Binding DataEnabled}" Margin="0,4,0,8"/>
                             <StackPanel Margin="24,0,0,0" Visibility="{Binding DataEnabled, Converter={StaticResource BoolToVisibility}}">
                                 <StackPanel Style="{StaticResource Field}">
                                     <TextBlock Text="Thư mục nhận dữ liệu" Style="{StaticResource Label}"/>
@@ -411,6 +411,17 @@
                                 <Button Grid.Row="3" Grid.Column="3" Content="Bỏ" Command="{Binding ClearUninstallScriptCommand}"
                                         Style="{StaticResource SmallButton}" Margin="6,0,0,8" AutomationProperties.Name="Bỏ script gỡ"/>
                             </Grid>
+                            <TextBlock Text="Hoặc viết nội dung script (.cmd) trực tiếp — ô có nội dung sẽ được dùng thay cho file đã chọn; để trống nếu giữ file."
+                                       Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,8"/>
+                            <TextBlock Text="Script trước khi cài" Style="{StaticResource Label}" Margin="0,0,0,2"/>
+                            <TextBox Text="{Binding PreScriptText}" AcceptsReturn="True" Height="54" FontFamily="Consolas"
+                                     VerticalScrollBarVisibility="Auto" Margin="0,0,0,8" AutomationProperties.Name="Nội dung script trước khi cài"/>
+                            <TextBlock Text="Script sau khi cài" Style="{StaticResource Label}" Margin="0,0,0,2"/>
+                            <TextBox Text="{Binding PostScriptText}" AcceptsReturn="True" Height="54" FontFamily="Consolas"
+                                     VerticalScrollBarVisibility="Auto" Margin="0,0,0,8" AutomationProperties.Name="Nội dung script sau khi cài"/>
+                            <TextBlock Text="Script gỡ" Style="{StaticResource Label}" Margin="0,0,0,2"/>
+                            <TextBox Text="{Binding UninstallScriptText}" AcceptsReturn="True" Height="54" FontFamily="Consolas"
+                                     VerticalScrollBarVisibility="Auto" Margin="0,0,0,12" AutomationProperties.Name="Nội dung script gỡ"/>
                             <StackPanel Orientation="Horizontal" Margin="0,4,0,14">
                                 <TextBlock Text="Thời gian chờ script (giây)" Style="{StaticResource Label}" VerticalAlignment="Center"
                                            Margin="0,0,12,0"/>
@@ -427,11 +438,11 @@
                         <StackPanel>
                             <TextBlock Text="Không cho cài khi" Style="{StaticResource CardHeading}"/>
                             <WrapPanel>
-                                <CheckBox Content="Windows nghi bị crack" IsChecked="{Binding BlockIfWindowsCracked}"/>
-                                <CheckBox Content="Office nghi bị crack" IsChecked="{Binding BlockIfOfficeCracked}"/>
-                                <CheckBox Content="Máy đã có bản bằng hoặc mới hơn" IsChecked="{Binding BlockIfInstalledVersionGte}"/>
-                                <CheckBox Content="Tìm thấy file từ khóa" IsChecked="{Binding BlockIfKeywordFile}"/>
-                                <CheckBox Content="Máy không có internet" IsChecked="{Binding RequireInternet}"/>
+                                <CheckBox Style="{StaticResource ToggleSwitch}" Content="Windows nghi bị crack" IsChecked="{Binding BlockIfWindowsCracked}"/>
+                                <CheckBox Style="{StaticResource ToggleSwitch}" Content="Office nghi bị crack" IsChecked="{Binding BlockIfOfficeCracked}"/>
+                                <CheckBox Style="{StaticResource ToggleSwitch}" Content="Máy đã có bản bằng hoặc mới hơn" IsChecked="{Binding BlockIfInstalledVersionGte}"/>
+                                <CheckBox Style="{StaticResource ToggleSwitch}" Content="Tìm thấy file từ khóa" IsChecked="{Binding BlockIfKeywordFile}"/>
+                                <CheckBox Style="{StaticResource ToggleSwitch}" Content="Máy không có internet" IsChecked="{Binding RequireInternet}"/>
                             </WrapPanel>
                         </StackPanel>
                     </Grid>
@@ -446,7 +457,7 @@
                 <Button DockPanel.Dock="Right" Content="Lưu phần mềm" Command="{Binding SaveCommand}" Padding="18,8"/>
                 <Button DockPanel.Dock="Right" Content="Hủy" Command="{Binding CancelCommand}" Style="{StaticResource SecondaryButton}"
                         Padding="14,8" Margin="0,0,8,0"/>
-                <CheckBox DockPanel.Dock="Left" Content="Giữ phiên bản cũ" IsChecked="{Binding KeepOld}" Margin="0,0,16,0" IsEnabled="{Binding KeepOldEnabled}" ToolTip="{Binding KeepOldHint}"
+                <CheckBox Style="{StaticResource ToggleSwitch}" DockPanel.Dock="Left" Content="Giữ phiên bản cũ" IsChecked="{Binding KeepOld}" Margin="0,0,16,0" IsEnabled="{Binding KeepOldEnabled}" ToolTip="{Binding KeepOldHint}"
                           Visibility="{Binding IsEdit, Converter={StaticResource BoolToVisibility}}"/>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" FontSize="13"

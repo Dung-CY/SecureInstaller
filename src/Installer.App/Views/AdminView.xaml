@@ -95,10 +95,10 @@
                             <DataGridTextColumn Header="Mã phần mềm" Binding="{Binding Id}" Width="1*"/>
                             <DataGridTextColumn Header="Loại" Binding="{Binding InstallerType}" Width="80"/>
                             <DataGridTextColumn Header="Tài liệu" Binding="{Binding DocCount}" Width="80"/>
-                            <DataGridTemplateColumn Header="Hiện" Width="60">
+                            <DataGridTemplateColumn Header="Hiện" Width="72">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate DataType="{x:Type vm:AdminPackageRow}">
-                                        <CheckBox IsChecked="{Binding Visible, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Visible, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Center"
                                                   ToolTip="Bỏ tích để ẩn khỏi danh sách cài của người dùng (vẫn giữ trong kho)"
                                                   AutomationProperties.Name="{Binding Name, StringFormat='Hiện {0} trong danh sách cài'}"
                                                   Command="{Binding DataContext.ToggleVisibleCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
@@ -116,7 +116,7 @@
                                 Padding="14,7" Margin="0,0,8,0" ToolTip="Nâng cao: thư mục có sẵn manifest.json"/>
                         <Button Content="Cập nhật từ thư mục" Command="{Binding UpdatePackageCommand}" Style="{StaticResource SecondaryButton}"
                                 Padding="14,7" Margin="0,0,8,0" ToolTip="Nâng cao: thư mục có sẵn manifest.json"/>
-                        <CheckBox Content="Giữ phiên bản cũ" IsChecked="{Binding KeepOld}" VerticalAlignment="Center"
+                        <CheckBox Style="{StaticResource ToggleSwitch}" Content="Giữ phiên bản cũ" IsChecked="{Binding KeepOld}" VerticalAlignment="Center"
                                   Margin="0,0,16,0"/>
                         <Button Content="Xóa phần mềm" Command="{Binding RemovePackageCommand}" Style="{StaticResource DangerOutline}"
                                 Padding="14,7"/>
@@ -359,9 +359,9 @@
                         <TextBlock Text="Đường dẫn quét (mỗi dòng một đường dẫn)" Style="{StaticResource FieldLabel}" FontSize="13"
                                    Margin="0,0,0,4"/>
                         <StackPanel Margin="0,0,0,8">
-                            <CheckBox Content="Desktop của mọi người dùng" IsChecked="{Binding ScanDesktops}" Margin="0,0,0,4"/>
-                            <CheckBox Content="Downloads của mọi người dùng" IsChecked="{Binding ScanDownloads}" Margin="0,0,0,4"/>
-                            <CheckBox Content="Tất cả ổ dữ liệu (trừ ổ Windows)" IsChecked="{Binding ScanDataDrives}"/>
+                            <CheckBox Style="{StaticResource ToggleSwitch}" Content="Desktop của mọi người dùng" IsChecked="{Binding ScanDesktops}"/>
+                            <CheckBox Style="{StaticResource ToggleSwitch}" Content="Downloads của mọi người dùng" IsChecked="{Binding ScanDownloads}"/>
+                            <CheckBox Style="{StaticResource ToggleSwitch}" Content="Tất cả ổ dữ liệu (trừ ổ Windows)" IsChecked="{Binding ScanDataDrives}"/>
                         </StackPanel>
                         <TextBox Text="{Binding PathsText}" AcceptsReturn="True" Height="90"
                                  VerticalScrollBarVisibility="Auto" Margin="0,0,0,12"/>
@@ -374,9 +374,9 @@
 
                         <Border BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="0,1,0,0" Margin="0,0,0,12"/>
                         <TextBlock Text="Bảo mật máy" Style="{StaticResource FieldLabel}" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                        <CheckBox Content="Tự tắt BitLocker trên mọi ổ sau khi đăng nhập" IsChecked="{Binding DisableBitLocker}" Margin="0,0,0,10"
+                        <CheckBox Style="{StaticResource ToggleSwitch}" Content="Tự tắt BitLocker trên mọi ổ sau khi đăng nhập" IsChecked="{Binding DisableBitLocker}" Margin="0,2,0,8"
                                   ToolTip="Giải mã mọi ổ đang bật BitLocker. Không có trên Windows Home."/>
-                        <CheckBox Content="Bắt buộc tắt Secure Boot trước khi cài" IsChecked="{Binding RequireSecureBoot}" Margin="0,0,0,6"
+                        <CheckBox Style="{StaticResource ToggleSwitch}" Content="Bắt buộc tắt Secure Boot trước khi cài" IsChecked="{Binding RequireSecureBoot}" Margin="0,2,0,6"
                                   ToolTip="Nếu máy còn bật Secure Boot, chặn vào danh sách cài cho đến khi tắt và khởi động lại."/>
                         <TextBlock Text="Nội dung cảnh báo Secure Boot" Style="{StaticResource FieldLabel}" FontSize="12" Margin="24,0,0,4"/>
                         <TextBox Text="{Binding SecureBootMessage}" AcceptsReturn="True" Height="60" Margin="24,0,0,14"

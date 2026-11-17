@@ -6,12 +6,14 @@ public class ComputerNameTests
 {
     [Theory]
     [InlineData("lâm thao", "LamThao")]
-    [InlineData("  HÒA  bình ", "HoaBinh")]
-    [InlineData("Phòng Kế-toán 2", "PhongKeToan2")]
+    [InlineData("  hòa  bình ", "HoaBinh")]
+    [InlineData("phòng kế-toán 2", "PhongKeToan2")]
     [InlineData("đông anh", "DongAnh")]
-    [InlineData("HoaBinh", "HoaBinh")]
-    [InlineData("LAM THAO", "LamThao")]
-    public void Unit_is_pascal_case_without_marks(string input, string expected) =>
+    [InlineData("HoaBinh", "HoaBinh")]       // mixed case kept
+    [InlineData("UBND", "UBND")]             // all-caps acronym kept
+    [InlineData("BanQLDA", "BanQLDA")]       // two-capital name kept
+    [InlineData("LAM THAO", "LAMTHAO")]      // typed all-caps stays all-caps
+    public void Unit_keeps_typed_capitals_without_marks(string input, string expected) =>
         Assert.Equal(expected, ComputerName.NormalizeUnit(input));
 
     [Theory]
