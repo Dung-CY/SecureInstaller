@@ -280,12 +280,12 @@ public class UninstallServiceTests : IDisposable
     }
 
     [Fact]
-    public void InstallShield_unknown_and_hkcu_have_no_derived_plan_but_msiexec_guid_does()
+    public void InstallShield_and_hkcu_have_no_plan_unknown_runs_as_is_msiexec_resolves()
     {
         var svc = Mk(new FakeRunner());
         var row = new List<InstalledApp> { Row("\"C:\\a\\setup.exe\" -runfromtemp") };
-        Assert.False(svc.CanUninstall(KPkg(InstallerKind.InstallShield), row));
-        Assert.False(svc.CanUninstall(KPkg(InstallerKind.Unknown), row));
+        Assert.False(svc.CanUninstall(KPkg(InstallerKind.InstallShield), row));   // InstallShield stays unsupported
+        Assert.True(svc.CanUninstall(KPkg(InstallerKind.Unknown), row));          // Unknown runs the UninstallString as is
         Assert.False(svc.CanUninstall(KPkg(InstallerKind.Nsis), new List<InstalledApp> { row[0] with { PerUser = true } }));
         Assert.True(svc.CanUninstall(KPkg(InstallerKind.Unknown), new List<InstalledApp> { Row("MsiExec.exe /X" + G) }));
     }
@@ -389,5 +389,19 @@ public class UninstallServiceTests : IDisposable
         Assert.Equal(InstallStatus.Success, o.Status);
         Assert.False(Directory.Exists(installed));
         Assert.True(File.Exists(Path.Combine(other, "giu.txt")));
+    }
+
+    [Fact]
+    public async Task Unknown_kind_runs_the_registry_uninstall_string_as_is()
+    {
+        var (svc, _, runner, _) = Make();
+        var row = new InstalledApp("RustDesk", "1.5.3", "RustDesk", true, false,
+            @"""C:\Program Files\RustDesk\RustDesk.exe"" --uninstall", null);
+        var inst = new List<InstalledApp> { row };
+        Assert.True(svc.CanUninstall(Pkg(InstallerType.Exe), inst));   // was false before: Unknown kind gave no plan
+        await svc.UninstallAsync(Pkg(InstallerType.Exe), inst, "u", Hw, NoProgress, CancellationToken.None);
+        var req = Assert.Single(runner.Requests);
+        Assert.EndsWith("RustDesk.exe", req.InstallerPath);
+        Assert.Equal("--uninstall", req.SilentArgs.Trim());
     }
 }

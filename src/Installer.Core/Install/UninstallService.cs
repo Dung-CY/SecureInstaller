@@ -88,9 +88,12 @@ public sealed class UninstallService(IRepositorySource repo, InstallMarker marke
                 InstallerKind.Inno => "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART",
                 InstallerKind.Nsis => "/S",
                 InstallerKind.Burn => (Regex.IsMatch(args, @"(?:^|\s)[/-]uninstall(?:\s|\z)", RegexOptions.IgnoreCase) ? "" : "/uninstall ") + "/quiet /norestart",
-                _ => null, // InstallShield, Msi without a GUID, Unknown, Zip, Script: no derived plan
+                _ => null, // InstallShield, Unknown, etc.: no extra silent switches to add
             };
-            return extra == null ? null : ValidExe(exe, (args + " " + extra).Trim());
+            if (extra != null) return ValidExe(exe, (args + " " + extra).Trim());
+            // Unknown kind: run the vendor's own uninstall command as is (e.g. RustDesk "...exe --uninstall").
+            // InstallShield stays unsupported (its UninstallString is usually interactive).
+            return k == InstallerKind.Unknown ? ValidExe(exe, args) : null;
         }
         catch (InvalidDataException) { return null; }
     }
