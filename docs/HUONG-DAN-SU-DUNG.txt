@@ -102,12 +102,17 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
     Người dùng | Đơn vị | Hãng máy | Số seri máy | MAC card vật lý | Seri ổ cứng
 
 
-9. NÂNG CẤP LÊN BẢN CHƯƠNG TRÌNH MỚI
+9. NÂNG CẤP LÊN BẢN CHƯƠNG TRÌNH MỚI (CHỈ GHI ĐÈ FILE)
 ------------------------------------------------------------------------
-Kho (thư mục vault) không phụ thuộc phiên bản chương trình.
-  - Tải bản mới, giải nén.
-  - Chép đè thư mục  SecureInstaller\vault  (và DuLieu nếu có) từ bản cũ sang.
-  - Phần mềm, tài khoản, mật khẩu giữ nguyên.
+Từ nay cập nhật chỉ cần GHI ĐÈ FILE CHƯƠNG TRÌNH, KHÔNG đụng vault\ và DuLieu\:
+  - Đóng app đang chạy.
+  - Thường chỉ file  SecureInstaller.exe  thay đổi -> chép đè đúng file này.
+    (Mỗi lần giao bản sẽ kèm mã SHA-256 để đối chiếu, và báo nếu cần chép thêm
+     file: các *_cor3.dll cạnh exe, hay tools\SecureInstaller.Packager.exe.)
+  - KHÔNG xóa/ghi đè thư mục vault\ và DuLieu\.
+  - Kho, tài khoản, mật khẩu, phần mềm giữ nguyên, không phải cấu hình lại.
+Mang kho sang máy khác: chép thư mục vault\ (và DuLieu\ nếu có); kho không
+phụ thuộc phiên bản chương trình.
 
 
 10. ĐIỀU KHIỂN TỪ XA TRONG LAN (RustDesk / TeamViewer)
