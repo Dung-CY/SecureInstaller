@@ -27,7 +27,35 @@ public sealed class AppServices
 
     public AppServices()
     {
-        Main.NavigateTo(new LoginViewModel(() => VaultStore.Open(_root), OnLoggedIn, TimeProvider.System));
+        Main.NavigateTo(new LoginViewModel(() => VaultStore.Open(_root), OnLoggedIn, TimeProvider.System, Admit));
+    }
+
+    // ---------- Session lock: one account open on one machine at a time ----------
+    private SessionLocks? _locks;
+    private string? _lockUser, _machineId;
+    private System.Threading.Timer? _beat;
+
+    /// <summary>After a correct password (background thread): refuse when the account is live on another machine, else take its lock.</summary>
+    private string? Admit(VaultSession session)
+    {
+        if (session.IsGuest) return null;   // no account, nothing to lock
+        var sys = new SystemInfo();
+        string? serial = null;
+        try { serial = new HardwareScanner(new Wmi(), sys).BiosSerial(); } catch (Exception) { }
+        var machineId = string.IsNullOrWhiteSpace(serial) ? sys.Hostname : serial.Trim();
+        var locks = new SessionLocks(session.Store.Root);
+        if (locks.TryAcquire(session.Username, sys.Hostname, machineId, DateTimeOffset.UtcNow) is { } holder)
+            return string.Format(Strings.SessionBusy, session.Username, holder.Machine, holder.Since.ToLocalTime());
+        _locks = locks; _lockUser = session.Username; _machineId = machineId;
+        _beat = new System.Threading.Timer(_ => _locks?.Beat(_lockUser!, _machineId!, DateTimeOffset.UtcNow), null, SessionLocks.BeatEvery, SessionLocks.BeatEvery);
+        return null;
+    }
+
+    /// <summary>App exit: stop the heartbeat and free this machine's lock so the account can be used elsewhere at once.</summary>
+    public void Shutdown()
+    {
+        _beat?.Dispose();
+        if (_locks != null && _lockUser != null && _machineId != null) _locks.Release(_lockUser, _machineId);
     }
 
     private void OnLoggedIn(VaultSession session)

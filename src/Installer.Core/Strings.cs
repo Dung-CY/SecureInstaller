@@ -6,6 +6,9 @@ public static class Strings
     public const string WorkspaceUnsafe = "Không tạo được thư mục làm việc an toàn.";
     public const string VaultTampered = "Kho bị sửa đổi, không thể sử dụng.";
     public const string BadCredentials = "Sai tên đăng nhập hoặc mật khẩu.";
+    public const string GuestName = "Khách";
+    public const string GuestDisabled = "Chế độ khách đang tắt.";
+    public const string SessionBusy = "Tài khoản \"{0}\" đang mở trên máy {1} (từ {2:HH:mm}). Đóng phần mềm ở máy đó, hoặc chờ tối đa 3 phút nếu máy đó đã tắt bất thường.";
     public const string AccountLocked = "Tài khoản bị khóa đến {0:HH:mm}.";
     public const string PackageCorrupt = "Gói bị hỏng hoặc không đầy đủ.";
     public const string VaultNotFound = "Không tìm thấy kho (thư mục vault) cạnh SecureInstaller.exe.";

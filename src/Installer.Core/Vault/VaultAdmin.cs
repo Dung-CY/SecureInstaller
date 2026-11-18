@@ -174,6 +174,14 @@ public sealed class VaultAdmin
         foreach (var e in removed) DeleteFiles(e);
     }
 
+    /// <summary>Guest mode on: store the vault key wrapped with the public guest key. Off: delete that wrap (not just hide the button).</summary>
+    public void SetGuest(bool enabled)
+    {
+        var meta = _s.Store.Meta;
+        var wrap = enabled ? Convert.ToBase64String(KeyWrap.Wrap(_s.VaultKey, VaultStore.GuestKek(meta.VaultId))) : null;
+        _s.Store.UpdateMeta(meta with { GuestWrappedVkB64 = wrap });
+    }
+
     public void AddUser(string username, string password, UserRole role)
     {
         if (string.IsNullOrWhiteSpace(username)) throw new ArgumentException("Tên đăng nhập trống", nameof(username));

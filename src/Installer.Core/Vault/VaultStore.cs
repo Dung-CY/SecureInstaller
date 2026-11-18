@@ -148,6 +148,50 @@ public sealed class VaultStore
         if (user.FailedAttempts != 0 || user.LockedUntil != null)
             Replace(user with { FailedAttempts = 0, LockedUntil = null });
 
+        var catalog = LoadCatalog(vk);
+
+        byte[]? signingKey = null;
+        if (user.WrappedSigningKeyB64 is { } w)
+        {
+            try
+            {
+                var candidate = KeyWrap.Unwrap(Convert.FromBase64String(w), kek);
+                using var ecdsa = ECDsa.Create();
+                ecdsa.ImportPkcs8PrivateKey(candidate, out _);
+                var spki = ecdsa.ExportSubjectPublicKeyInfo();
+                if (CryptographicOperations.FixedTimeEquals(spki, Convert.FromBase64String(Meta.SigningPublicKeyB64)))
+                    signingKey = candidate;
+            }
+            catch (Exception e) when (e is BadCredentialsException or CryptographicException or FormatException)
+            {
+                signingKey = null;
+            }
+        }
+
+        return new VaultSession(user.Username, signingKey != null, vk, signingKey, catalog, this);
+    }
+
+    public bool GuestEnabled => Meta.GuestWrappedVkB64 != null;
+
+    /// <summary>
+    /// The guest key is derivable by anyone who has vault.meta — that is the accepted trade-off of guest mode (no secret).
+    /// It never unwraps the signing key, so a guest can never change the catalog.
+    /// </summary>
+    internal static byte[] GuestKek(Guid vaultId) =>
+        SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("SecureInstaller.Guest.v1|" + vaultId.ToString("N")));
+
+    /// <summary>Opens the vault without an account when an admin has turned guest mode on.</summary>
+    public VaultSession UnlockGuest()
+    {
+        if (Meta.GuestWrappedVkB64 is not { } wrapped) throw new GuestDisabledException();
+        byte[] vk;
+        try { vk = KeyWrap.Unwrap(Convert.FromBase64String(wrapped), GuestKek(Meta.VaultId)); }
+        catch (Exception e) when (e is BadCredentialsException or FormatException) { throw new VaultTamperedException(Strings.VaultTampered); }
+        return new VaultSession(Strings.GuestName, false, vk, null, LoadCatalog(vk), this, isGuest: true);
+    }
+
+    Catalog LoadCatalog(byte[] vk)
+    {
         byte[] catalogEnc, sig;
         try
         {
@@ -173,26 +217,7 @@ public sealed class VaultStore
         }
         if (catalog is null) throw new VaultTamperedException(Strings.VaultTampered);
         VerifyBlobs(catalog);
-
-        byte[]? signingKey = null;
-        if (user.WrappedSigningKeyB64 is { } w)
-        {
-            try
-            {
-                var candidate = KeyWrap.Unwrap(Convert.FromBase64String(w), kek);
-                using var ecdsa = ECDsa.Create();
-                ecdsa.ImportPkcs8PrivateKey(candidate, out _);
-                var spki = ecdsa.ExportSubjectPublicKeyInfo();
-                if (CryptographicOperations.FixedTimeEquals(spki, Convert.FromBase64String(Meta.SigningPublicKeyB64)))
-                    signingKey = candidate;
-            }
-            catch (Exception e) when (e is BadCredentialsException or CryptographicException or FormatException)
-            {
-                signingKey = null;
-            }
-        }
-
-        return new VaultSession(user.Username, signingKey != null, vk, signingKey, catalog, this);
+        return catalog;
     }
 
     internal static bool IsSafeFileName(string? name) =>

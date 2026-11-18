@@ -832,4 +832,41 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         vm.ImportMachineListCommand.Execute(null);                      // imports a second, unseen machine
         Assert.Contains("ZZ9981K2", File.ReadAllText(Path.Combine(masterDir, "du-lieu-tong.csv")));
     }
+
+    [Fact]
+    public void Users_tab_shows_live_sessions_and_unlock_frees_the_account()
+    {
+        var s = Login();
+        new VaultAdmin(s).AddUser("nv01", "pw-n", UserRole.User);
+        var locks = new SessionLocks(s.Store.Root);
+        locks.TryAcquire("nv01", "PTH-HC-02", "SER-B", DateTimeOffset.UtcNow);
+        locks.TryAcquire(s.Username, "PTH-KT-01", "SER-A", DateTimeOffset.UtcNow);
+
+        var vm = Make(s);
+        var me = vm.Users.Single(u => u.Username == s.Username);
+        var nv = vm.Users.Single(u => u.Username == "nv01");
+        Assert.Equal(("PTH-KT-01 (máy này)", false), (me.Machine, me.CanUnlock));   // own session: no unlock button
+        Assert.Equal(("PTH-HC-02", true), (nv.Machine, nv.CanUnlock));
+
+        vm.UnlockSessionCommand.Execute(nv);
+        Assert.Equal(("—", false), (vm.Users.Single(u => u.Username == "nv01").Machine, vm.Users.Single(u => u.Username == "nv01").CanUnlock));
+        Assert.Null(locks.TryAcquire("nv01", "PTH-VT-03", "SER-C", DateTimeOffset.UtcNow));   // free for another machine now
+    }
+
+    [Fact]
+    public async Task Guest_switch_writes_vault_meta()
+    {
+        var s = Login();
+        var vm = Make(s);
+        Assert.False(vm.GuestEnabled);
+
+        vm.GuestEnabled = true;
+        for (var i = 0; i < 100 && !s.Store.GuestEnabled; i++) await Task.Delay(50);
+        Assert.True(VaultStore.Open(s.Store.Root).GuestEnabled);
+
+        vm.GuestEnabled = false;
+        for (var i = 0; i < 100 && s.Store.GuestEnabled; i++) await Task.Delay(50);
+        Assert.False(VaultStore.Open(s.Store.Root).GuestEnabled);
+        Assert.False(Make(Login()).GuestEnabled);   // a fresh admin screen reads the switch from vault.meta
+    }
 }

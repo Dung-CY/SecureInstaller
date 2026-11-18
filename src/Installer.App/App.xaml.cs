@@ -46,6 +46,7 @@ public partial class App : Application
 
     private void OnExit(object sender, ExitEventArgs e)
     {
+        try { _services?.Shutdown(); } catch { }
         try { InstallService.CleanupDocs(); } catch { }
     }
 }

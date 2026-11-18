@@ -47,7 +47,8 @@ public sealed partial class BundlePickRow : ObservableObject
 
 public sealed record RoleOption(UserRole Role, string Label);
 
-public sealed record AdminUserRow(string Username, string RoleText);
+/// <summary>Machine/Since: the account's live session ("—" when free); CanUnlock: open on another machine, so "Gỡ khóa" applies.</summary>
+public sealed record AdminUserRow(string Username, string RoleText, string Machine = "—", string Since = "—", bool CanUnlock = false);
 
 public sealed record AdminBundleRow(Bundle Bundle)
 {
@@ -124,6 +125,7 @@ public partial class AdminViewModel : ObservableObject
         RefreshPackages();
         RefreshBundles();
         RefreshUsers();
+        _loadingGuest = true; GuestEnabled = session.Store.GuestEnabled; _loadingGuest = false;
         LoadSettingsFromCatalog();
         InitialLoad = LoadLogsAsync();
     }
@@ -439,12 +441,54 @@ public partial class AdminViewModel : ObservableObject
 
     private void RefreshUsers()
     {
+        var now = DateTimeOffset.UtcNow;
+        var live = new SessionLocks(_session.Store.Root).Active(now)
+            .GroupBy(s => s.User, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         // Admin status = holds a wrapped signing key; the Role field is never trusted.
-        Users = _session.Store.Meta.Users
-            .Select(u => new AdminUserRow(u.Username, u.WrappedSigningKeyB64 != null ? "Quản trị" : "Người dùng"))
-            .ToList();
+        Users = _session.Store.Meta.Users.Select(u =>
+        {
+            var role = u.WrappedSigningKeyB64 != null ? "Quản trị" : "Người dùng";
+            if (!live.TryGetValue(u.Username, out var s)) return new AdminUserRow(u.Username, role);
+            var me = string.Equals(u.Username, _session.Username, StringComparison.OrdinalIgnoreCase);
+            var since = s.Since.ToLocalTime();
+            return new AdminUserRow(u.Username, role, me ? s.Machine + " (máy này)" : s.Machine,
+                since.ToString(since.Date == DateTime.Today ? "HH:mm" : "dd/MM HH:mm"), CanUnlock: !me);
+        }).ToList();
         SelectedUser = null;
         OnPropertyChanged(nameof(Users));
+    }
+
+    partial void OnSelectedTabIndexChanged(int value)
+    {
+        if (value == UsersTabIndex) RefreshUsers();   // sessions change while the admin screen is open
+    }
+
+    public const int UsersTabIndex = 2;
+
+    [RelayCommand]
+    private void UnlockSession(AdminUserRow? row)
+    {
+        if (row is not { CanUnlock: true }) return;
+        if (!_confirm($"Gỡ khóa phiên của {row.Username} trên máy {row.Machine}? Máy đó sẽ không còn giữ tài khoản này.")) return;
+        new SessionLocks(_session.Store.Root).ForceRelease(row.Username);
+        RefreshUsers();
+        Error = null; Status = $"Đã gỡ khóa phiên của {row.Username}";
+    }
+
+    // Guest mode switch. The flag guards the initial load so it does not write vault.meta.
+    private bool _loadingGuest;
+    [ObservableProperty] private bool _guestEnabled;
+
+    partial void OnGuestEnabledChanged(bool value)
+    {
+        if (_loadingGuest) return;
+        _ = SetGuestAsync(value);
+    }
+
+    private async Task SetGuestAsync(bool value)
+    {
+        if (await Run(() => Admin.SetGuest(value), value ? "Đã bật chế độ khách" : "Đã tắt chế độ khách")) return;
+        _loadingGuest = true; GuestEnabled = !value; _loadingGuest = false;   // write failed: put the switch back
     }
 
     [RelayCommand(CanExecute = nameof(CanMutate))]

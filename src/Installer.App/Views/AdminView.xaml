@@ -326,13 +326,44 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="320"/>
                     </Grid.ColumnDefinitions>
-                    <DataGrid Grid.Column="0" ItemsSource="{Binding Users}" SelectedItem="{Binding SelectedUser}" Margin="0,0,20,0"
-                              AutomationProperties.Name="Danh sách người dùng">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="Tên đăng nhập" Binding="{Binding Username}" Width="1.5*"/>
-                            <DataGridTextColumn Header="Vai trò" Binding="{Binding RoleText}" Width="1*"/>
-                        </DataGrid.Columns>
-                    </DataGrid>
+                    <Grid Grid.Column="0" Margin="0,0,20,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <DataGrid Grid.Row="0" ItemsSource="{Binding Users}" SelectedItem="{Binding SelectedUser}" RowHeight="36"
+                                  AutomationProperties.Name="Danh sách người dùng">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Tên đăng nhập" Binding="{Binding Username}" Width="1.1*"/>
+                                <DataGridTextColumn Header="Vai trò" Binding="{Binding RoleText}" Width="1*"/>
+                                <DataGridTextColumn Header="Đang mở trên máy" Binding="{Binding Machine}" Width="1.5*"/>
+                                <DataGridTextColumn Header="Từ lúc" Binding="{Binding Since}" Width="80"/>
+                                <DataGridTemplateColumn Header="" Width="96">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Button Content="Gỡ khóa" Style="{StaticResource SecondaryButton}" Padding="10,3" Margin="4,3"
+                                                    Command="{Binding DataContext.UnlockSessionCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                    CommandParameter="{Binding}"
+                                                    Visibility="{Binding CanUnlock, Converter={StaticResource BoolToVisibility}}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock Grid.Row="1" Style="{StaticResource Muted}" FontSize="12" Margin="2,8,0,16" TextWrapping="Wrap"
+                                   Text="Phiên tự hết hạn sau 3 phút nếu máy đó không còn chạy phần mềm. &quot;Gỡ khóa&quot; để mở ngay, không phải chờ."/>
+                        <Border Grid.Row="2" Style="{StaticResource Card}">
+                            <StackPanel>
+                                <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding GuestEnabled}"
+                                          Content="Cho phép chế độ khách (không cần đăng nhập)"/>
+                                <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{StaticResource PendingBrush}" FontSize="12"
+                                           Text="Khi bật, ai truy cập được thư mục phần mềm cũng mở được kho mà không cần mật khẩu. Tắt sẽ gỡ khóa khách khỏi kho; bản sao thư mục chép trong lúc đang bật vẫn mở được."/>
+                                <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Style="{StaticResource Muted}" FontSize="12"
+                                           Text="Khách: cài/gỡ như tài khoản thường, không vào Quản trị, không bị khóa phiên. Nhật ký ghi người dùng là &quot;Khách&quot;."/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
                     <StackPanel Grid.Column="1">
                         <TextBlock Text="Tên đăng nhập" Style="{StaticResource FieldLabel}" FontSize="13" Margin="0,0,0,4"/>
                         <TextBox Text="{Binding NewUsername, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,12"/>
