@@ -53,6 +53,8 @@ public class EncryptedLogTests : IClassFixture<LogVaultFixture>
     public void Fallback_log_dir_created_protected()
     {
         var root = NewDir("root");
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Path.Combine(root, "logs"), "block");   // logs folder not writable -> fallback
         var fb = Path.Combine(Path.GetTempPath(), "SI_fb_" + Guid.NewGuid().ToString("N"), "logs");
         try
         {
@@ -65,14 +67,14 @@ public class EncryptedLogTests : IClassFixture<LogVaultFixture>
     }
 
     [Fact]
-    public void Readonly_vault_writes_to_fallback()
+    public void Readonly_vault_still_logs_to_the_server_when_the_logs_folder_is_writable()
     {
         var root = NewDir("root"); var fb = NewDir("fb");
-        var log = new EncryptedLog(root, _f.VaultId, _f.Vk, true, fb);
-        Assert.Equal(fb, log.ActiveDir);
+        var log = new EncryptedLog(root, _f.VaultId, _f.Vk, true, fb);   // read-only vault, but logs folder writable
+        Assert.Equal(Path.Combine(root, "logs"), log.ActiveDir);
         log.Append(E(1));
-        Assert.Single(EncryptedLog.ReadAll(fb, _f.VaultId, _f.Vk));
-        Assert.False(Directory.Exists(Path.Combine(root, "logs")));
+        Assert.Single(EncryptedLog.ReadAll(Path.Combine(root, "logs"), _f.VaultId, _f.Vk));
+        Assert.Empty(EncryptedLog.ReadAll(fb, _f.VaultId, _f.Vk));
     }
 
     [Fact]
@@ -92,8 +94,11 @@ public class EncryptedLogTests : IClassFixture<LogVaultFixture>
     public void Sync_moves_only_matching_vault_files()
     {
         var root = NewDir("root"); var fb = NewDir("fb");
+        Directory.CreateDirectory(root); var block = Path.Combine(root, "logs");
+        File.WriteAllText(block, "x");                              // force E(1) into the fallback
         var ro = new EncryptedLog(root, _f.VaultId, _f.Vk, true, fb);
         ro.Append(E(1));
+        File.Delete(block);                                        // logs folder writable again
         var other = Path.Combine(fb, Guid.NewGuid().ToString("N") + "-20260101-X.log.enc");
         File.WriteAllText(other, "zzz\n");
         var rw = new EncryptedLog(root, _f.VaultId, _f.Vk, false, fb);
@@ -135,7 +140,10 @@ public class EncryptedLogTests : IClassFixture<LogVaultFixture>
     public void Sync_onto_torn_target_keeps_all_records()
     {
         var root = NewDir("root"); var fb = NewDir("fb");
+        Directory.CreateDirectory(root); var block = Path.Combine(root, "logs");
+        File.WriteAllText(block, "x");                              // force E(2) into the fallback
         new EncryptedLog(root, _f.VaultId, _f.Vk, true, fb).Append(E(2));
+        File.Delete(block);
         var rw = new EncryptedLog(root, _f.VaultId, _f.Vk, false, fb);
         rw.Append(E(1));
         File.AppendAllText(Directory.GetFiles(Path.Combine(root, "logs")).Single(), "abc");
