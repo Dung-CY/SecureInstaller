@@ -590,8 +590,16 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
-                        <DataGrid ItemsSource="{Binding MachineRows}" AutomationProperties.Name="Danh sách máy" RowHeight="36"
-                                  Visibility="{Binding MachineTotal, Converter={StaticResource NullToCollapsed}}">
+                        <DataGrid ItemsSource="{Binding MachineRows}" AutomationProperties.Name="Danh sách máy" RowHeight="36">
+                            <DataGrid.Style>
+                                <Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding MachineTotal}" Value="0">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DataGrid.Style>
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Mã nhận dạng" Binding="{Binding Ids}" Width="2.4*"/>
                                 <DataGridTemplateColumn Header="Trạng thái" Width="110">
