@@ -564,4 +564,16 @@ public class PackageEditorViewModelTests
         Assert.Null(_saved.PostScriptPath);                       // the main script, not an extra hook
         Assert.True(_saved.Edit!.FilesChanged);
     }
+
+    [Fact]
+    public async Task Install_order_defaults_to_normal_loads_from_the_package_and_reaches_the_draft()
+    {
+        Assert.Equal(InstallOrder.Normal, Make().InstallOrder);
+        Assert.Equal(3, Make().InstallOrders.Count);
+        var vm = Make(Stored() with { Order = InstallOrder.First });
+        Assert.Equal(InstallOrder.First, vm.InstallOrder);
+        vm.InstallOrder = InstallOrder.Last;
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.Equal(InstallOrder.Last, _saved!.Order);
+    }
 }

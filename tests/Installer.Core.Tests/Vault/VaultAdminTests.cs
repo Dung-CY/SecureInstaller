@@ -59,6 +59,27 @@ public class VaultAdminTests : IDisposable
     }
 
     [Fact]
+    public void Install_order_comes_from_the_manifest_and_survives_an_update_that_does_not_name_it()
+    {
+        var (_, _, a) = NewVault();
+        string Mk(string ver, string? order) => SamplePackage.Create(_tmp, manifestOverride: "{ \"id\": \"rt\", \"name\": \"RT\", \"version\": \"" + ver + "\", \"installer_type\": \"exe\", \"installer_file\": \"setup.exe\"" + (order is null ? "" : ", \"install_order\": \"" + order + "\"") + " }");
+        Assert.Equal(InstallOrder.First, a.AddPackage(Mk("1.0", "first")).Order);
+        Assert.Equal(InstallOrder.First, a.UpdatePackage("rt", Mk("2.0", null), keepOld: false).Order);   // hand-written manifest: kept
+        Assert.Equal(InstallOrder.Last, a.UpdatePackage("rt", Mk("3.0", "last"), keepOld: false).Order);  // named: wins
+        Assert.Equal(InstallOrder.Normal, a.AddPackage(SamplePackage.Create(_tmp, id: "khac")).Order);   // default
+    }
+
+    [Fact]
+    public void Install_queue_puts_first_before_normal_before_last_and_keeps_order_within_a_level()
+    {
+        PackageEntry P(string id, InstallOrder o) => new(id, id, "1", InstallerType.Exe, "a.exe", "", null, 60, new DetectRule(null, null),
+            new(), new(), new(), "b", "s", "k", Order: o);
+        var picked = new[] { P("chrome", InstallOrder.Normal), P("vgca", InstallOrder.Last), P("net", InstallOrder.First),
+                             P("unikey", InstallOrder.Normal), P("bit4id", InstallOrder.First) };
+        Assert.Equal(new[] { "net", "bit4id", "chrome", "unikey", "vgca" }, InstallQueue.Sort(picked, p => p).Select(p => p.Id));
+    }
+
+    [Fact]
     public void Script_package_keeps_its_main_script_text()
     {
         var (_, _, a) = NewVault();

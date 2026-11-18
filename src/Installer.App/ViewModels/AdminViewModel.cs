@@ -16,7 +16,8 @@ using Installer.Core.Versioning;
 namespace Installer.App.ViewModels;
 
 /// <summary>Visible: shown on the users' install list (unticking hides it there, it stays in the vault).</summary>
-public sealed record AdminPackageRow(string Name, string Version, string Id, string InstallerType, int DocCount, bool Visible = true);
+public sealed record AdminPackageRow(string Name, string Version, string Id, string InstallerType, int DocCount, bool Visible = true,
+    string OrderText = "");
 
 /// <summary>One software item in the bundle picker: ticked rows form the bundle, in the order they appear.</summary>
 public sealed partial class BundlePickRow : ObservableObject
@@ -202,7 +203,8 @@ public partial class AdminViewModel : ObservableObject
     {
         Packages = _session.Catalog.Packages
             .OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(p => p.Version, StringComparer.Ordinal)
-            .Select(p => new AdminPackageRow(p.Name, p.Version, p.Id, p.InstallerType.ToString().ToLowerInvariant(), p.Docs.Count, !p.Hidden))
+            .Select(p => new AdminPackageRow(p.Name, p.Version, p.Id, p.InstallerType.ToString().ToLowerInvariant(), p.Docs.Count, !p.Hidden,
+                p.Order == InstallOrder.Normal ? "" : InstallQueue.Label(p.Order)))
             .ToList();
         SelectedPackage = null;
         OnPropertyChanged(nameof(Packages));

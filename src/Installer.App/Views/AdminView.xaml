@@ -95,6 +95,7 @@
                             <DataGridTextColumn Header="Phiên bản" Binding="{Binding Version}" Width="100"/>
                             <DataGridTextColumn Header="Mã phần mềm" Binding="{Binding Id}" Width="1*"/>
                             <DataGridTextColumn Header="Loại" Binding="{Binding InstallerType}" Width="80"/>
+                            <DataGridTextColumn Header="Thứ tự" Binding="{Binding OrderText}" Width="110"/>
                             <DataGridTextColumn Header="Tài liệu" Binding="{Binding DocCount}" Width="80"/>
                             <DataGridTemplateColumn Header="Hiện" Width="72">
                                 <DataGridTemplateColumn.CellTemplate>

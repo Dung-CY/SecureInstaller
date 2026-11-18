@@ -19,6 +19,7 @@ public static class PackageBuilder
         public string? Version { get; set; }
         public InstallerType? InstallerType { get; set; }
         public InstallerKind? InstallerKind { get; set; }
+        public InstallOrder? InstallOrder { get; set; }
         public string? InstallerFile { get; set; }
         public string? SilentArgs { get; set; }
         public string? TargetDir { get; set; }
@@ -35,7 +36,8 @@ public static class PackageBuilder
         public DataCopy? Data { get; set; }
     }
 
-    internal sealed record Manifest(PackageEntry Entry, List<string> DocNames);
+    /// <summary>OrderGiven: the manifest named install_order (otherwise an update keeps the stored one, like Hidden).</summary>
+    internal sealed record Manifest(PackageEntry Entry, List<string> DocNames, bool OrderGiven = false);
 
     internal static Manifest ReadManifest(string sourceFolder)
     {
@@ -105,8 +107,9 @@ public static class PackageBuilder
             string.IsNullOrEmpty(m.PreScript) ? null : m.PreScript, string.IsNullOrEmpty(m.PostScript) ? null : m.PostScript,
             m.ScriptTimeoutSec ?? 600, m.InstallerKind ?? Model.InstallerKind.Unknown,
             string.IsNullOrEmpty(m.UninstallScript) ? null : m.UninstallScript, Data: m.Data,
-            Scripts: Texts(sourceFolder, isScript ? m.InstallerFile : null, m.PreScript, m.PostScript, m.UninstallScript));
-        return new Manifest(entry, docs);
+            Scripts: Texts(sourceFolder, isScript ? m.InstallerFile : null, m.PreScript, m.PostScript, m.UninstallScript),
+            Order: m.InstallOrder ?? Model.InstallOrder.Normal);
+        return new Manifest(entry, docs, m.InstallOrder is not null);
     }
 
     const int MaxScriptText = 64 * 1024;   // scripts are tiny; anything bigger is not worth carrying in the catalog

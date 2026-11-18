@@ -273,7 +273,8 @@ public partial class PackageListViewModel : ObservableObject
             rows = rows.Except(downgrades).ToList();
         if (rows.Count == 0) return;
 
-        RunQueue(InstallQueueTitle, rows.Select(r => r.Package).ToList(), (pkg, pr, ct) => _install(pkg, pr, ct), "Đang cài");
+        // "Cài đầu tiên" packages go first and "Cài cuối cùng" last; equal levels keep the list/bundle order.
+        RunQueue(InstallQueueTitle, InstallQueue.Sort(rows.Select(r => r.Package), p => p), (pkg, pr, ct) => _install(pkg, pr, ct), "Đang cài");
     }
 
     private static string DowngradeText(IReadOnlyList<PackageRowViewModel> rows)

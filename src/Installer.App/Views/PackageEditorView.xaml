@@ -266,6 +266,14 @@
                                 </StackPanel>
                             </Grid>
                             <StackPanel Style="{StaticResource Field}">
+                                <TextBlock Text="Thứ tự khi cài nhiều phần mềm" Style="{StaticResource Label}"/>
+                                <ComboBox Style="{StaticResource AppComboBox}" ItemsSource="{Binding InstallOrders}" SelectedValuePath="Value"
+                                          DisplayMemberPath="Label" SelectedValue="{Binding InstallOrder}" Width="220" HorizontalAlignment="Left"
+                                          AutomationProperties.Name="Thứ tự khi cài nhiều phần mềm"/>
+                                <TextBlock Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"
+                                           Text="Dùng cho phần mềm khác cần có trước (thư viện .NET, VC++, trình điều khiển token…) hoặc phần mềm nên cài sau cùng. Mặc định: Bình thường."/>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource Field}">
                                 <TextBlock Text="Tên phần mềm trên máy (để nhận biết đã cài)" Style="{StaticResource Label}"/>
                                 <TextBox Text="{Binding DisplayNameText, UpdateSourceTrigger=PropertyChanged}"
                                          AutomationProperties.Name="Tên phần mềm trên máy"/>

@@ -51,6 +51,8 @@ public sealed partial class ExistingFileRow : ObservableObject
 /// a slot with content is locked until "Sửa" so stray typing cannot change it. Editing a package shows the stored
 /// content; an older package that never stored it shows a note and keeps its file unless the slot is rewritten or cleared.
 /// </summary>
+public sealed record InstallOrderOption(InstallOrder Value, string Label);
+
 public sealed partial class ScriptBox : ObservableObject
 {
     private readonly Func<string?> _pickFile;
@@ -174,6 +176,7 @@ public partial class PackageEditorViewModel : ObservableObject
 
         IsEdit = true;
         _scriptTimeoutText = existing.ScriptTimeoutSec.ToString();
+        _installOrder = existing.Order;
         _existing = existing;
         _postActions = existing.PostActions?.ToList() ?? new();
         _existingDocs = existing.Docs?.ToList() ?? new();
@@ -286,6 +289,10 @@ public partial class PackageEditorViewModel : ObservableObject
     [ObservableProperty] private string _dataFilesText = "";
     public string DataFolderHint => $"Thư mục phần mềm tạo ra sau khi cài. File lấy từ DuLieu\\{(string.IsNullOrWhiteSpace(Id) ? "<mã phần mềm>" : Id.Trim())} bên cạnh SecureInstaller.exe (không mã hóa).";
     [ObservableProperty] private string _scriptTimeoutText = "300";
+    /// <summary>Where this package goes when several are installed in one run.</summary>
+    [ObservableProperty] private InstallOrder _installOrder = InstallOrder.Normal;
+    public IReadOnlyList<InstallOrderOption> InstallOrders { get; } =
+        new[] { InstallOrder.First, InstallOrder.Normal, InstallOrder.Last }.Select(o => new InstallOrderOption(o, InstallQueue.Label(o))).ToList();
 
     [ObservableProperty] private bool _blockIfWindowsCracked;
     [ObservableProperty] private bool _blockIfOfficeCracked;
@@ -438,7 +445,7 @@ public partial class PackageEditorViewModel : ObservableObject
         draft = new PackageDraft(Id!.Trim(), Name.Trim(), Version.Trim(), type, instPath, type == InstallerType.Script ? "" : SilentArgs?.Trim() ?? "",
             Opt(TargetDir), timeout, new DetectRule(Opt(_productCode), Opt(DisplayNameRegex)), extras,
             docs, IconPath, pre, post, scriptTimeout, rules, _uninstall,
-            _postActions.ToList(), IconPath is null ? KeepIconPngB64 : null, kind, uninst, entries, edit, data);
+            _postActions.ToList(), IconPath is null ? KeepIconPngB64 : null, kind, uninst, entries, edit, data, InstallOrder);
         return null;
     }
 

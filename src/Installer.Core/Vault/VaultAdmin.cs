@@ -67,7 +67,8 @@ public sealed class VaultAdmin
     /// <param name="replaceVersion">Edit of one stored version: only that version is replaced, other versions stay.</param>
     public PackageEntry UpdatePackage(string id, string sourceFolder, bool keepOld, string? replaceVersion = null)
     {
-        var m = PackageBuilder.ReadManifest(sourceFolder).Entry;
+        var manifest = PackageBuilder.ReadManifest(sourceFolder);
+        var m = manifest.Entry;
         if (!Same(m.Id, id)) throw new InvalidDataException("Trường id trong manifest không khớp với phần mềm cần cập nhật");
         if (!_s.Catalog.Packages.Any(p => Same(p.Id, id)))
             throw new Errors.UserMessageException("Không tìm thấy phần mềm");
@@ -77,10 +78,13 @@ public sealed class VaultAdmin
             throw new Errors.UserMessageException($"Phần mềm {m.Id} phiên bản {m.Version} đã tồn tại");
 
         var entry = PackageBuilder.Build(sourceFolder, _s.Store.Root, _iconFromExe);
-        // A repack or a new version keeps the admin's "hidden from the install list" choice.
+        // A repack or a new version keeps the admin's "hidden from the install list" choice, and the install order
+        // unless the manifest names one (the editor always does; a hand-written manifest usually does not).
+        var prior = _s.Catalog.Packages.Where(p => Same(p.Id, id) && (replaceVersion == null || Same(p.Version, replaceVersion))).ToList();
         entry = entry with
         {
-            Hidden = _s.Catalog.Packages.Any(p => Same(p.Id, id) && p.Hidden && (replaceVersion == null || Same(p.Version, replaceVersion)))
+            Hidden = prior.Any(p => p.Hidden),
+            Order = manifest.OrderGiven || prior.Count == 0 ? entry.Order : prior[0].Order
         };
         var removed = _s.Catalog.Packages.Where(p => Same(p.Id, id) && (keepOld ? Same(p.Version, m.Version)
             : replaceVersion == null || Same(p.Version, replaceVersion))).ToList();
