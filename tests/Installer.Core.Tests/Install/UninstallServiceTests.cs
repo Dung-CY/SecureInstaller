@@ -404,4 +404,15 @@ public class UninstallServiceTests : IDisposable
         Assert.EndsWith("RustDesk.exe", req.InstallerPath);
         Assert.Equal("--uninstall", req.SilentArgs.Trim());
     }
+
+    [Fact]
+    public async Task Nonzero_exit_still_succeeds_when_the_key_disappears()
+    {
+        // RustDesk "--uninstall" returns exit 1 but actually uninstalls: trust the key going away.
+        var rows = new List<InstalledApp> { Row(@"""C:\Program Files\RustDesk\RustDesk.exe"" --uninstall") };
+        var runner = new FakeRunner { Outcome = new InstallOutcome(InstallStatus.Failed, 1, "x") };
+        var svc = Mk(runner, _ => false, (_, _) => Task.CompletedTask);   // key already gone
+        var o = await svc.UninstallAsync(KPkg(InstallerKind.Unknown), rows, "u", Hw, NoProgress, CancellationToken.None);
+        Assert.Equal(InstallStatus.Success, o.Status);
+    }
 }

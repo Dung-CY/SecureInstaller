@@ -191,10 +191,12 @@ public sealed class UninstallService(IRepositorySource repo, InstallMarker marke
                 case CmdPlan c:
                     outcome = await exeRunner(InstallerType.Exe).RunAsync(
                         new InstallRequest(InstallerType.Exe, c.Exe, c.Args, null, timeout), progress, ct).ConfigureAwait(false);
-                    // Inno/NSIS uninstallers relaunch from %TEMP% and return at once: wait for the Uninstall key to go.
-                    if (outcome.Status == InstallStatus.Success && keyExists != null
-                        && !await WaitGoneAsync(c, installed, TimeSpan.FromSeconds(Math.Min(pkg.TimeoutSec, 120)), ct).ConfigureAwait(false))
-                        outcome = new InstallOutcome(InstallStatus.Failed, outcome.ExitCode, Strings.UninstallIncomplete);
+                    // The Uninstall key disappearing is the real proof: some uninstallers (e.g. RustDesk --uninstall)
+                    // return a nonzero exit code but still uninstall, and Inno/NSIS relaunch from %TEMP% and return at once.
+                    if (keyExists != null && outcome.Status != InstallStatus.Timeout)
+                        outcome = await WaitGoneAsync(c, installed, TimeSpan.FromSeconds(Math.Min(pkg.TimeoutSec, 120)), ct).ConfigureAwait(false)
+                            ? new InstallOutcome(InstallStatus.Success, outcome.ExitCode, Strings.Uninstalled)
+                            : new InstallOutcome(InstallStatus.Failed, outcome.ExitCode, Strings.UninstallIncomplete);
                     break;
                 case ScriptPlan:
                     (outcome, detail) = await RunUninstallScriptAsync(pkg, progress, ct).ConfigureAwait(false);
