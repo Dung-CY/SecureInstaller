@@ -66,11 +66,11 @@
     "id": "teamviewer",
     "display_regex": "^TeamViewer$",
     "name": "TeamViewer",
-    "version": "15.83.5",
+    "version": "15.83.7",
     "kind": "Nsis",
     "url": "https://download.teamviewer.com/download/TeamViewer_Setup_x64.exe",
     "sha256": "d18de864f9c5dc9bf469f7352a0ec0b0ba8a47b4e0da147f69389b321bbf20dd",
-    "file": "TeamViewer_Setup_x64-15.83.5.exe",
+    "file": "TeamViewer_Setup_x64-15.83.7.exe",
     "post_script": "teamviewer-lan-accept.cmd"
   }
 ]
