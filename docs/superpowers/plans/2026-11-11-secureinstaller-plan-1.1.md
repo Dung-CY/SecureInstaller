@@ -1261,3 +1261,14 @@ Under each script picker, a multiline box to type the `.cmd` content. If the box
 
 ### Toggle switches (item 2, approved scope: options/config only)
 A `ToggleSwitch` style (templated CheckBox → slider) replaces the check boxes on **option/config** controls only: Admin (scan options, crack rules, security, per-package "Hiện", "Giữ phiên bản cũ") and the package editor (block_if_* rules, "Chép dữ liệu", require internet, etc.). Row-selection check boxes (pick packages to install, select-all) and the bundle item ticks stay as check boxes.
+
+---
+
+## Addendum 7 (2026-11-18, approved): machine checklist report
+
+Admin tab "Danh sách máy": import a CSV of known machines and see which have been scanned.
+
+- Catalog gains `List<string>? KnownMachines` (the imported lines, stored encrypted/shared).
+- Import: pick a CSV; each line = one machine, identifiers (serial / physical MAC / disk serial) separated by `;` `,` or `|`; missing fields allowed.
+- Match (pure `MachineListReport.Build`): canonicalise ids (uppercase, strip `: - space`) on both sides; a line counts as scanned if any id matches any scan's BIOS/mainboard serial, physical MAC or disk serial. The most recent matching scan gives the hostname, unit and time.
+- Report columns: Mã nhận dạng | Trạng thái (Đã quét/Chưa quét) | Tên máy | Đơn vị | Lần quét; counter "Đã quét: X/Y"; "Xuất báo cáo (CSV)".
