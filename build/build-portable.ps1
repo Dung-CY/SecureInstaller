@@ -93,9 +93,11 @@ function Get-MsiProductCode([string]$msi) {
 
 function Add-DemoInstaller($i, [string]$file) {
     $kind = [string]$i.kind
+    # InstallerKind has no "Exe": a plain exe with no specific installer tech is Unknown (its UninstallString runs as is).
+    $ik = $kind.ToLowerInvariant(); if ($ik -eq 'exe') { $ik = 'unknown' }
     $m = [ordered]@{
         id = $i.id; name = $i.name; version = $i.version; installer_file = $i.file
-        installer_kind = $kind.ToLowerInvariant(); detect = @{ display_name_regex = $i.display_regex }
+        installer_kind = $ik; detect = @{ display_name_regex = $i.display_regex }
     }
     if ($kind -eq 'Msi') { $m.installer_type = 'msi'; $m.detect.product_code = Get-MsiProductCode $file }
     elseif ($kind -eq 'Zip') { $m.installer_type = 'zip'; $m.target_dir = $i.target_dir }
