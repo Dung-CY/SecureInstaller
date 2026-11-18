@@ -75,7 +75,7 @@ public class PackageEditorViewModelTests
     [InlineData("", "a", "1.0", true, "Nhập tên phần mềm")]
     [InlineData("A", "có dấu", "1.0", true, "Mã phần mềm chỉ được chứa chữ không dấu, số, dấu chấm, gạch ngang hoặc gạch dưới")]
     [InlineData("A", "a", " ", true, "Nhập phiên bản")]
-    [InlineData("A", "a", "1.0", false, "Chọn file cài")]
+    [InlineData("A", "a", "1.0", false, PackageEditorViewModel.NoInstaller)]
     public async Task Save_validates_and_shows_error(string name, string id, string version, bool installer, string error)
     {
         var vm = Make(readInfo: _ => (null, null, null));
@@ -409,5 +409,45 @@ public class PackageEditorViewModelTests
         vm.PostScriptText = text;
         vm.SaveCommand.Execute(null);
         Assert.EndsWith("sau-cai" + ext, _saved!.PostScriptPath);
+    }
+
+    [Fact]
+    public async Task Picking_a_script_as_installer_makes_a_script_package()
+    {
+        var vm = Make();
+        _nextFile = @"D:\Dự án 1\cai-dat.ps1";
+        vm.PickInstallerCommand.Execute(null);
+        Assert.Equal((InstallerType.Script, InstallerKind.Script, ""), (vm.Type, vm.Kind, vm.SilentArgs));
+        Assert.Null(vm.KindWarning);
+
+        vm.Name = "Cấu hình máy"; vm.Id = "cau-hinh"; vm.Version = "1.0";
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.Equal((InstallerType.Script, _nextFile), (_saved!.Type, _saved.InstallerPath));
+    }
+
+    [Fact]
+    public async Task One_typed_script_without_installer_becomes_the_package()
+    {
+        var vm = Make();
+        vm.Name = "Cấu hình máy"; vm.Id = "cau-hinh"; vm.Version = "1.0";
+        vm.PostScriptText = @"reg add HKLM\SOFTWARE\X /v A /t REG_DWORD /d 1 /f";
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.Null(vm.Error);
+        Assert.Equal(InstallerType.Script, _saved!.Type);
+        Assert.Equal("sau-cai.cmd", Path.GetFileName(_saved.InstallerPath));
+        Assert.Null(_saved.PostScriptPath);                       // promoted, not also run as a hook
+        Assert.Equal("", _saved.SilentArgs);
+    }
+
+    [Fact]
+    public async Task Two_scripts_without_installer_are_ambiguous()
+    {
+        var vm = Make();
+        vm.Name = "A"; vm.Id = "a"; vm.Version = "1.0";
+        vm.PreScriptText = "echo truoc"; vm.PostScriptText = "echo sau";
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.Equal(PackageEditorViewModel.NoInstaller, vm.Error);
+        Assert.Null(_saved);
     }
 }

@@ -242,6 +242,14 @@ public partial class PackageEditorViewModel : ObservableObject
         var path = _pickFile();
         if (string.IsNullOrEmpty(path)) return;
         InstallerPath = path;
+        if (Installer.Core.Install.ScriptRunner.Extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
+        {
+            // A script is the whole package: it runs as is, with no silent switches and no installer metadata to read.
+            Type = InstallerType.Script; Kind = InstallerKind.Script; SilentArgs = ""; _pickedUnknown = false;
+            OnPropertyChanged(nameof(KindWarning));
+            if (string.IsNullOrWhiteSpace(Id) && !string.IsNullOrWhiteSpace(Name)) Id = Slug(Name);
+            return;
+        }
         Type = Path.GetExtension(path).ToLowerInvariant() switch
         {
             ".msi" => InstallerType.Msi,
@@ -296,6 +304,8 @@ public partial class PackageEditorViewModel : ObservableObject
     private static bool TryParseSeconds(string? text, out int sec) =>
         int.TryParse(text?.Trim(), out sec) && sec is >= 1 and <= 86400;
 
+    internal const string NoInstaller = "Chọn file cài, hoặc viết một script (trước hoặc sau cài) để làm gói chỉ có script";
+
     /// <summary>Returns the first validation error, or builds the draft.</summary>
     private string? Validate(out PackageDraft? draft)
     {
@@ -304,8 +314,8 @@ public partial class PackageEditorViewModel : ObservableObject
         if (!SafeId.IsMatch(Id?.Trim() ?? "")) return "Mã phần mềm chỉ được chứa chữ không dấu, số, dấu chấm, gạch ngang hoặc gạch dưới";
         if (string.IsNullOrWhiteSpace(Version)) return "Nhập phiên bản";
         if (!SafeVersion.IsMatch(Version.Trim())) return "Phiên bản chỉ được chứa chữ không dấu, số, dấu chấm, gạch ngang hoặc gạch dưới";
-        if (string.IsNullOrEmpty(InstallerPath) && !IsEdit) return "Chọn file cài";
         if (!TryParseSeconds(TimeoutText, out var timeout)) return "Thời gian chờ phải từ 1 đến 86400 giây";
+        var instPath = InstallerPath; var type = Type; var kind = Kind;
         var scriptTimeout = 0;
         // A picked script wins over the stored one; otherwise the row decides (kept name, replacement, or removed).
         string? Pick(string? picked, ExistingFileRow? row) => picked ?? (row?.IsReplace == true ? row.Replacement : null);
@@ -315,6 +325,12 @@ public partial class PackageEditorViewModel : ObservableObject
         var post = ScriptFromText(PostScriptText, "sau-cai") ?? Pick(PostScriptPath, _postRow);
         var uninst = ScriptFromText(UninstallScriptText, "go-cai") ?? Pick(UninstallScriptPath, _uninstRow);
         var keptPre = Kept(PreScriptPath, _preRow); var keptPost = Kept(PostScriptPath, _postRow); var keptUninst = Kept(UninstallScriptPath, _uninstRow);
+        if (string.IsNullOrEmpty(instPath) && !IsEdit)
+        {
+            // No installer: exactly one pre/post script becomes the whole package (a script package).
+            if ((pre is null) == (post is null)) return NoInstaller;
+            instPath = pre ?? post; pre = post = null; type = InstallerType.Script; kind = InstallerKind.Script;
+        }
         if ((pre ?? post ?? uninst ?? keptPre ?? keptPost ?? keptUninst) is not null && !TryParseSeconds(ScriptTimeoutText, out scriptTimeout))
             return "Thời gian chờ của script phải từ 1 đến 86400 giây";
 
@@ -346,10 +362,10 @@ public partial class PackageEditorViewModel : ObservableObject
             data = new DataCopy(DataTargetDir.Trim(), DataFilesText.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList());
             if (Installer.Core.Install.DataCopier.Validate(data) is { } dataErr) return dataErr;
         }
-        draft = new PackageDraft(Id!.Trim(), Name.Trim(), Version.Trim(), Type, InstallerPath, SilentArgs?.Trim() ?? "",
+        draft = new PackageDraft(Id!.Trim(), Name.Trim(), Version.Trim(), type, instPath, type == InstallerType.Script ? "" : SilentArgs?.Trim() ?? "",
             Opt(TargetDir), timeout, new DetectRule(Opt(_productCode), Opt(DisplayNameRegex)), extras,
             docs, IconPath, pre, post, scriptTimeout, rules, _uninstall,
-            _postActions.ToList(), IconPath is null ? KeepIconPngB64 : null, Kind, uninst, entries, edit, data);
+            _postActions.ToList(), IconPath is null ? KeepIconPngB64 : null, kind, uninst, entries, edit, data);
         return null;
     }
 
