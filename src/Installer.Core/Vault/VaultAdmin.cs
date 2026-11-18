@@ -26,7 +26,7 @@ public sealed class VaultAdmin
 
     // Writes a new catalog (Version++, UpdatedAt) and updates the session on success.
     void Commit(List<PackageEntry> packages, KeywordScanConfig? kw = null, List<CrackSignature>? sigs = null, List<Bundle>? bundles = null,
-        bool? disableBitLocker = null, SecureBootPolicy? secureBoot = null, bool secureBootSet = false, bool? disableIpv6 = null)
+        bool? disableBitLocker = null, SecureBootPolicy? secureBoot = null, bool secureBootSet = false, bool? disableIpv6 = null, List<string>? knownMachines = null)
     {
         var c = _s.Catalog;
         var next = c with
@@ -40,6 +40,7 @@ public sealed class VaultAdmin
             Bundles = bundles ?? c.Bundles,
             DisableBitLocker = disableBitLocker ?? c.DisableBitLocker,
             DisableIpv6 = disableIpv6 ?? c.DisableIpv6,
+            KnownMachines = knownMachines ?? c.KnownMachines,
             SecureBoot = secureBootSet ? secureBoot : c.SecureBoot
         };
         _s.Store.WriteCatalog(next, _s.VaultKey, _s.SigningPrivateKey!);
@@ -220,6 +221,9 @@ public sealed class VaultAdmin
     public void UpdateSettings(KeywordScanConfig keywordScan, List<CrackSignature> signatures,
         bool disableBitLocker, SecureBootPolicy secureBoot, bool disableIpv6) =>
         Commit(_s.Catalog.Packages, keywordScan, signatures, disableBitLocker: disableBitLocker, secureBoot: secureBoot, secureBootSet: true, disableIpv6: disableIpv6);
+
+    /// <summary>Replaces the imported known-machine list (used by the "Danh sách máy" report).</summary>
+    public void UpdateKnownMachines(List<string> lines) => Commit(_s.Catalog.Packages, knownMachines: lines);
 
     static readonly System.Text.RegularExpressions.Regex BundleId = new(@"^[A-Za-z0-9._-]+\z");
 

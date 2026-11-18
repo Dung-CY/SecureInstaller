@@ -31,6 +31,19 @@ public static class CsvExporter
         File.WriteAllText(path, sb.ToString(), new UTF8Encoding(true));
     }
 
+    /// <summary>One row per imported machine: Mã nhận dạng, Trạng thái, Tên máy, Đơn vị, Lần quét.</summary>
+    public static void ExportMachineReport(IEnumerable<Scanning.MachineRow> rows, string path)
+    {
+        var sb = new StringBuilder("Mã nhận dạng,Trạng thái,Tên máy,Đơn vị,Lần quét\r\n");
+        foreach (var r in rows)
+            sb.Append(string.Join(",", new[]
+            {
+                S(r.Ids), S(r.Scanned ? "Đã quét" : "Chưa quét"), S(r.Hostname), S(r.Unit),
+                S(r.ScannedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)),
+            })).Append("\r\n");
+        File.WriteAllText(path, sb.ToString(), new UTF8Encoding(true));
+    }
+
     private static string S(string? v)
     {
         if (string.IsNullOrEmpty(v)) return "";

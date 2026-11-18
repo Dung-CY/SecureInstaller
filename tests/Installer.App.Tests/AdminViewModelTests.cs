@@ -778,4 +778,37 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         await vm.SaveSettingsCommand.ExecuteAsync(null);
         Assert.Null(s.Catalog.SecureBoot!.Message);
     }
+
+    [Fact]
+    public async Task Import_machine_list_matches_scans_and_counts()
+    {
+        var s = Login();
+        var log = new Installer.Core.Logging.EncryptedLog(_root, s.Store.Meta.VaultId, s.VaultKey, false, _fallback);
+        var lic = new Installer.Core.Licensing.LicenseInfo("Windows", "Pro", Installer.Core.Licensing.LicenseChannel.Retail, true, null, null, Installer.Core.Licensing.LicenseVerdict.Genuine, new());
+        var hw = new Installer.Core.Scanning.HardwareInfo("PTH-KT-01", "Dell", "M", "ADF4122",
+            new() { new Installer.Core.Scanning.DiskInfo("SSD", "ASDFKJ232KJ4", "SCSI") },
+            new() { new Installer.Core.Scanning.NicInfo("E", "FC:9D:05:25:A9:CB", @"PCI\1") }, new(), new());
+        var r = new Installer.Core.Scanning.ScanReport(DateTimeOffset.Now, hw, new(new(), true), lic, lic, new(new(), false, false), Unit: "KeToan");
+        log.Append(new Installer.Core.Logging.LogEntry(DateTimeOffset.Now, "admin", "PTH-KT-01", "ADF4122", "scan", null, null, "ok", null, null,
+            System.Text.Json.JsonSerializer.Serialize(r, Installer.Core.Model.Json.Options)));
+        var csv = Path.Combine(_tmp, "list.csv");
+        File.WriteAllLines(csv, new[] { "ADF4122 | FC-9D-05-25-A9-CB", "WD-WCC4E1" });
+
+        string? saved = null;
+        var vm = new AdminViewModel(s, _logs, _fallback, () => null, () => null, _ => true, () => { },
+            pickFile: () => csv, pickSaveAs: _ => { saved = Path.Combine(_tmp, "out.csv"); return saved; });
+        await vm.LoadLogsCommand.ExecuteAsync(null);
+        await vm.ImportMachineListCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, vm.MachineTotal);
+        Assert.Equal(1, vm.MachineScannedCount);
+        Assert.Equal("Đã quét: 1/2", vm.MachineCountText);
+        Assert.Equal("PTH-KT-01", vm.MachineRows[0].Hostname);
+        Assert.False(vm.MachineRows[1].Scanned);
+        Assert.Equal(new[] { "ADF4122 | FC-9D-05-25-A9-CB", "WD-WCC4E1" }, s.Catalog.KnownMachines);
+
+        vm.ExportMachineReportCommand.Execute(null);
+        Assert.True(File.Exists(saved!));
+        Assert.Contains("Đã quét", File.ReadAllText(saved!));
+    }
 }

@@ -145,7 +145,7 @@ public partial class AdminViewModel : ObservableObject
         nameof(NewPackageCommand), nameof(EditPackageCommand),
         nameof(RemovePackageCommand), nameof(AddUserCommand), nameof(RemoveUserCommand),
         nameof(ResetPasswordCommand), nameof(SaveSettingsCommand), nameof(SaveBundleCommand), nameof(RemoveBundleCommand),
-        nameof(OpenScanCommand), nameof(ToggleVisibleCommand))]
+        nameof(OpenScanCommand), nameof(ToggleVisibleCommand), nameof(ImportMachineListCommand))]
     [NotifyPropertyChangedFor(nameof(BusyMessage))]
     private bool _isBusy;
 
@@ -608,6 +608,42 @@ public partial class AdminViewModel : ObservableObject
     {
         ApplyLogFilter();
         ApplyHistoryFilterFromStart();
+        BuildMachineReport();
+    }
+
+    // ---------- Danh sách máy (machine checklist) ----------
+    public const int MachineTabIndex = 6;
+    public List<MachineRow> MachineRows { get; private set; } = new();
+    public int MachineTotal => MachineRows.Count;
+    public int MachineScannedCount => MachineRows.Count(r => r.Scanned);
+    public string MachineCountText => $"Đã quét: {MachineScannedCount}/{MachineTotal}";
+
+    private void BuildMachineReport()
+    {
+        MachineRows = MachineListReport.Build(_session.Catalog.KnownMachines ?? new(), _history).ToList();
+        OnPropertyChanged(nameof(MachineRows));
+        OnPropertyChanged(nameof(MachineCountText));
+    }
+
+    [RelayCommand(CanExecute = nameof(CanMutate))]
+    private async Task ImportMachineList()
+    {
+        if (_pickFile?.Invoke() is not { Length: > 0 } path) return;
+        List<string> lines;
+        try { lines = File.ReadAllLines(path).Select(l => l.Trim()).Where(l => l.Length > 0).ToList(); }
+        catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
+        if (await Run(() => Admin.UpdateKnownMachines(lines), $"Đã nhập {lines.Count} máy vào danh sách"))
+            BuildMachineReport();
+    }
+
+    [RelayCommand]
+    private void ExportMachineReport()
+    {
+        var path = _pickSaveAs("danh-sach-may.csv");
+        if (string.IsNullOrEmpty(path)) return;
+        Error = null; Status = null;
+        try { CsvExporter.ExportMachineReport(MachineRows, path); Status = $"Đã xuất {MachineRows.Count} dòng"; }
+        catch (Exception ex) { Error = ErrorText.ForUser(ex); }
     }
 
     private static bool InDateRange(DateTimeOffset ts, DateTime? from, DateTime? to)
