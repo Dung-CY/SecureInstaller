@@ -40,6 +40,35 @@ public class VaultAdminTests : IDisposable
     }
 
     [Fact]
+    public void Script_contents_are_kept_in_the_catalog_and_survive_a_metadata_edit()
+    {
+        var (root, _, a) = NewVault();
+        var src = SamplePackage.Create(_tmp, manifestOverride: "{ \"id\": \"st\", \"name\": \"S\", \"version\": \"1.0\", \"installer_type\": \"exe\", \"installer_file\": \"setup.exe\", \"post_script\": \"sau-cai.cmd\", \"uninstall_script\": \"go-cai.cmd\" }");
+        Directory.CreateDirectory(Path.Combine(src, "scripts"));
+        File.WriteAllText(Path.Combine(src, "scripts", "sau-cai.cmd"), "@echo off\r\nreg add HKCU\\Software\\X /f");
+        File.WriteAllText(Path.Combine(src, "scripts", "go-cai.cmd"), "@exit /b 0");
+        var e = a.AddPackage(src);
+        Assert.Equal(new ScriptTexts(null, null, "@echo off\r\nreg add HKCU\\Software\\X /f", "@exit /b 0"), e.Scripts);
+
+        var reopened = VaultStore.Open(root).Unlock("admin", "pw-1", T0);
+        var p = reopened.Catalog.Packages.Single(x => x.Id == "st");
+        Assert.Equal("@exit /b 0", p.Scripts!.Uninstall);   // persisted in the encrypted catalog
+
+        var edited = new VaultAdmin(reopened).UpdatePackageInfo("st", "1.0", p with { Name = "Đổi tên", Scripts = null });
+        Assert.Equal(e.Scripts, edited.Scripts);           // a metadata-only edit can never drop them
+    }
+
+    [Fact]
+    public void Script_package_keeps_its_main_script_text()
+    {
+        var (_, _, a) = NewVault();
+        var src = SamplePackage.Create(_tmp, manifestOverride: "{ \"id\": \"sp\", \"name\": \"S\", \"version\": \"1.0\", \"installer_type\": \"script\", \"installer_file\": \"cai.ps1\" }");
+        Directory.CreateDirectory(Path.Combine(src, "scripts"));
+        File.WriteAllText(Path.Combine(src, "scripts", "cai.ps1"), "Write-Output 1");
+        Assert.Equal("Write-Output 1", a.AddPackage(src).Scripts!.Installer);
+    }
+
+    [Fact]
     public void Script_name_with_cmd_metacharacters_rejected()
     {
         var (_, _, a) = NewVault();

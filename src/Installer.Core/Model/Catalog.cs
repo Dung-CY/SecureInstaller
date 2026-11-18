@@ -15,7 +15,11 @@ public record PackageEntry(string Id, string Name, string Version, InstallerType
     long BlobSize = 0, string? DocsKeyB64 = null, string? IconPngB64 = null, UninstallSpec? Uninstall = null,
     string? PreScript = null, string? PostScript = null, int ScriptTimeoutSec = 600,
     InstallerKind Kind = InstallerKind.Unknown, string? UninstallScript = null, List<string>? Extras = null,
-    DataCopy? Data = null, bool Hidden = false);
+    DataCopy? Data = null, bool Hidden = false, ScriptTexts? Scripts = null);
+
+/// <summary>Contents of the package's scripts, kept in the (encrypted) catalog so the editor can show them without
+/// decrypting the whole package. Installer: the main script of a Script package. Null when unknown (older packages, huge files).</summary>
+public record ScriptTexts(string? Installer, string? Pre, string? Post, string? Uninstall);
 
 /// <summary>After install, copy the listed files of DuLieu\&lt;id&gt; (next to the exe, not encrypted) into TargetDir.
 /// Each line: "tên trong DuLieu =&gt; tên khi chép" or just a name; {DonVi} is the session's unit.</summary>

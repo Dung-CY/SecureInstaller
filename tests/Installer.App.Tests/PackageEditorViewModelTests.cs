@@ -387,7 +387,7 @@ public class PackageEditorViewModelTests
         var vm = Make();
         _nextFile = @"D:\setup.exe"; vm.PickInstallerCommand.Execute(null);
         vm.Name = "App"; vm.Id = "app"; vm.Version = "1.0";
-        vm.PreScriptText = "@echo off" + "\r\n" + @"reg import ""..\installer\key.reg""";
+        vm.PreScript.Text = "@echo off" + "\r\n" + @"reg import ""..\installer\key.reg""";
         vm.ScriptTimeoutText = "600";
         vm.SaveCommand.Execute(null);
         var path = _saved!.PreScriptPath;
@@ -406,7 +406,7 @@ public class PackageEditorViewModelTests
         var vm = Make();
         _nextFile = @"D:\setup.exe"; vm.PickInstallerCommand.Execute(null);
         vm.Name = "App"; vm.Id = "app"; vm.Version = "1.0"; vm.ScriptTimeoutText = "600";
-        vm.PostScriptText = text;
+        vm.PostScript.Text = text;
         vm.SaveCommand.Execute(null);
         Assert.EndsWith("sau-cai" + ext, _saved!.PostScriptPath);
     }
@@ -430,7 +430,7 @@ public class PackageEditorViewModelTests
     {
         var vm = Make();
         vm.Name = "Cấu hình máy"; vm.Id = "cau-hinh"; vm.Version = "1.0";
-        vm.PostScriptText = @"reg add HKLM\SOFTWARE\X /v A /t REG_DWORD /d 1 /f";
+        vm.PostScript.Text = @"reg add HKLM\SOFTWARE\X /v A /t REG_DWORD /d 1 /f";
         await vm.SaveCommand.ExecuteAsync(null);
 
         Assert.Null(vm.Error);
@@ -445,9 +445,123 @@ public class PackageEditorViewModelTests
     {
         var vm = Make();
         vm.Name = "A"; vm.Id = "a"; vm.Version = "1.0";
-        vm.PreScriptText = "echo truoc"; vm.PostScriptText = "echo sau";
+        vm.PreScript.Text = "echo truoc"; vm.PostScript.Text = "echo sau";
         await vm.SaveCommand.ExecuteAsync(null);
         Assert.Equal(PackageEditorViewModel.NoInstaller, vm.Error);
         Assert.Null(_saved);
+    }
+
+    const string Vgca = "@echo off\r\nreg add \"HKCU\\Software\\VGCA\\Sign\" /v USETSA /t REG_SZ /d True /f";
+
+    static PackageEntry WithScripts() => Stored() with
+    {
+        PreScript = null, PostScript = "sau-cai.cmd", ScriptTimeoutSec = 120,
+        Scripts = new ScriptTexts(null, null, Vgca, null),
+    };
+
+    [Fact]
+    public async Task Reopened_script_is_shown_locked_and_kept_when_untouched()
+    {
+        var vm = Make(WithScripts());
+        Assert.Equal((Vgca, true, false), (vm.PostScript.Text, vm.PostScript.IsLocked, vm.PostScript.IsEditing));
+        Assert.False(vm.PreScript.IsLocked);                      // empty slot: type straight in
+        Assert.Equal("120", vm.ScriptTimeoutText);               // the stored timeout, not the default
+
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.False(_saved!.Edit!.FilesChanged);
+        Assert.Equal("sau-cai.cmd", _saved.Edit.Kept.PostScript);
+        Assert.Null(_saved.PostScriptPath);
+    }
+
+    [Fact]
+    public async Task Sua_then_Xong_replaces_the_script_and_Huy_restores_it()
+    {
+        var vm = Make(WithScripts());
+        var box = vm.PostScript;
+        box.EditCommand.Execute(null);
+        Assert.Equal((false, true), (box.IsLocked, box.IsEditing));
+        box.Text = "echo khac";
+        box.CancelCommand.Execute(null);
+        Assert.Equal((Vgca, true), (box.Text, box.IsLocked));
+
+        box.EditCommand.Execute(null); box.Text = "";
+        box.DoneCommand.Execute(null);                            // Xong with nothing typed = Hủy, never a silent delete
+        Assert.Equal(Vgca, box.Text);
+
+        box.EditCommand.Execute(null); box.Text = "echo moi";
+        box.DoneCommand.Execute(null);
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.True(_saved!.Edit!.FilesChanged);
+        Assert.Equal("echo moi", File.ReadAllText(_saved.PostScriptPath!));
+        Assert.Null(_saved.Edit.Kept.PostScript);
+    }
+
+    [Fact]
+    public async Task Xoa_removes_the_stored_script()
+    {
+        var vm = Make(WithScripts());
+        vm.PostScript.ClearCommand.Execute(null);
+        Assert.Equal(("", false), (vm.PostScript.Text, vm.PostScript.IsLocked));
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.True(_saved!.Edit!.FilesChanged);
+        Assert.Null(_saved.PostScriptPath);
+        Assert.Null(_saved.Edit.Kept.PostScript);
+    }
+
+    [Fact]
+    public async Task Older_package_shows_a_note_and_keeps_its_file_until_rewritten()
+    {
+        var vm = Make(Stored());                                 // pre.cmd stored before contents were kept
+        Assert.True(vm.PreScript.ShowPlaceholder);
+        Assert.Contains("pre.cmd", vm.PreScript.PlaceholderText);
+
+        vm.PreScript.EditCommand.Execute(null);
+        Assert.False(vm.PreScript.ShowPlaceholder);
+        vm.PreScript.Text = "echo viet lai";
+        vm.PreScript.DoneCommand.Execute(null);
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.Equal("echo viet lai", File.ReadAllText(_saved!.PreScriptPath!));
+        Assert.Null(_saved.Edit!.Kept.PreScript);
+    }
+
+    [Fact]
+    public async Task Picked_file_is_loaded_locked_and_keeps_its_extension()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "SI_pick_" + Guid.NewGuid().ToString("N"), "Dự án 1");
+        Directory.CreateDirectory(dir);
+        var file = Path.Combine(dir, "cau-hinh.ps1");
+        File.WriteAllText(file, "reg add HKCU\\Software\\X /f");   // reads like cmd, but the file says PowerShell
+        try
+        {
+            var vm = Make();
+            _nextFile = file;
+            vm.PostScript.PickFileCommand.Execute(null);
+            Assert.Equal(("reg add HKCU\\Software\\X /f", true), (vm.PostScript.Text, vm.PostScript.IsLocked));
+
+            _nextFile = @"D:\setup.exe"; vm.PickInstallerCommand.Execute(null);
+            vm.Name = "A"; vm.Id = "a"; vm.Version = "1.0";
+            await vm.SaveCommand.ExecuteAsync(null);
+            Assert.Equal("sau-cai.ps1", Path.GetFileName(_saved!.PostScriptPath));
+        }
+        finally { Directory.Delete(Path.GetDirectoryName(dir)!, true); }
+    }
+
+    [Fact]
+    public async Task Script_package_shows_its_main_script_and_editing_it_replaces_the_installer()
+    {
+        var e = Stored() with
+        {
+            InstallerType = InstallerType.Script, InstallerFile = "sau-cai.cmd", PreScript = null,
+            Scripts = new ScriptTexts("echo chinh", null, null, null),
+        };
+        var vm = Make(e);
+        Assert.Equal(("echo chinh", true), (vm.PostScript.Text, vm.PostScript.IsLocked));
+
+        vm.PostScript.EditCommand.Execute(null); vm.PostScript.Text = "echo chinh moi"; vm.PostScript.DoneCommand.Execute(null);
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.Equal(InstallerType.Script, _saved!.Type);
+        Assert.Equal("echo chinh moi", File.ReadAllText(_saved.InstallerPath!));
+        Assert.Null(_saved.PostScriptPath);                       // the main script, not an extra hook
+        Assert.True(_saved.Edit!.FilesChanged);
     }
 }

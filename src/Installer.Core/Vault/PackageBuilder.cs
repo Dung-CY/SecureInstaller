@@ -104,8 +104,27 @@ public static class PackageBuilder
             docs, m.PostActions ?? new(), m.Rules ?? new(), "", "", "", 0, null, null, m.Uninstall,
             string.IsNullOrEmpty(m.PreScript) ? null : m.PreScript, string.IsNullOrEmpty(m.PostScript) ? null : m.PostScript,
             m.ScriptTimeoutSec ?? 600, m.InstallerKind ?? Model.InstallerKind.Unknown,
-            string.IsNullOrEmpty(m.UninstallScript) ? null : m.UninstallScript, Data: m.Data);
+            string.IsNullOrEmpty(m.UninstallScript) ? null : m.UninstallScript, Data: m.Data,
+            Scripts: Texts(sourceFolder, isScript ? m.InstallerFile : null, m.PreScript, m.PostScript, m.UninstallScript));
         return new Manifest(entry, docs);
+    }
+
+    const int MaxScriptText = 64 * 1024;   // scripts are tiny; anything bigger is not worth carrying in the catalog
+
+    static ScriptTexts? Texts(string folder, string? installer, string? pre, string? post, string? uninstall)
+    {
+        string? Read(string? name)
+        {
+            if (string.IsNullOrEmpty(name)) return null;
+            try
+            {
+                var fi = new FileInfo(Path.Combine(folder, "scripts", name));
+                return fi.Exists && fi.Length <= MaxScriptText ? File.ReadAllText(fi.FullName) : null;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        }
+        var t = new ScriptTexts(Read(installer), Read(pre), Read(post), Read(uninstall));
+        return t is { Installer: null, Pre: null, Post: null, Uninstall: null } ? null : t;
     }
 
     /// <summary>Splits on whitespace outside double quotes, so INSTALLDIR="C:\My -x" stays one token.</summary>

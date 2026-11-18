@@ -108,7 +108,7 @@ public sealed class VaultAdmin
         var entry = updated with
         {
             InstallerType = old.InstallerType, InstallerFile = old.InstallerFile, Docs = old.Docs, PreScript = old.PreScript,
-            PostScript = old.PostScript, UninstallScript = old.UninstallScript, Extras = old.Extras,
+            PostScript = old.PostScript, UninstallScript = old.UninstallScript, Scripts = old.Scripts, Extras = old.Extras,
             BlobFile = old.BlobFile, Sha256 = old.Sha256, KeyB64 = old.KeyB64, DocsKeyB64 = old.DocsKeyB64, BlobSize = old.BlobSize
         };
         Commit(_s.Catalog.Packages.Select(p => p == old ? entry : p).ToList());
