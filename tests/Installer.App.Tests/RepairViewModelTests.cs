@@ -46,7 +46,7 @@ public class RepairViewModelTests : IDisposable
     }
 
     [Fact]
-    public void Empty_box_offers_this_machine_first_and_keyboard_picks()
+    public void Empty_box_offers_this_machine_first_and_keyboard_adds_machines_to_the_intake()
     {
         var vm = Make(Me);
         vm.OpenDropCommand.Execute(null);
@@ -55,51 +55,85 @@ public class RepairViewModelTests : IDisposable
 
         vm.SearchText = "fc9d05";
         vm.MoveCommand.Execute(1);                                  // ↓ to the second hit
-        vm.AcceptCommand.Execute(null);                             // Enter
-        Assert.Equal(VanThu, vm.Selected);
-        Assert.False(vm.IsDropOpen);
-        Assert.Equal("VanThu · (chưa có tên máy)", vm.SearchText);
-        Assert.Equal("Seri chưa có · MAC FC-9D-05-77-10-02 · Ổ chưa có", vm.SelectedIdsText);
+        vm.AcceptCommand.Execute(null);                             // Enter adds it
+        var card = Assert.Single(vm.Cards);
+        Assert.Equal(VanThu, card.Machine);
+        Assert.Equal("Seri chưa có · MAC FC-9D-05-77-10-02 · Ổ chưa có", card.IdsText);
+        Assert.Equal(("VanThu", false, ""), (vm.IntakeUnit, vm.IsDropOpen, vm.SearchText));   // the first machine fills the unit
+
+        vm.SearchText = "fc9d05"; vm.AcceptCommand.Execute(null);   // PTH-KT-01 too
+        Assert.Equal(("Máy tiếp nhận (2)", "Lưu tiếp nhận (2 máy)"), (vm.CardsHeader, vm.SaveLabel));
+        vm.SearchText = "fc9d05"; vm.AcceptCommand.Execute(null);
+        Assert.StartsWith("Máy KeToan · PTH-KT-01 đã có trong phiếu", vm.Error);
+        vm.Cards[0].RemoveCommand.Execute(null);
+        Assert.Equal("Máy tiếp nhận (1)", vm.CardsHeader);
     }
 
     [Fact]
-    public void Intake_needs_a_machine_and_a_reason_then_records_the_receiver_and_date()
+    public void Intake_of_several_machines_writes_one_record_each_with_the_shared_info()
     {
         var vm = Make();
         vm.SaveIntakeCommand.Execute(null);
-        Assert.StartsWith("Chọn máy trong danh sách", vm.Error);
-        vm.SearchText = "PTH-KT"; vm.AcceptCommand.Execute(null);
+        Assert.Equal("Chọn đơn vị", vm.Error);
+        vm.IntakeUnit = "ketoan";
         vm.SaveIntakeCommand.Execute(null);
-        Assert.Equal("Nhập lý do sửa chữa", vm.Error);
+        Assert.StartsWith("Thêm ít nhất 1 máy", vm.Error);
+        vm.SearchText = "PTH-KT"; vm.AcceptCommand.Execute(null);
+        vm.SearchText = "VanThu"; vm.AcceptCommand.Execute(null);
+        vm.Cards[0].Reason = "Không lên nguồn";
+        vm.SaveIntakeCommand.Execute(null);
+        Assert.Equal("Nhập lý do sửa chữa cho máy Ketoan · (chưa có tên máy)", vm.Error);
 
-        vm.Reason = "Không lên nguồn"; vm.Repairer = "Nguyễn Văn An"; vm.Phone = "0912 345 678";
+        vm.Cards[1].Reason = "Màn hình sọc";
+        vm.Repairer = "Nguyễn Văn An"; vm.Phone = "0912 345 678";
         Assert.Equal(Today, vm.ReceivedDate);                       // defaults to the computer's date
         vm.SaveIntakeCommand.Execute(null);
         Assert.Null(vm.Error);
-        var r = Assert.Single(RepairStore.Read(Repairs));
-        Assert.Equal(("nv01", Today, "PTH-KT-01", (DateTime?)null), (r.Receiver, r.Received, r.Hostname, r.Returned));
-        Assert.Equal("Đang sửa · hôm nay", Assert.Single(vm.Rows).DaysText);
-        Assert.Equal("", vm.SearchText);                            // form cleared for the next machine
+        Assert.Equal("Đã tiếp nhận 2 máy của Ketoan", vm.Status);
+        var recs = RepairStore.Read(Repairs).OrderBy(r => r.Reason).ToList();
+        Assert.Equal(2, recs.Count);
+        Assert.All(recs, r => Assert.Equal(("Ketoan", "nv01", Today, "Nguyễn Văn An"), (r.Unit, r.Receiver, r.Received, r.Repairer)));
+        Assert.Equal(new[] { "Không lên nguồn", "Màn hình sọc" }, recs.Select(r => r.Reason));
+        Assert.Equal(2, vm.Rows.Count);
+        Assert.Equal((1, "nv01"), (vm.Rows[0].Stt, vm.Rows[0].Receiver));
+        Assert.Empty(vm.Cards);                                     // form cleared for the next intake
+        Assert.Equal("", vm.IntakeUnit);
     }
 
     [Fact]
-    public void Manual_entry_adds_the_machine_to_master_and_refuses_a_known_one()
+    public void Unit_picker_filters_the_official_list_and_warns_on_an_unknown_unit()
+    {
+        var vm = new RepairViewModel(Master, Repairs, "nv01", null, () => Today, _ => null, _ => true, () => { },
+            new[] { "KeToan", "TaiChinh", "VanThu" });
+        vm.IntakeUnit = "tai";
+        Assert.Equal(new[] { "TaiChinh" }, vm.UnitChoices);
+        Assert.True(vm.IsUnitDropOpen);
+        vm.AcceptUnitCommand.Execute(null);
+        Assert.Equal(("TaiChinh", false, null), (vm.IntakeUnit, vm.IsUnitDropOpen, vm.UnitWarning));
+        vm.IntakeUnit = "Phòng mới";
+        Assert.StartsWith("⚠ “PhongMoi” chưa có trong danh sách đơn vị", vm.UnitWarning);
+    }
+
+    [Fact]
+    public void Manual_entry_adds_the_machine_to_master_with_the_unit_and_refuses_a_known_one()
     {
         var vm = Make();
         vm.SearchText = "3C-52-82-11-AB-09";
         Assert.Empty(vm.Hits);
         vm.AcceptCommand.Execute(null);                             // Enter with no match → type it by hand
-        Assert.True(vm.ManualMode);
-        Assert.Equal("3C-52-82-11-AB-09", vm.ManualMac);            // what was typed is kept
-        vm.ManualUnit = "TaiChinh"; vm.ManualHost = "PTH-TC-05"; vm.ManualSerial = "8CG1234XYZ"; vm.Reason = "Thay ổ cứng";
+        var card = Assert.Single(vm.Cards);
+        Assert.True(card.IsManual);
+        Assert.Equal("3C-52-82-11-AB-09", card.ManualMac);          // what was typed is kept
+        vm.IntakeUnit = "TaiChinh"; card.ManualHost = "PTH-TC-05"; card.ManualSerial = "8CG1234XYZ"; card.Reason = "Thay ổ cứng";
         vm.ReceivedDate = new DateTime(2026, 11, 16);               // a date can be typed / picked
         vm.SaveIntakeCommand.Execute(null);
         Assert.Null(vm.Error);
-        Assert.Contains(MasterStore.Read(Master), m => m.Hostname == "PTH-TC-05" && m.Ids == "8CG1234XYZ | 3C-52-82-11-AB-09 |");
+        Assert.Contains(MasterStore.Read(Master), m => m.Unit == "TaiChinh" && m.Hostname == "PTH-TC-05" && m.Ids == "8CG1234XYZ | 3C-52-82-11-AB-09 |");
         Assert.Equal(new DateTime(2026, 11, 16), Assert.Single(RepairStore.Read(Repairs)).Received);
 
+        vm.IntakeUnit = "KeToan";
         vm.StartManualCommand.Execute(null);
-        vm.ManualSerial = "adf4122"; vm.Reason = "x";
+        vm.Cards[0].ManualSerial = "adf4122"; vm.Cards[0].Reason = "x";
         vm.SaveIntakeCommand.Execute(null);
         Assert.StartsWith("Máy này đã có trong Dữ liệu tổng: KeToan · PTH-KT-01", vm.Error);
     }
@@ -128,14 +162,45 @@ public class RepairViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Ticked_rows_are_completed_or_deleted_together_and_edit_needs_exactly_one()
+    {
+        RepairStore.Upsert(Repairs, Rec("a", Kt01, Today.AddDays(-2)));
+        RepairStore.Upsert(Repairs, Rec("b", VanThu, Today.AddDays(-1)));
+        RepairStore.Upsert(Repairs, Rec("c", Me, Today));
+        var vm = Make();
+        Assert.Equal(new[] { 1, 2, 3 }, vm.Rows.Select(r => r.Stt));
+        vm.AllChecked = true;
+        Assert.True(vm.Rows.All(r => r.IsChecked));
+        Assert.Equal(("Đang chọn 3 máy", "Hoàn thành 3 máy"), (vm.SelectedRowText, vm.CompleteLabel));
+        Assert.False(vm.EditRowCommand.CanExecute(null));
+        vm.Rows[2].IsChecked = false;
+        Assert.Null(vm.AllChecked);                                 // some ticked
+
+        vm.CompleteCommand.Execute(null);
+        Assert.Equal("Đã trả 2 máy", vm.Status);
+        Assert.Equal("c", Assert.Single(vm.Rows).Record.Id);
+        Assert.Equal(2, RepairStore.Read(Repairs).Count(r => r.Returned == Today));
+
+        vm.StatusFilter = "Tất cả";
+        vm.Rows[0].IsChecked = true; vm.Rows[1].IsChecked = true;
+        _confirm = false; vm.DeleteRowCommand.Execute(null);
+        Assert.Equal(3, RepairStore.Read(Repairs).Count);
+        _confirm = true; vm.DeleteRowCommand.Execute(null);
+        Assert.Equal("Đã xóa 2 lần sửa chữa", vm.Status);
+        Assert.Single(RepairStore.Read(Repairs));
+    }
+
+    [Fact]
     public void Edit_keeps_the_record_id_and_receiver_and_delete_asks_first()
     {
         RepairStore.Upsert(Repairs, Rec("a", Kt01, Today.AddDays(-2)));
         var vm = Make();
         vm.SelectedRow = vm.Rows[0];
         vm.EditRowCommand.Execute(null);
-        Assert.Equal(("Sửa lần sửa chữa", "Không lên nguồn", Kt01), (vm.FormTitle, vm.Reason, vm.Selected));
-        vm.Reason = "Thay bộ nguồn 450W";
+        var card = Assert.Single(vm.Cards);
+        Assert.Equal(("Sửa lần sửa chữa", "Không lên nguồn", Kt01, "KeToan"), (vm.FormTitle, card.Reason, card.Machine, vm.IntakeUnit));
+        Assert.False(vm.CanAddMachines);
+        card.Reason = "Thay bộ nguồn 450W";
         vm.SaveIntakeCommand.Execute(null);
         var r = Assert.Single(RepairStore.Read(Repairs));
         Assert.Equal(("a", "admin", "Thay bộ nguồn 450W"), (r.Id, r.Receiver, r.Reason));

@@ -101,4 +101,32 @@ public class SessionSetupViewModelTests
             () => new Installer.Core.Platform.Ipv6Result(already, disabled, unchecked_));
         Assert.Equal(expected, vm.Ipv6Notice);
     }
+
+    [Fact]
+    public void Unit_in_the_official_list_snaps_to_its_spelling_and_an_unknown_one_warns_with_suggestions()
+    {
+        var vm = new SessionSetupViewModel("PC", null, false, null, _ => { }, s => _done = s, units: new[] { "KeToan", "LamThao", "VanThu" });
+        vm.Unit = "ketoan";
+        Assert.Equal("Sẽ lưu là: KeToan  ✓ có trong danh sách đơn vị", vm.UnitPreview);
+        Assert.Null(vm.UnitWarning);
+
+        vm.Unit = "Lam Thau";
+        Assert.StartsWith("⚠ “LamThau” chưa có trong danh sách đơn vị", vm.UnitWarning);
+        Assert.Equal(new[] { "LamThao" }, vm.UnitSuggestions);
+        vm.PickUnitCommand.Execute("LamThao");
+        Assert.Null(vm.UnitWarning);
+
+        vm.Unit = "PhongMoi";                    // warns only: it can still continue
+        vm.ContinueCommand.Execute(null);
+        Assert.Equal(new SessionInfo("PhongMoi", null), _done);
+    }
+
+    [Fact]
+    public void Without_a_unit_list_there_is_no_warning()
+    {
+        var vm = Make();
+        vm.Unit = "BatKy";
+        Assert.Null(vm.UnitWarning);
+        Assert.Equal("Sẽ lưu là: BatKy", vm.UnitPreview);
+    }
 }

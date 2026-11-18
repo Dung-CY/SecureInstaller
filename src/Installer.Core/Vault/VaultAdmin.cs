@@ -26,7 +26,8 @@ public sealed class VaultAdmin
 
     // Writes a new catalog (Version++, UpdatedAt) and updates the session on success.
     void Commit(List<PackageEntry> packages, KeywordScanConfig? kw = null, List<CrackSignature>? sigs = null, List<Bundle>? bundles = null,
-        bool? disableBitLocker = null, SecureBootPolicy? secureBoot = null, bool secureBootSet = false, bool? disableIpv6 = null)
+        bool? disableBitLocker = null, SecureBootPolicy? secureBoot = null, bool secureBootSet = false, bool? disableIpv6 = null,
+        List<string>? units = null)
     {
         var c = _s.Catalog;
         var next = c with
@@ -40,6 +41,7 @@ public sealed class VaultAdmin
             Bundles = bundles ?? c.Bundles,
             DisableBitLocker = disableBitLocker ?? c.DisableBitLocker,
             DisableIpv6 = disableIpv6 ?? c.DisableIpv6,
+            Units = units ?? c.Units,
             SecureBoot = secureBootSet ? secureBoot : c.SecureBoot
         };
         _s.Store.WriteCatalog(next, _s.VaultKey, _s.SigningPrivateKey!);
@@ -177,6 +179,9 @@ public sealed class VaultAdmin
         Commit(_s.Catalog.Packages.Except(removed).ToList());
         foreach (var e in removed) DeleteFiles(e);
     }
+
+    /// <summary>Replaces the official unit list (already normalised and de-duplicated by the caller).</summary>
+    public void UpdateUnits(List<string> units) => Commit(_s.Catalog.Packages, units: units);
 
     /// <summary>Guest mode on: store the vault key wrapped with the public guest key. Off: delete that wrap (not just hide the button).</summary>
     public void SetGuest(bool enabled)

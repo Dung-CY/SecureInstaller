@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Installer.Core.Errors;
 using Installer.Core.Platform;
+using Installer.Core.Scanning;
 
 namespace Installer.App.ViewModels;
 
@@ -16,8 +17,9 @@ public sealed partial class SessionSetupViewModel : ObservableObject
 
     public SessionSetupViewModel(string currentName, string? pendingName, bool domainJoined, string? lastUnit,
         Action<string> rename, Action<SessionInfo> onContinue, Func<Installer.Core.Platform.BitLockerResult>? disableBitLocker = null,
-        Func<Installer.Core.Platform.Ipv6Result>? disableIpv6 = null)
+        Func<Installer.Core.Platform.Ipv6Result>? disableIpv6 = null, IReadOnlyList<string>? units = null)
     {
+        _units = units is { Count: > 0 } ? units : null;
         CurrentName = currentName; PendingName = pendingName; DomainJoined = domainJoined;
         _rename = rename; _onContinue = onContinue;
         _unit = lastUnit ?? "";
@@ -55,8 +57,24 @@ public sealed partial class SessionSetupViewModel : ObservableObject
     public bool CanRename => !DomainJoined;
     public string NameHint => $"Ví dụ: PTH-KT-QLVBDH01. Nên dài tối đa {ComputerName.NetBiosLength} ký tự để không bị trùng tên khi chia sẻ qua mạng LAN.";
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(UnitPreview))] private string _unit;
-    public string UnitPreview => ComputerName.NormalizeUnit(Unit) is { Length: > 0 } u ? "Sẽ lưu là: " + u : "";
+    private readonly IReadOnlyList<string>? _units;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(UnitPreview), nameof(UnitWarning), nameof(UnitSuggestions), nameof(HasSuggestions))]
+    private string _unit;
+
+    /// <summary>The name that will be stored: the list's spelling when the unit is in the official list.</summary>
+    private string SavedUnit => UnitList.Match(_units, Unit) ?? ComputerName.NormalizeUnit(Unit);
+
+    public string UnitPreview => SavedUnit is not { Length: > 0 } u ? ""
+        : "Sẽ lưu là: " + u + (_units != null && UnitList.Match(_units, Unit) != null ? "  ✓ có trong danh sách đơn vị" : "");
+
+    /// <summary>Warns (never blocks) when an official unit list exists and the typed unit is not in it.</summary>
+    public string? UnitWarning => _units == null || SavedUnit.Length == 0 || UnitList.Match(_units, Unit) != null ? null
+        : $"⚠ “{SavedUnit}” chưa có trong danh sách đơn vị. Kiểm tra lại chính tả, hoặc báo quản trị thêm đơn vị mới. Vẫn có thể tiếp tục.";
+    public IReadOnlyList<string> UnitSuggestions => UnitWarning == null ? Array.Empty<string>() : UnitList.Suggest(_units, Unit);
+    public bool HasSuggestions => UnitSuggestions.Count > 0;
+
+    [RelayCommand] private void PickUnit(string unit) => Unit = unit;
 
     [ObservableProperty] private bool _wantRename;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(NameLengthText), nameof(NameTooLong))] private string _newName = "";
@@ -69,7 +87,7 @@ public sealed partial class SessionSetupViewModel : ObservableObject
     private void Continue()
     {
         Error = null;
-        var unit = ComputerName.NormalizeUnit(Unit);
+        var unit = SavedUnit;
         if (unit.Length == 0) { Error = "Nhập tên đơn vị"; return; }
         string? renamed = PendingName;
         if (WantRename && CanRename)

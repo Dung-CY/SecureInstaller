@@ -16,6 +16,10 @@
             <Setter Property="Margin" Value="0,0,6,0"/>
             <Setter Property="FontSize" Value="13"/>
         </Style>
+        <Style x:Key="CenterCell" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="4,0"/>
+        </Style>
         <Style x:Key="DangerOutline" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
             <Setter Property="Foreground" Value="{StaticResource DangerBrush}"/>
         </Style>
@@ -668,6 +672,60 @@
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>
+                </Grid>
+            </TabItem>
+
+            <!-- 8: Đơn vị (official unit list) -->
+            <TabItem Header="Đơn vị" Style="{StaticResource ReportTab}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="320"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid Grid.Column="0" Margin="0,0,20,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <DockPanel Grid.Row="0" Margin="0,0,0,12">
+                            <TextBlock DockPanel.Dock="Left" Text="Tìm đơn vị" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding UnitCountText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                            <TextBox Text="{Binding UnitSearch, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tìm đơn vị"
+                                     ToolTip="Tìm đơn vị"/>
+                        </DockPanel>
+                        <DataGrid Grid.Row="1" ItemsSource="{Binding UnitRows}" RowHeight="36" AutomationProperties.Name="Danh sách đơn vị">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="56" ElementStyle="{StaticResource CenterCell}"/>
+                                <DataGridTextColumn Header="Đơn vị" Binding="{Binding Name}" Width="*" ElementStyle="{StaticResource CenterCell}"/>
+                                <DataGridTemplateColumn Header="" Width="80">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Button Content="Xóa" Style="{StaticResource DangerOutline}" Padding="10,3" Margin="4,3"
+                                                    Command="{Binding DataContext.DeleteUnitCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                    CommandParameter="{Binding}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock Grid.Row="2" Text="{Binding UnitsMissingText}" TextWrapping="Wrap" Foreground="{StaticResource PendingBrush}"
+                                   FontSize="12" Margin="2,8,0,0" Visibility="{Binding UnitsMissingText, Converter={StaticResource NullToCollapsed}}"/>
+                    </Grid>
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="Thêm đơn vị" Style="{StaticResource FieldLabel}" FontSize="13" Margin="0,0,0,4"/>
+                        <TextBox Text="{Binding NewUnit, UpdateSourceTrigger=PropertyChanged}"/>
+                        <TextBlock Text="{Binding NewUnitPreview}" Foreground="{StaticResource AccentBrush}" FontSize="12" Margin="0,2,0,0"/>
+                        <Button Content="Thêm" Command="{Binding AddUnitCommand}" Padding="16,7" Margin="0,8,0,20" IsDefault="False"/>
+                        <Button Content="Nhập từ file mẫu (CSV)…" Command="{Binding ImportUnitsCommand}" Style="{StaticResource SecondaryButton}"
+                                Padding="14,7" Margin="0,0,0,4"/>
+                        <TextBlock Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,12"
+                                   Text="File mẫu mau-don-vi.xlsx (cột STT, Đơn vị) cạnh phần mềm — điền rồi lưu thành CSV. Đơn vị trùng được bỏ qua."/>
+                        <Button Content="Xuất danh sách (CSV)…" Command="{Binding ExportUnitsCommand}" Style="{StaticResource SecondaryButton}"
+                                Padding="14,7" Margin="0,0,0,16"/>
+                        <TextBlock Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap"
+                                   Text="Khi có danh sách, đơn vị nhập ở màn hình &quot;Thông tin máy cài đặt&quot; và Sổ sửa chữa được so với danh sách; đơn vị chưa có sẽ bị cảnh báo (không chặn). Danh sách trống: không kiểm tra."/>
+                    </StackPanel>
                 </Grid>
             </TabItem>
         </TabControl>

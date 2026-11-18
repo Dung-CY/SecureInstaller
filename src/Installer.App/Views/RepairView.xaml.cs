@@ -25,10 +25,38 @@ public partial class RepairView : UserControl
         }
     }
 
-    private void SearchBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) => Vm?.OpenDropCommand.Execute(null);
+    /// <summary>Unit box: Enter takes the first matching unit, Esc closes the list.</summary>
+    private void UnitBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (Vm is not { } vm) return;
+        if (e.Key == Key.Enter) { vm.AcceptUnitCommand.Execute(null); e.Handled = true; }
+        else if (e.Key == Key.Escape) { vm.IsUnitDropOpen = false; e.Handled = true; }
+    }
+
+    private void UnitBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        Vm?.CloseDropCommand.Execute(null);
+        Vm?.OpenUnitDropCommand.Execute(null);
+    }
+
+    private void UnitList_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        for (var d = e.OriginalSource as DependencyObject; d != null && d != UnitList; d = VisualTreeHelper.GetParent(d))
+            if (d is ListBoxItem { DataContext: string unit }) { Vm?.PickUnitCommand.Execute(unit); return; }
+    }
+
+    private void SearchBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (Vm != null) Vm.IsUnitDropOpen = false;
+        Vm?.OpenDropCommand.Execute(null);
+    }
 
     /// <summary>Moving into the form below closes the drop-down.</summary>
-    private void Form_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) => Vm?.CloseDropCommand.Execute(null);
+    private void Form_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        Vm?.CloseDropCommand.Execute(null);
+        if (Vm != null) Vm.IsUnitDropOpen = false;
+    }
 
     private void HitList_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {

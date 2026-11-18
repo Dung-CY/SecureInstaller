@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Installer.Core.Errors;
+using Installer.Core.Platform;
 using Installer.Core.Scanning;
 
 namespace Installer.App.ViewModels;
@@ -12,14 +13,64 @@ public sealed record IdCell(string Label, string Value, bool Missing);
 /// <summary>A machine in the search drop-down: title (đơn vị · tên máy), a badge (completeness, repairs) and the 3 identifiers.</summary>
 public sealed record MachineHit(SystemMachine Machine, string Title, string Badge, IdCell Serial, IdCell Mac, IdCell Disk, bool IsThisMachine);
 
-/// <summary>One repair as a grid row; Over = took (or is taking) more than 3 days.</summary>
-public sealed record RepairRow(RepairRecord Record, string Unit, string Host, string IdsText, string Reason, string Receiver,
-    string Repairer, string Phone, string RepairerPhone, string Note, string In, string Out, string DaysText, bool Over);
+/// <summary>One repair as a grid row; Over = took (or is taking) more than 3 days; IsChecked = ticked for a batch action.</summary>
+public sealed partial class RepairRow : ObservableObject
+{
+    private readonly Action? _onChecked;
+    public RepairRow(RepairRecord record, int stt, string unit, string host, string idsText, string repairerPhone,
+        string inText, string outText, string daysText, bool over, Action? onChecked = null)
+    {
+        Record = record; Stt = stt; Unit = unit; Host = host; IdsText = idsText; RepairerPhone = repairerPhone;
+        In = inText; Out = outText; DaysText = daysText; Over = over; _onChecked = onChecked;
+    }
+    public RepairRecord Record { get; }
+    public int Stt { get; }
+    public string Unit { get; }
+    public string Host { get; }
+    public string IdsText { get; }
+    public string Reason => Record.Reason;
+    public string Receiver => Record.Receiver;
+    public string Repairer => Record.Repairer ?? "";
+    public string Phone => Record.Phone ?? "";
+    public string RepairerPhone { get; }
+    public string Note => Record.Note ?? "";
+    public string In { get; }
+    public string Out { get; }
+    public string DaysText { get; }
+    public bool Over { get; }
+    [ObservableProperty] private bool _isChecked;
+    partial void OnIsCheckedChanged(bool value) => _onChecked?.Invoke();
+}
+
+/// <summary>A machine on the intake form: picked from Dữ liệu tổng, or typed by hand; each has its own repair reason.</summary>
+public sealed partial class IntakeCard : ObservableObject
+{
+    private readonly Action<IntakeCard> _remove;
+    public IntakeCard(SystemMachine? machine, string title, string idsText, string historyText, Action<IntakeCard> remove)
+    {
+        Machine = machine; Title = title; IdsText = idsText; HistoryText = historyText; _remove = remove;
+    }
+    /// <summary>Null for a machine typed by hand.</summary>
+    public SystemMachine? Machine { get; }
+    public bool IsManual => Machine is null;
+    public bool IsKnown => Machine is not null;
+    public string Title { get; }
+    public string IdsText { get; }
+    public string HistoryText { get; }
+    [ObservableProperty] private string _reason = "";
+    [ObservableProperty] private string _manualHost = "";
+    [ObservableProperty] private string _manualSerial = "";
+    [ObservableProperty] private string _manualMac = "";
+    [ObservableProperty] private string _manualDisk = "";
+    public string ManualIds => MachineIds.Join(ManualSerial, ManualMac, ManualDisk);
+    [RelayCommand] private void Remove() => _remove(this);
+}
 
 /// <summary>
-/// "Sổ sửa chữa máy": one screen with the intake form (search Dữ liệu tổng in one box, or type a machine by hand) on the
-/// left and the overview of open repairs on the right; "Lịch sử sửa chữa" opens a box to look up and export every repair.
-/// Any account except a guest can use it; the logged-in account is recorded as the receiver.
+/// "Sổ sửa chữa máy": one screen with the intake form on the left — the unit, shared info ("Thông tin"), then one or more
+/// machines (searched in Dữ liệu tổng, or typed by hand), each with its own reason — and the overview of repairs on the
+/// right, where ticked rows are completed or deleted together; "Lịch sử sửa chữa" opens a box to look up and export every
+/// repair. Any account except a guest can use it; the logged-in account is recorded as the receiver.
 /// </summary>
 public partial class RepairViewModel : ObservableObject
 {
@@ -33,15 +84,19 @@ public partial class RepairViewModel : ObservableObject
     private readonly Func<string, string?> _pickSaveAs;
     private readonly Func<string, bool> _confirm;
     private readonly Action _onBack;
+    private readonly IReadOnlyList<string>? _units;
     private List<SystemMachine> _master = new();
     private List<RepairRecord> _records = new();
     private bool _settingSearch;
 
+    /// <param name="units">The official unit list (Catalog.Units); empty or null = no check, units come from the data.</param>
     public RepairViewModel(string masterPath, string repairPath, string receiver, SystemMachine? thisMachine,
-        Func<DateTime> today, Func<string, string?> pickSaveAs, Func<string, bool> confirm, Action onBack)
+        Func<DateTime> today, Func<string, string?> pickSaveAs, Func<string, bool> confirm, Action onBack,
+        IReadOnlyList<string>? units = null)
     {
         _masterPath = masterPath; _repairPath = repairPath; _thisMachine = thisMachine; _today = today;
         _pickSaveAs = pickSaveAs; _confirm = confirm; _onBack = onBack;
+        _units = units is { Count: > 0 } ? units : null;
         Receiver = receiver;
         var t = Today;
         _receivedDate = t; _returnDate = t; _historyFrom = t.AddMonths(-3); _historyTo = t;
@@ -65,9 +120,9 @@ public partial class RepairViewModel : ObservableObject
         UnitOptions = new[] { AllUnits }.Concat(_records.Select(r => r.Unit).Concat(_master.Select(m => m.Unit))
             .OfType<string>().Where(u => u.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(u => u)).ToList();
         OnPropertyChanged(nameof(UnitOptions));
+        RefreshUnitChoices();
         RefreshOverview();
         if (IsHistoryOpen) RefreshHistory();
-        if (Selected is not null) RaiseSelected();
     }
 
     static string Or(string? v, string fallback) => string.IsNullOrWhiteSpace(v) ? fallback : v;
@@ -75,6 +130,44 @@ public partial class RepairViewModel : ObservableObject
     static string Title(SystemMachine m) => $"{Or(m.Unit, "(chưa có đơn vị)")} · {Or(m.Hostname, "(chưa có tên máy)")}";
     static IdCell Cell(string label, string v) => new(label, v.Length == 0 ? "chưa có" : v, v.Length == 0);
     int RepairCount(string ids) => _records.Count(r => MachineSystemCompare.SameMachine(r.Ids, ids));
+
+    // ---------- Unit picker: the official list when there is one, else the units already used; typing filters it ----------
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(UnitWarning))] private string _intakeUnit = "";
+    public List<string> UnitChoices { get; private set; } = new();
+    [ObservableProperty] private bool _isUnitDropOpen;
+    private bool _settingUnit;
+    partial void OnIntakeUnitChanged(string value)
+    {
+        RefreshUnitChoices();
+        if (!_settingUnit) IsUnitDropOpen = UnitChoices.Count > 0 && !UnitChoices.Contains(value.Trim(), StringComparer.OrdinalIgnoreCase);
+    }
+
+    private void SetUnit(string unit) { _settingUnit = true; IntakeUnit = unit; _settingUnit = false; }
+
+    [RelayCommand]
+    private void PickUnit(string? unit)
+    {
+        if (unit is { Length: > 0 }) SetUnit(unit);
+        IsUnitDropOpen = false;
+    }
+
+    /// <summary>Enter in the unit box: take the first match.</summary>
+    [RelayCommand] private void AcceptUnit() => PickUnit(IsUnitDropOpen ? UnitChoices.FirstOrDefault() : null);
+    [RelayCommand] private void OpenUnitDrop() { if (!IsEditing) { RefreshUnitChoices(); IsUnitDropOpen = UnitChoices.Count > 0; } }
+
+    private void RefreshUnitChoices()
+    {
+        var all = _units?.ToList() ?? UnitOptions.Skip(1).ToList();
+        var q = IntakeUnit.Trim();
+        UnitChoices = all.Where(u => q.Length == 0 || u.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+        OnPropertyChanged(nameof(UnitChoices));
+    }
+
+    private string SavedUnit => UnitList.Match(_units, IntakeUnit) ?? ComputerName.NormalizeUnit(IntakeUnit);
+
+    /// <summary>Warns (never blocks) when an official unit list exists and the unit is not in it.</summary>
+    public string? UnitWarning => _units == null || SavedUnit.Length == 0 || UnitList.Match(_units, IntakeUnit) != null ? null
+        : $"⚠ “{SavedUnit}” chưa có trong danh sách đơn vị — kiểm tra lại, hoặc báo quản trị thêm.";
 
     // ---------- Search: one box, a live drop-down, keyboard ↑ ↓ Enter Esc ----------
     [ObservableProperty] private string _searchText = "";
@@ -86,7 +179,6 @@ public partial class RepairViewModel : ObservableObject
     partial void OnSearchTextChanged(string value)
     {
         if (_settingSearch) return;
-        Selected = null;
         RefreshHits();
         IsDropOpen = true;
     }
@@ -122,7 +214,7 @@ public partial class RepairViewModel : ObservableObject
     }
 
     [RelayCommand] private void Search() { RefreshHits(); IsDropOpen = true; }
-    [RelayCommand] private void OpenDrop() { if (Selected is null && !ManualMode) { RefreshHits(); IsDropOpen = true; } }
+    [RelayCommand] private void OpenDrop() { if (!IsEditing) { RefreshHits(); IsDropOpen = true; } }
     [RelayCommand] private void CloseDrop() => IsDropOpen = false;
 
     [RelayCommand]
@@ -133,7 +225,7 @@ public partial class RepairViewModel : ObservableObject
         Highlighted = Hits[Math.Clamp(i + delta, 0, Hits.Count - 1)];
     }
 
-    /// <summary>Enter: take the highlighted machine; with no match, start typing it by hand; with the list closed, search.</summary>
+    /// <summary>Enter: add the highlighted machine; with no match, add it typed by hand; with the list closed, search.</summary>
     [RelayCommand]
     private void Accept()
     {
@@ -142,103 +234,109 @@ public partial class RepairViewModel : ObservableObject
         else if (SearchText.Trim().Length > 0) StartManual();
     }
 
+    /// <summary>Adds the machine to "Máy tiếp nhận"; the first machine also fills an empty unit.</summary>
     [RelayCommand]
     private void Pick(MachineHit? h)
     {
-        if (h is null) return;
-        ManualMode = false;
-        Selected = h.Machine;
-        SetSearch(Title(h.Machine));
+        if (h is null || IsEditing) return;
+        Error = null;
         IsDropOpen = false;
+        SetSearch("");
+        var m = h.Machine;
+        if (Cards.Any(c => c.Machine is { } x && MachineSystemCompare.SameMachine(x.Ids, m.Ids))) { Error = $"Máy {Title(m)} đã có trong phiếu"; return; }
+        if (IntakeUnit.Trim().Length == 0 && m.Unit is { Length: > 0 } u) SetUnit(UnitList.Match(_units, u) ?? u);
+        AddCard(new IntakeCard(m, Title(m), IdsText(m.Ids), HistoryText(m.Ids), RemoveCard));
     }
 
+    /// <summary>A machine not in Dữ liệu tổng: a blank card (what was typed in the search box is kept).</summary>
     [RelayCommand]
     private void StartManual()
     {
+        if (IsEditing) return;
         var q = SearchText.Trim();
-        ManualMode = true; Selected = null; IsDropOpen = false;
-        ManualUnit = ""; ManualHost = ""; ManualSerial = ""; ManualMac = ""; ManualDisk = "";
-        if (MachineIds.Parse(q).Mac.Length > 0) ManualMac = q; else ManualHost = q;   // keep what was typed
+        IsDropOpen = false; SetSearch("");
+        var card = new IntakeCard(null, "Máy nhập bằng tay", "", "", RemoveCard);
+        if (MachineIds.Parse(q).Mac.Length > 0) card.ManualMac = q; else card.ManualHost = q;
+        AddCard(card);
     }
 
-    [RelayCommand] private void CancelManual() => ManualMode = false;
-
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSelected))] private SystemMachine? _selected;
-    public bool HasSelected => Selected is not null;
-    public string SelectedTitle => Selected is { } m ? Title(m) : "";
-    public string SelectedIdsText
+    private static string IdsText(string ids)
     {
-        get
-        {
-            if (Selected is null) return "";
-            var p = MachineIds.Parse(Selected.Ids);
-            static string V(string v) => v.Length == 0 ? "chưa có" : v;
-            return $"Seri {V(p.Serial)} · MAC {V(p.Mac)} · Ổ {V(p.Disk)}";
-        }
-    }
-    public string SelectedHistoryText
-    {
-        get
-        {
-            if (Selected is null) return "";
-            var mine = _records.Where(r => MachineSystemCompare.SameMachine(r.Ids, Selected.Ids)).ToList();
-            return mine.Count == 0 ? "Chưa sửa lần nào"
-                : $"Đã sửa {mine.Count} lần · gần nhất {mine.Max(r => r.Received):dd/MM/yyyy}";
-        }
-    }
-    partial void OnSelectedChanged(SystemMachine? value) => RaiseSelected();
-    private void RaiseSelected()
-    {
-        OnPropertyChanged(nameof(SelectedTitle)); OnPropertyChanged(nameof(SelectedIdsText)); OnPropertyChanged(nameof(SelectedHistoryText));
+        var p = MachineIds.Parse(ids);
+        static string V(string v) => v.Length == 0 ? "chưa có" : v;
+        return $"Seri {V(p.Serial)} · MAC {V(p.Mac)} · Ổ {V(p.Disk)}";
     }
 
-    [ObservableProperty] private bool _manualMode;
-    [ObservableProperty] private string _manualUnit = "";
-    [ObservableProperty] private string _manualHost = "";
-    [ObservableProperty] private string _manualSerial = "";
-    [ObservableProperty] private string _manualMac = "";
-    [ObservableProperty] private string _manualDisk = "";
+    private string HistoryText(string ids)
+    {
+        var mine = _records.Where(r => MachineSystemCompare.SameMachine(r.Ids, ids)).ToList();
+        return mine.Count == 0 ? "Chưa sửa lần nào" : $"Đã sửa {mine.Count} lần · gần nhất {mine.Max(r => r.Received):dd/MM/yyyy}";
+    }
 
     // ---------- Intake / edit form ----------
+    public ObservableCollection<IntakeCard> Cards { get; } = new();
+    public string CardsHeader => $"Máy tiếp nhận ({Cards.Count})";
+    public bool NoCards => Cards.Count == 0;
+    public string SaveLabel => IsEditing ? "Lưu thay đổi" : Cards.Count > 1 ? $"Lưu tiếp nhận ({Cards.Count} máy)" : "Lưu tiếp nhận";
+    private void AddCard(IntakeCard c) { Cards.Add(c); RaiseCards(); }
+    private void RemoveCard(IntakeCard c) { Cards.Remove(c); RaiseCards(); }
+    private void RaiseCards() { OnPropertyChanged(nameof(CardsHeader)); OnPropertyChanged(nameof(SaveLabel)); OnPropertyChanged(nameof(NoCards)); }
+
     [ObservableProperty] private DateTime? _receivedDate;
-    [ObservableProperty] private string _reason = "";
     [ObservableProperty] private string _repairer = "";
     [ObservableProperty] private string _phone = "";
     [ObservableProperty] private string _note = "";
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsEditing), nameof(FormTitle), nameof(SaveLabel))] private RepairRecord? _editing;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsEditing), nameof(FormTitle), nameof(SaveLabel), nameof(CanAddMachines))]
+    private RepairRecord? _editing;
     public bool IsEditing => Editing is not null;
+    public bool CanAddMachines => !IsEditing;
     public string FormTitle => IsEditing ? "Sửa lần sửa chữa" : "Tiếp nhận sửa chữa";
-    public string SaveLabel => IsEditing ? "Lưu thay đổi" : "Lưu tiếp nhận";
 
+    /// <summary>One RepairRecord per machine, all with the unit and shared info of the form.</summary>
     [RelayCommand]
     private void SaveIntake()
     {
         Error = null; Status = null;
-        SystemMachine? m;
-        if (ManualMode)
-        {
-            var ids = MachineIds.Join(ManualSerial, ManualMac, ManualDisk);
-            if (MachineIds.Parse(ids) is { Serial: "", Mac: "", Disk: "" }) { Error = "Nhập ít nhất 1 trong 3 thông số (seri máy, MAC vật lý, seri ổ cứng)"; return; }
-            if (MasterStore.Read(_masterPath).FirstOrDefault(x => MachineSystemCompare.SameMachine(x.Ids, ids)) is { } dup)
-            { Error = $"Máy này đã có trong Dữ liệu tổng: {Title(dup)} — tìm và chọn máy đó trong danh sách."; return; }
-            m = new SystemMachine(Opt(ManualUnit), Opt(ManualHost), ids);
-        }
-        else m = Selected;
-        if (m is null) { Error = "Chọn máy trong danh sách, hoặc chọn \"Không thấy máy? Nhập bằng tay\""; return; }
-        if (string.IsNullOrWhiteSpace(Reason)) { Error = "Nhập lý do sửa chữa"; return; }
+        var unit = SavedUnit;
+        if (unit.Length == 0) { Error = "Chọn đơn vị"; return; }
         if (ReceivedDate is not { } received) { Error = "Chọn ngày nhận"; return; }
         if (received.Date > Today) { Error = "Ngày nhận không được sau hôm nay"; return; }
         if (Editing?.Returned is { } back && back.Date < received.Date) { Error = "Ngày nhận không được sau ngày trả"; return; }
+        if (Cards.Count == 0) { Error = "Thêm ít nhất 1 máy: tìm trong ô tìm máy, hoặc \"Nhập bằng tay\""; return; }
+
+        List<SystemMachine> master;
+        try { master = MasterStore.Read(_masterPath); }
+        catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
+        var machines = new List<(IntakeCard Card, SystemMachine M)>();
+        foreach (var c in Cards)
+        {
+            SystemMachine m;
+            if (c.Machine is { } known) m = known with { Unit = unit };
+            else
+            {
+                var ids = c.ManualIds;
+                if (MachineIds.Parse(ids) is { Serial: "", Mac: "", Disk: "" })
+                { Error = "Máy nhập bằng tay: nhập ít nhất 1 trong 3 thông số (seri máy, MAC vật lý, seri ổ cứng)"; return; }
+                if (master.FirstOrDefault(x => MachineSystemCompare.SameMachine(x.Ids, ids)) is { } dup)
+                { Error = $"Máy này đã có trong Dữ liệu tổng: {Title(dup)} — tìm và thêm máy đó trong ô tìm máy."; return; }
+                m = new SystemMachine(unit, Opt(c.ManualHost), ids);
+            }
+            if (machines.Any(x => MachineSystemCompare.SameMachine(x.M.Ids, m.Ids))) { Error = $"Máy {Title(m)} bị nhập 2 lần"; return; }
+            if (string.IsNullOrWhiteSpace(c.Reason)) { Error = $"Nhập lý do sửa chữa cho máy {Title(m)}"; return; }
+            machines.Add((c, m));
+        }
         try
         {
-            // A machine typed by hand (or "this machine" when it was never scanned) joins Dữ liệu tổng.
-            var master = MasterStore.Read(_masterPath);
-            if (!master.Any(x => MachineSystemCompare.SameMachine(x.Ids, m.Ids))) { master.Add(m); MasterStore.SaveMaster(_masterPath, master); }
-            RepairStore.Upsert(_repairPath, new RepairRecord(Editing?.Id ?? Guid.NewGuid().ToString("N"), m.Unit, m.Hostname, m.Ids,
-                received.Date, Editing?.Receiver ?? Receiver, Reason.Trim(), Opt(Repairer), Opt(Phone), Opt(Note), Editing?.Returned));
+            // Machines typed by hand (or "this machine" when it was never scanned) join Dữ liệu tổng.
+            var added = machines.Select(x => x.M).Where(m => !master.Any(y => MachineSystemCompare.SameMachine(y.Ids, m.Ids))).ToList();
+            if (added.Count > 0) { master.AddRange(added); MasterStore.SaveMaster(_masterPath, master); }
+            foreach (var (c, m) in machines)
+                RepairStore.Upsert(_repairPath, new RepairRecord(Editing?.Id ?? Guid.NewGuid().ToString("N"), unit, m.Hostname, m.Ids,
+                    received.Date, Editing?.Receiver ?? Receiver, c.Reason.Trim(), Opt(Repairer), Opt(Phone), Opt(Note), Editing?.Returned));
         }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
-        Status = IsEditing ? $"Đã lưu thay đổi cho máy {Title(m)}" : $"Đã tiếp nhận máy {Title(m)}";
+        Status = IsEditing ? $"Đã lưu thay đổi cho máy {Title(machines[0].M)}"
+            : machines.Count == 1 ? $"Đã tiếp nhận máy {Title(machines[0].M)}" : $"Đã tiếp nhận {machines.Count} máy của {unit}";
         ClearForm();
         Reload();
     }
@@ -247,8 +345,9 @@ public partial class RepairViewModel : ObservableObject
 
     private void ClearForm()
     {
-        Editing = null; Reason = ""; Repairer = ""; Phone = ""; Note = ""; ReceivedDate = Today;
-        ManualMode = false; Selected = null; IsDropOpen = false; SetSearch("");
+        Editing = null; Repairer = ""; Phone = ""; Note = ""; ReceivedDate = Today; SetUnit(""); IsUnitDropOpen = false;
+        Cards.Clear(); RaiseCards();
+        IsDropOpen = false; SetSearch("");
     }
 
     // ---------- Overview (right) ----------
@@ -258,16 +357,47 @@ public partial class RepairViewModel : ObservableObject
     partial void OnUnitFilterChanged(string value) => RefreshOverview();
 
     public List<RepairRow> Rows { get; private set; } = new();
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(SelectedRowText))]
-    [NotifyCanExecuteChangedFor(nameof(CompleteCommand), nameof(EditRowCommand), nameof(DeleteRowCommand))]
-    private RepairRow? _selectedRow;
+    [ObservableProperty] private RepairRow? _selectedRow;
+    partial void OnSelectedRowChanged(RepairRow? value) => RaiseTargets();
     [ObservableProperty] private DateTime? _returnDate;
-    public string SelectedRowText => SelectedRow is { } r ? $"Đang chọn: {Or(r.Record.Hostname, r.Unit)}" : "Chọn một dòng để hoàn thành, sửa hoặc xóa";
     public string OverText { get; private set; } = "";
     public string OngoingText { get; private set; } = "";
     public string DoneMonthText { get; private set; } = "";
 
-    private RepairRow Row(RepairRecord r)
+    /// <summary>What the buttons act on: the ticked rows, else the highlighted row.</summary>
+    private List<RepairRow> Targets => Rows.Where(r => r.IsChecked).ToList() is { Count: > 0 } t ? t
+        : SelectedRow is { } s ? new() { s } : new();
+
+    public string SelectedRowText => Targets switch
+    {
+        { Count: 0 } => "Tích chọn máy (hoặc chọn một dòng) để hoàn thành, sửa hoặc xóa",
+        [var one] => $"Đang chọn: {Or(one.Record.Hostname, one.Unit)}",
+        var t => $"Đang chọn {t.Count} máy",
+    };
+    public string CompleteLabel => Targets.Count(r => !r.Record.Done) is var n and > 1 ? $"Hoàn thành {n} máy" : "Hoàn thành / trả máy";
+
+    /// <summary>Header box: ticks or clears every row shown (null = some ticked).</summary>
+    public bool? AllChecked
+    {
+        get => Rows.Count == 0 || Rows.All(r => !r.IsChecked) ? false : Rows.All(r => r.IsChecked) ? true : null;
+        set
+        {
+            _bulk = true;
+            foreach (var r in Rows) r.IsChecked = value == true;
+            _bulk = false;
+            RaiseTargets();
+        }
+    }
+    private bool _bulk;
+
+    private void RaiseTargets()
+    {
+        if (_bulk) return;
+        OnPropertyChanged(nameof(SelectedRowText)); OnPropertyChanged(nameof(CompleteLabel)); OnPropertyChanged(nameof(AllChecked));
+        CompleteCommand.NotifyCanExecuteChanged(); EditRowCommand.NotifyCanExecuteChanged(); DeleteRowCommand.NotifyCanExecuteChanged();
+    }
+
+    private RepairRow Row(RepairRecord r, int index)
     {
         var today = Today;
         var d = r.Days(today);
@@ -275,10 +405,9 @@ public partial class RepairViewModel : ObservableObject
         var days = r.Done ? (d == 0 ? "Xong · trong ngày" : $"Xong · {d} ngày") : (d == 0 ? "Đang sửa · hôm nay" : $"Đang sửa · {d} ngày");
         var p = MachineIds.Parse(r.Ids);
         static string V(string v) => v.Length == 0 ? "chưa có" : v;
-        return new RepairRow(r, r.Unit ?? "", Or(r.Hostname, "(chưa có tên máy)"), $"{V(p.Serial)} | {V(p.Mac)} | {V(p.Disk)}",
-            r.Reason, r.Receiver, r.Repairer ?? "", r.Phone ?? "",
-            string.Join(" · ", new[] { r.Repairer, r.Phone }.Where(x => !string.IsNullOrWhiteSpace(x))), r.Note ?? "",
-            r.Received.ToString("dd/MM/yyyy"), r.Returned?.ToString("dd/MM/yyyy") ?? "—", (over ? "⚠ " : "") + days, over);
+        return new RepairRow(r, index + 1, r.Unit ?? "", Or(r.Hostname, "(chưa có tên máy)"), $"{V(p.Serial)} | {V(p.Mac)} | {V(p.Disk)}",
+            string.Join(" · ", new[] { r.Repairer, r.Phone }.Where(x => !string.IsNullOrWhiteSpace(x))),
+            r.Received.ToString("dd/MM/yyyy"), r.Returned?.ToString("dd/MM/yyyy") ?? "—", (over ? "⚠ " : "") + days, over, RaiseTargets);
     }
 
     private static bool StatusOk(RepairRecord r, string filter) => filter switch
@@ -300,51 +429,63 @@ public partial class RepairViewModel : ObservableObject
         DoneMonthText = $"Xong tháng này: {_records.Count(r => r.Returned is { } x && x.Year == today.Year && x.Month == today.Month)}";
         SelectedRow = null;
         OnPropertyChanged(nameof(Rows)); OnPropertyChanged(nameof(OverText)); OnPropertyChanged(nameof(OngoingText)); OnPropertyChanged(nameof(DoneMonthText));
+        RaiseTargets();
     }
 
-    private bool CanComplete() => SelectedRow is { Record.Done: false };
-    private bool HasRow() => SelectedRow is not null;
+    private bool CanComplete() => Targets.Any(r => !r.Record.Done);
+    private bool OneRow() => Targets.Count == 1;
+    private bool HasRow() => Targets.Count > 0;
 
+    /// <summary>Returns every selected machine still being repaired, all on the same date.</summary>
     [RelayCommand(CanExecute = nameof(CanComplete))]
     private void Complete()
     {
-        if (SelectedRow is not { } row) return;
+        var rows = Targets.Where(r => !r.Record.Done).ToList();
+        if (rows.Count == 0) return;
         Error = null; Status = null;
         if (ReturnDate is not { } back) { Error = "Chọn ngày trả"; return; }
-        if (back.Date < row.Record.Received.Date) { Error = "Ngày trả không được trước ngày nhận"; return; }
+        if (rows.FirstOrDefault(r => back.Date < r.Record.Received.Date) is { } early)
+        {
+            Error = rows.Count == 1 ? "Ngày trả không được trước ngày nhận"
+                : $"Ngày trả không được trước ngày nhận ({Or(early.Record.Hostname, early.Unit)} nhận {early.In})";
+            return;
+        }
         if (back.Date > Today) { Error = "Ngày trả không được sau hôm nay"; return; }
-        try { RepairStore.Upsert(_repairPath, row.Record with { Returned = back.Date }); }
-        catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
-        Status = $"Đã trả máy {Or(row.Record.Hostname, row.Unit)}";
+        try { foreach (var r in rows) RepairStore.Upsert(_repairPath, r.Record with { Returned = back.Date }); }
+        catch (Exception ex) { Error = ErrorText.ForUser(ex); Reload(); return; }
+        Status = rows.Count == 1 ? $"Đã trả máy {Or(rows[0].Record.Hostname, rows[0].Unit)}" : $"Đã trả {rows.Count} máy";
         ReturnDate = Today;
         Reload();
     }
 
-    /// <summary>Loads the selected repair into the form on the left to change it.</summary>
-    [RelayCommand(CanExecute = nameof(HasRow))]
+    /// <summary>Loads the one selected repair into the form on the left to change it.</summary>
+    [RelayCommand(CanExecute = nameof(OneRow))]
     private void EditRow()
     {
-        if (SelectedRow is not { } row) return;
+        if (Targets is not [var row]) return;
         var r = row.Record;
-        ManualMode = false;
+        ClearForm();
         Editing = r;
-        Selected = _master.FirstOrDefault(m => MachineSystemCompare.SameMachine(m.Ids, r.Ids)) ?? new SystemMachine(r.Unit, r.Hostname, r.Ids);
-        SetSearch(Title(Selected));
-        IsDropOpen = false;
-        ReceivedDate = r.Received; Reason = r.Reason; Repairer = r.Repairer ?? ""; Phone = r.Phone ?? ""; Note = r.Note ?? "";
+        var m = _master.FirstOrDefault(x => MachineSystemCompare.SameMachine(x.Ids, r.Ids)) ?? new SystemMachine(r.Unit, r.Hostname, r.Ids);
+        SetUnit(r.Unit ?? "");
+        AddCard(new IntakeCard(m, Title(m with { Unit = r.Unit }), IdsText(m.Ids), HistoryText(m.Ids), RemoveCard) { Reason = r.Reason });
+        ReceivedDate = r.Received; Repairer = r.Repairer ?? ""; Phone = r.Phone ?? ""; Note = r.Note ?? "";
     }
 
     [RelayCommand(CanExecute = nameof(HasRow))]
     private void DeleteRow()
     {
-        if (SelectedRow is not { } row) return;
-        var r = row.Record;
-        if (!_confirm($"Xóa lần sửa chữa của máy {Or(r.Hostname, row.Unit)} (nhận ngày {r.Received:dd/MM/yyyy})?")) return;
+        var rows = Targets;
+        if (rows.Count == 0) return;
+        var r0 = rows[0].Record;
+        var ask = rows.Count == 1 ? $"Xóa lần sửa chữa của máy {Or(r0.Hostname, rows[0].Unit)} (nhận ngày {r0.Received:dd/MM/yyyy})?"
+            : $"Xóa {rows.Count} lần sửa chữa đang chọn?";
+        if (!_confirm(ask)) return;
         Error = null;
-        try { RepairStore.Delete(_repairPath, r.Id); }
-        catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
-        if (Editing?.Id == r.Id) ClearForm();
-        Status = "Đã xóa lần sửa chữa";
+        try { foreach (var r in rows) RepairStore.Delete(_repairPath, r.Record.Id); }
+        catch (Exception ex) { Error = ErrorText.ForUser(ex); Reload(); return; }
+        if (Editing is { } e && rows.Any(r => r.Record.Id == e.Id)) ClearForm();
+        Status = rows.Count == 1 ? "Đã xóa lần sửa chữa" : $"Đã xóa {rows.Count} lần sửa chữa";
         Reload();
     }
 
@@ -382,7 +523,7 @@ public partial class RepairViewModel : ObservableObject
     private void RefreshHistory()
     {
         _historyRecords = _records.Where(HistoryMatch).OrderByDescending(r => r.Received).ThenBy(r => r.Id, StringComparer.Ordinal).ToList();
-        HistoryRows = _historyRecords.Select(Row).ToList();
+        HistoryRows = _historyRecords.Select((r, i) => Row(r, i)).ToList();
         HistoryCountText = $"Tìm thấy {HistoryRows.Count} lần sửa · gõ tìm theo máy, đơn vị, 3 thông số, lý do, người sửa, số điện thoại · Xuất CSV xuất đúng danh sách đang lọc";
         OnPropertyChanged(nameof(HistoryRows)); OnPropertyChanged(nameof(HistoryCountText));
     }

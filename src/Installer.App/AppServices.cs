@@ -70,6 +70,28 @@ public sealed class AppServices
         string? serial = null;
         try { serial = new HardwareScanner(new Wmi(), sys).BiosSerial(); } catch (Exception) { }
         var cached = cache.Load(serial, sys.Hostname);
+
+        // The auto-fixes run on every login; the setup screen only reports them when they changed something just now.
+        var bitLocker = session.Catalog.DisableBitLocker ? new BitLockerControl().DisableAll() : null;
+        var ipv6 = session.Catalog.DisableIpv6 ? new Ipv6Control().Disable() : null;
+        var changedNow = bitLocker is { TurnedOff.Count: > 0 } || ipv6 is { Disabled: true };
+        var units = session.Catalog.Units;
+        // "Thông tin máy cài đặt" is asked only the first time on this machine: afterwards the stored unit is reused,
+        // unless it is no longer in the official unit list.
+        var knownUnit = cached?.Unit is { Length: > 0 } u ? (units is { Count: > 0 } ? UnitList.Match(units, u) : u) : null;
+        if (cached != null && knownUnit != null && !changedNow)
+        {
+            _info = new SessionInfo(knownUnit, ComputerName.PendingName());
+            EnterInstall(session, cached with { Unit = knownUnit });
+            return;
+        }
+        ShowSetup(session, cache, cached, serial, bitLocker, ipv6);
+    }
+
+    /// <summary>"Thông tin máy cài đặt": after the first login on a machine, or from "Đổi đơn vị" on the main screen.</summary>
+    private void ShowSetup(VaultSession session, LastScanCache cache, ScanReport? cached, string? serial, BitLockerResult? bitLocker = null, Ipv6Result? ipv6 = null)
+    {
+        var sys = new SystemInfo();
         Main.NavigateTo(new SessionSetupViewModel(sys.Hostname, ComputerName.PendingName(), sys.IsDomainJoined, cached?.Unit,
             name =>
             {
@@ -86,8 +108,9 @@ public sealed class AppServices
                 if (cached.Unit != info.Unit) { LogScan(session, report); cache.Save(report); }
                 EnterInstall(session, report);
             },
-            session.Catalog.DisableBitLocker ? () => new BitLockerControl().DisableAll() : null,
-            session.Catalog.DisableIpv6 ? () => new Ipv6Control().Disable() : null));
+            bitLocker is { } b ? () => b : null,
+            ipv6 is { } i ? () => i : null,
+            session.Catalog.Units));
     }
 
     private SessionInfo? _info;
@@ -179,7 +202,8 @@ public sealed class AppServices
             session.IsAdmin ? () => ShowAdmin(session, report) : null,
             MachineText(report),
             () => Scan(session, new LastScanCache(session.Store.Meta.VaultId, session.VaultKey)),
-            session.IsGuest ? null : () => ShowRepair(session, report)));
+            session.IsGuest ? null : () => ShowRepair(session, report),
+            () => ShowSetup(session, new LastScanCache(session.Store.Meta.VaultId, session.VaultKey), report, report.Hardware.BiosSerial)));
     }
 
     /// <summary>Sổ sửa chữa máy: files next to the exe (central when run from the server share); this machine is offered first.</summary>
@@ -188,7 +212,8 @@ public sealed class AppServices
         var hw = report.Hardware;
         var me = new SystemMachine(_info?.Unit ?? report.Unit, hw.Hostname, MachineSystemCompare.PositionalIds(hw));
         Main.NavigateTo(new RepairViewModel(Path.Combine(_root, MasterStore.FileName), Path.Combine(_root, RepairStore.FileName),
-            session.Username, me, () => DateTime.Today, PickSaveAs, ConfirmYesNo, () => ShowPackages(session, report)));
+            session.Username, me, () => DateTime.Today, PickSaveAs, ConfirmYesNo, () => ShowPackages(session, report),
+            session.Catalog.Units));
     }
 
     private void ShowAdmin(VaultSession session, ScanReport report)

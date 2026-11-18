@@ -869,4 +869,37 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         Assert.False(VaultStore.Open(s.Store.Root).GuestEnabled);
         Assert.False(Make(Login()).GuestEnabled);   // a fresh admin screen reads the switch from vault.meta
     }
+
+    [Fact]
+    public void Unit_tab_adds_normalised_imports_exports_and_deletes_only_after_confirming()
+    {
+        var csv = Path.Combine(_tmp, "don-vi.csv");
+        File.WriteAllText(csv, "STT,Đơn vị\r\n1,ketoan\r\n2,Văn thư\r\n3,\r\n", new UTF8Encoding(true));
+        string? saved = null;
+        var answer = false;
+        var vm = new AdminViewModel(Login(), _logs, _fallback, () => null, () => null, _ => answer, () => { },
+            pickFile: () => csv, pickSaveAs: _ => saved = Path.Combine(_tmp, "dv-out.csv"));
+        vm.NewUnit = "lâm thao";
+        Assert.Equal("Sẽ lưu là: LamThao", vm.NewUnitPreview);
+        vm.AddUnitCommand.Execute(null);
+        vm.NewUnit = "LAMTHAO";
+        vm.AddUnitCommand.Execute(null);
+        Assert.Equal("Đơn vị LamThao đã có trong danh sách", vm.Error);
+
+        vm.ImportUnitsCommand.Execute(null);
+        Assert.Equal(new[] { "Ketoan", "LamThao", "VanThu" }, vm.AllUnits);
+        Assert.Equal("Đã nhập 2 đơn vị (2 đơn vị mới)", vm.Status);
+        Assert.Equal(new[] { "Ketoan", "LamThao", "VanThu" }, VaultStore.Open(_root).Unlock("admin", "pw-1234", T0).Catalog.Units);
+
+        vm.UnitSearch = "thu";
+        Assert.Equal("VanThu", Assert.Single(vm.UnitRows).Name);
+        vm.DeleteUnitCommand.Execute(vm.UnitRows[0]);          // "No"
+        Assert.Equal(3, vm.AllUnits.Count);
+        answer = true;
+        vm.DeleteUnitCommand.Execute(vm.UnitRows[0]);
+        Assert.Equal(new[] { "Ketoan", "LamThao" }, vm.AllUnits);
+
+        vm.ExportUnitsCommand.Execute(null);
+        Assert.Equal(new[] { "STT,Đơn vị", "1,Ketoan", "2,LamThao" }, File.ReadAllLines(saved!));
+    }
 }

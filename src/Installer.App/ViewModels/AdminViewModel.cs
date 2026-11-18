@@ -874,4 +874,78 @@ public partial class AdminViewModel : ObservableObject
         }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); }
     }
+
+    // ---------- Đơn vị: the official unit list (Catalog.Units) ----------
+    public IReadOnlyList<string> AllUnits => _session.Catalog.Units ?? new List<string>();
+    public IReadOnlyList<UnitRow> UnitRows => AllUnits
+        .Where(u => UnitSearch.Trim().Length == 0 || u.Contains(UnitSearch.Trim(), StringComparison.OrdinalIgnoreCase))
+        .Select((u, i) => new UnitRow(i + 1, u)).ToList();
+    public string UnitCountText => $"{AllUnits.Count} đơn vị";
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(UnitRows))] private string _unitSearch = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(NewUnitPreview))] private string _newUnit = "";
+    public string NewUnitPreview => Installer.Core.Platform.ComputerName.NormalizeUnit(NewUnit) is { Length: > 0 } u ? "Sẽ lưu là: " + u : "";
+
+    /// <summary>Units used in Dữ liệu tổng that are not in the list (only when a list exists).</summary>
+    public string? UnitsMissingText
+    {
+        get
+        {
+            if (AllUnits.Count == 0 || _masterDir is null) return null;
+            var missing = MasterStore.Read(MasterPath).Select(m => m.Unit).Where(u => !string.IsNullOrWhiteSpace(u))
+                .Where(u => UnitList.Match(AllUnits, u) is null).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(u => u).ToList();
+            return missing.Count == 0 ? null : $"⚠ Có trong Dữ liệu tổng nhưng chưa có trong danh sách: {string.Join(", ", missing)}";
+        }
+    }
+
+    private void SaveUnits(List<string> units, string status)
+    {
+        Error = null; Status = null;
+        try { Admin.UpdateUnits(units); Status = status; }
+        catch (Exception ex) { Error = ErrorText.ForUser(ex); }
+        OnPropertyChanged(nameof(AllUnits)); OnPropertyChanged(nameof(UnitRows));
+        OnPropertyChanged(nameof(UnitCountText)); OnPropertyChanged(nameof(UnitsMissingText));
+    }
+
+    [RelayCommand]
+    private void AddUnit()
+    {
+        if (!CanMutate()) return;
+        var u = Installer.Core.Platform.ComputerName.NormalizeUnit(NewUnit);
+        if (u.Length == 0) { Error = "Nhập tên đơn vị"; return; }
+        if (UnitList.Match(AllUnits, u) is { } have) { Error = $"Đơn vị {have} đã có trong danh sách"; return; }
+        SaveUnits(UnitList.Merge(AllUnits, new[] { u }), $"Đã thêm đơn vị {u}");
+        if (Error is null) NewUnit = "";
+    }
+
+    [RelayCommand]
+    private void ImportUnits()
+    {
+        if (!CanMutate() || _pickFile?.Invoke() is not { Length: > 0 } path) return;
+        List<string> read;
+        try { read = UnitList.ReadCsv(path); }
+        catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
+        var merged = UnitList.Merge(AllUnits, read);
+        SaveUnits(merged, $"Đã nhập {read.Count} đơn vị ({merged.Count - AllUnits.Count} đơn vị mới)");
+    }
+
+    [RelayCommand]
+    private void ExportUnits()
+    {
+        var path = _pickSaveAs("danh-sach-don-vi.csv");
+        if (string.IsNullOrEmpty(path)) return;
+        Error = null; Status = null;
+        try { UnitList.ExportCsv(path, AllUnits); Status = $"Đã xuất {AllUnits.Count} đơn vị"; }
+        catch (Exception ex) { Error = ErrorText.ForUser(ex); }
+    }
+
+    [RelayCommand]
+    private void DeleteUnit(UnitRow? row)
+    {
+        if (row is null || !CanMutate()) return;
+        if (!_confirm($"Xóa đơn vị {row.Name} khỏi danh sách?\nMáy và dữ liệu cũ của đơn vị này không bị xóa; lần đăng nhập sau máy thuộc đơn vị này sẽ phải chọn lại đơn vị.")) return;
+        SaveUnits(AllUnits.Where(u => u != row.Name).ToList(), $"Đã xóa đơn vị {row.Name}");
+    }
 }
+
+public sealed record UnitRow(int Stt, string Name);
