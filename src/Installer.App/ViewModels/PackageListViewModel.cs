@@ -32,13 +32,15 @@ public partial class PackageListViewModel : ObservableObject
         Func<string, bool> confirm, Action<string> openFile, Action<object> navigate,
         Func<PackageEntry, IReadOnlyList<InstalledApp>, IProgress<InstallProgress>, CancellationToken, Task<InstallOutcome>> uninstall,
         Func<PackageEntry, IReadOnlyList<InstalledApp>, bool> canUninstall,
-        Action? openAdmin = null, string? machineText = null, Action? rescan = null)
+        Action? openAdmin = null, string? machineText = null, Action? rescan = null, Action? openRepair = null)
     {
         MachineText = machineText;
         CanRescan = rescan != null;
         RescanCommand = new RelayCommand(() => rescan?.Invoke(), () => !IsInstalling);
         CanOpenAdmin = openAdmin != null;
         OpenAdminCommand = new RelayCommand(() => openAdmin?.Invoke());
+        CanOpenRepair = openRepair != null;
+        OpenRepairCommand = new RelayCommand(() => openRepair?.Invoke());
         _catalog = catalog; _scan = scan; _install = install; _uninstall = uninstall; _extractDoc = extractDoc; _confirm = confirm;
         _openFile = openFile; _navigate = navigate;
         var byVersionDesc = Comparer<string>.Create((a, b) => VersionComparer.Compare(b, a) ?? string.CompareOrdinal(b, a));
@@ -121,6 +123,9 @@ public partial class PackageListViewModel : ObservableObject
 
     public bool CanOpenAdmin { get; }
     public IRelayCommand OpenAdminCommand { get; }
+    /// <summary>"Sửa chữa": any account except a guest.</summary>
+    public bool CanOpenRepair { get; }
+    public IRelayCommand OpenRepairCommand { get; }
 
     public List<PackageRowViewModel> Rows { get; } = new();
 

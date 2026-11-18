@@ -59,7 +59,7 @@ public class MachineSystemCompareTests
         Assert.Equal("Thay đổi đơn vị (kho: TaiChinh)", r.Report[0].Note);
         Assert.Equal(old, Assert.Single(r.Removed));                 // old row logged as removed
         var kept = Assert.Single(r.Master);
-        Assert.Equal(("VanThu", "PTH-VT-03", "50:EB:71:22:0C:9A"), (kept.Unit, kept.Hostname, kept.Ids)); // new scan took its place
+        Assert.Equal(("VanThu", "PTH-VT-03", "| 50:EB:71:22:0C:9A |"), (kept.Unit, kept.Hostname, kept.Ids)); // positional slots // new scan took its place
     }
 
     [Fact]

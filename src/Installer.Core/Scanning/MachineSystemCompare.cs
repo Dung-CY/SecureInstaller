@@ -42,6 +42,13 @@ public static class MachineSystemCompare
         return string.Join(" | ", list);
     }
 
+    /// <summary>The three identifiers in their slots ("serial | macs | disks"), the form the app writes into Dữ liệu tổng.</summary>
+    public static string PositionalIds(HardwareInfo hw)
+    {
+        var (serial, macs, disks) = Parts(hw);
+        return MachineIds.Join(serial, string.Join(", ", macs), string.Join(", ", disks));
+    }
+
     static HashSet<string> ScanTokens(HardwareInfo hw)
     {
         var (serial, macs, disks) = Parts(hw);
@@ -105,7 +112,7 @@ public static class MachineSystemCompare
                                 : match != null ? SystemStatus.OnSystem
                                 : SystemStatus.NotOnSystem;
 
-            var entry = new SystemMachine(unit, h.Hostname, scannedIds);
+            var entry = new SystemMachine(unit, h.Hostname, PositionalIds(hw));
             switch (status)
             {
                 case SystemStatus.OnSystem:

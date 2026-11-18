@@ -178,7 +178,17 @@ public sealed class AppServices
             uninstallService.CanUninstall,
             session.IsAdmin ? () => ShowAdmin(session, report) : null,
             MachineText(report),
-            () => Scan(session, new LastScanCache(session.Store.Meta.VaultId, session.VaultKey))));
+            () => Scan(session, new LastScanCache(session.Store.Meta.VaultId, session.VaultKey)),
+            session.IsGuest ? null : () => ShowRepair(session, report)));
+    }
+
+    /// <summary>Sổ sửa chữa máy: files next to the exe (central when run from the server share); this machine is offered first.</summary>
+    private void ShowRepair(VaultSession session, ScanReport report)
+    {
+        var hw = report.Hardware;
+        var me = new SystemMachine(_info?.Unit ?? report.Unit, hw.Hostname, MachineSystemCompare.PositionalIds(hw));
+        Main.NavigateTo(new RepairViewModel(Path.Combine(_root, MasterStore.FileName), Path.Combine(_root, RepairStore.FileName),
+            session.Username, me, () => DateTime.Today, PickSaveAs, ConfirmYesNo, () => ShowPackages(session, report)));
     }
 
     private void ShowAdmin(VaultSession session, ScanReport report)
