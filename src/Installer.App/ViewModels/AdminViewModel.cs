@@ -500,11 +500,13 @@ public partial class AdminViewModel : ObservableObject
         MaxSecondsText = c.KeywordScan.MaxSeconds.ToString();
         SignaturesText = string.Join("\n", c.CrackSignatures.Select(s => $"{s.Kind}|{s.Pattern}"));
         DisableBitLocker = c.DisableBitLocker;
+        DisableIpv6 = c.DisableIpv6;
         RequireSecureBoot = c.SecureBoot?.Require ?? false;
         SecureBootMessage = c.SecureBoot?.Message ?? Strings.SecureBootDefaultMessage;
     }
 
     [ObservableProperty] private bool _disableBitLocker;
+    [ObservableProperty] private bool _disableIpv6;
     [ObservableProperty] private bool _requireSecureBoot;
     [ObservableProperty] private string _secureBootMessage = Strings.SecureBootDefaultMessage;
 
@@ -540,7 +542,7 @@ public partial class AdminViewModel : ObservableObject
         var kw = new KeywordScanConfig(NonEmptyLines(KeywordsText), paths.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), max);
         var msg = SecureBootMessage?.Trim() is { Length: > 0 } t ? t : null;
         var sb = new SecureBootPolicy(RequireSecureBoot, msg);
-        await Run(() => Admin.UpdateSettings(kw, sigs, DisableBitLocker, sb), "Đã lưu cấu hình");
+        await Run(() => Admin.UpdateSettings(kw, sigs, DisableBitLocker, sb, DisableIpv6), "Đã lưu cấu hình");
     }
 
     private static bool IsValidRegex(string p)

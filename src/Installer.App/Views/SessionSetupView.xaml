@@ -44,11 +44,12 @@
 
                 <Border Background="{StaticResource SubtleBrush}" CornerRadius="6" Padding="12,10" Margin="0,16,0,0"
                         Visibility="{Binding BitLockerNotice, Converter={StaticResource NullToCollapsed}}">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE785;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Top" Margin="0,1,10,0"
-                                   Foreground="{StaticResource AccentBrush}"/>
-                        <TextBlock Text="{Binding BitLockerNotice}" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"/>
-                    </StackPanel>
+                    <TextBlock Text="{Binding BitLockerNotice}" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"/>
+                </Border>
+
+                <Border Background="{StaticResource SubtleBrush}" CornerRadius="6" Padding="12,10" Margin="0,8,0,0"
+                        Visibility="{Binding Ipv6Notice, Converter={StaticResource NullToCollapsed}}">
+                    <TextBlock Text="{Binding Ipv6Notice}" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"/>
                 </Border>
 
                 <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,14,0,0"

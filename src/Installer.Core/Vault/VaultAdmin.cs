@@ -26,7 +26,7 @@ public sealed class VaultAdmin
 
     // Writes a new catalog (Version++, UpdatedAt) and updates the session on success.
     void Commit(List<PackageEntry> packages, KeywordScanConfig? kw = null, List<CrackSignature>? sigs = null, List<Bundle>? bundles = null,
-        bool? disableBitLocker = null, SecureBootPolicy? secureBoot = null, bool secureBootSet = false)
+        bool? disableBitLocker = null, SecureBootPolicy? secureBoot = null, bool secureBootSet = false, bool? disableIpv6 = null)
     {
         var c = _s.Catalog;
         var next = c with
@@ -39,6 +39,7 @@ public sealed class VaultAdmin
             CrackSignatures = sigs ?? c.CrackSignatures,
             Bundles = bundles ?? c.Bundles,
             DisableBitLocker = disableBitLocker ?? c.DisableBitLocker,
+            DisableIpv6 = disableIpv6 ?? c.DisableIpv6,
             SecureBoot = secureBootSet ? secureBoot : c.SecureBoot
         };
         _s.Store.WriteCatalog(next, _s.VaultKey, _s.SigningPrivateKey!);
@@ -217,8 +218,8 @@ public sealed class VaultAdmin
     }
 
     public void UpdateSettings(KeywordScanConfig keywordScan, List<CrackSignature> signatures,
-        bool disableBitLocker, SecureBootPolicy secureBoot) =>
-        Commit(_s.Catalog.Packages, keywordScan, signatures, disableBitLocker: disableBitLocker, secureBoot: secureBoot, secureBootSet: true);
+        bool disableBitLocker, SecureBootPolicy secureBoot, bool disableIpv6) =>
+        Commit(_s.Catalog.Packages, keywordScan, signatures, disableBitLocker: disableBitLocker, secureBoot: secureBoot, secureBootSet: true, disableIpv6: disableIpv6);
 
     static readonly System.Text.RegularExpressions.Regex BundleId = new(@"^[A-Za-z0-9._-]+\z");
 

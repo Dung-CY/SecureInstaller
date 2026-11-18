@@ -376,6 +376,8 @@
                         <TextBlock Text="Bảo mật máy" Style="{StaticResource FieldLabel}" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8"/>
                         <CheckBox Style="{StaticResource ToggleSwitch}" Content="Tự tắt BitLocker trên mọi ổ sau khi đăng nhập" IsChecked="{Binding DisableBitLocker}" Margin="0,2,0,8"
                                   ToolTip="Giải mã mọi ổ đang bật BitLocker. Không có trên Windows Home."/>
+                        <CheckBox Style="{StaticResource ToggleSwitch}" Content="Tự tắt IPv6 sau khi đăng nhập" IsChecked="{Binding DisableIpv6}" Margin="0,2,0,8"
+                                  ToolTip="Tắt IPv6 trên toàn máy (DisabledComponents=0xFF); có hiệu lực sau khi khởi động lại."/>
                         <CheckBox Style="{StaticResource ToggleSwitch}" Content="Bắt buộc tắt Secure Boot trước khi cài" IsChecked="{Binding RequireSecureBoot}" Margin="0,2,0,6"
                                   ToolTip="Nếu máy còn bật Secure Boot, chặn vào danh sách cài cho đến khi tắt và khởi động lại."/>
                         <TextBlock Text="Nội dung cảnh báo Secure Boot" Style="{StaticResource FieldLabel}" FontSize="12" Margin="24,0,0,4"/>
