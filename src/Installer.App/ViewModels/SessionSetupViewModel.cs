@@ -15,13 +15,23 @@ public sealed partial class SessionSetupViewModel : ObservableObject
     private readonly Action<SessionInfo> _onContinue;
 
     public SessionSetupViewModel(string currentName, string? pendingName, bool domainJoined, string? lastUnit,
-        Action<string> rename, Action<SessionInfo> onContinue, Func<Installer.Core.Platform.BitLockerResult>? disableBitLocker = null)
+        Action<string> rename, Action<SessionInfo> onContinue, Func<Installer.Core.Platform.BitLockerResult>? disableBitLocker = null,
+        Func<Installer.Core.Platform.Ipv6Result>? disableIpv6 = null)
     {
         CurrentName = currentName; PendingName = pendingName; DomainJoined = domainJoined;
         _rename = rename; _onContinue = onContinue;
         _unit = lastUnit ?? "";
         if (disableBitLocker != null) BitLockerNotice = DescribeBitLocker(disableBitLocker());
+        if (disableIpv6 != null) Ipv6Notice = DescribeIpv6(disableIpv6());
     }
+
+    /// <summary>Result of the post-login IPv6 turn-off; null when the feature is off.</summary>
+    public string? Ipv6Notice { get; }
+
+    internal static string DescribeIpv6(Installer.Core.Platform.Ipv6Result r) =>
+        r.AlreadyDisabled ? "IPv6: đã tắt sẵn."
+        : r.Disabled ? "IPv6: đã tắt (cần khởi động lại máy để có hiệu lực)."
+        : "IPv6: không tắt được.";
 
     /// <summary>Result of the post-login BitLocker turn-off, shown at the bottom; null when the feature is off.</summary>
     public string? BitLockerNotice { get; }

@@ -31,7 +31,7 @@ public record SecureBootPolicy(bool Require, string? Message);
 
 public record Catalog(int Version, DateTimeOffset UpdatedAt, List<PackageEntry> Packages,
     KeywordScanConfig KeywordScan, List<CrackSignature> CrackSignatures,
-    List<Bundle>? Bundles = null, int Format = 1, bool DisableBitLocker = false, SecureBootPolicy? SecureBoot = null)
+    List<Bundle>? Bundles = null, int Format = 1, bool DisableBitLocker = false, SecureBootPolicy? SecureBoot = null, bool DisableIpv6 = false)
 {
     public static Catalog Empty() => new(0, DateTimeOffset.UtcNow, new(),
         new KeywordScanConfig(new(), new(), 60),

@@ -88,4 +88,15 @@ public class SessionSetupViewModelTests
             () => new Installer.Core.Platform.BitLockerResult(false, System.Array.Empty<string>(), System.Array.Empty<string>()));
         Assert.Equal("BitLocker: bản Windows này không hỗ trợ quản lý BitLocker.", vm.BitLockerNotice);
     }
+
+    [Theory]
+    [InlineData(true, false, "IPv6: đã tắt sẵn.")]
+    [InlineData(false, true, "IPv6: đã tắt (cần khởi động lại máy để có hiệu lực).")]
+    [InlineData(false, false, "IPv6: không tắt được.")]
+    public void Ipv6_notice(bool already, bool disabled, string expected)
+    {
+        var vm = new SessionSetupViewModel("PC", null, false, null, _ => { }, _ => { }, null,
+            () => new Installer.Core.Platform.Ipv6Result(already, disabled));
+        Assert.Equal(expected, vm.Ipv6Notice);
+    }
 }

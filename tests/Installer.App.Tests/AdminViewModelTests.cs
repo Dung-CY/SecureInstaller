@@ -759,6 +759,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         await vm.SaveSettingsCommand.ExecuteAsync(null);
         Assert.Null(vm.Error);
         Assert.True(s.Catalog.DisableBitLocker);
+        vm.DisableIpv6 = true; await vm.SaveSettingsCommand.ExecuteAsync(null); Assert.True(s.Catalog.DisableIpv6);
         Assert.Equal((true, "Tắt Secure Boot giúp cài driver nội bộ."), (s.Catalog.SecureBoot!.Require, s.Catalog.SecureBoot.Message));
 
         var vm2 = Make(s);

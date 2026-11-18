@@ -11,7 +11,6 @@ public sealed class EncryptedLog
     private readonly string _root;
     private readonly Guid _vaultId;
     private readonly byte[] _vk;
-    private readonly bool _readOnly;
     private readonly string _fallback;
     private readonly object _lock = new();
 
@@ -20,14 +19,16 @@ public sealed class EncryptedLog
     public static string DefaultFallbackDir() =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SecureInstaller", "logs");
 
+    // vaultReadOnly is kept for call-site compatibility; logging now follows the logs folder's own writability
+    // (server share with a writable "logs" subfolder keeps logs central even when the vault is read-only).
     public EncryptedLog(string vaultRoot, Guid vaultId, byte[] vaultKey, bool vaultReadOnly, string? fallbackDir = null)
     {
         _root = vaultRoot;
         _vaultId = vaultId;
         _vk = vaultKey;
-        _readOnly = vaultReadOnly;
         _fallback = fallbackDir ?? DefaultFallbackDir();
-        ActiveDir = vaultReadOnly ? _fallback : Path.Combine(vaultRoot, "logs");
+        // Try the vault's logs folder first; Append falls back to the local protected dir if it is not writable.
+        ActiveDir = Path.Combine(vaultRoot, "logs");
     }
 
     private string FileName(LogEntry e)
@@ -96,7 +97,7 @@ public sealed class EncryptedLog
     {
         try
         {
-            if (_readOnly || !Directory.Exists(_fallback)) return 0;
+            if (!Directory.Exists(_fallback)) return 0;
             var dest = Path.Combine(_root, "logs");
             Directory.CreateDirectory(dest);
             int n = 0;

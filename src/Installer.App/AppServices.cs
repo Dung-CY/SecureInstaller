@@ -58,7 +58,8 @@ public sealed class AppServices
                 if (cached.Unit != info.Unit) { LogScan(session, report); cache.Save(report); }
                 EnterInstall(session, report);
             },
-            session.Catalog.DisableBitLocker ? () => new BitLockerControl().DisableAll() : null));
+            session.Catalog.DisableBitLocker ? () => new BitLockerControl().DisableAll() : null,
+            session.Catalog.DisableIpv6 ? () => new Ipv6Control().Disable() : null));
     }
 
     private SessionInfo? _info;
