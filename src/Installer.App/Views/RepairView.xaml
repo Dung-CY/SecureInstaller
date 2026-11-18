@@ -14,6 +14,12 @@
             <Setter Property="Margin" Value="0,0,6,0"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
+        <!-- Long cells wrap instead of being cut off -->
+        <Style x:Key="WrapCell" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="2,5"/>
+        </Style>
         <!-- Repairs taking more than 3 days stand out -->
         <Style x:Key="RepairRowStyle" TargetType="DataGridRow">
             <Style.Triggers>
@@ -116,7 +122,7 @@
                                 <StackPanel>
                                     <DockPanel>
                                         <Button DockPanel.Dock="Right" Content="Hủy nhập tay" Command="{Binding CancelManualCommand}"
-                                                Style="{StaticResource SmallButton}"/>
+                                                Style="{StaticResource SecondaryButton}" Padding="8,2"/>
                                         <TextBlock Text="Máy chưa có trong Dữ liệu tổng — nhập bằng tay" FontWeight="SemiBold"
                                                    Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
                                     </DockPanel>
@@ -262,15 +268,15 @@
                             <TextBlock Text="{Binding DoneMonthText}" Foreground="{StaticResource SuccessBrush}" FontWeight="SemiBold"/>
                         </Border>
                     </WrapPanel>
-                    <DataGrid Grid.Row="2" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" RowHeight="32"
+                    <DataGrid Grid.Row="2" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" MinRowHeight="32"
                               RowStyle="{StaticResource RepairRowStyle}" AutomationProperties.Name="Tổng quát sửa chữa">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Đơn vị" Binding="{Binding Unit}" Width="85"/>
-                            <DataGridTextColumn Header="Tên máy" Binding="{Binding Host}" Width="100"/>
-                            <DataGridTextColumn Header="Lý do" Binding="{Binding Reason}" Width="*"/>
-                            <DataGridTextColumn Header="Người sửa" Binding="{Binding Repairer}" Width="110"/>
-                            <DataGridTextColumn Header="Ngày nhận" Binding="{Binding In}" Width="88"/>
-                            <DataGridTextColumn Header="Thời gian" Binding="{Binding DaysText}" Width="150"/>
+                            <DataGridTextColumn Header="Đơn vị" Binding="{Binding Unit}" Width="85" ElementStyle="{StaticResource WrapCell}"/>
+                            <DataGridTextColumn Header="Tên máy" Binding="{Binding Host}" Width="110" ElementStyle="{StaticResource WrapCell}"/>
+                            <DataGridTextColumn Header="Lý do" Binding="{Binding Reason}" Width="*" ElementStyle="{StaticResource WrapCell}"/>
+                            <DataGridTextColumn Header="Người sửa" Binding="{Binding Repairer}" Width="110" ElementStyle="{StaticResource WrapCell}"/>
+                            <DataGridTextColumn Header="Ngày nhận" Binding="{Binding In}" Width="88" ElementStyle="{StaticResource WrapCell}"/>
+                            <DataGridTextColumn Header="Thời gian" Binding="{Binding DaysText}" Width="150" ElementStyle="{StaticResource WrapCell}"/>
                         </DataGrid.Columns>
                     </DataGrid>
                     <Border Grid.Row="3" Background="{StaticResource WindowBrush}" CornerRadius="6" Padding="10,8" Margin="0,10,0,0">
@@ -319,19 +325,19 @@
                         <ComboBox Style="{StaticResource AppComboBox}" Width="140" ItemsSource="{Binding UnitOptions}"
                                   SelectedItem="{Binding HistoryUnit}" AutomationProperties.Name="Đơn vị"/>
                     </WrapPanel>
-                    <DataGrid Grid.Row="2" ItemsSource="{Binding HistoryRows}" RowHeight="30" RowStyle="{StaticResource RepairRowStyle}"
+                    <DataGrid Grid.Row="2" ItemsSource="{Binding HistoryRows}" MinRowHeight="30" RowStyle="{StaticResource RepairRowStyle}"
                               AutomationProperties.Name="Lịch sử sửa chữa">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Đơn vị" Binding="{Binding Unit}" Width="85"/>
-                            <DataGridTextColumn Header="Tên máy" Binding="{Binding Host}" Width="100"/>
-                            <DataGridTextColumn Header="Thông tin máy (seri | MAC | ổ cứng)" Binding="{Binding IdsText}" Width="1.6*"/>
-                            <DataGridTextColumn Header="Lý do" Binding="{Binding Reason}" Width="1.5*"/>
-                            <DataGridTextColumn Header="Người nhận" Binding="{Binding Receiver}" Width="85"/>
-                            <DataGridTextColumn Header="Người sửa · SĐT" Binding="{Binding RepairerPhone}" Width="1.2*"/>
-                            <DataGridTextColumn Header="Nhận" Binding="{Binding In}" Width="82"/>
-                            <DataGridTextColumn Header="Trả" Binding="{Binding Out}" Width="82"/>
-                            <DataGridTextColumn Header="Thời gian" Binding="{Binding DaysText}" Width="130"/>
-                            <DataGridTextColumn Header="Chú thích" Binding="{Binding Note}" Width="1*"/>
+                            <DataGridTextColumn Header="Đơn vị" Binding="{Binding Unit}" Width="85" ElementStyle="{StaticResource WrapCell}"/>
+                            <DataGridTextColumn Header="Tên máy" Binding="{Binding Host}" Width="110" ElementStyle="{StaticResource WrapCell}"/>
+                            <DataGridTextColumn Header="Thông tin máy (seri | MAC | ổ cứng)" Binding="{Binding IdsText}" Width="1.6*" ElementStyle="{StaticResource WrapCell}"/>
+                            <DataGridTextColumn Header="Lý do" Binding="{Binding Reason}" Width="1.5*" ElementStyle="{StaticResource WrapCell}"/>
+                            <DataGridTextColumn Header="Người nhận" Binding="{Binding Receiver}" Width="85" ElementStyle="{StaticResource WrapCell}"/>
+                            <DataGridTextColumn Header="Người sửa · SĐT" Binding="{Binding RepairerPhone}" Width="1.2*" ElementStyle="{StaticResource WrapCell}"/>
+                            <DataGridTextColumn Header="Nhận" Binding="{Binding In}" Width="82" ElementStyle="{StaticResource WrapCell}"/>
+                            <DataGridTextColumn Header="Trả" Binding="{Binding Out}" Width="82" ElementStyle="{StaticResource WrapCell}"/>
+                            <DataGridTextColumn Header="Thời gian" Binding="{Binding DaysText}" Width="130" ElementStyle="{StaticResource WrapCell}"/>
+                            <DataGridTextColumn Header="Chú thích" Binding="{Binding Note}" Width="1*" ElementStyle="{StaticResource WrapCell}"/>
                         </DataGrid.Columns>
                     </DataGrid>
                     <TextBlock Grid.Row="3" Text="{Binding HistoryCountText}" Style="{StaticResource Muted}" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap"/>
