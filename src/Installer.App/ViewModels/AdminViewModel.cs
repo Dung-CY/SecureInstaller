@@ -98,6 +98,7 @@ public partial class AdminViewModel : ObservableObject
     private readonly Func<string?>? _pickFile;
     private readonly Func<IReadOnlyList<string>>? _pickFiles;
     private readonly Func<Installer.Core.Install.TempWorkspace> _workspaceFactory;
+    private readonly string? _masterDir;
 
     /// <summary>Tab order in AdminView: Phần mềm, Bộ cài đặt, Người dùng, Cấu hình quét, Log, Lịch sử quét.</summary>
     public const int HistoryTabIndex = 5;
@@ -107,8 +108,10 @@ public partial class AdminViewModel : ObservableObject
         Func<string?> pickSavePath, Func<string, bool> confirm, Action onBack,
         Func<string, byte[]?>? iconFromExe = null, Action<object>? navigate = null,
         Func<string?>? pickFile = null, Func<IReadOnlyList<string>>? pickFiles = null,
-        Func<Installer.Core.Install.TempWorkspace>? workspaceFactory = null, Func<string, string?>? pickSaveAs = null)
+        Func<Installer.Core.Install.TempWorkspace>? workspaceFactory = null, Func<string, string?>? pickSaveAs = null,
+        string? masterDir = null)
     {
+        _masterDir = masterDir;
         _pickSaveAs = pickSaveAs ?? (_ => pickSavePath());
         _navigate = navigate; _pickFile = pickFile; _pickFiles = pickFiles;
         _workspaceFactory = workspaceFactory ?? (() => Installer.Core.Install.TempWorkspace.Create());
@@ -611,38 +614,77 @@ public partial class AdminViewModel : ObservableObject
         BuildMachineReport();
     }
 
-    // ---------- Danh sách máy (machine checklist) ----------
+    // ---------- Danh sách máy: so sánh máy đã quét với "Dữ liệu tổng" ----------
     public const int MachineTabIndex = 6;
-    public List<MachineRow> MachineRows { get; private set; } = new();
+    public static readonly string[] StatusFilters = { "Tất cả trạng thái", "Có trên hệ thống", "Chưa đầy đủ thông tin", "Chưa có trong hệ thống" };
+    public IReadOnlyList<string> StatusFilterOptions => StatusFilters;
+
+    public List<CompareRow> MachineRows { get; private set; } = new();
     public int MachineTotal => MachineRows.Count;
-    public int MachineScannedCount => MachineRows.Count(r => r.Scanned);
-    public string MachineCountText => $"Đã quét: {MachineScannedCount}/{MachineTotal}";
+    public int MasterCount { get; private set; }
+    public string MachineCountText => $"Dữ liệu tổng: {MasterCount} máy · Đã quét: {MachineTotal}";
+    public IReadOnlyList<string> UnitFilters { get; private set; } = new[] { "Tất cả đơn vị" };
+    [ObservableProperty] private string _machineStatusFilter = StatusFilters[0];
+    [ObservableProperty] private string _machineUnitFilter = "Tất cả đơn vị";
+
+    string MasterPath => Path.Combine(_masterDir!, "du-lieu-tong.csv");
+    string RemovedPath => Path.Combine(_masterDir!, "danh-sach-bi-xoa.csv");
 
     private void BuildMachineReport()
     {
-        MachineRows = MachineListReport.Build(_session.Catalog.KnownMachines ?? new(), _history).ToList();
+        if (_masterDir is null) return;
+        var master = MasterStore.Read(MasterPath);
+        var res = MachineSystemCompare.Run(master, _history);
+        // Persist the auto-updated master and log any replaced rows.
+        if (res.Removed.Count > 0 || res.Master.Count != master.Count) MasterStore.SaveMaster(MasterPath, res.Master);
+        MasterStore.AppendRemoved(RemovedPath, res.Removed);
+        MasterCount = res.Master.Count;
+        MachineRows = res.Report.ToList();
+        UnitFilters = new[] { "Tất cả đơn vị" }.Concat(
+            MachineRows.Select(r => r.Unit).OfType<string>().Where(u => u.Length > 0).Distinct().OrderBy(u => u)).ToList();
         OnPropertyChanged(nameof(MachineRows));
+        OnPropertyChanged(nameof(MachineTotal));
         OnPropertyChanged(nameof(MachineCountText));
+        OnPropertyChanged(nameof(UnitFilters));
     }
 
-    [RelayCommand(CanExecute = nameof(CanMutate))]
-    private async Task ImportMachineList()
+    /// <summary>Rows kept by the export filters (status + unit).</summary>
+    private IEnumerable<CompareRow> FilteredMachineRows()
     {
-        if (_pickFile?.Invoke() is not { Length: > 0 } path) return;
-        List<string> lines;
-        try { lines = File.ReadAllLines(path).Select(l => l.Trim()).Where(l => l.Length > 0).ToList(); }
-        catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
-        if (await Run(() => Admin.UpdateKnownMachines(lines), $"Đã nhập {lines.Count} máy vào danh sách"))
+        var status = Array.IndexOf(StatusFilters, MachineStatusFilter) switch
+        {
+            1 => (SystemStatus?)SystemStatus.OnSystem, 2 => SystemStatus.IncompleteInfo, 3 => SystemStatus.NotOnSystem, _ => null,
+        };
+        return MachineRows.Where(r => (status is null || r.Status == status)
+            && (MachineUnitFilter == "Tất cả đơn vị" || string.Equals(r.Unit, MachineUnitFilter, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    [RelayCommand]
+    private void ImportMachineList()
+    {
+        if (_masterDir is null || _pickFile?.Invoke() is not { Length: > 0 } path) return;
+        Error = null; Status = null;
+        try
+        {
+            var imported = MasterStore.Read(path);
+            var master = MasterStore.Read(MasterPath);
+            int added = 0;
+            foreach (var im in imported)
+                if (!master.Any(m => MachineSystemCompare.SameMachine(m.Ids, im.Ids))) { master.Add(im); added++; }
+            MasterStore.SaveMaster(MasterPath, master);
             BuildMachineReport();
+            Status = $"Đã nhập {imported.Count} máy ({added} máy mới) vào Dữ liệu tổng";
+        }
+        catch (Exception ex) { Error = ErrorText.ForUser(ex); }
     }
 
     [RelayCommand]
     private void ExportMachineReport()
     {
-        var path = _pickSaveAs("danh-sach-may.csv");
+        var path = _pickSaveAs("bao-cao-so-sanh.csv");
         if (string.IsNullOrEmpty(path)) return;
         Error = null; Status = null;
-        try { CsvExporter.ExportMachineReport(MachineRows, path); Status = $"Đã xuất {MachineRows.Count} dòng"; }
+        try { var rows = FilteredMachineRows().ToList(); CsvExporter.ExportMachineReport(rows, path); Status = $"Đã xuất {rows.Count} dòng"; }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); }
     }
 

@@ -28,10 +28,14 @@ public sealed partial class SessionSetupViewModel : ObservableObject
     /// <summary>Result of the post-login IPv6 turn-off; null when the feature is off.</summary>
     public string? Ipv6Notice { get; }
 
-    internal static string DescribeIpv6(Installer.Core.Platform.Ipv6Result r) =>
-        r.AlreadyDisabled ? "IPv6: đã tắt sẵn."
-        : r.Disabled ? "IPv6: đã tắt (cần khởi động lại máy để có hiệu lực)."
-        : "IPv6: không tắt được.";
+    internal static string DescribeIpv6(Installer.Core.Platform.Ipv6Result r)
+    {
+        if (!r.AlreadyDisabled && !r.Disabled) return "IPv6: không tắt được.";
+        var box = r.AdaptersUnchecked ? " và đã bỏ tích IPv6 trên card mạng vật lý" : "";
+        return r.Disabled
+            ? $"IPv6: đã tắt{box} (cần khởi động lại máy để có hiệu lực)."
+            : $"IPv6: đã tắt sẵn{box}.";
+    }
 
     /// <summary>Result of the post-login BitLocker turn-off, shown at the bottom; null when the feature is off.</summary>
     public string? BitLockerNotice { get; }

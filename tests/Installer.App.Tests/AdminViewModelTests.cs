@@ -779,36 +779,57 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         Assert.Null(s.Catalog.SecureBoot!.Message);
     }
 
-    [Fact]
-    public async Task Import_machine_list_matches_scans_and_counts()
+    void AppendScan(VaultSession s, string host, string unit, string serial, string mac, string disk)
     {
-        var s = Login();
         var log = new Installer.Core.Logging.EncryptedLog(_root, s.Store.Meta.VaultId, s.VaultKey, false, _fallback);
         var lic = new Installer.Core.Licensing.LicenseInfo("Windows", "Pro", Installer.Core.Licensing.LicenseChannel.Retail, true, null, null, Installer.Core.Licensing.LicenseVerdict.Genuine, new());
-        var hw = new Installer.Core.Scanning.HardwareInfo("PTH-KT-01", "Dell", "M", "ADF4122",
-            new() { new Installer.Core.Scanning.DiskInfo("SSD", "ASDFKJ232KJ4", "SCSI") },
-            new() { new Installer.Core.Scanning.NicInfo("E", "FC:9D:05:25:A9:CB", @"PCI\1") }, new(), new());
-        var r = new Installer.Core.Scanning.ScanReport(DateTimeOffset.Now, hw, new(new(), true), lic, lic, new(new(), false, false), Unit: "KeToan");
-        log.Append(new Installer.Core.Logging.LogEntry(DateTimeOffset.Now, "admin", "PTH-KT-01", "ADF4122", "scan", null, null, "ok", null, null,
+        var hw = new Installer.Core.Scanning.HardwareInfo(host, "Dell", "M", serial,
+            new() { new Installer.Core.Scanning.DiskInfo("SSD", disk, "SCSI") },
+            new() { new Installer.Core.Scanning.NicInfo("E", mac, @"PCI\1") }, new(), new());
+        var r = new Installer.Core.Scanning.ScanReport(DateTimeOffset.Now, hw, new(new(), true), lic, lic, new(new(), false, false), Unit: unit);
+        log.Append(new Installer.Core.Logging.LogEntry(DateTimeOffset.Now, "admin", host, serial, "scan", null, null, "ok", null, null,
             System.Text.Json.JsonSerializer.Serialize(r, Installer.Core.Model.Json.Options)));
-        var csv = Path.Combine(_tmp, "list.csv");
-        File.WriteAllLines(csv, new[] { "ADF4122 | FC-9D-05-25-A9-CB", "WD-WCC4E1" });
+    }
 
+    [Fact]
+    public async Task First_sighting_is_not_on_system_added_to_master_and_exported()
+    {
+        var s = Login();
+        AppendScan(s, "PTH-KT-01", "KeToan", "ADF4122", "FC:9D:05:25:A9:CB", "ASDFKJ232KJ4");
+        var masterDir = Path.Combine(_tmp, "soft"); Directory.CreateDirectory(masterDir);
         string? saved = null;
         var vm = new AdminViewModel(s, _logs, _fallback, () => null, () => null, _ => true, () => { },
-            pickFile: () => csv, pickSaveAs: _ => { saved = Path.Combine(_tmp, "out.csv"); return saved; });
+            pickSaveAs: _ => { saved = Path.Combine(_tmp, "out.csv"); return saved; }, masterDir: masterDir);
         await vm.LoadLogsCommand.ExecuteAsync(null);
-        await vm.ImportMachineListCommand.ExecuteAsync(null);
 
-        Assert.Equal(2, vm.MachineTotal);
-        Assert.Equal(1, vm.MachineScannedCount);
-        Assert.Equal("Đã quét: 1/2", vm.MachineCountText);
-        Assert.Equal("PTH-KT-01", vm.MachineRows[0].Hostname);
-        Assert.False(vm.MachineRows[1].Scanned);
-        Assert.Equal(new[] { "ADF4122 | FC-9D-05-25-A9-CB", "WD-WCC4E1" }, s.Catalog.KnownMachines);
+        var row = Assert.Single(vm.MachineRows);
+        Assert.Equal(("PTH-KT-01", Installer.Core.Scanning.SystemStatus.NotOnSystem), (row.Hostname, row.Status));
+        Assert.Contains("ADF4122", File.ReadAllText(Path.Combine(masterDir, "du-lieu-tong.csv")));  // auto-added to master
 
         vm.ExportMachineReportCommand.Execute(null);
-        Assert.True(File.Exists(saved!));
-        Assert.Contains("Đã quét", File.ReadAllText(saved!));
+        Assert.Contains("Chưa có trong hệ thống", File.ReadAllText(saved!));
+    }
+
+    [Fact]
+    public async Task Import_seeds_the_master_so_a_matching_scan_is_on_system()
+    {
+        var s = Login();
+        AppendScan(s, "PTH-KT-01", "HanhChinh", "ADF4122", "FC:9D:05:25:A9:CB", "ASDFKJ232KJ4");
+        var masterDir = Path.Combine(_tmp, "soft2"); Directory.CreateDirectory(masterDir);
+        // Seed the master before any scan is absorbed, with this machine under a different unit.
+        Installer.Core.Scanning.MasterStore.SaveMaster(Path.Combine(masterDir, "du-lieu-tong.csv"),
+            new[] { new Installer.Core.Scanning.SystemMachine("KeToan", null, "ADF4122 | FC-9D-05-25-A9-CB | ASDFKJ232KJ4") });
+        var csv = Path.Combine(_tmp, "import.csv");
+        File.WriteAllText(csv, "Đơn vị,Thông tin máy tính\r\nVanThu,ZZ9981K2 | 9C-7B-EF-10-22-80\r\n");
+        var vm = new AdminViewModel(s, _logs, _fallback, () => null, () => null, _ => true, () => { },
+            pickFile: () => csv, masterDir: masterDir);
+        await vm.LoadLogsCommand.ExecuteAsync(null);
+
+        var row = Assert.Single(vm.MachineRows);
+        Assert.Equal(Installer.Core.Scanning.SystemStatus.OnSystem, row.Status);
+        Assert.Equal("Thay đổi đơn vị (kho: KeToan)", row.Note);        // unit differs -> note
+
+        vm.ImportMachineListCommand.Execute(null);                      // imports a second, unseen machine
+        Assert.Contains("ZZ9981K2", File.ReadAllText(Path.Combine(masterDir, "du-lieu-tong.csv")));
     }
 }

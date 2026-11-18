@@ -561,7 +561,7 @@
                 </Grid>
             </TabItem>
 
-            <!-- 6: Danh sách máy — import a CSV of known machines, see which have been scanned -->
+            <!-- 6: Danh sách máy — so sánh máy đã quét với "Dữ liệu tổng" -->
             <TabItem Header="Danh sách máy" Style="{StaticResource ReportTab}">
                 <Grid>
                     <Grid.RowDefinitions>
@@ -569,15 +569,18 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
                     <DockPanel Grid.Row="0" Margin="0,0,0,12" LastChildFill="False">
-                        <Button Content="Nhập danh sách (CSV)…" Command="{Binding ImportMachineListCommand}" Padding="16,7"
-                                ToolTip="Mỗi dòng một máy: seri máy / MAC / seri ổ cứng, cách nhau bằng ; , hoặc |"/>
+                        <Button Content="Nhập hệ thống (CSV)…" Command="{Binding ImportMachineListCommand}" Padding="16,7"
+                                ToolTip="Mỗi dòng một máy — cột: Đơn vị, Thông tin máy tính (seri / MAC / seri ổ, cách nhau ; , |). Nạp vào Dữ liệu tổng."/>
                         <Button Content="Xuất báo cáo (CSV)…" Command="{Binding ExportMachineReportCommand}" Style="{StaticResource SecondaryButton}"
-                                Padding="14,7" Margin="8,0,0,0"/>
+                                Padding="14,7" Margin="8,0,16,0"/>
+                        <TextBlock Text="Lọc khi xuất:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <ComboBox Width="200" ItemsSource="{Binding StatusFilterOptions}" SelectedItem="{Binding MachineStatusFilter}" VerticalAlignment="Center"/>
+                        <ComboBox Width="150" Margin="8,0,0,0" ItemsSource="{Binding UnitFilters}" SelectedItem="{Binding MachineUnitFilter}" VerticalAlignment="Center"/>
                         <TextBlock DockPanel.Dock="Right" Text="{Binding MachineCountText}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </DockPanel>
 
                     <Grid Grid.Row="1">
-                        <TextBlock Text="Chưa có danh sách máy. Bấm &quot;Nhập danh sách (CSV)&quot; để thêm." Margin="4,40,0,0"
+                        <TextBlock Text="Chưa có máy nào quét. Máy sẽ hiện ở đây khi có máy chạy phần mềm và được quét." Margin="4,40,0,0"
                                    HorizontalAlignment="Center" FontSize="13">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
@@ -601,19 +604,26 @@
                                 </Style>
                             </DataGrid.Style>
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Mã nhận dạng" Binding="{Binding Ids}" Width="2.4*"/>
-                                <DataGridTemplateColumn Header="Trạng thái" Width="110">
+                                <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="44"/>
+                                <DataGridTextColumn Header="Đơn vị" Binding="{Binding Unit, TargetNullValue='—'}" Width="1*"/>
+                                <DataGridTextColumn Header="Tên máy" Binding="{Binding Hostname, TargetNullValue='—'}" Width="1.2*"/>
+                                <DataGridTextColumn Header="Thông tin máy tính (đang cài)" Binding="{Binding ScannedIds}" Width="2.4*"/>
+                                <DataGridTemplateColumn Header="Trạng thái" Width="160">
                                     <DataGridTemplateColumn.CellTemplate>
-                                        <DataTemplate DataType="{x:Type scan:MachineRow}">
+                                        <DataTemplate DataType="{x:Type scan:CompareRow}">
                                             <TextBlock VerticalAlignment="Center" FontWeight="SemiBold">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-                                                        <Setter Property="Text" Value="✗ Chưa quét"/>
+                                                        <Setter Property="Text" Value="✗ Chưa có trong hệ thống"/>
                                                         <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
                                                         <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding Scanned}" Value="True">
-                                                                <Setter Property="Text" Value="✓ Đã quét"/>
+                                                            <DataTrigger Binding="{Binding Status}" Value="OnSystem">
+                                                                <Setter Property="Text" Value="✓ Có trên hệ thống"/>
                                                                 <Setter Property="Foreground" Value="{StaticResource SuccessBrush}"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Status}" Value="IncompleteInfo">
+                                                                <Setter Property="Text" Value="⚠ Chưa đầy đủ thông tin"/>
+                                                                <Setter Property="Foreground" Value="{StaticResource PendingBrush}"/>
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
@@ -622,9 +632,7 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="Tên máy" Binding="{Binding Hostname, TargetNullValue='—'}" Width="1.2*"/>
-                                <DataGridTextColumn Header="Đơn vị" Binding="{Binding Unit, TargetNullValue='—'}" Width="1*"/>
-                                <DataGridTextColumn Header="Lần quét" Binding="{Binding ScannedAt, StringFormat='dd/MM/yyyy HH:mm', TargetNullValue='—'}" Width="130"/>
+                                <DataGridTextColumn Header="Ghi chú" Binding="{Binding Note}" Width="1.6*"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>

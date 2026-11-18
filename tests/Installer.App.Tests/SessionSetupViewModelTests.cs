@@ -90,13 +90,15 @@ public class SessionSetupViewModelTests
     }
 
     [Theory]
-    [InlineData(true, false, "IPv6: đã tắt sẵn.")]
-    [InlineData(false, true, "IPv6: đã tắt (cần khởi động lại máy để có hiệu lực).")]
-    [InlineData(false, false, "IPv6: không tắt được.")]
-    public void Ipv6_notice(bool already, bool disabled, string expected)
+    [InlineData(true, false, false, "IPv6: đã tắt sẵn.")]
+    [InlineData(false, true, false, "IPv6: đã tắt (cần khởi động lại máy để có hiệu lực).")]
+    [InlineData(false, false, false, "IPv6: không tắt được.")]
+    [InlineData(false, true, true, "IPv6: đã tắt và đã bỏ tích IPv6 trên card mạng vật lý (cần khởi động lại máy để có hiệu lực).")]
+    [InlineData(true, false, true, "IPv6: đã tắt sẵn và đã bỏ tích IPv6 trên card mạng vật lý.")]
+    public void Ipv6_notice(bool already, bool disabled, bool unchecked_, string expected)
     {
         var vm = new SessionSetupViewModel("PC", null, false, null, _ => { }, _ => { }, null,
-            () => new Installer.Core.Platform.Ipv6Result(already, disabled));
+            () => new Installer.Core.Platform.Ipv6Result(already, disabled, unchecked_));
         Assert.Equal(expected, vm.Ipv6Notice);
     }
 }

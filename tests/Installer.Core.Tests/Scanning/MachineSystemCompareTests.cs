@@ -1,0 +1,112 @@
+using Installer.Core.Licensing;
+using Installer.Core.Scanning;
+
+namespace Installer.Core.Tests.Scanning;
+
+public class MachineSystemCompareTests
+{
+    static LicenseInfo Lic => new("Windows", "Pro", LicenseChannel.Retail, true, null, null, LicenseVerdict.Genuine, new());
+    static readonly DateTimeOffset T = new(2026, 11, 18, 9, 0, 0, TimeSpan.Zero);
+
+    static ScanHistoryItem Scan(string host, string unit, string? serial, string? mac, string? disk, DateTimeOffset ts)
+    {
+        var hw = new HardwareInfo(host, "Dell", "M", serial,
+            disk is null ? new() : new() { new DiskInfo("SSD", disk, "SCSI") },
+            mac is null ? new() : new() { new NicInfo("Eth", mac, @"PCI\VEN_1") }, new(), new());
+        var r = new ScanReport(ts, hw, new NetworkHistory(new(), true), Lic, Lic, new KeywordScanResult(new(), false, false), Unit: unit);
+        return new ScanHistoryItem(ts, "admin", host, serial, r);
+    }
+
+    static SystemMachine M(string unit, string? host, string ids) => new(unit, host, ids);
+
+    [Fact]
+    public void Full_match_is_on_system_and_master_is_unchanged()
+    {
+        var master = new List<SystemMachine> { M("KeToan", null, "ADF4122 | FC-9D-05-25-A9-CB | ASDFKJ232KJ4") };
+        var hist = new List<ScanHistoryItem> { Scan("PTH-KT-01", "KeToan", "ADF4122", "FC:9D:05:25:A9:CB", "ASDFKJ232KJ4", T) };
+
+        var r = MachineSystemCompare.Run(master, hist);
+
+        Assert.Equal(SystemStatus.OnSystem, r.Report[0].Status);
+        Assert.Null(r.Report[0].Note);
+        Assert.Single(r.Master);                 // unchanged
+        Assert.Empty(r.Removed);
+    }
+
+    [Fact]
+    public void Matched_but_different_unit_is_on_system_with_a_note()
+    {
+        var master = new List<SystemMachine> { M("KeToan", null, "ADF4122") };
+        var hist = new List<ScanHistoryItem> { Scan("PTH-HC-02", "HanhChinh", "ADF4122", "FC:9D:05:25:A9:CB", "ASDFKJ232KJ4", T) };
+
+        var r = MachineSystemCompare.Run(master, hist);
+
+        Assert.Equal(SystemStatus.OnSystem, r.Report[0].Status);
+        Assert.Equal("Thay đổi đơn vị (kho: KeToan)", r.Report[0].Note);
+        Assert.Single(r.Master);                 // a unit change never adds a machine
+    }
+
+    [Fact]
+    public void Missing_one_identifier_is_incomplete_and_replaces_the_matched_row()
+    {
+        var old = M("TaiChinh", null, "50-EB-71-22-0C-9A | OLDSERIAL | OLDDISK");
+        var master = new List<SystemMachine> { old };
+        var hist = new List<ScanHistoryItem> { Scan("PTH-VT-03", "VanThu", null, "50:EB:71:22:0C:9A", null, T) }; // only MAC
+
+        var r = MachineSystemCompare.Run(master, hist);
+
+        Assert.Equal(SystemStatus.IncompleteInfo, r.Report[0].Status);
+        Assert.Equal("Thay đổi đơn vị (kho: TaiChinh)", r.Report[0].Note);
+        Assert.Equal(old, Assert.Single(r.Removed));                 // old row logged as removed
+        var kept = Assert.Single(r.Master);
+        Assert.Equal(("VanThu", "PTH-VT-03", "50:EB:71:22:0C:9A"), (kept.Unit, kept.Hostname, kept.Ids)); // new scan took its place
+    }
+
+    [Fact]
+    public void Unknown_machine_is_added_to_the_master()
+    {
+        var master = new List<SystemMachine>();
+        var hist = new List<ScanHistoryItem> { Scan("PTH-KH-04", "KhoQuy", "ZZ9981K2", "9C:7B:EF:10:22:80", "WD-WCC4E1AH", T) };
+
+        var r = MachineSystemCompare.Run(master, hist);
+
+        Assert.Equal(SystemStatus.NotOnSystem, r.Report[0].Status);
+        var added = Assert.Single(r.Master);
+        Assert.Equal(("KhoQuy", "PTH-KH-04"), (added.Unit, added.Hostname));
+        Assert.Empty(r.Removed);
+    }
+
+    [Fact]
+    public void Re_running_an_incomplete_machine_does_not_churn_the_master()
+    {
+        var hist = new List<ScanHistoryItem> { Scan("PTH-VT-03", "VanThu", null, "50:EB:71:22:0C:9A", null, T) };
+        var first = MachineSystemCompare.Run(new List<SystemMachine>(), hist);   // adds it (incomplete, no match)
+        var second = MachineSystemCompare.Run(first.Master, hist);               // same scan again
+
+        Assert.Equal(SystemStatus.IncompleteInfo, second.Report[0].Status);
+        Assert.Empty(second.Removed);                                            // nothing replaced the second time
+        Assert.Single(second.Master);
+    }
+
+    [Fact]
+    public void SameMachine_matches_on_any_shared_identifier()
+    {
+        Assert.True(MachineSystemCompare.SameMachine("ADF4122 | FC-9D-05-25-A9-CB", "fc:9d:05:25:a9:cb"));
+        Assert.False(MachineSystemCompare.SameMachine("SER1", "SER2 | MAC2"));
+        Assert.False(MachineSystemCompare.SameMachine("", "SER1"));
+    }
+
+    [Fact]
+    public void Repeated_scans_of_one_machine_collapse_to_the_newest()
+    {
+        var hist = new List<ScanHistoryItem>
+        {
+            Scan("OLD-NAME", "U1", "SER1", "11:22:33:44:55:66", "D1", T),
+            Scan("NEW-NAME", "U2", "SER1", "11:22:33:44:55:66", "D1", T.AddDays(1)),
+        };
+        var r = MachineSystemCompare.Run(new List<SystemMachine>(), hist);
+
+        Assert.Equal("NEW-NAME", Assert.Single(r.Report).Hostname);
+        Assert.Equal("NEW-NAME", Assert.Single(r.Master).Hostname);
+    }
+}
