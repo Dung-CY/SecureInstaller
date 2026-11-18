@@ -142,6 +142,19 @@ public class InstalledAppsScannerTests
         Assert.Equal("32|A", s.PickNewKey(before, new DetectRule("a", null)));
     }
 
+    [Fact]
+    public void PickNewKey_ignores_an_unrelated_new_key_when_the_apps_own_key_already_existed()
+    {
+        var reg = new FakeRegistry();
+        // TeamViewer is already installed: its key is in the "before" snapshot, so a reinstall adds no new key of its own.
+        reg.AddKey(RegistryHive.LocalMachine, RegistryView.Registry64, U + @"\TeamViewer", V("TeamViewer", "15"));
+        var s = new InstalledAppsScanner(reg);
+        var before = s.SnapshotMachineKeys();
+        // A concurrent install adds RustDesk — the only NEW key — while TeamViewer is reinstalled.
+        reg.AddKey(RegistryHive.LocalMachine, RegistryView.Registry64, U + @"\RustDesk", V("RustDesk", "1.5.3"));
+        Assert.Equal("64|TeamViewer", s.PickNewKey(before, new DetectRule(null, "TeamViewer")));
+    }
+
     static PackageEntry Pk(string id, string name, string ver, string? regex) =>
         new(id, name, ver, InstallerType.Exe, "a.exe", "", null, 60, new DetectRule(null, regex), new(), new(), new(), "b", "s", "k");
 

@@ -109,11 +109,14 @@ function Add-DemoInstaller($i, [string]$file) {
     try {
         New-Item -ItemType Directory -Path (Join-Path $t 'installer') | Out-Null
         Copy-Item -LiteralPath $file -Destination (Join-Path $t 'installer')
-        # Optional post-install config script (e.g. RustDesk direct-IP, TeamViewer LAN accept).
-        if ($i.PSObject.Properties.Name -contains 'post_script' -and $i.post_script) {
-            New-Item -ItemType Directory -Path (Join-Path $t 'scripts') | Out-Null
-            Copy-Item -LiteralPath (Join-Path $repo "samples\demo-scripts\$($i.post_script)") -Destination (Join-Path $t 'scripts')
-            $m.post_script = $i.post_script; $m.script_timeout_sec = 120
+        # Optional pre-/post-install scripts (e.g. RustDesk clean-local before, direct-IP after; TeamViewer LAN accept).
+        foreach ($hook in @('pre_script', 'post_script')) {
+            if (($i.PSObject.Properties.Name -contains $hook) -and $i.$hook) {
+                $scriptsDir = Join-Path $t 'scripts'
+                if (-not (Test-Path $scriptsDir)) { New-Item -ItemType Directory -Path $scriptsDir | Out-Null }
+                Copy-Item -LiteralPath (Join-Path $repo "samples\demo-scripts\$($i.$hook)") -Destination $scriptsDir
+                $m.$hook = $i.$hook; $m.script_timeout_sec = 120
+            }
         }
         [System.IO.File]::WriteAllText((Join-Path $t 'manifest.json'), ($m | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding $false))
         & $packager add-package $appDir $t --user $Admin --password $plain
