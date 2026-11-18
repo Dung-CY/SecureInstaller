@@ -1266,9 +1266,62 @@ A `ToggleSwitch` style (templated CheckBox → slider) replaces the check boxes 
 
 ## Addendum 7 (2026-11-18, approved): machine checklist report
 
+> Superseded by Addendum 8b (machine compare against "Dữ liệu tổng"); kept for history.
+
 Admin tab "Danh sách máy": import a CSV of known machines and see which have been scanned.
 
 - Catalog gains `List<string>? KnownMachines` (the imported lines, stored encrypted/shared).
 - Import: pick a CSV; each line = one machine, identifiers (serial / physical MAC / disk serial) separated by `;` `,` or `|`; missing fields allowed.
 - Match (pure `MachineListReport.Build`): canonicalise ids (uppercase, strip `: - space`) on both sides; a line counts as scanned if any id matches any scan's BIOS/mainboard serial, physical MAC or disk serial. The most recent matching scan gives the hostname, unit and time.
 - Report columns: Mã nhận dạng | Trạng thái (Đã quét/Chưa quét) | Tên máy | Đơn vị | Lần quét; counter "Đã quét: X/Y"; "Xuất báo cáo (CSV)".
+
+---
+
+## Addendum 8 (2026-11-18, approved): IPv6 on physical NICs, machine compare, session lock, guest mode, script slots
+
+Every UI part below was approved first as a mockup and then as rendered screenshots before a build.
+
+### 8a. IPv6: also untick the box on physical NICs
+`Ipv6Control.Disable()` keeps `Tcpip6\Parameters\DisabledComponents=0xFF` (authoritative, system-wide) and additionally runs
+`Get-NetAdapter -Physical | Disable-NetAdapterBinding -ComponentID ms_tcpip6` so the per-adapter "IPv6" box shows unticked.
+VPN/virtual adapters are left alone (user's choice). `Ipv6Result.AdaptersUnchecked`; setup-screen notice:
+"IPv6: đã tắt và đã bỏ tích IPv6 trên card mạng vật lý (cần khởi động lại máy để có hiệu lực)."
+
+### 8b. "Danh sách máy" = compare scanned machines with "Dữ liệu tổng" (replaces Addendum 7)
+- One master list `du-lieu-tong.csv` next to the exe (central when run from the server share) is both the comparison
+  reference and a self-growing inventory. Removed `Catalog.KnownMachines`.
+- Rows = scanned machines (scan history, newest per machine). Key = the 3 ids only (BIOS serial / physical MAC / disk serial,
+  canonicalised); a different unit is the note "Thay đổi đơn vị (kho: …)" on any matched row, never a new machine.
+- Status: Có trên hệ thống / Chưa đầy đủ thông tin (missing any of the 3) / Chưa có trong hệ thống.
+- Master rules: on-system skipped; incomplete replaces its matched row (old row appended to `danh-sach-bi-xoa.csv`,
+  identical re-scans do not churn); unknown added.
+- Import: `STT | Đơn vị | Thông tin máy tính` (template `mau-day-du-lieu.xlsx`, saved as CSV), merged into the master.
+- Tab columns: STT | Đơn vị | Tên máy | Thông tin máy tính (đang cài) | Trạng thái | Ghi chú; export filters by status/unit;
+  CSV: STT | Đơn vị | Tên máy | Thông tin máy (đang cài) | Thông tin máy (trong kho) | Trạng thái | Ghi chú.
+
+### 8c. Session lock: one account on one machine at a time
+`SessionLocks` (`<root>\sessions\<hash>.lock`): checked after a correct password; heartbeat every minute; stale after 3 minutes;
+the same machine (BIOS serial, else host name) retakes it; released on exit. Login refusal text = `Strings.SessionBusy`.
+Admin › Người dùng: columns "Đang mở trên máy" / "Từ lúc", "(máy này)" for the admin's own session, "Gỡ khóa" for others,
+note "Phiên tự hết hạn sau 3 phút…". No separate tab (user's choice). Never blocks when the folder cannot be written.
+
+### 8d. Guest mode
+Admin › Người dùng switch "Cho phép chế độ khách (không cần đăng nhập)" with the security warning. On: `VaultMeta.GuestWrappedVkB64`
+= VK wrapped with a VaultId-derived key (no secret, accepted trade-off). Off: the wrap is deleted. Login shows "hoặc" +
+"Vào chế độ khách" only when on. A guest = normal user rights (install/uninstall), never admin, not session-locked, logs as "Khách".
+
+### 8e. Script-only packages and script slots
+- A package may be only a script: pick a .ps1/.cmd/.bat as the installer (InstallerType.Script), or leave the installer empty
+  and fill exactly one of the pre/post scripts (two scripts and no installer is refused: `PackageEditorViewModel.NoInstaller`).
+- Script contents are stored in the catalog (`PackageEntry.Scripts`, filled in `PackageBuilder.ReadManifest`, max 64 KB each).
+- Editor: one block per script (trước cài / sau cài / gỡ): title + Chọn file… / Sửa / Xóa, Consolas box below. A slot with
+  content is locked (WindowBrush background) until Sửa; editing shows Hủy / Xong with an accent border; Xong with nothing
+  typed = Hủy. "Chọn file…" loads the file's content and keeps its extension. Older packages without stored content show a
+  note and keep their file. A Script package shows its main script in the post-install slot, where editing replaces it.
+- Editing a package now keeps its stored script timeout (was reset to 300).
+
+### 8f. Package presets (samples/demo-scripts)
+- TeamViewer "accept exclusively" = `General_DirectLAN=2` + `LanOnly=1` (verified by diffing the registry around the GUI change).
+- RustDesk: `rustdesk-clean-local.cmd` pre-script clears `%LocalAppData%\RustDesk` so a reinstall really installs.
+- VGCASignService: `vgca-cauhinh.cmd` sets HKCU `VGCA\Sign\USETSA=True`, `TSAADDRESS=http://tsa.ca.gov.vn`,
+  `VGCA\CertChecker\ALLOWEDOCSPFORCHECKINGSIGNINGCERT=True`, and registers Active Setup so other Windows accounts get it.
