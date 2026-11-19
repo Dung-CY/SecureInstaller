@@ -1325,3 +1325,23 @@ Admin › Người dùng switch "Cho phép chế độ khách (không cần đă
 - RustDesk: `rustdesk-clean-local.cmd` pre-script clears `%LocalAppData%\RustDesk` so a reinstall really installs.
 - VGCASignService: `vgca-cauhinh.cmd` sets HKCU `VGCA\Sign\USETSA=True`, `TSAADDRESS=http://tsa.ca.gov.vn`,
   `VGCA\CertChecker\ALLOWEDOCSPFORCHECKINGSIGNINGCERT=True`, and registers Active Setup so other Windows accounts get it.
+
+## Addendum 9 (2026-11-19, approved): install order, repair log, unit list, setup screen once
+
+- 9a Install order: `PackageEntry.Order` (Cài đầu tiên / Bình thường / Cài cuối cùng), queue sorted stably by `InstallQueue.Sort`.
+- 9b Sổ sửa chữa máy (tile "Sửa chữa", every account except guests), `so-sua-chua.csv` plain CSV:
+  - Left, intake: Đơn vị picker with search (unit list, else units in use) → block "Thông tin" (Ngày nhận = today,
+    Người tiếp nhận = login account read-only, Người sửa chữa, SĐT, Chú thích) → "Máy tiếp nhận (n)": search box above the
+    cards, hits show all 3 ids and "＋ Thêm", "＋ Nhập bằng tay" adds a manual card; each card has its own reason and ✕;
+    "Lưu tiếp nhận (n máy)" writes one record per machine.
+  - Right, overview: tick column + select-all, STT, Đơn vị, Tên máy, Lý do, Người tiếp nhận, Người sửa, Ngày nhận,
+    Thời gian (over 3 days highlighted), Người nhận máy. Bottom bar: Người nhận máy (anyone; one name for every ticked
+    machine), Ngày trả, "Hoàn thành", "Sửa" (exactly one), "Xóa" (many, confirmed).
+  - "Lịch sử sửa chữa" box next to "Quay lại": STT, search, date/status/unit filters, CSV export of what is shown.
+- 9c Unit list: admin tab "Đơn vị" (search, add with "Sẽ lưu là", import template `mau-don-vi.xlsx` saved as CSV, export,
+  delete with confirmation, warning for units in Dữ liệu tổng but not in the list). Setup screen: listed unit snaps to the
+  list spelling ("✓ có trong danh sách đơn vị"); an unlisted unit shows "Có phải là:" suggestions and blocks non-admins.
+- 9d "Thông tin máy cài đặt" shown only on the first login per machine; again only while Secure Boot is required and
+  still on, or when the stored unit left the list. No "Đổi đơn vị" button.
+- 9e Machine moved to another unit: the newest scan's unit replaces the master's (old row to `danh-sach-bi-xoa.csv`,
+  note "Chuyển đơn vị: A → B").

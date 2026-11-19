@@ -29,9 +29,19 @@ Yêu cầu máy đích: Windows 10/11 64-bit. Không cần cài .NET.
 - Nút "Vào chế độ khách" chỉ hiện khi admin bật chế độ khách (xem mục 8).
   Khách cài/gỡ như tài khoản thường nhưng không vào được Quản trị.
 
-Sau khi đăng nhập:
+Sau khi đăng nhập, màn "Thông tin máy cài đặt":
 - Nhập TÊN ĐƠN VỊ: viết liền không dấu, app giữ đúng chữ hoa bạn gõ
   (ví dụ: LamThao, HoaBinh, UBND, BanQLDA). Dòng "Sẽ lưu là:..." cho xem trước.
+- Khi admin đã có DANH SÁCH ĐƠN VỊ (Quản trị › Đơn vị):
+    * Gõ đúng tên trong danh sách (không phân biệt hoa thường) -> app tự sửa
+      theo cách viết trong danh sách, hiện "✓ có trong danh sách đơn vị".
+    * Gõ tên không có trong danh sách -> cảnh báo kèm gợi ý "Có phải là: ...".
+      Tài khoản thường KHÔNG tiếp tục được; chỉ admin mới vào được.
+  Danh sách đơn vị trống (admin chưa nhập đơn vị nào) thì không kiểm tra.
+- Màn này CHỈ HIỆN LẦN ĐẦU trên mỗi máy. Các lần sau app dùng lại đơn vị đã lưu
+  và vào thẳng danh sách phần mềm, trừ khi:
+    * admin bật "Bắt buộc tắt Secure Boot" mà máy CHƯA tắt Secure Boot, hoặc
+    * đơn vị của máy đã bị xóa khỏi danh sách đơn vị.
 - ĐỔI TÊN MÁY (tùy chọn): gõ tên mới, nên tối đa 15 ký tự để không trùng khi
   chia sẻ qua mạng LAN. Có hiệu lực sau khi khởi động lại.
 - Máy chỉ quét lần đầu; lần sau dùng lại kết quả cũ. Bấm "Quét lại" nếu cần.
@@ -139,12 +149,22 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
     * Máy được nhận ra theo 3 thông tin đó (trùng một là cùng máy). Trạng thái:
         Có trên hệ thống / Chưa đầy đủ thông tin (thiếu 1 trong 3) /
         Chưa có trong hệ thống.
-      Khác đơn vị so với kho -> ghi chú "Thay đổi đơn vị".
+    * MÁY CHUYỂN ĐƠN VỊ: máy có trên hệ thống nhưng lần quét mới nhất ghi đơn vị
+      khác -> Dữ liệu tổng tự đổi sang đơn vị mới, dòng cũ lưu sang
+      danh-sach-bi-xoa.csv, ghi chú "Chuyển đơn vị: cũ → mới".
     * Dữ liệu tổng tự cập nhật: máy chưa có -> thêm; máy thiếu thông tin -> thay
       bản cũ bằng bản quét mới (bản cũ lưu sang danh-sach-bi-xoa.csv).
     * Xuất báo cáo (CSV): lọc theo trạng thái hoặc đơn vị.
     * Các file du-lieu-tong.csv, danh-sach-bi-xoa.csv nằm cạnh SecureInstaller.exe
       (chạy từ máy chủ thì nằm ở máy chủ, mọi máy trạm dùng chung).
+- Đơn vị: danh sách đơn vị chuẩn (lưu trong kho, mã hóa).
+    * Thêm: gõ tên, dòng "Sẽ lưu là:..." cho xem trước; trùng tên thì báo.
+    * Nhập từ file mẫu: điền mau-don-vi.xlsx (cột STT | Đơn vị), lưu thành .csv
+      rồi bấm "Nhập từ file mẫu (CSV)…". Tên trùng được bỏ qua.
+    * Xuất danh sách (CSV); ô "Tìm đơn vị" để lọc.
+    * "Xóa" phải xác nhận. Máy và dữ liệu cũ của đơn vị đó không bị xóa.
+    * Dòng cảnh báo cuối bảng: đơn vị có trong Dữ liệu tổng mà chưa có trong
+      danh sách.
 
 
 9. NÂNG CẤP LÊN BẢN CHƯƠNG TRÌNH MỚI (CHỈ GHI ĐÈ FILE)
@@ -177,5 +197,32 @@ phụ thuộc phiên bản chương trình.
   Cấu hình này nằm riêng trong từng tài khoản Windows: tài khoản đang cài nhận
   ngay; tài khoản Windows khác tự nhận ở lần đăng nhập đầu tiên.
 - Bit4id - Universal MW: trình điều khiển token, cài ngầm, không cần cấu hình.
+
+
+12. SỔ SỬA CHỮA MÁY (nút "Sửa chữa" ở màn hình chính)
+------------------------------------------------------------------------
+Mọi tài khoản dùng được, trừ khách. File so-sua-chua.csv cạnh SecureInstaller.exe
+(không mã hóa, mở được bằng Excel; chạy từ máy chủ thì mọi máy dùng chung).
+- TIẾP NHẬN (bên trái), một phiếu cho một đơn vị mang một hoặc nhiều máy đến:
+    * Đơn vị: gõ để lọc, chọn trong danh sách (Enter lấy dòng đầu). Đơn vị
+      không có trong danh sách đơn vị thì cảnh báo.
+    * Thông tin: Ngày nhận (mặc định hôm nay), Người tiếp nhận (tự ghi tài khoản
+      đang đăng nhập), Người sửa chữa, Số điện thoại, Chú thích — dùng chung cho
+      mọi máy trong phiếu.
+    * Máy tiếp nhận: gõ đơn vị, tên máy, seri, MAC hoặc seri ổ cứng, bấm vào máy
+      ("＋ Thêm") để thêm vào phiếu; thêm lần lượt từng máy. Ô trống thì gợi ý
+      máy đang mở phần mềm. Không thấy máy -> "＋ Nhập bằng tay" (cần ít nhất 1
+      trong 3 thông số; máy được thêm vào Dữ liệu tổng).
+    * Mỗi máy có ô "Lý do sửa chữa" riêng; nút ✕ bỏ máy khỏi phiếu.
+    * "Lưu tiếp nhận (n máy)": mỗi máy thành một dòng trong sổ.
+- TỔNG QUÁT (bên phải): lọc trạng thái/đơn vị; máy sửa quá 3 ngày tô màu cam.
+    * Tích ô đầu dòng để chọn nhiều máy (ô tiêu đề = chọn tất cả).
+    * Người nhận máy: người đến lấy máy về (người của đơn vị hoặc bất kỳ ai),
+      điền một lần cho mọi máy đang chọn; Ngày trả mặc định hôm nay.
+      Bấm "Hoàn thành".
+    * "Sửa" khi chọn đúng 1 máy; "Xóa" nhiều máy một lúc (có hỏi xác nhận).
+- LỊCH SỬ SỬA CHỮA (nút cạnh "Quay lại"): tìm theo máy, đơn vị, 3 thông số, lý do,
+  người sửa, người nhận máy, số điện thoại; lọc ngày/trạng thái/đơn vị;
+  "Xuất CSV" xuất đúng danh sách đang lọc.
 
 ========================================================================
