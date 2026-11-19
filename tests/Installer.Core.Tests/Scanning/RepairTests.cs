@@ -92,6 +92,6 @@ public class RepairStoreTests : IDisposable
         RepairStore.Export(path, new[] { R("a", new DateTime(2026, 11, 13)) }, new DateTime(2026, 11, 18));
         var lines = File.ReadAllLines(path);
         Assert.StartsWith("STT,Đơn vị,Tên máy,Seri máy,MAC vật lý,Seri ổ cứng,", lines[0].TrimStart('﻿'));
-        Assert.Equal("1,KeToan,PTH-KT-01,ADF4122,FC-9D-05-25-A9-CB,ASDFKJ232KJ4,\"Không lên nguồn, thay bộ nguồn\",nv01,Nguyễn Văn An,0912 345 678,,13/11/2026,,5,Đang sửa", lines[1]);
+        Assert.Equal("1,KeToan,PTH-KT-01,ADF4122,FC-9D-05-25-A9-CB,ASDFKJ232KJ4,\"Không lên nguồn, thay bộ nguồn\",nv01,Nguyễn Văn An,0912 345 678,,13/11/2026,,,5,Đang sửa", lines[1]);
     }
 }

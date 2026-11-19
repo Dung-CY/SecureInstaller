@@ -17,9 +17,10 @@ public sealed partial class SessionSetupViewModel : ObservableObject
 
     public SessionSetupViewModel(string currentName, string? pendingName, bool domainJoined, string? lastUnit,
         Action<string> rename, Action<SessionInfo> onContinue, Func<Installer.Core.Platform.BitLockerResult>? disableBitLocker = null,
-        Func<Installer.Core.Platform.Ipv6Result>? disableIpv6 = null, IReadOnlyList<string>? units = null)
+        Func<Installer.Core.Platform.Ipv6Result>? disableIpv6 = null, IReadOnlyList<string>? units = null, bool isAdmin = false)
     {
         _units = units is { Count: > 0 } ? units : null;
+        _isAdmin = isAdmin;
         CurrentName = currentName; PendingName = pendingName; DomainJoined = domainJoined;
         _rename = rename; _onContinue = onContinue;
         _unit = lastUnit ?? "";
@@ -58,6 +59,7 @@ public sealed partial class SessionSetupViewModel : ObservableObject
     public string NameHint => $"Ví dụ: PTH-KT-QLVBDH01. Nên dài tối đa {ComputerName.NetBiosLength} ký tự để không bị trùng tên khi chia sẻ qua mạng LAN.";
 
     private readonly IReadOnlyList<string>? _units;
+    private readonly bool _isAdmin;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(UnitPreview), nameof(UnitWarning), nameof(UnitSuggestions), nameof(HasSuggestions))]
     private string _unit;
@@ -68,9 +70,11 @@ public sealed partial class SessionSetupViewModel : ObservableObject
     public string UnitPreview => SavedUnit is not { Length: > 0 } u ? ""
         : "Sẽ lưu là: " + u + (_units != null && UnitList.Match(_units, Unit) != null ? "  ✓ có trong danh sách đơn vị" : "");
 
-    /// <summary>Warns (never blocks) when an official unit list exists and the typed unit is not in it.</summary>
-    public string? UnitWarning => _units == null || SavedUnit.Length == 0 || UnitList.Match(_units, Unit) != null ? null
-        : $"⚠ “{SavedUnit}” chưa có trong danh sách đơn vị. Kiểm tra lại chính tả, hoặc báo quản trị thêm đơn vị mới. Vẫn có thể tiếp tục.";
+    /// <summary>When an official unit list exists and the typed unit is not in it: only an admin may continue.</summary>
+    private bool OutsideList => _units != null && SavedUnit.Length > 0 && UnitList.Match(_units, Unit) == null;
+    public string? UnitWarning => !OutsideList ? null : _isAdmin
+        ? $"⚠ “{SavedUnit}” chưa có trong danh sách đơn vị. Bạn là quản trị nên vẫn tiếp tục được; nên thêm đơn vị này ở Quản trị › Đơn vị."
+        : $"⚠ “{SavedUnit}” chưa có trong danh sách đơn vị. Chọn đúng đơn vị trong danh sách — chỉ quản trị mới tiếp tục được với đơn vị ngoài danh sách.";
     public IReadOnlyList<string> UnitSuggestions => UnitWarning == null ? Array.Empty<string>() : UnitList.Suggest(_units, Unit);
     public bool HasSuggestions => UnitSuggestions.Count > 0;
 
@@ -89,6 +93,7 @@ public sealed partial class SessionSetupViewModel : ObservableObject
         Error = null;
         var unit = SavedUnit;
         if (unit.Length == 0) { Error = "Nhập tên đơn vị"; return; }
+        if (OutsideList && !_isAdmin) { Error = $"Đơn vị “{unit}” không có trong danh sách đơn vị. Liên hệ quản trị."; return; }
         string? renamed = PendingName;
         if (WantRename && CanRename)
         {

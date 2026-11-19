@@ -44,15 +44,6 @@
                            Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"/>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button Command="{Binding ChangeUnitCommand}" Style="{StaticResource TileButton}" Margin="0,0,10,0"
-                        AutomationProperties.Name="Đổi đơn vị" ToolTip="Đổi đơn vị hoặc tên máy (màn hình Thông tin máy cài đặt)"
-                        Visibility="{Binding CanChangeUnit, Converter={StaticResource BoolToVisibility}}">
-                    <StackPanel>
-                        <TextBlock Text="&#xE821;" FontFamily="Segoe MDL2 Assets" FontSize="22" HorizontalAlignment="Center"
-                                   Foreground="{StaticResource AccentBrush}"/>
-                        <TextBlock Text="Đổi đơn vị" FontSize="12" Margin="0,6,0,0" HorizontalAlignment="Center"/>
-                    </StackPanel>
-                </Button>
                 <Button Command="{Binding RescanCommand}" Style="{StaticResource TileButton}" Margin="0,0,10,0"
                         AutomationProperties.Name="Quét lại máy" ToolTip="Quét lại toàn bộ máy (mất vài phút)"
                         Visibility="{Binding CanRescan, Converter={StaticResource BoolToVisibility}}">

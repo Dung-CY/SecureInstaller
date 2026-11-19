@@ -86,21 +86,16 @@ public class RepairViewModelTests : IDisposable
 
         vm.Cards[1].Reason = "Màn hình sọc";
         vm.Repairer = "Nguyễn Văn An"; vm.Phone = "0912 345 678";
-        Assert.Equal(("nv01", Today), (vm.Receiver, vm.ReceivedDate));   // defaults: the logged-in account, the computer's date
-        vm.Receiver = "";
-        vm.SaveIntakeCommand.Execute(null);
-        Assert.Equal("Nhập người tiếp nhận", vm.Error);
-        vm.Receiver = "Lê Thị Hoa";                                 // typed: one receiver for every machine of the intake
+        Assert.Equal(Today, vm.ReceivedDate);                       // defaults to the computer's date
         vm.SaveIntakeCommand.Execute(null);
         Assert.Null(vm.Error);
         Assert.Equal("Đã tiếp nhận 2 máy của Ketoan", vm.Status);
         var recs = RepairStore.Read(Repairs).OrderBy(r => r.Reason).ToList();
         Assert.Equal(2, recs.Count);
-        Assert.All(recs, r => Assert.Equal(("Ketoan", "Lê Thị Hoa", Today, "Nguyễn Văn An"), (r.Unit, r.Receiver, r.Received, r.Repairer)));
+        Assert.All(recs, r => Assert.Equal(("Ketoan", "nv01", Today, "Nguyễn Văn An"), (r.Unit, r.Receiver, r.Received, r.Repairer)));
         Assert.Equal(new[] { "Không lên nguồn", "Màn hình sọc" }, recs.Select(r => r.Reason));
         Assert.Equal(2, vm.Rows.Count);
-        Assert.Equal((1, "Lê Thị Hoa"), (vm.Rows[0].Stt, vm.Rows[0].Receiver));
-        Assert.Equal("nv01", vm.Receiver);                          // back to the default for the next intake
+        Assert.Equal((1, "nv01"), (vm.Rows[0].Stt, vm.Rows[0].Receiver));   // the logged-in account took them in
         Assert.Empty(vm.Cards);                                     // form cleared for the next intake
         Assert.Equal("", vm.IntakeUnit);
     }
@@ -181,8 +176,11 @@ public class RepairViewModelTests : IDisposable
         vm.Rows[2].IsChecked = false;
         Assert.Null(vm.AllChecked);                                 // some ticked
 
+        vm.PickedUpBy = "Lê Thị Hoa (KeToan)";                     // whoever comes to take them back
         vm.CompleteCommand.Execute(null);
         Assert.Equal("Đã trả 2 máy", vm.Status);
+        Assert.Equal(2, RepairStore.Read(Repairs).Count(r => r.PickedUpBy == "Lê Thị Hoa (KeToan)"));
+        Assert.Equal("", vm.PickedUpBy);
         Assert.Equal("c", Assert.Single(vm.Rows).Record.Id);
         Assert.Equal(2, RepairStore.Read(Repairs).Count(r => r.Returned == Today));
 

@@ -34,7 +34,7 @@ public class MachineSystemCompareTests
     }
 
     [Fact]
-    public void Matched_but_different_unit_is_on_system_with_a_note()
+    public void Matched_but_different_unit_is_on_system_and_moves_to_the_new_unit()
     {
         var master = new List<SystemMachine> { M("KeToan", null, "ADF4122") };
         var hist = new List<ScanHistoryItem> { Scan("PTH-HC-02", "HanhChinh", "ADF4122", "FC:9D:05:25:A9:CB", "ASDFKJ232KJ4", T) };
@@ -42,8 +42,10 @@ public class MachineSystemCompareTests
         var r = MachineSystemCompare.Run(master, hist);
 
         Assert.Equal(SystemStatus.OnSystem, r.Report[0].Status);
-        Assert.Equal("Thay đổi đơn vị (kho: KeToan)", r.Report[0].Note);
-        Assert.Single(r.Master);                 // a unit change never adds a machine
+        Assert.Equal("Chuyển đơn vị: KeToan → HanhChinh", r.Report[0].Note);
+        Assert.Equal(("HanhChinh", "ADF4122"), (Assert.Single(r.Master).Unit, r.Master[0].Ids));   // never a new machine
+        Assert.Equal("KeToan", Assert.Single(r.Removed).Unit);                 // old row kept in danh-sach-bi-xoa
+        Assert.Null(MachineSystemCompare.Run(r.Master, hist).Report[0].Note); // settled: no note on the next load
     }
 
     [Fact]
@@ -56,7 +58,7 @@ public class MachineSystemCompareTests
         var r = MachineSystemCompare.Run(master, hist);
 
         Assert.Equal(SystemStatus.IncompleteInfo, r.Report[0].Status);
-        Assert.Equal("Thay đổi đơn vị (kho: TaiChinh)", r.Report[0].Note);
+        Assert.Equal("Chuyển đơn vị: TaiChinh → VanThu", r.Report[0].Note);
         Assert.Equal(old, Assert.Single(r.Removed));                 // old row logged as removed
         var kept = Assert.Single(r.Master);
         Assert.Equal(("VanThu", "PTH-VT-03", "| 50:EB:71:22:0C:9A |"), (kept.Unit, kept.Hostname, kept.Ids)); // positional slots // new scan took its place

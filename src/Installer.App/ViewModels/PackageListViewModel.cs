@@ -32,15 +32,13 @@ public partial class PackageListViewModel : ObservableObject
         Func<string, bool> confirm, Action<string> openFile, Action<object> navigate,
         Func<PackageEntry, IReadOnlyList<InstalledApp>, IProgress<InstallProgress>, CancellationToken, Task<InstallOutcome>> uninstall,
         Func<PackageEntry, IReadOnlyList<InstalledApp>, bool> canUninstall,
-        Action? openAdmin = null, string? machineText = null, Action? rescan = null, Action? openRepair = null, Action? changeUnit = null)
+        Action? openAdmin = null, string? machineText = null, Action? rescan = null, Action? openRepair = null)
     {
         MachineText = machineText;
         CanRescan = rescan != null;
         RescanCommand = new RelayCommand(() => rescan?.Invoke(), () => !IsInstalling);
         CanOpenAdmin = openAdmin != null;
         OpenAdminCommand = new RelayCommand(() => openAdmin?.Invoke());
-        CanChangeUnit = changeUnit != null;
-        ChangeUnitCommand = new RelayCommand(() => changeUnit?.Invoke(), () => !IsInstalling);
         CanOpenRepair = openRepair != null;
         OpenRepairCommand = new RelayCommand(() => openRepair?.Invoke());
         _catalog = catalog; _scan = scan; _install = install; _uninstall = uninstall; _extractDoc = extractDoc; _confirm = confirm;
@@ -126,8 +124,6 @@ public partial class PackageListViewModel : ObservableObject
     public bool CanOpenAdmin { get; }
     public IRelayCommand OpenAdminCommand { get; }
     /// <summary>"Sửa chữa": any account except a guest.</summary>
-    public bool CanChangeUnit { get; }
-    public IRelayCommand ChangeUnitCommand { get; }
     public bool CanOpenRepair { get; }
     public IRelayCommand OpenRepairCommand { get; }
 
@@ -165,7 +161,6 @@ public partial class PackageListViewModel : ObservableObject
     {
         ClearSelectionCommand.NotifyCanExecuteChanged();
         RescanCommand.NotifyCanExecuteChanged();
-        ChangeUnitCommand.NotifyCanExecuteChanged();
         foreach (var r in Rows) r.NotifyInstallingChanged();
         foreach (var c in BundleCards) c.Refresh();
     }

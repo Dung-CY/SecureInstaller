@@ -104,9 +104,10 @@ public static class MachineSystemCompare
             int mi = working.FindIndex(m => IdTokens(m.Ids).Any(toks.Contains));
             var match = mi >= 0 ? working[mi] : null;
 
-            string? note = match != null && !string.IsNullOrWhiteSpace(match.Unit)
-                            && !string.Equals(match.Unit, unit, StringComparison.OrdinalIgnoreCase)
-                ? $"Thay đổi đơn vị (kho: {match.Unit})" : null;
+            // A machine moved to another unit: the newest scan's unit wins (the old row goes to danh-sach-bi-xoa.csv).
+            var moved = match != null && !string.IsNullOrWhiteSpace(match.Unit) && !string.IsNullOrWhiteSpace(unit)
+                        && !string.Equals(match.Unit, unit, StringComparison.OrdinalIgnoreCase);
+            string? note = moved ? $"Chuyển đơn vị: {match!.Unit} → {unit}" : null;
 
             SystemStatus status = !complete ? SystemStatus.IncompleteInfo
                                 : match != null ? SystemStatus.OnSystem
@@ -116,7 +117,8 @@ public static class MachineSystemCompare
             switch (status)
             {
                 case SystemStatus.OnSystem:
-                    break;                                          // already in the master → leave it
+                    if (moved) { removed.Add(working[mi]); working[mi] = working[mi] with { Unit = unit }; }   // else leave it
+                    break;
                 case SystemStatus.IncompleteInfo:
                     if (mi < 0) working.Add(entry);
                     else if (working[mi] != entry) { removed.Add(working[mi]); working[mi] = entry; } // replace old with the new scan (skip if identical)

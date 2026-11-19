@@ -88,7 +88,7 @@ public sealed class AppServices
         ShowSetup(session, cache, cached, serial, bitLocker, ipv6);
     }
 
-    /// <summary>"Thông tin máy cài đặt": after the first login on a machine, or from "Đổi đơn vị" on the main screen.</summary>
+    /// <summary>"Thông tin máy cài đặt": first login on a machine, Secure Boot still to turn off, or the unit left the list.</summary>
     private void ShowSetup(VaultSession session, LastScanCache cache, ScanReport? cached, string? serial, BitLockerResult? bitLocker = null, Ipv6Result? ipv6 = null)
     {
         var sys = new SystemInfo();
@@ -110,7 +110,7 @@ public sealed class AppServices
             },
             bitLocker is { } b ? () => b : null,
             ipv6 is { } i ? () => i : null,
-            session.Catalog.Units));
+            session.Catalog.Units, session.IsAdmin));
     }
 
     private SessionInfo? _info;
@@ -202,8 +202,7 @@ public sealed class AppServices
             session.IsAdmin ? () => ShowAdmin(session, report) : null,
             MachineText(report),
             () => Scan(session, new LastScanCache(session.Store.Meta.VaultId, session.VaultKey)),
-            session.IsGuest ? null : () => ShowRepair(session, report),
-            () => ShowSetup(session, new LastScanCache(session.Store.Meta.VaultId, session.VaultKey), report, report.Hardware.BiosSerial)));
+            session.IsGuest ? null : () => ShowRepair(session, report)));
     }
 
     /// <summary>Sổ sửa chữa máy: files next to the exe (central when run from the server share); this machine is offered first.</summary>

@@ -827,7 +827,8 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
 
         var row = Assert.Single(vm.MachineRows);
         Assert.Equal(Installer.Core.Scanning.SystemStatus.OnSystem, row.Status);
-        Assert.Equal("Thay đổi đơn vị (kho: KeToan)", row.Note);        // unit differs -> note
+        Assert.Equal("Chuyển đơn vị: KeToan → HanhChinh", row.Note);   // unit differs -> the master follows the new unit
+        Assert.Contains("HanhChinh", File.ReadAllText(Path.Combine(masterDir, "du-lieu-tong.csv")));
 
         vm.ImportMachineListCommand.Execute(null);                      // imports a second, unseen machine
         Assert.Contains("ZZ9981K2", File.ReadAllText(Path.Combine(masterDir, "du-lieu-tong.csv")));

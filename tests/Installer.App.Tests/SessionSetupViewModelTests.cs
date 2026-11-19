@@ -103,7 +103,7 @@ public class SessionSetupViewModelTests
     }
 
     [Fact]
-    public void Unit_in_the_official_list_snaps_to_its_spelling_and_an_unknown_one_warns_with_suggestions()
+    public void Unit_in_the_official_list_snaps_to_its_spelling_and_an_unknown_one_blocks_a_normal_user()
     {
         var vm = new SessionSetupViewModel("PC", null, false, null, _ => { }, s => _done = s, units: new[] { "KeToan", "LamThao", "VanThu" });
         vm.Unit = "ketoan";
@@ -116,7 +116,21 @@ public class SessionSetupViewModelTests
         vm.PickUnitCommand.Execute("LamThao");
         Assert.Null(vm.UnitWarning);
 
-        vm.Unit = "PhongMoi";                    // warns only: it can still continue
+        vm.Unit = "PhongMoi";                    // not in the list: a normal user cannot go on
+        vm.ContinueCommand.Execute(null);
+        Assert.Equal("Đơn vị “PhongMoi” không có trong danh sách đơn vị. Liên hệ quản trị.", vm.Error);
+        Assert.Null(_done);
+        vm.Unit = "vanthu";
+        vm.ContinueCommand.Execute(null);
+        Assert.Equal(new SessionInfo("VanThu", null), _done);
+    }
+
+    [Fact]
+    public void Admin_may_continue_with_a_unit_outside_the_list()
+    {
+        var vm = new SessionSetupViewModel("PC", null, false, null, _ => { }, s => _done = s, units: new[] { "KeToan" }, isAdmin: true);
+        vm.Unit = "PhongMoi";
+        Assert.StartsWith("⚠ “PhongMoi” chưa có trong danh sách đơn vị. Bạn là quản trị", vm.UnitWarning);
         vm.ContinueCommand.Execute(null);
         Assert.Equal(new SessionInfo("PhongMoi", null), _done);
     }

@@ -138,7 +138,7 @@
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
                                         <TextBlock Text="Người tiếp nhận" Style="{StaticResource Small}"/>
-                                        <TextBox Text="{Binding Receiver, UpdateSourceTrigger=PropertyChanged}"
+                                        <TextBox Text="{Binding Receiver, Mode=OneWay}" IsReadOnly="True" Background="{StaticResource CardBrush}"
                                                  AutomationProperties.Name="Người tiếp nhận"/>
                                     </StackPanel>
                                 </Grid>
@@ -349,11 +349,16 @@
                             <DataGridTextColumn Header="Người sửa" Binding="{Binding Repairer}" Width="100" ElementStyle="{StaticResource WrapCell}"/>
                             <DataGridTextColumn Header="Ngày nhận" Binding="{Binding In}" Width="88" ElementStyle="{StaticResource WrapCell}"/>
                             <DataGridTextColumn Header="Thời gian" Binding="{Binding DaysText}" Width="130" ElementStyle="{StaticResource WrapCell}"/>
+                            <DataGridTextColumn Header="Người nhận máy" Binding="{Binding PickedUpBy}" Width="95" ElementStyle="{StaticResource WrapCell}"/>
                         </DataGrid.Columns>
                     </DataGrid>
                     <Border Grid.Row="3" Background="{StaticResource WindowBrush}" CornerRadius="6" Padding="10,8" Margin="0,10,0,0">
                         <DockPanel>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <TextBlock Text="Người nhận máy" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBox Text="{Binding PickedUpBy, UpdateSourceTrigger=PropertyChanged}" Width="140" Margin="0,0,10,0"
+                                         VerticalContentAlignment="Center" AutomationProperties.Name="Người nhận máy"
+                                         ToolTip="Người đến nhận lại máy (người của đơn vị hoặc bất kỳ ai) — ghi cho mọi máy đang chọn"/>
                                 <TextBlock Text="Ngày trả" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                 <DatePicker SelectedDate="{Binding ReturnDate}" Width="125" Margin="0,0,8,0" AutomationProperties.Name="Ngày trả"/>
                                 <Button Content="{Binding CompleteLabel}" Command="{Binding CompleteCommand}" Padding="10,4" Margin="0,0,6,0"/>
@@ -409,6 +414,7 @@
                             <DataGridTextColumn Header="Người sửa · SĐT" Binding="{Binding RepairerPhone}" Width="1.2*" ElementStyle="{StaticResource WrapCell}"/>
                             <DataGridTextColumn Header="Nhận" Binding="{Binding In}" Width="82" ElementStyle="{StaticResource WrapCell}"/>
                             <DataGridTextColumn Header="Trả" Binding="{Binding Out}" Width="82" ElementStyle="{StaticResource WrapCell}"/>
+                            <DataGridTextColumn Header="Người nhận máy" Binding="{Binding PickedUpBy}" Width="95" ElementStyle="{StaticResource WrapCell}"/>
                             <DataGridTextColumn Header="Thời gian" Binding="{Binding DaysText}" Width="130" ElementStyle="{StaticResource WrapCell}"/>
                             <DataGridTextColumn Header="Chú thích" Binding="{Binding Note}" Width="1*" ElementStyle="{StaticResource WrapCell}"/>
                         </DataGrid.Columns>
