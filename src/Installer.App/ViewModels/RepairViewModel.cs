@@ -97,15 +97,17 @@ public partial class RepairViewModel : ObservableObject
         _masterPath = masterPath; _repairPath = repairPath; _thisMachine = thisMachine; _today = today;
         _pickSaveAs = pickSaveAs; _confirm = confirm; _onBack = onBack;
         _units = units is { Count: > 0 } ? units : null;
-        Receiver = receiver;
+        LoginUser = receiver; _receiver = receiver;
         var t = Today;
         _receivedDate = t; _returnDate = t; _historyFrom = t.AddMonths(-3); _historyTo = t;
         Reload();
     }
 
     private DateTime Today => _today().Date;
-    public string Receiver { get; }
-    public string ReceiverText => $"Đăng nhập: {Receiver} — tự ghi là người tiếp nhận";
+    /// <summary>The logged-in account: the default receiver, which can be changed for one intake.</summary>
+    public string LoginUser { get; }
+    public string ReceiverText => $"Đăng nhập: {LoginUser} — mặc định là người tiếp nhận (sửa được)";
+    [ObservableProperty] private string _receiver;
     public IReadOnlyList<string> OverviewStatusOptions => OverviewStatuses;
     public IReadOnlyList<string> HistoryStatusOptions => HistoryStatuses;
     public List<string> UnitOptions { get; private set; } = new() { AllUnits };
@@ -302,6 +304,7 @@ public partial class RepairViewModel : ObservableObject
         if (ReceivedDate is not { } received) { Error = "Chọn ngày nhận"; return; }
         if (received.Date > Today) { Error = "Ngày nhận không được sau hôm nay"; return; }
         if (Editing?.Returned is { } back && back.Date < received.Date) { Error = "Ngày nhận không được sau ngày trả"; return; }
+        if (Opt(Receiver) is not { } receiver) { Error = "Nhập người tiếp nhận"; return; }
         if (Cards.Count == 0) { Error = "Thêm ít nhất 1 máy: tìm trong ô tìm máy, hoặc \"Nhập bằng tay\""; return; }
 
         List<SystemMachine> master;
@@ -332,7 +335,7 @@ public partial class RepairViewModel : ObservableObject
             if (added.Count > 0) { master.AddRange(added); MasterStore.SaveMaster(_masterPath, master); }
             foreach (var (c, m) in machines)
                 RepairStore.Upsert(_repairPath, new RepairRecord(Editing?.Id ?? Guid.NewGuid().ToString("N"), unit, m.Hostname, m.Ids,
-                    received.Date, Editing?.Receiver ?? Receiver, c.Reason.Trim(), Opt(Repairer), Opt(Phone), Opt(Note), Editing?.Returned));
+                    received.Date, receiver, c.Reason.Trim(), Opt(Repairer), Opt(Phone), Opt(Note), Editing?.Returned));
         }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
         Status = IsEditing ? $"Đã lưu thay đổi cho máy {Title(machines[0].M)}"
@@ -345,7 +348,7 @@ public partial class RepairViewModel : ObservableObject
 
     private void ClearForm()
     {
-        Editing = null; Repairer = ""; Phone = ""; Note = ""; ReceivedDate = Today; SetUnit(""); IsUnitDropOpen = false;
+        Editing = null; Receiver = LoginUser; Repairer = ""; Phone = ""; Note = ""; ReceivedDate = Today; SetUnit(""); IsUnitDropOpen = false;
         Cards.Clear(); RaiseCards();
         IsDropOpen = false; SetSearch("");
     }
@@ -469,7 +472,7 @@ public partial class RepairViewModel : ObservableObject
         var m = _master.FirstOrDefault(x => MachineSystemCompare.SameMachine(x.Ids, r.Ids)) ?? new SystemMachine(r.Unit, r.Hostname, r.Ids);
         SetUnit(r.Unit ?? "");
         AddCard(new IntakeCard(m, Title(m with { Unit = r.Unit }), IdsText(m.Ids), HistoryText(m.Ids), RemoveCard) { Reason = r.Reason });
-        ReceivedDate = r.Received; Repairer = r.Repairer ?? ""; Phone = r.Phone ?? ""; Note = r.Note ?? "";
+        ReceivedDate = r.Received; Receiver = r.Receiver; Repairer = r.Repairer ?? ""; Phone = r.Phone ?? ""; Note = r.Note ?? "";
     }
 
     [RelayCommand(CanExecute = nameof(HasRow))]

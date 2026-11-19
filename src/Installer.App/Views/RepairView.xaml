@@ -138,7 +138,7 @@
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
                                         <TextBlock Text="Người tiếp nhận" Style="{StaticResource Small}"/>
-                                        <TextBox Text="{Binding Receiver, Mode=OneWay}" IsReadOnly="True" Background="{StaticResource CardBrush}"
+                                        <TextBox Text="{Binding Receiver, UpdateSourceTrigger=PropertyChanged}"
                                                  AutomationProperties.Name="Người tiếp nhận"/>
                                     </StackPanel>
                                 </Grid>

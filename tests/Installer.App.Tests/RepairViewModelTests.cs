@@ -86,16 +86,21 @@ public class RepairViewModelTests : IDisposable
 
         vm.Cards[1].Reason = "Màn hình sọc";
         vm.Repairer = "Nguyễn Văn An"; vm.Phone = "0912 345 678";
-        Assert.Equal(Today, vm.ReceivedDate);                       // defaults to the computer's date
+        Assert.Equal(("nv01", Today), (vm.Receiver, vm.ReceivedDate));   // defaults: the logged-in account, the computer's date
+        vm.Receiver = "";
+        vm.SaveIntakeCommand.Execute(null);
+        Assert.Equal("Nhập người tiếp nhận", vm.Error);
+        vm.Receiver = "Lê Thị Hoa";                                 // typed: one receiver for every machine of the intake
         vm.SaveIntakeCommand.Execute(null);
         Assert.Null(vm.Error);
         Assert.Equal("Đã tiếp nhận 2 máy của Ketoan", vm.Status);
         var recs = RepairStore.Read(Repairs).OrderBy(r => r.Reason).ToList();
         Assert.Equal(2, recs.Count);
-        Assert.All(recs, r => Assert.Equal(("Ketoan", "nv01", Today, "Nguyễn Văn An"), (r.Unit, r.Receiver, r.Received, r.Repairer)));
+        Assert.All(recs, r => Assert.Equal(("Ketoan", "Lê Thị Hoa", Today, "Nguyễn Văn An"), (r.Unit, r.Receiver, r.Received, r.Repairer)));
         Assert.Equal(new[] { "Không lên nguồn", "Màn hình sọc" }, recs.Select(r => r.Reason));
         Assert.Equal(2, vm.Rows.Count);
-        Assert.Equal((1, "nv01"), (vm.Rows[0].Stt, vm.Rows[0].Receiver));
+        Assert.Equal((1, "Lê Thị Hoa"), (vm.Rows[0].Stt, vm.Rows[0].Receiver));
+        Assert.Equal("nv01", vm.Receiver);                          // back to the default for the next intake
         Assert.Empty(vm.Cards);                                     // form cleared for the next intake
         Assert.Equal("", vm.IntakeUnit);
     }

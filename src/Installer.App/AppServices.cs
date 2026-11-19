@@ -71,15 +71,15 @@ public sealed class AppServices
         try { serial = new HardwareScanner(new Wmi(), sys).BiosSerial(); } catch (Exception) { }
         var cached = cache.Load(serial, sys.Hostname);
 
-        // The auto-fixes run on every login; the setup screen only reports them when they changed something just now.
+        // The auto-fixes run on every login; their result is shown only when the setup screen is shown.
         var bitLocker = session.Catalog.DisableBitLocker ? new BitLockerControl().DisableAll() : null;
         var ipv6 = session.Catalog.DisableIpv6 ? new Ipv6Control().Disable() : null;
-        var changedNow = bitLocker is { TurnedOff.Count: > 0 } || ipv6 is { Disabled: true };
         var units = session.Catalog.Units;
         // "Thông tin máy cài đặt" is asked only the first time on this machine: afterwards the stored unit is reused,
-        // unless it is no longer in the official unit list.
+        // unless it is no longer in the official unit list or Secure Boot still has to be turned off.
+        var secureBootPending = session.Catalog.SecureBoot is { Require: true } && new SecureBootInfo().Enabled == true;
         var knownUnit = cached?.Unit is { Length: > 0 } u ? (units is { Count: > 0 } ? UnitList.Match(units, u) : u) : null;
-        if (cached != null && knownUnit != null && !changedNow)
+        if (cached != null && knownUnit != null && !secureBootPending)
         {
             _info = new SessionInfo(knownUnit, ComputerName.PendingName());
             EnterInstall(session, cached with { Unit = knownUnit });
