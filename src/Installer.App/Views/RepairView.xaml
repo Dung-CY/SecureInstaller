@@ -361,7 +361,7 @@
                                          ToolTip="Người đến nhận lại máy (người của đơn vị hoặc bất kỳ ai) — ghi cho mọi máy đang chọn"/>
                                 <TextBlock Text="Ngày trả" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                 <DatePicker SelectedDate="{Binding ReturnDate}" Width="125" Margin="0,0,8,0" AutomationProperties.Name="Ngày trả"/>
-                                <Button Content="{Binding CompleteLabel}" Command="{Binding CompleteCommand}" Padding="10,4" Margin="0,0,6,0"/>
+                                <Button Content="Hoàn thành" Command="{Binding CompleteCommand}" Padding="10,4" Margin="0,0,6,0"/>
                                 <Button Content="Sửa" Command="{Binding EditRowCommand}" Style="{StaticResource SecondaryButton}" Padding="10,4" Margin="0,0,6,0"/>
                                 <Button Content="Xóa" Command="{Binding DeleteRowCommand}" Style="{StaticResource SecondaryButton}" Padding="10,4"/>
                             </StackPanel>

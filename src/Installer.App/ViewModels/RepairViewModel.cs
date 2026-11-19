@@ -377,7 +377,6 @@ public partial class RepairViewModel : ObservableObject
         [var one] => $"Đang chọn: {Or(one.Record.Hostname, one.Unit)}",
         var t => $"Đang chọn {t.Count} máy",
     };
-    public string CompleteLabel => Targets.Count(r => !r.Record.Done) is var n and > 1 ? $"Hoàn thành {n} máy" : "Hoàn thành / trả máy";
 
     /// <summary>Header box: ticks or clears every row shown (null = some ticked).</summary>
     public bool? AllChecked
@@ -396,7 +395,7 @@ public partial class RepairViewModel : ObservableObject
     private void RaiseTargets()
     {
         if (_bulk) return;
-        OnPropertyChanged(nameof(SelectedRowText)); OnPropertyChanged(nameof(CompleteLabel)); OnPropertyChanged(nameof(AllChecked));
+        OnPropertyChanged(nameof(SelectedRowText)); OnPropertyChanged(nameof(AllChecked));
         CompleteCommand.NotifyCanExecuteChanged(); EditRowCommand.NotifyCanExecuteChanged(); DeleteRowCommand.NotifyCanExecuteChanged();
     }
 

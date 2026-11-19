@@ -171,7 +171,7 @@ public class RepairViewModelTests : IDisposable
         Assert.Equal(new[] { 1, 2, 3 }, vm.Rows.Select(r => r.Stt));
         vm.AllChecked = true;
         Assert.True(vm.Rows.All(r => r.IsChecked));
-        Assert.Equal(("Đang chọn 3 máy", "Hoàn thành 3 máy"), (vm.SelectedRowText, vm.CompleteLabel));
+        Assert.Equal("Đang chọn 3 máy", vm.SelectedRowText);
         Assert.False(vm.EditRowCommand.CanExecute(null));
         vm.Rows[2].IsChecked = false;
         Assert.Null(vm.AllChecked);                                 // some ticked
