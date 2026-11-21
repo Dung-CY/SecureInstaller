@@ -50,5 +50,22 @@ public static class MasterStore
         try { Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!); File.AppendAllText(path, sb.ToString(), Csv.Bom); } catch { }
     }
 
+    /// <summary>
+    /// Right after login (any account): puts this machine into Dữ liệu tổng when it is not there yet, or gives its row the
+    /// unit when that row has none. A machine already filed under a unit is left to the admin compare (unit-move rule).
+    /// Returns true when the file changed; never throws.
+    /// </summary>
+    public static bool Ensure(string path, SystemMachine me)
+    {
+        if (string.IsNullOrWhiteSpace(me.Unit) || MachineIds.Parse(me.Ids) is { Serial: "", Mac: "", Disk: "" }) return false;
+        var all = Read(path);
+        var i = all.FindIndex(m => MachineSystemCompare.SameMachine(m.Ids, me.Ids));
+        if (i < 0) all.Add(me);
+        else if (string.IsNullOrWhiteSpace(all[i].Unit)) all[i] = all[i] with { Unit = me.Unit, Hostname = all[i].Hostname ?? me.Hostname };
+        else return false;
+        SaveMaster(path, all);
+        return true;
+    }
+
     static string? Blank(string s) => string.IsNullOrWhiteSpace(s) ? null : s;
 }

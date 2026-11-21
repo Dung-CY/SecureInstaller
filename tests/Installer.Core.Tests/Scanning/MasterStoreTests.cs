@@ -60,4 +60,17 @@ public class MasterStoreTests : IDisposable
         MasterStore.AppendRemoved(path, new List<SystemMachine>());   // nothing to add -> unchanged
         Assert.Equal(3, File.ReadAllLines(path).Count(l => l.Length > 0));
     }
+
+    [Fact]
+    public void Ensure_adds_an_unknown_machine_fills_a_missing_unit_and_leaves_a_filed_one()
+    {
+        var path = Path.Combine(_dir, "du-lieu-tong.csv");
+        MasterStore.SaveMaster(path, new List<SystemMachine> { new(null, null, "SER1 | 11-22-33-44-55-66 | DISK1"), new("KeToan", "PC2", "SER2 | |") });
+        Assert.True(MasterStore.Ensure(path, new("VanThu", "PC1", "SER1 | 11:22:33:44:55:66 | DISK1")));   // row had no unit
+        Assert.True(MasterStore.Ensure(path, new("VanThu", "PC3", "SER3 | |")));                          // unknown -> added
+        Assert.False(MasterStore.Ensure(path, new("VanThu", "PC2", "SER2 | |")));                         // already filed under KeToan
+        Assert.False(MasterStore.Ensure(path, new("", "PC4", "SER4 | |")));                               // no unit -> nothing
+        var all = MasterStore.Read(path);
+        Assert.Equal(new[] { ("VanThu", "PC1"), ("KeToan", "PC2"), ("VanThu", "PC3") }, all.Select(m => (m.Unit!, m.Hostname!)));
+    }
 }

@@ -154,6 +154,10 @@ public sealed class AppServices
     /// <summary>Secure Boot gate before the install list; passes straight through when the check is off or Secure Boot is off/legacy.</summary>
     private void EnterInstall(VaultSession session, ScanReport report)
     {
+        // Every account files this machine in Dữ liệu tổng as soon as its unit is known.
+        if ((_info?.Unit ?? report.Unit) is { Length: > 0 } unit)
+            MasterStore.Ensure(Path.Combine(_root, MasterStore.FileName),
+                new SystemMachine(unit, report.Hardware.Hostname, MachineSystemCompare.PositionalIds(report.Hardware)));
         if (session.Catalog.SecureBoot is { Require: true } p && new SecureBootInfo().Enabled == true)
         {
             Main.NavigateTo(new SecureBootBlockViewModel(
