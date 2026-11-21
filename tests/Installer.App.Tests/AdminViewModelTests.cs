@@ -905,21 +905,33 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
     }
 
     [Fact]
-    public void Machine_import_snaps_units_to_the_list_and_offers_to_add_unknown_ones()
+    public void Machine_import_holds_unknown_units_for_review_and_approves_once_every_unit_is_listed()
     {
         var s = Login();
-        new VaultAdmin(s).UpdateUnits(new List<string> { "KeToan" });
+        new VaultAdmin(s).UpdateUnits(new List<string> { "KeToan", "ThanhBa" });
         var masterDir = Path.Combine(_tmp, "soft3"); Directory.CreateDirectory(masterDir);
+        var masterPath = Path.Combine(masterDir, "du-lieu-tong.csv");
         var csv = Path.Combine(_tmp, "import3.csv");
-        File.WriteAllText(csv, "Đơn vị,Thông tin máy tính\r\nketoan,AAA1 | 10-20-30-40-50-60 | D1\r\nPhòng mới,BBB2\r\nPhòng mới,CCC3\r\n",
+        File.WriteAllText(csv, "Đơn vị,Thông tin máy tính\r\nketoan,AAA1 | 10-20-30-40-50-60 | D1\r\nPhòng mới,BBB2\r\nThanh Baa,CCC3\r\n",
             new UTF8Encoding(true));
         var vm = new AdminViewModel(s, _logs, _fallback, () => null, () => null, _ => true, () => { }, pickFile: () => csv, masterDir: masterDir);
         vm.ImportMachineListCommand.Execute(null);
 
-        Assert.Equal(new[] { "KeToan", "PhongMoi", "PhongMoi" }, MasterStore.Read(Path.Combine(masterDir, "du-lieu-tong.csv")).Select(m => m.Unit));
-        Assert.Equal("⚠ 2 máy có đơn vị chưa có trong danh sách đơn vị: PhongMoi", vm.ImportedUnknownText);
-        vm.AddImportedUnitsCommand.Execute(null);
-        Assert.Equal(new[] { "KeToan", "PhongMoi" }, vm.AllUnits);
-        Assert.False(vm.HasImportedUnknown);
+        Assert.Equal(new[] { "KeToan" }, MasterStore.Read(masterPath).Select(m => m.Unit));   // listed unit (normalised) goes straight in
+        Assert.Equal("Đã nhập 1 máy mới vào Dữ liệu tổng; 2 máy chờ duyệt đơn vị", vm.Status);
+        Assert.Equal(new[] { "⚠ chưa có", "⚠ chưa có" }, vm.PendingImport.Select(r => r.CheckText));
+        Assert.False(vm.ApprovePendingCommand.CanExecute(null));
+
+        vm.PendingImport[1].Unit = "thanh ba";                        // fixed in place
+        Assert.Equal(("✓ ThanhBa", true), (vm.PendingImport[1].CheckText, vm.PendingImport[1].IsOk));
+        Assert.Equal("Còn 1 máy có đơn vị chưa có trong danh sách: PhongMoi", vm.PendingRemainingText);
+        vm.AddPendingUnitsCommand.Execute(null);                      // PhongMoi is a real new unit
+        Assert.Equal(new[] { "KeToan", "PhongMoi", "ThanhBa" }, vm.AllUnits);
+        Assert.True(vm.ApprovePendingCommand.CanExecute(null));
+        vm.ApprovePendingCommand.Execute(null);
+
+        Assert.Equal(new[] { "KeToan", "PhongMoi", "ThanhBa" }, MasterStore.Read(masterPath).Select(m => m.Unit));
+        Assert.False(vm.HasPending);
+        Assert.Equal("Đã đưa 2 máy vào Dữ liệu tổng", vm.Status);
     }
 }

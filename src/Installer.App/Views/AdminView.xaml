@@ -616,12 +616,54 @@
                         <TextBlock DockPanel.Dock="Right" Text="{Binding MachineCountText}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </DockPanel>
                     <Border BorderBrush="{StaticResource PendingBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,12"
-                            Visibility="{Binding HasImportedUnknown, Converter={StaticResource BoolToVisibility}}">
-                        <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="Thêm các đơn vị này vào danh sách" Command="{Binding AddImportedUnitsCommand}"
-                                    Style="{StaticResource SecondaryButton}" Padding="12,4" Margin="10,0,0,0" VerticalAlignment="Center"/>
-                            <TextBlock Text="{Binding ImportedUnknownText}" Foreground="{StaticResource PendingBrush}" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                        </DockPanel>
+                            Visibility="{Binding HasPending, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding PendingHeader}" Foreground="{StaticResource PendingBrush}" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                            <DataGrid ItemsSource="{Binding PendingImport}" MaxHeight="260" RowHeight="40" AutoGenerateColumns="False"
+                                      CanUserAddRows="False" CanUserDeleteRows="False" AutomationProperties.Name="Máy chờ duyệt đơn vị">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="50" IsReadOnly="True" ElementStyle="{StaticResource CenterCell}"/>
+                                    <DataGridTemplateColumn Header="Đơn vị (sửa được)" Width="200">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBox Text="{Binding Unit, UpdateSourceTrigger=PropertyChanged}" Margin="2,4" Padding="6,0" VerticalContentAlignment="Center"
+                                                         AutomationProperties.Name="Đơn vị"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="Tên máy" Binding="{Binding Hostname, TargetNullValue='—'}" Width="140" IsReadOnly="True" ElementStyle="{StaticResource CenterCell}"/>
+                                    <DataGridTextColumn Header="Thông tin máy tính" Binding="{Binding Ids}" Width="*" IsReadOnly="True" ElementStyle="{StaticResource CenterCell}"/>
+                                    <DataGridTemplateColumn Header="Kiểm tra" Width="170">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding CheckText}" VerticalAlignment="Center" FontWeight="SemiBold" Margin="4,0">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{StaticResource PendingBrush}"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsOk}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{StaticResource SuccessBrush}"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <DockPanel Margin="0,8,0,0">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button Content="Thêm các đơn vị còn lạ vào danh sách" Command="{Binding AddPendingUnitsCommand}"
+                                            Style="{StaticResource SecondaryButton}" Padding="12,4" Margin="0,0,8,0"/>
+                                    <Button Content="Bỏ qua" Command="{Binding DiscardPendingCommand}" Style="{StaticResource SecondaryButton}"
+                                            Padding="12,4" Margin="0,0,8,0"/>
+                                    <Button Content="{Binding ApprovePendingLabel}" Command="{Binding ApprovePendingCommand}" Padding="14,4"/>
+                                </StackPanel>
+                                <TextBlock Text="{Binding PendingRemainingText}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                            </DockPanel>
+                        </StackPanel>
                     </Border>
                     </StackPanel>
 
