@@ -734,7 +734,7 @@
                         <Button Content="Xuất danh sách (CSV)…" Command="{Binding ExportUnitsCommand}" Style="{StaticResource SecondaryButton}"
                                 Padding="14,7" Margin="0,0,0,16"/>
                         <TextBlock Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap"
-                                   Text="Khi có danh sách, đơn vị nhập ở màn hình &quot;Thông tin máy cài đặt&quot; và Sổ sửa chữa được so với danh sách; đơn vị chưa có sẽ bị cảnh báo (không chặn). Danh sách trống: không kiểm tra."/>
+                                   Text="Khi có danh sách: ở màn &quot;Thông tin máy cài đặt&quot;, tài khoản thường phải chọn đơn vị trong danh sách (chỉ quản trị được dùng đơn vị ngoài danh sách); Sổ sửa chữa và nhập Dữ liệu tổng thì cảnh báo. Danh sách trống: không kiểm tra."/>
                     </StackPanel>
                 </Grid>
             </TabItem>
