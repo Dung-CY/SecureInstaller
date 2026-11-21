@@ -712,7 +712,9 @@ public partial class AdminViewModel : ObservableObject
         Error = null; Status = null;
         try
         {
-            var imported = MasterStore.Read(path);
+            // Units follow the app's spelling and, when an official list exists, the list's spelling ("ketoan" -> "KeToan").
+            var imported = MasterStore.Read(path).Select(m => string.IsNullOrWhiteSpace(m.Unit) ? m
+                : m with { Unit = UnitList.Match(AllUnits, m.Unit) ?? Installer.Core.Platform.ComputerName.NormalizeUnit(m.Unit) }).ToList();
             var master = MasterStore.Read(MasterPath);
             int added = 0;
             foreach (var im in imported)
@@ -720,8 +722,29 @@ public partial class AdminViewModel : ObservableObject
             MasterStore.SaveMaster(MasterPath, master);
             BuildMachineReport();
             Status = $"Đã nhập {imported.Count} máy ({added} máy mới) vào Dữ liệu tổng";
+            // Machines are imported anyway; units missing from the list are reported and can be added in one click.
+            var unknown = AllUnits.Count == 0 ? new List<string>()
+                : imported.Select(m => m.Unit).OfType<string>().Where(u => u.Length > 0 && UnitList.Match(AllUnits, u) is null)
+                    .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(u => u).ToList();
+            var unknownMachines = imported.Count(m => m.Unit is { Length: > 0 } u && unknown.Contains(u, StringComparer.OrdinalIgnoreCase));
+            ImportedUnknownUnits = unknown;
+            ImportedUnknownText = unknown.Count == 0 ? null
+                : $"⚠ {unknownMachines} máy có đơn vị chưa có trong danh sách đơn vị: {string.Join(", ", unknown)}";
         }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); }
+    }
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasImportedUnknown))] private List<string> _importedUnknownUnits = new();
+    [ObservableProperty] private string? _importedUnknownText;
+    public bool HasImportedUnknown => ImportedUnknownUnits.Count > 0;
+
+    [RelayCommand]
+    private void AddImportedUnits()
+    {
+        if (!CanMutate() || ImportedUnknownUnits.Count == 0) return;
+        var n = ImportedUnknownUnits.Count;
+        SaveUnits(UnitList.Merge(AllUnits, ImportedUnknownUnits), $"Đã thêm {n} đơn vị vào danh sách đơn vị");
+        if (Error is null) { ImportedUnknownUnits = new(); ImportedUnknownText = null; }
     }
 
     [RelayCommand]

@@ -903,4 +903,23 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         vm.ExportUnitsCommand.Execute(null);
         Assert.Equal(new[] { "STT,Đơn vị", "1,Ketoan", "2,LamThao" }, File.ReadAllLines(saved!));
     }
+
+    [Fact]
+    public void Machine_import_snaps_units_to_the_list_and_offers_to_add_unknown_ones()
+    {
+        var s = Login();
+        new VaultAdmin(s).UpdateUnits(new List<string> { "KeToan" });
+        var masterDir = Path.Combine(_tmp, "soft3"); Directory.CreateDirectory(masterDir);
+        var csv = Path.Combine(_tmp, "import3.csv");
+        File.WriteAllText(csv, "Đơn vị,Thông tin máy tính\r\nketoan,AAA1 | 10-20-30-40-50-60 | D1\r\nPhòng mới,BBB2\r\nPhòng mới,CCC3\r\n",
+            new UTF8Encoding(true));
+        var vm = new AdminViewModel(s, _logs, _fallback, () => null, () => null, _ => true, () => { }, pickFile: () => csv, masterDir: masterDir);
+        vm.ImportMachineListCommand.Execute(null);
+
+        Assert.Equal(new[] { "KeToan", "PhongMoi", "PhongMoi" }, MasterStore.Read(Path.Combine(masterDir, "du-lieu-tong.csv")).Select(m => m.Unit));
+        Assert.Equal("⚠ 2 máy có đơn vị chưa có trong danh sách đơn vị: PhongMoi", vm.ImportedUnknownText);
+        vm.AddImportedUnitsCommand.Execute(null);
+        Assert.Equal(new[] { "KeToan", "PhongMoi" }, vm.AllUnits);
+        Assert.False(vm.HasImportedUnknown);
+    }
 }

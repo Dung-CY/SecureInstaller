@@ -604,7 +604,8 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
-                    <DockPanel Grid.Row="0" Margin="0,0,0,12" LastChildFill="False">
+                    <StackPanel Grid.Row="0">
+                    <DockPanel Margin="0,0,0,12" LastChildFill="False">
                         <Button Content="Nhập hệ thống (CSV)…" Command="{Binding ImportMachineListCommand}" Padding="16,7"
                                 ToolTip="Mỗi dòng một máy — cột: Đơn vị, Thông tin máy tính (seri / MAC / seri ổ, cách nhau ; , |). Nạp vào Dữ liệu tổng."/>
                         <Button Content="Xuất báo cáo (CSV)…" Command="{Binding ExportMachineReportCommand}" Style="{StaticResource SecondaryButton}"
@@ -614,6 +615,15 @@
                         <ComboBox Width="150" Margin="8,0,0,0" ItemsSource="{Binding UnitFilters}" SelectedItem="{Binding MachineUnitFilter}" VerticalAlignment="Center"/>
                         <TextBlock DockPanel.Dock="Right" Text="{Binding MachineCountText}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </DockPanel>
+                    <Border BorderBrush="{StaticResource PendingBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,12"
+                            Visibility="{Binding HasImportedUnknown, Converter={StaticResource BoolToVisibility}}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Thêm các đơn vị này vào danh sách" Command="{Binding AddImportedUnitsCommand}"
+                                    Style="{StaticResource SecondaryButton}" Padding="12,4" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding ImportedUnknownText}" Foreground="{StaticResource PendingBrush}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </Border>
+                    </StackPanel>
 
                     <Grid Grid.Row="1">
                         <TextBlock Text="Chưa có máy nào quét. Máy sẽ hiện ở đây khi có máy chạy phần mềm và được quét." Margin="4,40,0,0"
