@@ -32,6 +32,8 @@ public sealed class InstallService
     /// <summary>The unit entered for this session, used by {DonVi} in rename rules.</summary>
     public Func<string?>? Unit { get; init; }
 
+    private static bool HasDetect(DetectRule d) => !string.IsNullOrWhiteSpace(d.ProductCode) || !string.IsNullOrWhiteSpace(d.DisplayNameRegex);
+
     private static string DocsBase => Path.Combine(Path.GetTempPath(), "SI_docs");
 
     public async Task<InstallOutcome> InstallAsync(PackageEntry pkg, string username, HardwareInfo hw,
@@ -61,12 +63,25 @@ public sealed class InstallService
         {
             string? uninstallKey = null;
             if (before != null) try { uninstallKey = _scanner!.PickNewKey(before, pkg.Detect); } catch (Exception) { }
+            // The installer reported success but nothing it should install is on the machine (e.g. an installer that
+            // finishes in the background and got stopped half-way): fail instead of writing a marker that would show
+            // the package as installed.
+            bool missing = false;
+            if (uninstallKey == null && before != null && HasDetect(pkg.Detect))
+                try { missing = _scanner!.Find(pkg.Detect).Count == 0; } catch (Exception) { }
+            if (missing)
+            {
+                outcome = new InstallOutcome(InstallStatus.Failed, outcome.ExitCode, string.Format(Strings.InstalledButMissing, pkg.Name));
+                detail = (detail == null ? "" : detail + "; ") + "no uninstall entry matched the detect rule after the installer exited";
+                goto afterMarker;
+            }
             string? zipDir = null;
             if (pkg.InstallerType == InstallerType.Zip && !string.IsNullOrWhiteSpace(pkg.TargetDir))
                 try { zipDir = Path.GetFullPath(Environment.ExpandEnvironmentVariables(pkg.TargetDir)); } catch (Exception) { }
             try { _marker.Write(pkg.Id, pkg.Version, DateTimeOffset.Now, uninstallKey, zipDir); }
             catch (Exception ex) { markerError = "Không ghi được dấu cài đặt: " + ex.Message; }
         }
+        afterMarker:
 
         if (DataRoot != null && pkg.Data is { } data && outcome.Status is InstallStatus.Success or InstallStatus.RebootRequired)
         {
