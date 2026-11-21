@@ -146,6 +146,12 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
     * Nhập hệ thống (CSV): điền file mẫu mau-day-du-lieu.xlsx (cột STT | Đơn vị |
       Thông tin máy tính; thông tin máy = seri máy, MAC vật lý, seri ổ cứng gộp
       một ô, cách nhau bằng | , hoặc ;), lưu thành .csv rồi nhập.
+      Đơn vị tự chuẩn hóa (lamthao -> LamThao, theo cách viết trong danh sách đơn vị).
+      Máy có đơn vị CHƯA CÓ trong danh sách đơn vị không vào Dữ liệu tổng ngay mà
+      hiện ở bảng "Chờ duyệt": sửa ô Đơn vị ngay trong bảng (cột Kiểm tra hiện
+      ✓ tên chuẩn / ⚠ chưa có), hoặc bấm "Thêm các đơn vị còn lạ vào danh sách"
+      nếu là đơn vị mới thật. Khi mọi dòng đều ✓ thì bấm "Đưa vào Dữ liệu tổng".
+      "Bỏ qua" để bỏ các máy đó. Thoát Quản trị khi chưa duyệt thì phải nhập lại.
     * Máy được nhận ra theo 3 thông tin đó (trùng một là cùng máy). Trạng thái:
         Có trên hệ thống / Chưa đầy đủ thông tin (thiếu 1 trong 3) /
         Chưa có trong hệ thống.
