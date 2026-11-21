@@ -36,6 +36,8 @@ public class UnitListTests
             Assert.Equal(new[] { "KeToan", "VanThu" }, read);
             UnitList.ExportCsv(path, read);
             Assert.Equal(read, UnitList.ReadCsv(path));
+            using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))   // like a file open in Excel
+                Assert.Contains("đang mở ở chương trình khác", Assert.Throws<Installer.Core.Errors.UserMessageException>(() => UnitList.ReadCsv(path)).Message);
         }
         finally { Directory.Delete(Path.GetDirectoryName(dir)!, true); }
     }

@@ -11,7 +11,9 @@ internal static class Csv
     internal static List<string[]> Parse(string path)
     {
         string text;
-        try { text = File.ReadAllText(path); } catch { return new(); }
+        // FileShare.ReadWrite: a CSV still open in Excel (which keeps a write handle) can be read.
+        try { using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite); using var sr = new StreamReader(fs); text = sr.ReadToEnd(); }
+        catch { return new(); }
         var rows = new List<string[]>();
         var fields = new List<string>();
         var cur = new StringBuilder();

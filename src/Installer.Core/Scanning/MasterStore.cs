@@ -67,5 +67,16 @@ public static class MasterStore
         return true;
     }
 
+    /// <summary>For a file the admin picked to import: Read() swallows errors, so say plainly when the file is locked
+    /// (typically still open in Excel) instead of importing nothing.</summary>
+    public static void RequireReadable(string path)
+    {
+        try { using var _ = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite); }
+        catch (IOException)
+        {
+            throw new Errors.UserMessageException($"Không đọc được file {Path.GetFileName(path)}: file đang mở ở chương trình khác (Excel?). Đóng file rồi nhập lại.");
+        }
+    }
+
     static string? Blank(string s) => string.IsNullOrWhiteSpace(s) ? null : s;
 }

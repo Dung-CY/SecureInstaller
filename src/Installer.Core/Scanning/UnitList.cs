@@ -46,6 +46,7 @@ public static class UnitList
     /// <summary>Units from the template CSV (column "Đơn vị", else the last column); STT and blank lines are ignored.</summary>
     public static List<string> ReadCsv(string path)
     {
+        MasterStore.RequireReadable(path);
         var rows = Csv.Parse(path);
         if (rows.Count == 0) return new();
         var col = Csv.Col(rows[0], "Đơn vị");

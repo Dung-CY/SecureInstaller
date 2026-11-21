@@ -712,6 +712,7 @@ public partial class AdminViewModel : ObservableObject
         Error = null; Status = null;
         try
         {
+            MasterStore.RequireReadable(path);
             // Units follow the app's spelling and, when an official list exists, the list's spelling ("ketoan" -> "KeToan").
             var imported = MasterStore.Read(path).Select(m => string.IsNullOrWhiteSpace(m.Unit) ? m
                 : m with { Unit = UnitList.Match(AllUnits, m.Unit) ?? Installer.Core.Platform.ComputerName.NormalizeUnit(m.Unit) }).ToList();
