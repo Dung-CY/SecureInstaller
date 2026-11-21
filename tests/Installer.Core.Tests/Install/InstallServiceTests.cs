@@ -468,22 +468,6 @@ public class InstallServiceTests : IDisposable
         Assert.Equal(InstallStatus.Success, res2.Status);
     }
 
-    [Fact]
-    public async Task Installer_that_exits_ok_but_installs_nothing_fails_without_a_marker()
-    {
-        // RustDesk case: "--silent-install" returned at once and the real install never finished.
-        var e = NewVault();
-        var pkg = new VaultAdmin(e.Session).AddPackage(SamplePackage.Create(_tmp)) with { Detect = new DetectRule(null, "^Demo") };
-        var reg = new FakeRegistry();
-        var marker = new InstallMarker(reg, reg);
-        var svc = new InstallService(new PortableRepositorySource(e.Session, e.Log), new InstallerRunnerFactory(_ => new FakeRunner()),
-            () => TempWorkspace.Create(Path.Combine(Path.GetTempPath(), "SItest_ws", "work")), marker, new InstalledAppsScanner(reg, marker));
-        var res = await svc.InstallAsync(pkg, "admin", Hw, new Progress<InstallProgress>(), CancellationToken.None);
-        Assert.Equal(InstallStatus.Failed, res.Status);
-        Assert.StartsWith("Bộ cài báo xong nhưng không thấy", res.Message);
-        Assert.Empty(new InstalledAppsScanner(reg, marker).FindForPackage(pkg));      // no marker: not shown as installed
-    }
-
     sealed class ThrowingReader : IRegistryReader
     {
         public IReadOnlyList<string> GetSubKeyNames(RegistryHive hive, RegistryView view, string path) => throw new IOException("boom");

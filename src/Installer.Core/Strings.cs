@@ -30,7 +30,4 @@ public static class Strings
     public const string ReasonKeywordFiles = "Phát hiện {0} file chứa từ khóa";
     public const string ReasonRequireInternet = "Yêu cầu kết nối internet";
     public const string SecureBootDefaultMessage = "Máy cần tắt Secure Boot trước khi cài đặt phần mềm. Vui lòng tắt Secure Boot trong BIOS rồi khởi động lại.";
-
-    /// <summary>{0} = package name. The installer exited "OK" but no matching Uninstall entry appeared.</summary>
-    public const string InstalledButMissing = "Bộ cài báo xong nhưng không thấy {0} trên máy (chưa có trong danh sách phần mềm đã cài của Windows). Hãy thử cài lại.";
 }
