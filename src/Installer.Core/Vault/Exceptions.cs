@@ -28,6 +28,11 @@ public class AccountLockedException : Exception
     public AccountLockedException(DateTimeOffset until) : base(string.Format(Strings.AccountLocked, until.ToLocalTime())) => Until = until;
 }
 
+public class GuestDisabledException : Exception
+{
+    public GuestDisabledException() : base(Strings.GuestDisabled) { }
+}
+
 public class NotAdminException : Exception
 {
     public NotAdminException(string message) : base(message) { }

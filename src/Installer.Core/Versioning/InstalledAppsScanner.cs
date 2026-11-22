@@ -109,24 +109,26 @@ public sealed class InstalledAppsScanner
     {
         // Hidden (SystemComponent=1) keys are child components of a bundle, never the entry to uninstall.
         var added = SnapshotMachineKeys().Where(k => !before.Contains(k) && FindByKey(k) is not { SystemComponent: true }).ToList();
-        if (added.Count == 1) return added[0];
-        if (added.Count > 1)
-        {
-            var rows = added.Select(k => (Key: k, App: FindByKey(k))).Where(x => x.App != null).ToList();
-            if (detect.ProductCode is { Length: > 0 } code
-                && rows.FirstOrDefault(r => string.Equals(r.App!.KeyName, code, StringComparison.OrdinalIgnoreCase)) is { Key: { } byCode })
-                return byCode;
-            Regex? rx = null;
-            try { if (detect.DisplayNameRegex is not null) rx = new Regex(detect.DisplayNameRegex, RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1)); }
-            catch (ArgumentException) { }
-            if (rx != null)
-                foreach (var r in rows)
-                    try { if (rx.IsMatch(r.App!.DisplayName)) return r.Key; } catch (RegexMatchTimeoutException) { }
-            return null; // ambiguous (e.g. a redistributable came along): record nothing rather than a wrong program
-        }
-        // The name/version guess is never written to the marker, so a wrong guess does not stick.
+        var rows = added.Select(k => (Key: k, App: FindByKey(k))).Where(x => x.App != null).ToList();
+
+        // 1) A newly-added key that clearly IS this package (product code / display name).
+        if (detect.ProductCode is { Length: > 0 } code
+            && rows.FirstOrDefault(r => string.Equals(r.App!.KeyName, code, StringComparison.OrdinalIgnoreCase)) is { Key: { } byCode })
+            return byCode;
+        Regex? rx = null;
+        try { if (detect.DisplayNameRegex is not null) rx = new Regex(detect.DisplayNameRegex, RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1)); }
+        catch (ArgumentException) { }
+        if (rx != null)
+            foreach (var r in rows)
+                try { if (rx.IsMatch(r.App!.DisplayName)) return r.Key; } catch (RegexMatchTimeoutException) { }
+
+        // 2) Detect finds the app's own HKLM row: its key may have pre-existed (e.g. a reinstall), so it was never "new".
+        // This must win over a lone unrelated new key, or a concurrent install (RustDesk) gets attributed to this package.
         var found = Find(detect).FirstOrDefault(a => !a.PerUser);
-        return found == null ? null : KeyOf(found.Is64Bit, found.KeyName);
+        if (found != null) return KeyOf(found.Is64Bit, found.KeyName);
+
+        // 3) Last resort: exactly one unidentifiable new key — trust it; more than one is ambiguous, record nothing.
+        return added.Count == 1 ? added[0] : null;
     }
 
     private string? Str(RegistryHive hive, RegistryView view, string path, string name) =>

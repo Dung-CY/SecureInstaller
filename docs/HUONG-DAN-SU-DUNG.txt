@@ -21,10 +21,27 @@ Bản tải về là "bản trắng": chưa có kho, chưa có phần mềm, ch�
 Yêu cầu máy đích: Windows 10/11 64-bit. Không cần cài .NET.
 
 
-2. SAU KHI ĐĂNG NHẬP
+2. ĐĂNG NHẬP
 ------------------------------------------------------------------------
+- Mỗi tài khoản chỉ mở được trên MỘT MÁY cùng lúc. Nếu tài khoản đang mở ở máy
+  khác, màn đăng nhập báo tên máy đó. Đóng phần mềm ở máy kia là đăng nhập được
+  ngay; nếu máy kia bị treo/mất điện, chờ tối đa 3 phút (hoặc nhờ admin "Gỡ khóa").
+- Nút "Vào chế độ khách" chỉ hiện khi admin bật chế độ khách (xem mục 8).
+  Khách cài/gỡ như tài khoản thường nhưng không vào được Quản trị.
+
+Sau khi đăng nhập, màn "Thông tin máy cài đặt":
 - Nhập TÊN ĐƠN VỊ: viết liền không dấu, app giữ đúng chữ hoa bạn gõ
   (ví dụ: LamThao, HoaBinh, UBND, BanQLDA). Dòng "Sẽ lưu là:..." cho xem trước.
+- Khi admin đã có DANH SÁCH ĐƠN VỊ (Quản trị › Đơn vị):
+    * Gõ đúng tên trong danh sách (không phân biệt hoa thường) -> app tự sửa
+      theo cách viết trong danh sách, hiện "✓ có trong danh sách đơn vị".
+    * Gõ tên không có trong danh sách -> cảnh báo kèm gợi ý "Có phải là: ...".
+      Tài khoản thường KHÔNG tiếp tục được; chỉ admin mới vào được.
+  Danh sách đơn vị trống (admin chưa nhập đơn vị nào) thì không kiểm tra.
+- Màn này CHỈ HIỆN LẦN ĐẦU trên mỗi máy. Các lần sau app dùng lại đơn vị đã lưu
+  và vào thẳng danh sách phần mềm, trừ khi:
+    * admin bật "Bắt buộc tắt Secure Boot" mà máy CHƯA tắt Secure Boot, hoặc
+    * đơn vị của máy đã bị xóa khỏi danh sách đơn vị.
 - ĐỔI TÊN MÁY (tùy chọn): gõ tên mới, nên tối đa 15 ký tự để không trùng khi
   chia sẻ qua mạng LAN. Có hiệu lực sau khi khởi động lại.
 - Máy chỉ quét lần đầu; lần sau dùng lại kết quả cũ. Bấm "Quét lại" nếu cần.
@@ -38,6 +55,12 @@ Yêu cầu máy đích: Windows 10/11 64-bit. Không cần cài .NET.
   tham số cài ngầm. File .msi để trống ô tham số là được.
 - "Tên phần mềm trên máy": chỉ sửa khi app nhận sai trạng thái đã cài; gõ tên
   như trong Settings -> Apps (ví dụ Notepad++). File .msi thường để trống.
+- PHẦN MỀM CHỈ LÀ MỘT SCRIPT (không có bộ cài): hoặc chọn file .ps1/.cmd/.bat ở
+  "Chọn file cài", hoặc không chọn file cài mà chỉ viết MỘT script (trước hoặc
+  sau cài). Script đó chính là gói. Viết cả hai mà không có file cài thì app báo lỗi.
+- CẬP NHẬT phần mềm (bản mới hơn bản đang cài) lâu hơn cài mới, vì Windows gỡ bản
+  cũ rồi mới cài bản mới (ví dụ LibreOffice: cài mới 2-3 phút, cập nhật 5-6 phút).
+  Nên đóng phần mềm đó trước khi cập nhật, và đừng hủy giữa chừng.
 
 
 4. PHẦN MỀM CẦN KEY BẢN QUYỀN (CHỈ DÙNG KEY HỢP LỆ)
@@ -51,18 +74,26 @@ Yêu cầu máy đích: Windows 10/11 64-bit. Không cần cài .NET.
 LƯU Ý: không đưa keygen/crack vào kho. App có phần quét phát hiện crack.
 
 
-5. SCRIPT TRƯỚC / SAU / GỠ (VIẾT TRỰC TIẾP)
+5. SCRIPT TRƯỚC / SAU / GỠ
 ------------------------------------------------------------------------
-Trong form phần mềm, phần "Icon và script", có thể GÕ THẲNG nội dung .cmd
-cho: Script trước khi cài, Script sau khi cài, Script gỡ. Ô có nội dung sẽ
-được dùng; để trống thì dùng file đã chọn.
+Trong form phần mềm, phần "Icon và script" có 3 ô: Script trước khi cài,
+Script sau khi cài, Script gỡ.
+- GÕ THẲNG nội dung vào ô, hoặc bấm "Chọn file…" để nạp nội dung từ file
+  (.cmd/.bat/.ps1 giữ nguyên loại). App tự nhận cmd hay PowerShell theo nội dung.
+- Ô ĐÃ CÓ NỘI DUNG ĐƯỢC KHÓA (nền xám) để tránh gõ nhầm:
+    * "Sửa"  mở khóa (viền xanh) -> sửa xong bấm "Xong" để khóa lại,
+      hoặc "Hủy" để trả về nội dung cũ.
+    * "Xóa"  bỏ script đó.
+- Mở lại phần mềm để sửa vẫn thấy nguyên nội dung script.
+  (Script của gói tạo từ bản chương trình cũ chỉ hiện dòng báo, không xem được
+   nội dung; để nguyên thì vẫn giữ, bấm "Sửa" để viết lại.)
 - Thư mục chứa file đi kèm là  ..\installer  (vì script chạy trong scripts\).
 
 Ví dụ nhập key qua file .reg trước khi cài:
     @echo off
     reg import "..\installer\key.reg"
 
-Ví dụ sửa shortcut trỏ sai file (dùng .ps1 ở ô Script sau khi cài):
+Ví dụ sửa shortcut trỏ sai file (PowerShell, ô Script sau khi cài):
     $ws = New-Object -ComObject WScript.Shell
     $lnk = $ws.CreateShortcut("C:\Users\Public\Desktop\ABC.lnk")
     $lnk.TargetPath = "C:\Program Files\ABC\ABC x64.exe"
@@ -94,22 +125,65 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
 ------------------------------------------------------------------------
 - Cột "Hiện": tắt để ẩn phần mềm khỏi danh sách cài của người dùng (vẫn ở trong kho).
 - Cấu hình quét: từ khóa, đường dẫn, dấu hiệu crack; các tùy chọn là nút gạt.
-- Bảo mật máy:
-    * Tự tắt BitLocker sau khi đăng nhập (không có trên Windows Home).
+- Bảo mật máy (áp dụng sau khi đăng nhập, báo kết quả ở màn nhập đơn vị):
+    * Tự tắt BitLocker (không có trên Windows Home).
+    * Tự tắt IPv6: tắt trong registry (toàn máy) và bỏ tích IPv6 trên các card
+      mạng VẬT LÝ (card ảo/VPN giữ nguyên). Cần khởi động lại. Máy vẫn có mạng
+      bình thường qua IPv4.
     * Bắt buộc tắt Secure Boot trước khi cài: máy còn bật Secure Boot sẽ bị chặn
       cho tới khi tắt trong BIOS và khởi động lại. Nội dung cảnh báo sửa được.
+- Người dùng:
+    * Cột "Đang mở trên máy" / "Từ lúc": tài khoản nào đang dùng ở máy nào.
+      "Gỡ khóa" để mở ngay tài khoản bị kẹt (máy kia treo), không phải chờ 3 phút.
+    * "Cho phép chế độ khách": bật thì màn đăng nhập có nút "Vào chế độ khách".
+      CẢNH BÁO: khi bật, ai truy cập được thư mục phần mềm cũng mở được kho mà
+      không cần mật khẩu. Tắt sẽ gỡ khóa khách khỏi kho (bản sao chép trong lúc
+      đang bật vẫn mở được). Chỉ bật khi thư mục nằm trên share nội bộ có giới hạn
+      quyền truy cập. Nhật ký ghi người dùng là "Khách".
 - Lịch sử quét: xuất CSV (chia cột) hoặc "Xuất theo mẫu" (file .txt dùng dấu |):
     Người dùng | Đơn vị | Hãng máy | Số seri máy | MAC card vật lý | Seri ổ cứng
+- Danh sách máy: so sánh các máy đã quét với "Dữ liệu tổng" (danh sách máy chuẩn).
+    * Nhập hệ thống (CSV): điền file mẫu mau-day-du-lieu.xlsx (cột STT | Đơn vị |
+      Thông tin máy tính; thông tin máy = seri máy, MAC vật lý, seri ổ cứng gộp
+      một ô, cách nhau bằng | , hoặc ;), lưu thành .csv rồi nhập.
+      Đơn vị tự chuẩn hóa (lamthao -> LamThao, theo cách viết trong danh sách đơn vị).
+      Máy có đơn vị CHƯA CÓ trong danh sách đơn vị không vào Dữ liệu tổng ngay mà
+      hiện ở bảng "Chờ duyệt": sửa ô Đơn vị ngay trong bảng (cột Kiểm tra hiện
+      ✓ tên chuẩn / ⚠ chưa có), hoặc bấm "Thêm các đơn vị còn lạ vào danh sách"
+      nếu là đơn vị mới thật. Khi mọi dòng đều ✓ thì bấm "Đưa vào Dữ liệu tổng".
+      "Bỏ qua" để bỏ các máy đó. Thoát Quản trị khi chưa duyệt thì phải nhập lại.
+    * Máy được nhận ra theo 3 thông tin đó (trùng một là cùng máy). Trạng thái:
+        Có trên hệ thống / Chưa đầy đủ thông tin (thiếu 1 trong 3) /
+        Chưa có trong hệ thống.
+    * MÁY CHUYỂN ĐƠN VỊ: máy có trên hệ thống nhưng lần quét mới nhất ghi đơn vị
+      khác -> Dữ liệu tổng tự đổi sang đơn vị mới, dòng cũ lưu sang
+      danh-sach-bi-xoa.csv, ghi chú "Chuyển đơn vị: cũ → mới".
+    * Dữ liệu tổng tự cập nhật: máy chưa có -> thêm; máy thiếu thông tin -> thay
+      bản cũ bằng bản quét mới (bản cũ lưu sang danh-sach-bi-xoa.csv).
+    * Dữ liệu tổng có ít thông tin hơn lần quét (ví dụ nhập từ file chỉ có seri)
+      -> lấy dữ liệu quét đầy đủ thay vào, ghi chú "Bổ sung thông tin từ lần quét".
+      Ngược lại, nhập file cho máy đã có trong Dữ liệu tổng -> giữ dữ liệu cũ.
+    * Xuất báo cáo (CSV): lọc theo trạng thái hoặc đơn vị.
+    * Các file du-lieu-tong.csv, danh-sach-bi-xoa.csv nằm cạnh SecureInstaller.exe
+      (chạy từ máy chủ thì nằm ở máy chủ, mọi máy trạm dùng chung).
+- Đơn vị: danh sách đơn vị chuẩn (lưu trong kho, mã hóa).
+    * Thêm: gõ tên, dòng "Sẽ lưu là:..." cho xem trước; trùng tên thì báo.
+    * Nhập từ file mẫu: điền mau-don-vi.xlsx (cột STT | Đơn vị), lưu thành .csv
+      rồi bấm "Nhập từ file mẫu (CSV)…". Tên trùng được bỏ qua.
+    * Xuất danh sách (CSV); ô "Tìm đơn vị" để lọc.
+    * "Xóa" phải xác nhận. Máy và dữ liệu cũ của đơn vị đó không bị xóa.
+    * Dòng cảnh báo cuối bảng: đơn vị có trong Dữ liệu tổng mà chưa có trong
+      danh sách.
 
 
 9. NÂNG CẤP LÊN BẢN CHƯƠNG TRÌNH MỚI (CHỈ GHI ĐÈ FILE)
 ------------------------------------------------------------------------
-Từ nay cập nhật chỉ cần GHI ĐÈ FILE CHƯƠNG TRÌNH, KHÔNG đụng vault\ và DuLieu\:
+Từ nay cập nhật chỉ cần GHI ĐÈ FILE CHƯƠNG TRÌNH:
   - Đóng app đang chạy.
   - Thường chỉ file  SecureInstaller.exe  thay đổi -> chép đè đúng file này.
     (Mỗi lần giao bản sẽ kèm mã SHA-256 để đối chiếu, và báo nếu cần chép thêm
      file: các *_cor3.dll cạnh exe, hay tools\SecureInstaller.Packager.exe.)
-  - KHÔNG xóa/ghi đè thư mục vault\ và DuLieu\.
+  - KHÔNG xóa/ghi đè: vault\, DuLieu\, logs\, du-lieu-tong.csv, danh-sach-bi-xoa.csv.
   - Kho, tài khoản, mật khẩu, phần mềm giữ nguyên, không phải cấu hình lại.
 Mang kho sang máy khác: chép thư mục vault\ (và DuLieu\ nếu có); kho không
 phụ thuộc phiên bản chương trình.
@@ -117,10 +191,47 @@ phụ thuộc phiên bản chương trình.
 
 10. ĐIỀU KHIỂN TỪ XA TRONG LAN (RustDesk / TeamViewer)
 ------------------------------------------------------------------------
-- RustDesk: bật "Enable direct IP access" để kết nối theo IP trong LAN. Có thể
-  preset bằng Script sau khi cài hoặc chép file RustDesk2.toml (direct-server = 'Y').
-- TeamViewer: bật "Incoming LAN connections = accept" rồi kết nối theo IP.
-  Preset bằng file cấu hình nạp lúc cài.
+- RustDesk: gói trong kho tự bật "Enable direct IP access" (direct-server = 'Y')
+  sau khi cài, và tự dọn bản RustDesk cũ còn sót trước khi cài lại.
+- TeamViewer: gói trong kho tự đặt "Incoming LAN connections = accept exclusively"
+  (registry General_DirectLAN = 2 và LanOnly = 1) sau khi cài.
 - Không đặt mật khẩu cố định thì khi điều khiển vào, máy vẫn hỏi đồng ý một lần.
+
+
+11. PHẦN MỀM KÝ SỐ (VGCASignService, Bit4id)
+------------------------------------------------------------------------
+- VGCASignService (công cụ ký số theo NĐ 30/2020): gói trong kho tự cấu hình
+  sau khi cài: bật dịch vụ cấp dấu thời gian (TSA) với địa chỉ
+  http://tsa.ca.gov.vn và bật kiểm tra chứng thư số người ký qua OCSP.
+  Cấu hình này nằm riêng trong từng tài khoản Windows: tài khoản đang cài nhận
+  ngay; tài khoản Windows khác tự nhận ở lần đăng nhập đầu tiên.
+- Bit4id - Universal MW: trình điều khiển token, cài ngầm, không cần cấu hình.
+
+
+12. SỔ SỬA CHỮA MÁY (nút "Sửa chữa" ở màn hình chính)
+------------------------------------------------------------------------
+Mọi tài khoản dùng được, trừ khách. File so-sua-chua.csv cạnh SecureInstaller.exe
+(không mã hóa, mở được bằng Excel; chạy từ máy chủ thì mọi máy dùng chung).
+- TIẾP NHẬN (bên trái), một phiếu cho một đơn vị mang một hoặc nhiều máy đến:
+    * Đơn vị: gõ để lọc, chọn trong danh sách (Enter lấy dòng đầu). Đơn vị
+      không có trong danh sách đơn vị thì cảnh báo.
+    * Thông tin: Ngày nhận (mặc định hôm nay), Người tiếp nhận (tự ghi tài khoản
+      đang đăng nhập), Người sửa chữa, Số điện thoại, Chú thích — dùng chung cho
+      mọi máy trong phiếu.
+    * Máy tiếp nhận: gõ đơn vị, tên máy, seri, MAC hoặc seri ổ cứng, bấm vào máy
+      ("＋ Thêm") để thêm vào phiếu; thêm lần lượt từng máy. Ô trống thì gợi ý
+      máy đang mở phần mềm. Không thấy máy -> "＋ Nhập bằng tay" (cần ít nhất 1
+      trong 3 thông số; máy được thêm vào Dữ liệu tổng).
+    * Mỗi máy có ô "Lý do sửa chữa" riêng; nút ✕ bỏ máy khỏi phiếu.
+    * "Lưu tiếp nhận (n máy)": mỗi máy thành một dòng trong sổ.
+- TỔNG QUÁT (bên phải): lọc trạng thái/đơn vị; máy sửa quá 3 ngày tô màu cam.
+    * Tích ô đầu dòng để chọn nhiều máy (ô tiêu đề = chọn tất cả).
+    * Người nhận máy: người đến lấy máy về (người của đơn vị hoặc bất kỳ ai),
+      điền một lần cho mọi máy đang chọn; Ngày trả mặc định hôm nay.
+      Bấm "Hoàn thành".
+    * "Sửa" khi chọn đúng 1 máy; "Xóa" nhiều máy một lúc (có hỏi xác nhận).
+- LỊCH SỬ SỬA CHỮA (nút cạnh "Quay lại"): tìm theo máy, đơn vị, 3 thông số, lý do,
+  người sửa, người nhận máy, số điện thoại; lọc ngày/trạng thái/đơn vị;
+  "Xuất CSV" xuất đúng danh sách đang lọc.
 
 ========================================================================

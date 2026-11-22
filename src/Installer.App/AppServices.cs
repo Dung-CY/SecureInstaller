@@ -27,7 +27,35 @@ public sealed class AppServices
 
     public AppServices()
     {
-        Main.NavigateTo(new LoginViewModel(() => VaultStore.Open(_root), OnLoggedIn, TimeProvider.System));
+        Main.NavigateTo(new LoginViewModel(() => VaultStore.Open(_root), OnLoggedIn, TimeProvider.System, Admit));
+    }
+
+    // ---------- Session lock: one account open on one machine at a time ----------
+    private SessionLocks? _locks;
+    private string? _lockUser, _machineId;
+    private System.Threading.Timer? _beat;
+
+    /// <summary>After a correct password (background thread): refuse when the account is live on another machine, else take its lock.</summary>
+    private string? Admit(VaultSession session)
+    {
+        if (session.IsGuest) return null;   // no account, nothing to lock
+        var sys = new SystemInfo();
+        string? serial = null;
+        try { serial = new HardwareScanner(new Wmi(), sys).BiosSerial(); } catch (Exception) { }
+        var machineId = string.IsNullOrWhiteSpace(serial) ? sys.Hostname : serial.Trim();
+        var locks = new SessionLocks(session.Store.Root);
+        if (locks.TryAcquire(session.Username, sys.Hostname, machineId, DateTimeOffset.UtcNow) is { } holder)
+            return string.Format(Strings.SessionBusy, session.Username, holder.Machine, holder.Since.ToLocalTime());
+        _locks = locks; _lockUser = session.Username; _machineId = machineId;
+        _beat = new System.Threading.Timer(_ => _locks?.Beat(_lockUser!, _machineId!, DateTimeOffset.UtcNow), null, SessionLocks.BeatEvery, SessionLocks.BeatEvery);
+        return null;
+    }
+
+    /// <summary>App exit: stop the heartbeat and free this machine's lock so the account can be used elsewhere at once.</summary>
+    public void Shutdown()
+    {
+        _beat?.Dispose();
+        if (_locks != null && _lockUser != null && _machineId != null) _locks.Release(_lockUser, _machineId);
     }
 
     private void OnLoggedIn(VaultSession session)
@@ -42,6 +70,28 @@ public sealed class AppServices
         string? serial = null;
         try { serial = new HardwareScanner(new Wmi(), sys).BiosSerial(); } catch (Exception) { }
         var cached = cache.Load(serial, sys.Hostname);
+
+        // The auto-fixes run on every login; their result is shown only when the setup screen is shown.
+        var bitLocker = session.Catalog.DisableBitLocker ? new BitLockerControl().DisableAll() : null;
+        var ipv6 = session.Catalog.DisableIpv6 ? new Ipv6Control().Disable() : null;
+        var units = session.Catalog.Units;
+        // "Thông tin máy cài đặt" is asked only the first time on this machine: afterwards the stored unit is reused,
+        // unless it is no longer in the official unit list or Secure Boot still has to be turned off.
+        var secureBootPending = session.Catalog.SecureBoot is { Require: true } && new SecureBootInfo().Enabled == true;
+        var knownUnit = cached?.Unit is { Length: > 0 } u ? (units is { Count: > 0 } ? UnitList.Match(units, u) : u) : null;
+        if (cached != null && knownUnit != null && !secureBootPending)
+        {
+            _info = new SessionInfo(knownUnit, ComputerName.PendingName());
+            EnterInstall(session, cached with { Unit = knownUnit });
+            return;
+        }
+        ShowSetup(session, cache, cached, serial, bitLocker, ipv6);
+    }
+
+    /// <summary>"Thông tin máy cài đặt": first login on a machine, Secure Boot still to turn off, or the unit left the list.</summary>
+    private void ShowSetup(VaultSession session, LastScanCache cache, ScanReport? cached, string? serial, BitLockerResult? bitLocker = null, Ipv6Result? ipv6 = null)
+    {
+        var sys = new SystemInfo();
         Main.NavigateTo(new SessionSetupViewModel(sys.Hostname, ComputerName.PendingName(), sys.IsDomainJoined, cached?.Unit,
             name =>
             {
@@ -58,8 +108,9 @@ public sealed class AppServices
                 if (cached.Unit != info.Unit) { LogScan(session, report); cache.Save(report); }
                 EnterInstall(session, report);
             },
-            session.Catalog.DisableBitLocker ? () => new BitLockerControl().DisableAll() : null,
-            session.Catalog.DisableIpv6 ? () => new Ipv6Control().Disable() : null));
+            bitLocker is { } b ? () => b : null,
+            ipv6 is { } i ? () => i : null,
+            session.Catalog.Units, session.IsAdmin));
     }
 
     private SessionInfo? _info;
@@ -103,6 +154,10 @@ public sealed class AppServices
     /// <summary>Secure Boot gate before the install list; passes straight through when the check is off or Secure Boot is off/legacy.</summary>
     private void EnterInstall(VaultSession session, ScanReport report)
     {
+        // Every account files this machine in Dữ liệu tổng as soon as its unit is known.
+        if ((_info?.Unit ?? report.Unit) is { Length: > 0 } unit)
+            MasterStore.Ensure(Path.Combine(_root, MasterStore.FileName),
+                new SystemMachine(unit, report.Hardware.Hostname, MachineSystemCompare.PositionalIds(report.Hardware)));
         if (session.Catalog.SecureBoot is { Require: true } p && new SecureBootInfo().Enabled == true)
         {
             Main.NavigateTo(new SecureBootBlockViewModel(
@@ -150,7 +205,18 @@ public sealed class AppServices
             uninstallService.CanUninstall,
             session.IsAdmin ? () => ShowAdmin(session, report) : null,
             MachineText(report),
-            () => Scan(session, new LastScanCache(session.Store.Meta.VaultId, session.VaultKey))));
+            () => Scan(session, new LastScanCache(session.Store.Meta.VaultId, session.VaultKey)),
+            session.IsGuest ? null : () => ShowRepair(session, report)));
+    }
+
+    /// <summary>Sổ sửa chữa máy: files next to the exe (central when run from the server share); this machine is offered first.</summary>
+    private void ShowRepair(VaultSession session, ScanReport report)
+    {
+        var hw = report.Hardware;
+        var me = new SystemMachine(_info?.Unit ?? report.Unit, hw.Hostname, MachineSystemCompare.PositionalIds(hw));
+        Main.NavigateTo(new RepairViewModel(Path.Combine(_root, MasterStore.FileName), Path.Combine(_root, RepairStore.FileName),
+            session.Username, me, () => DateTime.Today, PickSaveAs, ConfirmYesNo, () => ShowPackages(session, report),
+            session.Catalog.Units));
     }
 
     private void ShowAdmin(VaultSession session, ScanReport report)
@@ -158,7 +224,8 @@ public sealed class AppServices
         // Back rebuilds the package list from the current catalog, which the admin may have changed.
         Main.NavigateTo(new AdminViewModel(session, Path.Combine(_root, "logs"), EncryptedLog.DefaultFallbackDir(),
             PickFolder, PickSavePath, ConfirmYesNo, () => ShowPackages(session, report),
-            p => Installer.Core.Platform.IconExtractor.ExtractPng(p), Main.NavigateTo, PickFile, PickFiles, pickSaveAs: PickSaveAs));
+            p => Installer.Core.Platform.IconExtractor.ExtractPng(p), Main.NavigateTo, PickFile, PickFiles, pickSaveAs: PickSaveAs,
+            masterDir: _root));
     }
 
     private static string? PickFile()

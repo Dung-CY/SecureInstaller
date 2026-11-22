@@ -779,36 +779,159 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         Assert.Null(s.Catalog.SecureBoot!.Message);
     }
 
-    [Fact]
-    public async Task Import_machine_list_matches_scans_and_counts()
+    void AppendScan(VaultSession s, string host, string unit, string serial, string mac, string disk)
     {
-        var s = Login();
         var log = new Installer.Core.Logging.EncryptedLog(_root, s.Store.Meta.VaultId, s.VaultKey, false, _fallback);
         var lic = new Installer.Core.Licensing.LicenseInfo("Windows", "Pro", Installer.Core.Licensing.LicenseChannel.Retail, true, null, null, Installer.Core.Licensing.LicenseVerdict.Genuine, new());
-        var hw = new Installer.Core.Scanning.HardwareInfo("PTH-KT-01", "Dell", "M", "ADF4122",
-            new() { new Installer.Core.Scanning.DiskInfo("SSD", "ASDFKJ232KJ4", "SCSI") },
-            new() { new Installer.Core.Scanning.NicInfo("E", "FC:9D:05:25:A9:CB", @"PCI\1") }, new(), new());
-        var r = new Installer.Core.Scanning.ScanReport(DateTimeOffset.Now, hw, new(new(), true), lic, lic, new(new(), false, false), Unit: "KeToan");
-        log.Append(new Installer.Core.Logging.LogEntry(DateTimeOffset.Now, "admin", "PTH-KT-01", "ADF4122", "scan", null, null, "ok", null, null,
+        var hw = new Installer.Core.Scanning.HardwareInfo(host, "Dell", "M", serial,
+            new() { new Installer.Core.Scanning.DiskInfo("SSD", disk, "SCSI") },
+            new() { new Installer.Core.Scanning.NicInfo("E", mac, @"PCI\1") }, new(), new());
+        var r = new Installer.Core.Scanning.ScanReport(DateTimeOffset.Now, hw, new(new(), true), lic, lic, new(new(), false, false), Unit: unit);
+        log.Append(new Installer.Core.Logging.LogEntry(DateTimeOffset.Now, "admin", host, serial, "scan", null, null, "ok", null, null,
             System.Text.Json.JsonSerializer.Serialize(r, Installer.Core.Model.Json.Options)));
-        var csv = Path.Combine(_tmp, "list.csv");
-        File.WriteAllLines(csv, new[] { "ADF4122 | FC-9D-05-25-A9-CB", "WD-WCC4E1" });
+    }
 
+    [Fact]
+    public async Task First_sighting_is_not_on_system_added_to_master_and_exported()
+    {
+        var s = Login();
+        AppendScan(s, "PTH-KT-01", "KeToan", "ADF4122", "FC:9D:05:25:A9:CB", "ASDFKJ232KJ4");
+        var masterDir = Path.Combine(_tmp, "soft"); Directory.CreateDirectory(masterDir);
         string? saved = null;
         var vm = new AdminViewModel(s, _logs, _fallback, () => null, () => null, _ => true, () => { },
-            pickFile: () => csv, pickSaveAs: _ => { saved = Path.Combine(_tmp, "out.csv"); return saved; });
+            pickSaveAs: _ => { saved = Path.Combine(_tmp, "out.csv"); return saved; }, masterDir: masterDir);
         await vm.LoadLogsCommand.ExecuteAsync(null);
-        await vm.ImportMachineListCommand.ExecuteAsync(null);
 
-        Assert.Equal(2, vm.MachineTotal);
-        Assert.Equal(1, vm.MachineScannedCount);
-        Assert.Equal("Đã quét: 1/2", vm.MachineCountText);
-        Assert.Equal("PTH-KT-01", vm.MachineRows[0].Hostname);
-        Assert.False(vm.MachineRows[1].Scanned);
-        Assert.Equal(new[] { "ADF4122 | FC-9D-05-25-A9-CB", "WD-WCC4E1" }, s.Catalog.KnownMachines);
+        var row = Assert.Single(vm.MachineRows);
+        Assert.Equal(("PTH-KT-01", Installer.Core.Scanning.SystemStatus.NotOnSystem), (row.Hostname, row.Status));
+        Assert.Contains("ADF4122", File.ReadAllText(Path.Combine(masterDir, "du-lieu-tong.csv")));  // auto-added to master
 
         vm.ExportMachineReportCommand.Execute(null);
-        Assert.True(File.Exists(saved!));
-        Assert.Contains("Đã quét", File.ReadAllText(saved!));
+        Assert.Contains("Chưa có trong hệ thống", File.ReadAllText(saved!));
+    }
+
+    [Fact]
+    public async Task Import_seeds_the_master_so_a_matching_scan_is_on_system()
+    {
+        var s = Login();
+        AppendScan(s, "PTH-KT-01", "HanhChinh", "ADF4122", "FC:9D:05:25:A9:CB", "ASDFKJ232KJ4");
+        var masterDir = Path.Combine(_tmp, "soft2"); Directory.CreateDirectory(masterDir);
+        // Seed the master before any scan is absorbed, with this machine under a different unit.
+        Installer.Core.Scanning.MasterStore.SaveMaster(Path.Combine(masterDir, "du-lieu-tong.csv"),
+            new[] { new Installer.Core.Scanning.SystemMachine("KeToan", null, "ADF4122 | FC-9D-05-25-A9-CB | ASDFKJ232KJ4") });
+        var csv = Path.Combine(_tmp, "import.csv");
+        File.WriteAllText(csv, "Đơn vị,Thông tin máy tính\r\nVanThu,ZZ9981K2 | 9C-7B-EF-10-22-80\r\n");
+        var vm = new AdminViewModel(s, _logs, _fallback, () => null, () => null, _ => true, () => { },
+            pickFile: () => csv, masterDir: masterDir);
+        await vm.LoadLogsCommand.ExecuteAsync(null);
+
+        var row = Assert.Single(vm.MachineRows);
+        Assert.Equal(Installer.Core.Scanning.SystemStatus.OnSystem, row.Status);
+        Assert.Equal("Chuyển đơn vị: KeToan → HanhChinh", row.Note);   // unit differs -> the master follows the new unit
+        Assert.Contains("HanhChinh", File.ReadAllText(Path.Combine(masterDir, "du-lieu-tong.csv")));
+
+        vm.ImportMachineListCommand.Execute(null);                      // imports a second, unseen machine
+        Assert.Contains("ZZ9981K2", File.ReadAllText(Path.Combine(masterDir, "du-lieu-tong.csv")));
+    }
+
+    [Fact]
+    public void Users_tab_shows_live_sessions_and_unlock_frees_the_account()
+    {
+        var s = Login();
+        new VaultAdmin(s).AddUser("nv01", "pw-n", UserRole.User);
+        var locks = new SessionLocks(s.Store.Root);
+        locks.TryAcquire("nv01", "PTH-HC-02", "SER-B", DateTimeOffset.UtcNow);
+        locks.TryAcquire(s.Username, "PTH-KT-01", "SER-A", DateTimeOffset.UtcNow);
+
+        var vm = Make(s);
+        var me = vm.Users.Single(u => u.Username == s.Username);
+        var nv = vm.Users.Single(u => u.Username == "nv01");
+        Assert.Equal(("PTH-KT-01 (máy này)", false), (me.Machine, me.CanUnlock));   // own session: no unlock button
+        Assert.Equal(("PTH-HC-02", true), (nv.Machine, nv.CanUnlock));
+
+        vm.UnlockSessionCommand.Execute(nv);
+        Assert.Equal(("—", false), (vm.Users.Single(u => u.Username == "nv01").Machine, vm.Users.Single(u => u.Username == "nv01").CanUnlock));
+        Assert.Null(locks.TryAcquire("nv01", "PTH-VT-03", "SER-C", DateTimeOffset.UtcNow));   // free for another machine now
+    }
+
+    [Fact]
+    public async Task Guest_switch_writes_vault_meta()
+    {
+        var s = Login();
+        var vm = Make(s);
+        Assert.False(vm.GuestEnabled);
+
+        vm.GuestEnabled = true;
+        for (var i = 0; i < 100 && !s.Store.GuestEnabled; i++) await Task.Delay(50);
+        Assert.True(VaultStore.Open(s.Store.Root).GuestEnabled);
+
+        vm.GuestEnabled = false;
+        for (var i = 0; i < 100 && s.Store.GuestEnabled; i++) await Task.Delay(50);
+        Assert.False(VaultStore.Open(s.Store.Root).GuestEnabled);
+        Assert.False(Make(Login()).GuestEnabled);   // a fresh admin screen reads the switch from vault.meta
+    }
+
+    [Fact]
+    public void Unit_tab_adds_normalised_imports_exports_and_deletes_only_after_confirming()
+    {
+        var csv = Path.Combine(_tmp, "don-vi.csv");
+        File.WriteAllText(csv, "STT,Đơn vị\r\n1,ketoan\r\n2,Văn thư\r\n3,\r\n", new UTF8Encoding(true));
+        string? saved = null;
+        var answer = false;
+        var vm = new AdminViewModel(Login(), _logs, _fallback, () => null, () => null, _ => answer, () => { },
+            pickFile: () => csv, pickSaveAs: _ => saved = Path.Combine(_tmp, "dv-out.csv"));
+        vm.NewUnit = "lâm thao";
+        Assert.Equal("Sẽ lưu là: LamThao", vm.NewUnitPreview);
+        vm.AddUnitCommand.Execute(null);
+        vm.NewUnit = "LAMTHAO";
+        vm.AddUnitCommand.Execute(null);
+        Assert.Equal("Đơn vị LamThao đã có trong danh sách", vm.Error);
+
+        vm.ImportUnitsCommand.Execute(null);
+        Assert.Equal(new[] { "Ketoan", "LamThao", "VanThu" }, vm.AllUnits);
+        Assert.Equal("Đã nhập 2 đơn vị (2 đơn vị mới)", vm.Status);
+        Assert.Equal(new[] { "Ketoan", "LamThao", "VanThu" }, VaultStore.Open(_root).Unlock("admin", "pw-1234", T0).Catalog.Units);
+
+        vm.UnitSearch = "thu";
+        Assert.Equal("VanThu", Assert.Single(vm.UnitRows).Name);
+        vm.DeleteUnitCommand.Execute(vm.UnitRows[0]);          // "No"
+        Assert.Equal(3, vm.AllUnits.Count);
+        answer = true;
+        vm.DeleteUnitCommand.Execute(vm.UnitRows[0]);
+        Assert.Equal(new[] { "Ketoan", "LamThao" }, vm.AllUnits);
+
+        vm.ExportUnitsCommand.Execute(null);
+        Assert.Equal(new[] { "STT,Đơn vị", "1,Ketoan", "2,LamThao" }, File.ReadAllLines(saved!));
+    }
+
+    [Fact]
+    public void Machine_import_holds_unknown_units_for_review_and_approves_once_every_unit_is_listed()
+    {
+        var s = Login();
+        new VaultAdmin(s).UpdateUnits(new List<string> { "KeToan", "ThanhBa" });
+        var masterDir = Path.Combine(_tmp, "soft3"); Directory.CreateDirectory(masterDir);
+        var masterPath = Path.Combine(masterDir, "du-lieu-tong.csv");
+        var csv = Path.Combine(_tmp, "import3.csv");
+        File.WriteAllText(csv, "Đơn vị,Thông tin máy tính\r\nketoan,AAA1 | 10-20-30-40-50-60 | D1\r\nPhòng mới,BBB2\r\nThanh Baa,CCC3\r\n",
+            new UTF8Encoding(true));
+        var vm = new AdminViewModel(s, _logs, _fallback, () => null, () => null, _ => true, () => { }, pickFile: () => csv, masterDir: masterDir);
+        vm.ImportMachineListCommand.Execute(null);
+
+        Assert.Equal(new[] { "KeToan" }, MasterStore.Read(masterPath).Select(m => m.Unit));   // listed unit (normalised) goes straight in
+        Assert.Equal("Đã nhập 1 máy mới vào Dữ liệu tổng; 2 máy chờ duyệt đơn vị", vm.Status);
+        Assert.Equal(new[] { "⚠ chưa có", "⚠ chưa có" }, vm.PendingImport.Select(r => r.CheckText));
+        Assert.False(vm.ApprovePendingCommand.CanExecute(null));
+
+        vm.PendingImport[1].Unit = "thanh ba";                        // fixed in place
+        Assert.Equal(("✓ ThanhBa", true), (vm.PendingImport[1].CheckText, vm.PendingImport[1].IsOk));
+        Assert.Equal("Còn 1 máy có đơn vị chưa có trong danh sách: PhongMoi", vm.PendingRemainingText);
+        vm.AddPendingUnitsCommand.Execute(null);                      // PhongMoi is a real new unit
+        Assert.Equal(new[] { "KeToan", "PhongMoi", "ThanhBa" }, vm.AllUnits);
+        Assert.True(vm.ApprovePendingCommand.CanExecute(null));
+        vm.ApprovePendingCommand.Execute(null);
+
+        Assert.Equal(new[] { "KeToan", "PhongMoi", "ThanhBa" }, MasterStore.Read(masterPath).Select(m => m.Unit));
+        Assert.False(vm.HasPending);
+        Assert.Equal("Đã đưa 2 máy vào Dữ liệu tổng", vm.Status);
     }
 }

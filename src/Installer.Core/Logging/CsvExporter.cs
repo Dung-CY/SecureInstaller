@@ -31,15 +31,16 @@ public static class CsvExporter
         File.WriteAllText(path, sb.ToString(), new UTF8Encoding(true));
     }
 
-    /// <summary>One row per imported machine: Mã nhận dạng, Trạng thái, Tên máy, Đơn vị, Lần quét.</summary>
-    public static void ExportMachineReport(IEnumerable<Scanning.MachineRow> rows, string path)
+    /// <summary>The comparison report: STT, Đơn vị, Tên máy, Thông tin máy (đang cài), Thông tin máy (trong kho), Trạng thái, Ghi chú.</summary>
+    public static void ExportMachineReport(IEnumerable<Scanning.CompareRow> rows, string path)
     {
-        var sb = new StringBuilder("Mã nhận dạng,Trạng thái,Tên máy,Đơn vị,Lần quét\r\n");
+        var sb = new StringBuilder("STT,Đơn vị,Tên máy,Thông tin máy (đang cài),Thông tin máy (trong kho),Trạng thái,Ghi chú\r\n");
+        int n = 0;
         foreach (var r in rows)
             sb.Append(string.Join(",", new[]
             {
-                S(r.Ids), S(r.Scanned ? "Đã quét" : "Chưa quét"), S(r.Hostname), S(r.Unit),
-                S(r.ScannedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)),
+                (++n).ToString(CultureInfo.InvariantCulture), S(r.Unit), S(r.Hostname), S(r.ScannedIds), S(r.SystemIds),
+                S(Scanning.MachineSystemCompare.StatusText(r.Status)), S(r.Note),
             })).Append("\r\n");
         File.WriteAllText(path, sb.ToString(), new UTF8Encoding(true));
     }

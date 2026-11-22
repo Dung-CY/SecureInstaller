@@ -11,15 +11,22 @@ public partial class LoginViewModel : ObservableObject
     private readonly Func<VaultStore> _openVault;
     private readonly Action<VaultSession> _onSuccess;
     private readonly TimeProvider _time;
+    private readonly Func<VaultSession, string?>? _admit;
 
     private VaultStore? _store;
 
-    public LoginViewModel(Func<VaultStore> openVault, Action<VaultSession> onSuccess, TimeProvider time)
+    /// <param name="admit">Runs after a correct password (off the UI thread); returns a message to refuse the login
+    /// (e.g. the account is open on another machine), or null to let it through.</param>
+    public LoginViewModel(Func<VaultStore> openVault, Action<VaultSession> onSuccess, TimeProvider time,
+        Func<VaultSession, string?>? admit = null)
     {
-        _openVault = openVault; _onSuccess = onSuccess; _time = time;
+        _openVault = openVault; _onSuccess = onSuccess; _time = time; _admit = admit;
         try { EnsureStore(); }
         catch (Exception ex) { Error = Describe(ex); }
     }
+
+    /// <summary>Shows "Vào chế độ khách" only when an admin turned guest mode on.</summary>
+    public bool GuestAvailable => _store?.GuestEnabled == true;
 
     private VaultStore EnsureStore()
     {
@@ -33,6 +40,7 @@ public partial class LoginViewModel : ObservableObject
         VaultTamperedException => Strings.VaultTampered,
         FormatException => Strings.VaultTampered,
         BadCredentialsException => Strings.BadCredentials,
+        GuestDisabledException => Strings.GuestDisabled,
         AccountLockedException l => string.Format(Strings.AccountLocked, l.Until.ToLocalTime()),
         _ => ErrorText.ForUser(ex)
     };
@@ -40,7 +48,7 @@ public partial class LoginViewModel : ObservableObject
     [ObservableProperty] private string _username = "";
     [ObservableProperty] private string _password = "";
     [ObservableProperty] private string? _error;
-    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(LoginCommand))] private bool _isBusy;
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(LoginCommand), nameof(GuestLoginCommand))] private bool _isBusy;
 
     private bool CanLogin() => !IsBusy;
 
@@ -56,8 +64,19 @@ public partial class LoginViewModel : ObservableObject
             Password = "";
             var now = _time.GetUtcNow();
             var session = await Task.Run(() => EnsureStore().Unlock(user, pw, now));
+            if (_admit is not null && await Task.Run(() => _admit(session)) is { } refused) { Error = refused; return; }
             _onSuccess(session);
         }
+        catch (Exception ex) { Error = Describe(ex); }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanLogin))]
+    private async Task GuestLoginAsync()
+    {
+        IsBusy = true;
+        Error = null;
+        try { _onSuccess(await Task.Run(() => EnsureStore().UnlockGuest())); }
         catch (Exception ex) { Error = Describe(ex); }
         finally { IsBusy = false; }
     }

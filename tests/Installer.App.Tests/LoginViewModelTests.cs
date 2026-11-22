@@ -98,4 +98,31 @@ public class LoginViewModelTests : IDisposable
         await vm.LoginCommand.ExecuteAsync(null);
         Assert.Equal("", vm.Password);
     }
+
+    [Fact]
+    public async Task Admit_refusal_shows_its_message_and_does_not_enter()
+    {
+        var store = NewVault();
+        var entered = false;
+        var vm = new LoginViewModel(() => store, _ => entered = true, new FakeTime(_now), _ => "Tài khoản đang mở trên máy khác");
+        vm.Username = "admin"; vm.Password = "pw-1234";
+        await vm.LoginCommand.ExecuteAsync(null);
+        Assert.False(entered);
+        Assert.Equal("Tài khoản đang mở trên máy khác", vm.Error);
+    }
+
+    [Fact]
+    public async Task Guest_button_follows_the_vault_and_enters_as_guest()
+    {
+        var store = NewVault();
+        Assert.False(Make(() => store).GuestAvailable);
+
+        new VaultAdmin(store.Unlock("admin", "pw-1234", _now)).SetGuest(true);
+        VaultSession? got = null;
+        var vm = Make(() => VaultStore.Open(_tmp), s => got = s);
+        Assert.True(vm.GuestAvailable);
+        await vm.GuestLoginCommand.ExecuteAsync(null);
+        Assert.True(got!.IsGuest);
+        Assert.False(got.IsAdmin);
+    }
 }

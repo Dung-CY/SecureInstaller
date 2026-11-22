@@ -577,4 +577,18 @@ public class PackageListViewModelTests
         card.InstallCommand.Execute(null);
         Assert.Equal(new[] { "A" }, h.Installs);
     }
+
+    [Fact]
+    public async Task Install_queue_honours_cai_dau_tien_and_cai_cuoi_cung()
+    {
+        var h = Harness.Create(Cat(Pkg("Chrome", "1.0"), Pkg("VGCA", "1.0") with { Order = InstallOrder.Last },
+            Pkg("Bit4id", "1.0") with { Order = InstallOrder.First }, Pkg("UniKey", "1.0")), Report());
+        foreach (var r in h.Vm.Rows) r.IsSelected = true;
+        h.Vm.InstallSelectedCommand.Execute(null);
+        var q = Assert.IsType<QueueInstallViewModel>(Assert.Single(h.Nav));
+        await q.Completion;
+        Assert.Equal("Bit4id", h.Installs[0]);                 // first, whatever its place in the list
+        Assert.Equal("VGCA", h.Installs[^1]);                  // last
+        Assert.Equal(new[] { "Bit4id", "VGCA" }, new[] { q.Items[0].Name, q.Items[^1].Name });
+    }
 }

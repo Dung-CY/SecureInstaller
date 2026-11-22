@@ -90,13 +90,57 @@ public class SessionSetupViewModelTests
     }
 
     [Theory]
-    [InlineData(true, false, "IPv6: đã tắt sẵn.")]
-    [InlineData(false, true, "IPv6: đã tắt (cần khởi động lại máy để có hiệu lực).")]
-    [InlineData(false, false, "IPv6: không tắt được.")]
-    public void Ipv6_notice(bool already, bool disabled, string expected)
+    [InlineData(true, false, false, "IPv6: đã tắt sẵn.")]
+    [InlineData(false, true, false, "IPv6: đã tắt (cần khởi động lại máy để có hiệu lực).")]
+    [InlineData(false, false, false, "IPv6: không tắt được.")]
+    [InlineData(false, true, true, "IPv6: đã tắt và đã bỏ tích IPv6 trên card mạng vật lý (cần khởi động lại máy để có hiệu lực).")]
+    [InlineData(true, false, true, "IPv6: đã tắt sẵn và đã bỏ tích IPv6 trên card mạng vật lý.")]
+    public void Ipv6_notice(bool already, bool disabled, bool unchecked_, string expected)
     {
         var vm = new SessionSetupViewModel("PC", null, false, null, _ => { }, _ => { }, null,
-            () => new Installer.Core.Platform.Ipv6Result(already, disabled));
+            () => new Installer.Core.Platform.Ipv6Result(already, disabled, unchecked_));
         Assert.Equal(expected, vm.Ipv6Notice);
+    }
+
+    [Fact]
+    public void Unit_in_the_official_list_snaps_to_its_spelling_and_an_unknown_one_blocks_a_normal_user()
+    {
+        var vm = new SessionSetupViewModel("PC", null, false, null, _ => { }, s => _done = s, units: new[] { "KeToan", "LamThao", "VanThu" });
+        vm.Unit = "ketoan";
+        Assert.Equal("Sẽ lưu là: KeToan  ✓ có trong danh sách đơn vị", vm.UnitPreview);
+        Assert.Null(vm.UnitWarning);
+
+        vm.Unit = "Lam Thau";
+        Assert.StartsWith("⚠ “LamThau” chưa có trong danh sách đơn vị", vm.UnitWarning);
+        Assert.Equal(new[] { "LamThao" }, vm.UnitSuggestions);
+        vm.PickUnitCommand.Execute("LamThao");
+        Assert.Null(vm.UnitWarning);
+
+        vm.Unit = "PhongMoi";                    // not in the list: a normal user cannot go on
+        vm.ContinueCommand.Execute(null);
+        Assert.Equal("Đơn vị “PhongMoi” không có trong danh sách đơn vị. Liên hệ quản trị.", vm.Error);
+        Assert.Null(_done);
+        vm.Unit = "vanthu";
+        vm.ContinueCommand.Execute(null);
+        Assert.Equal(new SessionInfo("VanThu", null), _done);
+    }
+
+    [Fact]
+    public void Admin_may_continue_with_a_unit_outside_the_list()
+    {
+        var vm = new SessionSetupViewModel("PC", null, false, null, _ => { }, s => _done = s, units: new[] { "KeToan" }, isAdmin: true);
+        vm.Unit = "PhongMoi";
+        Assert.StartsWith("⚠ “PhongMoi” chưa có trong danh sách đơn vị. Bạn là quản trị", vm.UnitWarning);
+        vm.ContinueCommand.Execute(null);
+        Assert.Equal(new SessionInfo("PhongMoi", null), _done);
+    }
+
+    [Fact]
+    public void Without_a_unit_list_there_is_no_warning()
+    {
+        var vm = Make();
+        vm.Unit = "BatKy";
+        Assert.Null(vm.UnitWarning);
+        Assert.Equal("Sẽ lưu là: BatKy", vm.UnitPreview);
     }
 }

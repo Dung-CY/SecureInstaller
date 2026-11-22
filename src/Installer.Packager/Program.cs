@@ -23,6 +23,7 @@ public static class Program
           SecureInstaller.Packager add-user <root> <name> --role user|admin --new-password <pw> --user <u> [--password <pw>]
           SecureInstaller.Packager remove-user <root> <name> --user <u> [--password <pw>]
           SecureInstaller.Packager export-logs <root> <out.csv> --user <u> [--password <pw>]
+          SecureInstaller.Packager import-units <root> <units.csv> --user <u> [--password <pw>]
           SecureInstaller.Packager list <root> --user <u> [--password <pw>]
           SecureInstaller.Packager fingerprint <root>
         """;
@@ -164,6 +165,18 @@ public static class Program
                 var cat = OpenSession(p, pos[0]).Catalog;
                 foreach (var e in cat.Packages) Console.WriteLine($"{e.Id}\t{e.Version}\t{e.Kind}\t{e.SilentArgs}\t{e.Detect.ProductCode}\t{e.Detect.DisplayNameRegex}");
                 foreach (var b in cat.Bundles ?? new()) Console.WriteLine($"bundle\t{b.Id}\t{b.Name}\t{b.Items.Count}");
+                return 0;
+            }
+            case "import-units":
+            {
+                // Same as Quản trị › Đơn vị › "Nhập từ file mẫu": merged, normalised, duplicates skipped.
+                Need(2);
+                var admin = OpenAdmin(p, pos[0]);
+                var read = Installer.Core.Scanning.UnitList.ReadCsv(pos[1]);
+                var before = OpenSession(p, pos[0]).Catalog.Units ?? new List<string>();
+                var units = Installer.Core.Scanning.UnitList.Merge(before, read);
+                admin.UpdateUnits(units);
+                Console.WriteLine($"Đã nhập {read.Count} đơn vị ({units.Count - before.Count} đơn vị mới), tổng {units.Count}");
                 return 0;
             }
             case "fingerprint":

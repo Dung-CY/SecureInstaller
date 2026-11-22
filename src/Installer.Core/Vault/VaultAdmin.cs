@@ -26,7 +26,8 @@ public sealed class VaultAdmin
 
     // Writes a new catalog (Version++, UpdatedAt) and updates the session on success.
     void Commit(List<PackageEntry> packages, KeywordScanConfig? kw = null, List<CrackSignature>? sigs = null, List<Bundle>? bundles = null,
-        bool? disableBitLocker = null, SecureBootPolicy? secureBoot = null, bool secureBootSet = false, bool? disableIpv6 = null, List<string>? knownMachines = null)
+        bool? disableBitLocker = null, SecureBootPolicy? secureBoot = null, bool secureBootSet = false, bool? disableIpv6 = null,
+        List<string>? units = null)
     {
         var c = _s.Catalog;
         var next = c with
@@ -40,7 +41,7 @@ public sealed class VaultAdmin
             Bundles = bundles ?? c.Bundles,
             DisableBitLocker = disableBitLocker ?? c.DisableBitLocker,
             DisableIpv6 = disableIpv6 ?? c.DisableIpv6,
-            KnownMachines = knownMachines ?? c.KnownMachines,
+            Units = units ?? c.Units,
             SecureBoot = secureBootSet ? secureBoot : c.SecureBoot
         };
         _s.Store.WriteCatalog(next, _s.VaultKey, _s.SigningPrivateKey!);
@@ -68,7 +69,8 @@ public sealed class VaultAdmin
     /// <param name="replaceVersion">Edit of one stored version: only that version is replaced, other versions stay.</param>
     public PackageEntry UpdatePackage(string id, string sourceFolder, bool keepOld, string? replaceVersion = null)
     {
-        var m = PackageBuilder.ReadManifest(sourceFolder).Entry;
+        var manifest = PackageBuilder.ReadManifest(sourceFolder);
+        var m = manifest.Entry;
         if (!Same(m.Id, id)) throw new InvalidDataException("Trường id trong manifest không khớp với phần mềm cần cập nhật");
         if (!_s.Catalog.Packages.Any(p => Same(p.Id, id)))
             throw new Errors.UserMessageException("Không tìm thấy phần mềm");
@@ -78,10 +80,13 @@ public sealed class VaultAdmin
             throw new Errors.UserMessageException($"Phần mềm {m.Id} phiên bản {m.Version} đã tồn tại");
 
         var entry = PackageBuilder.Build(sourceFolder, _s.Store.Root, _iconFromExe);
-        // A repack or a new version keeps the admin's "hidden from the install list" choice.
+        // A repack or a new version keeps the admin's "hidden from the install list" choice, and the install order
+        // unless the manifest names one (the editor always does; a hand-written manifest usually does not).
+        var prior = _s.Catalog.Packages.Where(p => Same(p.Id, id) && (replaceVersion == null || Same(p.Version, replaceVersion))).ToList();
         entry = entry with
         {
-            Hidden = _s.Catalog.Packages.Any(p => Same(p.Id, id) && p.Hidden && (replaceVersion == null || Same(p.Version, replaceVersion)))
+            Hidden = prior.Any(p => p.Hidden),
+            Order = manifest.OrderGiven || prior.Count == 0 ? entry.Order : prior[0].Order
         };
         var removed = _s.Catalog.Packages.Where(p => Same(p.Id, id) && (keepOld ? Same(p.Version, m.Version)
             : replaceVersion == null || Same(p.Version, replaceVersion))).ToList();
@@ -109,7 +114,7 @@ public sealed class VaultAdmin
         var entry = updated with
         {
             InstallerType = old.InstallerType, InstallerFile = old.InstallerFile, Docs = old.Docs, PreScript = old.PreScript,
-            PostScript = old.PostScript, UninstallScript = old.UninstallScript, Extras = old.Extras,
+            PostScript = old.PostScript, UninstallScript = old.UninstallScript, Scripts = old.Scripts, Extras = old.Extras,
             BlobFile = old.BlobFile, Sha256 = old.Sha256, KeyB64 = old.KeyB64, DocsKeyB64 = old.DocsKeyB64, BlobSize = old.BlobSize
         };
         Commit(_s.Catalog.Packages.Select(p => p == old ? entry : p).ToList());
@@ -175,6 +180,17 @@ public sealed class VaultAdmin
         foreach (var e in removed) DeleteFiles(e);
     }
 
+    /// <summary>Replaces the official unit list (already normalised and de-duplicated by the caller).</summary>
+    public void UpdateUnits(List<string> units) => Commit(_s.Catalog.Packages, units: units);
+
+    /// <summary>Guest mode on: store the vault key wrapped with the public guest key. Off: delete that wrap (not just hide the button).</summary>
+    public void SetGuest(bool enabled)
+    {
+        var meta = _s.Store.Meta;
+        var wrap = enabled ? Convert.ToBase64String(KeyWrap.Wrap(_s.VaultKey, VaultStore.GuestKek(meta.VaultId))) : null;
+        _s.Store.UpdateMeta(meta with { GuestWrappedVkB64 = wrap });
+    }
+
     public void AddUser(string username, string password, UserRole role)
     {
         if (string.IsNullOrWhiteSpace(username)) throw new ArgumentException("Tên đăng nhập trống", nameof(username));
@@ -223,7 +239,6 @@ public sealed class VaultAdmin
         Commit(_s.Catalog.Packages, keywordScan, signatures, disableBitLocker: disableBitLocker, secureBoot: secureBoot, secureBootSet: true, disableIpv6: disableIpv6);
 
     /// <summary>Replaces the imported known-machine list (used by the "Danh sách máy" report).</summary>
-    public void UpdateKnownMachines(List<string> lines) => Commit(_s.Catalog.Packages, knownMachines: lines);
 
     static readonly System.Text.RegularExpressions.Regex BundleId = new(@"^[A-Za-z0-9._-]+\z");
 

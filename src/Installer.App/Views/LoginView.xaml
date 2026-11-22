@@ -13,10 +13,23 @@
                 <TextBlock Text="Mật khẩu" Margin="0,0,0,4"/>
                 <PasswordBox x:Name="PwBox" PasswordChanged="PwBox_PasswordChanged" Margin="0,0,0,16"/>
 
-                <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,0,0,12"
+                <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,0,0,12" TextWrapping="Wrap"
                            Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"/>
 
                 <Button Content="Đăng nhập" Command="{Binding LoginCommand}" IsDefault="True"/>
+
+                <!-- Guest mode: only when an admin turned it on -->
+                <StackPanel Visibility="{Binding GuestAvailable, Converter={StaticResource BoolToVisibility}}">
+                    <Grid Margin="0,18,0,18">
+                        <Separator VerticalAlignment="Center"/>
+                        <Border Background="{StaticResource CardBrush}" HorizontalAlignment="Center" Padding="10,0">
+                            <TextBlock Text="hoặc" Style="{StaticResource Muted}"/>
+                        </Border>
+                    </Grid>
+                    <Button Content="Vào chế độ khách" Command="{Binding GuestLoginCommand}" Style="{StaticResource SecondaryButton}"/>
+                    <TextBlock Style="{StaticResource Muted}" Margin="0,10,0,0" TextWrapping="Wrap" FontSize="12"
+                               Text="Khách cài và gỡ phần mềm như tài khoản thường, nhưng không vào được Quản trị."/>
+                </StackPanel>
             </StackPanel>
         </Border>
     </Grid>

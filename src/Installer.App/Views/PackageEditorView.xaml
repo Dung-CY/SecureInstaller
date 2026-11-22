@@ -266,6 +266,14 @@
                                 </StackPanel>
                             </Grid>
                             <StackPanel Style="{StaticResource Field}">
+                                <TextBlock Text="Thứ tự khi cài nhiều phần mềm" Style="{StaticResource Label}"/>
+                                <ComboBox Style="{StaticResource AppComboBox}" ItemsSource="{Binding InstallOrders}" SelectedValuePath="Value"
+                                          DisplayMemberPath="Label" SelectedValue="{Binding InstallOrder}" Width="220" HorizontalAlignment="Left"
+                                          AutomationProperties.Name="Thứ tự khi cài nhiều phần mềm"/>
+                                <TextBlock Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"
+                                           Text="Dùng cho phần mềm khác cần có trước (thư viện .NET, VC++, trình điều khiển token…) hoặc phần mềm nên cài sau cùng. Mặc định: Bình thường."/>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource Field}">
                                 <TextBlock Text="Tên phần mềm trên máy (để nhận biết đã cài)" Style="{StaticResource Label}"/>
                                 <TextBox Text="{Binding DisplayNameText, UpdateSourceTrigger=PropertyChanged}"
                                          AutomationProperties.Name="Tên phần mềm trên máy"/>
@@ -335,12 +343,6 @@
                                     <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
 
                                 <TextBlock Grid.Row="0" Text="Icon (PNG ≤ 24 KB)" Style="{StaticResource Label}" VerticalAlignment="Center"
                                            Margin="0,0,12,8" TextWrapping="NoWrap"/>
@@ -351,77 +353,70 @@
                                 <Button Grid.Row="0" Grid.Column="3" Content="Bỏ" Command="{Binding ClearIconCommand}"
                                         Style="{StaticResource SmallButton}" Margin="6,0,0,8" AutomationProperties.Name="Bỏ icon"/>
 
-                                <TextBlock Grid.Row="1" Text="Script trước khi cài" Style="{StaticResource Label}" VerticalAlignment="Center"
-                                           Margin="0,0,12,8" TextWrapping="NoWrap"/>
-                                <TextBlock Grid.Row="1" Grid.Column="1" Margin="0,0,0,8" ToolTip="{Binding PreScriptPath}">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock" BasedOn="{StaticResource OptionalFileText}">
-                                            <Setter Property="Text" Value="{Binding PreScriptPath, Converter={StaticResource FileNamePart}}"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding PreScriptPath}" Value="{x:Null}">
-                                                    <Setter Property="Text" Value="Không có"/>
-                                                    <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                                <Button Grid.Row="1" Grid.Column="2" Content="Chọn…" Command="{Binding PickPreScriptCommand}"
-                                        Style="{StaticResource SmallButton}" Margin="8,0,0,8" AutomationProperties.Name="Chọn script trước khi cài"/>
-                                <Button Grid.Row="1" Grid.Column="3" Content="Bỏ" Command="{Binding ClearPreScriptCommand}"
-                                        Style="{StaticResource SmallButton}" Margin="6,0,0,8" AutomationProperties.Name="Bỏ script trước khi cài"/>
-
-                                <TextBlock Grid.Row="2" Text="Script sau khi cài" Style="{StaticResource Label}" VerticalAlignment="Center"
-                                           Margin="0,0,12,8" TextWrapping="NoWrap"/>
-                                <TextBlock Grid.Row="2" Grid.Column="1" Margin="0,0,0,8" ToolTip="{Binding PostScriptPath}">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock" BasedOn="{StaticResource OptionalFileText}">
-                                            <Setter Property="Text" Value="{Binding PostScriptPath, Converter={StaticResource FileNamePart}}"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding PostScriptPath}" Value="{x:Null}">
-                                                    <Setter Property="Text" Value="Không có"/>
-                                                    <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                                <Button Grid.Row="2" Grid.Column="2" Content="Chọn…" Command="{Binding PickPostScriptCommand}"
-                                        Style="{StaticResource SmallButton}" Margin="8,0,0,8" AutomationProperties.Name="Chọn script sau khi cài"/>
-                                <Button Grid.Row="2" Grid.Column="3" Content="Bỏ" Command="{Binding ClearPostScriptCommand}"
-                                        Style="{StaticResource SmallButton}" Margin="6,0,0,8" AutomationProperties.Name="Bỏ script sau khi cài"/>
-
-                                <TextBlock Grid.Row="3" Text="Script gỡ" Style="{StaticResource Label}" VerticalAlignment="Center"
-                                           Margin="0,0,12,8" TextWrapping="NoWrap"/>
-                                <TextBlock Grid.Row="3" Grid.Column="1" Margin="0,0,0,8" ToolTip="{Binding UninstallScriptPath}">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock" BasedOn="{StaticResource OptionalFileText}">
-                                            <Setter Property="Text" Value="{Binding UninstallScriptPath, Converter={StaticResource FileNamePart}}"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding UninstallScriptPath}" Value="{x:Null}">
-                                                    <Setter Property="Text" Value="Không có"/>
-                                                    <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                                <Button Grid.Row="3" Grid.Column="2" Content="Chọn…" Command="{Binding PickUninstallScriptCommand}"
-                                        Style="{StaticResource SmallButton}" Margin="8,0,0,8" AutomationProperties.Name="Chọn script gỡ"/>
-                                <Button Grid.Row="3" Grid.Column="3" Content="Bỏ" Command="{Binding ClearUninstallScriptCommand}"
-                                        Style="{StaticResource SmallButton}" Margin="6,0,0,8" AutomationProperties.Name="Bỏ script gỡ"/>
                             </Grid>
-                            <TextBlock Text="Hoặc viết nội dung script trực tiếp — app tự nhận cmd hay PowerShell (.ps1) theo nội dung. Ô có nội dung sẽ được dùng thay cho file đã chọn; để trống nếu giữ file."
-                                       Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,8"/>
-                            <TextBlock Text="Script trước khi cài" Style="{StaticResource Label}" Margin="0,0,0,2"/>
-                            <TextBox Text="{Binding PreScriptText}" AcceptsReturn="True" Height="54" FontFamily="Consolas"
-                                     VerticalScrollBarVisibility="Auto" Margin="0,0,0,8" AutomationProperties.Name="Nội dung script trước khi cài"/>
-                            <TextBlock Text="Script sau khi cài" Style="{StaticResource Label}" Margin="0,0,0,2"/>
-                            <TextBox Text="{Binding PostScriptText}" AcceptsReturn="True" Height="54" FontFamily="Consolas"
-                                     VerticalScrollBarVisibility="Auto" Margin="0,0,0,8" AutomationProperties.Name="Nội dung script sau khi cài"/>
-                            <TextBlock Text="Script gỡ" Style="{StaticResource Label}" Margin="0,0,0,2"/>
-                            <TextBox Text="{Binding UninstallScriptText}" AcceptsReturn="True" Height="54" FontFamily="Consolas"
-                                     VerticalScrollBarVisibility="Auto" Margin="0,0,0,12" AutomationProperties.Name="Nội dung script gỡ"/>
+                            <TextBlock Text="Viết thẳng vào ô hoặc bấm &quot;Chọn file…&quot; để nạp nội dung từ file — app tự nhận cmd hay PowerShell theo nội dung. Ô đã có nội dung được khóa, bấm &quot;Sửa&quot; mới gõ được."
+                                       Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,10"/>
+                            <ItemsControl ItemsSource="{Binding ScriptBoxes}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,0,0,12">
+                                            <DockPanel Margin="0,0,0,4">
+                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                    <Button Content="Chọn file…" Command="{Binding PickFileCommand}" Margin="6,0,0,0"
+                                                            AutomationProperties.Name="{Binding Title, StringFormat=Chọn file — {0}}">
+                                                        <Button.Style>
+                                                            <Style TargetType="Button" BasedOn="{StaticResource SmallButton}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsEditing}" Value="True">
+                                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Button.Style>
+                                                    </Button>
+                                                    <Button Content="Sửa" Command="{Binding EditCommand}" Style="{StaticResource SmallButton}" Margin="6,0,0,0"
+                                                            Visibility="{Binding IsLocked, Converter={StaticResource BoolToVisibility}}"
+                                                            AutomationProperties.Name="{Binding Title, StringFormat=Sửa — {0}}"/>
+                                                    <Button Content="Xóa" Command="{Binding ClearCommand}" Style="{StaticResource SmallButton}" Margin="6,0,0,0"
+                                                            Visibility="{Binding IsLocked, Converter={StaticResource BoolToVisibility}}"
+                                                            AutomationProperties.Name="{Binding Title, StringFormat=Xóa — {0}}"/>
+                                                    <Button Content="Hủy" Command="{Binding CancelCommand}" Style="{StaticResource SmallButton}" Margin="6,0,0,0"
+                                                            Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}"
+                                                            AutomationProperties.Name="{Binding Title, StringFormat=Hủy sửa — {0}}"/>
+                                                    <Button Content="Xong" Command="{Binding DoneCommand}" Padding="12,3" Margin="6,0,0,0"
+                                                            Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}"
+                                                            AutomationProperties.Name="{Binding Title, StringFormat=Xong — {0}}"/>
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding Title}" Style="{StaticResource Label}" Margin="0" VerticalAlignment="Center"/>
+                                            </DockPanel>
+                                            <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="{Binding IsLocked}"
+                                                     AcceptsReturn="True" AcceptsTab="True" Height="96" FontFamily="Consolas" FontSize="12"
+                                                     TextWrapping="NoWrap" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                                                     Visibility="{Binding ShowBox, Converter={StaticResource BoolToVisibility}}"
+                                                     AutomationProperties.Name="{Binding Title, StringFormat=Nội dung — {0}}">
+                                                <TextBox.Style>
+                                                    <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsLocked}" Value="True">
+                                                                <Setter Property="Background" Value="{StaticResource WindowBrush}"/>
+                                                                <Setter Property="Foreground" Value="{StaticResource SlateBrush}"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsEditing}" Value="True">
+                                                                <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                                                <Setter Property="BorderThickness" Value="2"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBox.Style>
+                                            </TextBox>
+                                            <Border Background="{StaticResource WindowBrush}" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1"
+                                                    Padding="10,8" Visibility="{Binding ShowPlaceholder, Converter={StaticResource BoolToVisibility}}">
+                                                <TextBlock Text="{Binding PlaceholderText}" Style="{StaticResource Muted}" TextWrapping="Wrap"/>
+                                            </Border>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                             <StackPanel Orientation="Horizontal" Margin="0,4,0,14">
                                 <TextBlock Text="Thời gian chờ script (giây)" Style="{StaticResource Label}" VerticalAlignment="Center"
                                            Margin="0,0,12,0"/>

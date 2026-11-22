@@ -46,6 +46,87 @@ public sealed partial class ExistingFileRow : ObservableObject
     [RelayCommand(CanExecute = nameof(CanRemove))] private void Remove() { Replacement = null; Action = ExistingAction.Remove; _onKeep?.Invoke(); }
 }
 
+/// <summary>
+/// One script slot (trước cài / sau cài / gỡ). The content is typed or loaded from a file and saved as a script file;
+/// a slot with content is locked until "Sửa" so stray typing cannot change it. Editing a package shows the stored
+/// content; an older package that never stored it shows a note and keeps its file unless the slot is rewritten or cleared.
+/// </summary>
+public sealed record InstallOrderOption(InstallOrder Value, string Label);
+
+public sealed partial class ScriptBox : ObservableObject
+{
+    private readonly Func<string?> _pickFile;
+    private readonly Action<string> _onError;
+    private string _backup = "";
+
+    public ScriptBox(string title, string baseName, Func<string?> pickFile, Action<string> onError,
+        string? original = null, string? oldFile = null)
+    {
+        Title = title; BaseName = baseName; _pickFile = pickFile; _onError = onError;
+        Original = original; OldFile = oldFile;
+        _text = original ?? "";
+        _isLocked = original is not null || oldFile is not null;
+    }
+
+    public string Title { get; }
+    public string BaseName { get; }
+    /// <summary>Content stored with the package when it was opened; null for a new slot or an older package.</summary>
+    public string? Original { get; }
+    /// <summary>The stored script file (edit only); kept as is unless the content changes or the slot is cleared.</summary>
+    public string? OldFile { get; }
+    /// <summary>Extension of a loaded .ps1/.cmd/.bat, so the script keeps running the way it was written.</summary>
+    public string? Ext { get; private set; }
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowPlaceholder))] private string _text;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsEditing), nameof(ShowPlaceholder), nameof(ShowBox))] private bool _isLocked;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsEditing))] private bool _unlocked;
+    private bool _removed;
+
+    /// <summary>Opened with "Sửa": shows Hủy / Xong instead of Chọn file / Sửa / Xóa.</summary>
+    public bool IsEditing => Unlocked && !IsLocked;
+    bool HasStoredFileOnly => OldFile is not null && Original is null && !_removed;
+    /// <summary>An older package's script whose content was never stored: a note instead of an empty box.</summary>
+    public bool ShowPlaceholder => IsLocked && Text.Length == 0 && HasStoredFileOnly;
+    public bool ShowBox => !ShowPlaceholder;
+    public string PlaceholderText => $"Script {OldFile} có sẵn trong gói từ trước khi có tính năng này — không xem được nội dung. Để nguyên thì vẫn giữ; bấm Sửa để viết lại.";
+
+    void Lock() { IsLocked = Text.Length > 0 || HasStoredFileOnly; Unlocked = false; OnPropertyChanged(nameof(ShowPlaceholder)); OnPropertyChanged(nameof(ShowBox)); }
+
+    [RelayCommand] private void Edit() { _backup = Text; IsLocked = false; Unlocked = true; }
+    /// <summary>Xong with nothing typed behaves like Hủy: only Xóa removes a script.</summary>
+    [RelayCommand] private void Done() { if (Text.Trim().Length == 0) Text = _backup; Lock(); }
+    [RelayCommand] private void Cancel() { Text = _backup; Lock(); }
+    [RelayCommand] private void Clear() { Text = ""; Ext = null; _removed = true; IsLocked = false; Unlocked = false; }
+
+    [RelayCommand]
+    private void PickFile()
+    {
+        if (_pickFile() is not { Length: > 0 } p) return;
+        try { Text = File.ReadAllText(p); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _onError(ErrorText.ForUser(ex)); return; }
+        var ext = Path.GetExtension(p).ToLowerInvariant();
+        Ext = Installer.Core.Install.ScriptRunner.Extensions.Contains(ext) ? ext : null;
+        Lock();
+    }
+
+    /// <summary>Changed or new content → a new script file to package; untouched stored script → its name to keep; else nothing.</summary>
+    internal (string? NewPath, string? Kept) Resolve()
+    {
+        if (Text.Trim().Length > 0)
+            return Original is not null && Text == Original && OldFile is not null ? (null, OldFile) : (WriteTemp(), null);
+        return HasStoredFileOnly ? (null, OldFile) : (null, null);
+    }
+
+    string WriteTemp()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "SI_script_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, BaseName + (Ext ?? (PackageEditorViewModel.LooksLikePowerShell(Text) ? ".ps1" : ".cmd")));
+        File.WriteAllText(path, Text);   // WPF multiline text already uses CRLF
+        return path;
+    }
+}
+
 /// <summary>Add/edit form for one package; produces a <see cref="PackageDraft"/> so admins never hand-write manifest.json.</summary>
 public partial class PackageEditorViewModel : ObservableObject
 {
@@ -82,9 +163,20 @@ public partial class PackageEditorViewModel : ObservableObject
         _pickFile = pickFile; _pickFiles = pickFiles; _save = save; _onCancel = onCancel;
         _readInfo = readInfo ?? (p => Installer.Core.Platform.InstallerInfoReader.Read(p));
         _detectKind = detectKind ?? InstallerKindDetector.Detect;
+        // A Script package shows its main script in "Script sau khi cài" (where it was written); that slot then replaces
+        // the main script instead of adding a hook.
+        var t = existing?.Scripts;
+        _postIsMain = existing is { InstallerType: InstallerType.Script, PostScript: null };
+        PreScript = Box("Script trước khi cài", "truoc-cai", t?.Pre, existing?.PreScript);
+        PostScript = _postIsMain ? Box("Script sau khi cài", "sau-cai", t?.Installer, existing!.InstallerFile)
+                                 : Box("Script sau khi cài", "sau-cai", t?.Post, existing?.PostScript);
+        UninstallScript = Box("Script gỡ", "go-cai", t?.Uninstall, existing?.UninstallScript);
+        ScriptBoxes = new[] { PreScript, PostScript, UninstallScript };
         if (existing is null) return;
 
         IsEdit = true;
+        _scriptTimeoutText = existing.ScriptTimeoutSec.ToString();
+        _installOrder = existing.Order;
         _existing = existing;
         _postActions = existing.PostActions?.ToList() ?? new();
         _existingDocs = existing.Docs?.ToList() ?? new();
@@ -107,13 +199,16 @@ public partial class PackageEditorViewModel : ObservableObject
             () => { InstallerPath = null; Type = _origType; Kind = _origKind; }));
         foreach (var x in existing.Extras ?? new()) ExistingFiles.Add(new ExistingFileRow("File đi kèm", x, true, _pickFile));
         foreach (var x in _existingDocs) ExistingFiles.Add(new ExistingFileRow("Tài liệu", x, true, _pickFile));
-        ExistingFileRow? Script(string kind, string? name) => name is null ? null : AddRow(new ExistingFileRow(kind, name, true, _pickFile));
-        _preRow = Script("Script trước cài", existing.PreScript);
-        _postRow = Script("Script sau cài", existing.PostScript);
-        _uninstRow = Script("Script gỡ", existing.UninstallScript);
     }
 
-    private ExistingFileRow AddRow(ExistingFileRow r) { ExistingFiles.Add(r); return r; }
+    private ScriptBox Box(string title, string baseName, string? original, string? oldFile) =>
+        new(title, baseName, _pickFile, e => Error = e, original, oldFile);
+
+    private readonly bool _postIsMain;
+    public ScriptBox PreScript { get; }
+    public ScriptBox PostScript { get; }
+    public ScriptBox UninstallScript { get; }
+    public IReadOnlyList<ScriptBox> ScriptBoxes { get; }
 
     public ObservableCollection<ExistingFileRow> ExistingFiles { get; } = new();
     public ObservableCollection<string> ExtraFolders { get; } = new();
@@ -181,29 +276,12 @@ public partial class PackageEditorViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IconText))] private string? _keepIconPngB64;
     public string IconText => IconPath is not null ? Path.GetFileName(IconPath)
         : KeepIconPngB64 is not null ? "Giữ icon hiện tại" : "Mặc định";
-    [ObservableProperty] private string? _preScriptPath;
-    [ObservableProperty] private string? _postScriptPath;
-    [ObservableProperty] private string? _uninstallScriptPath;
-    // Typed script content; when non-empty it is saved as the script instead of a picked file.
-    [ObservableProperty] private string _preScriptText = "";
-    [ObservableProperty] private string _postScriptText = "";
-    [ObservableProperty] private string _uninstallScriptText = "";
-
     /// <summary>True when the text reads as PowerShell ($ variables or Verb-Noun cmdlets), so it is saved as .ps1 not .cmd.</summary>
     internal static bool LooksLikePowerShell(string s) =>
         Regex.IsMatch(s, @"\$\w") ||
         Regex.IsMatch(s, @"\b(Get|Set|New|Remove|Start|Stop|Add|Test|Out|Where|ForEach|Select|Invoke|Import|Export|Copy|Move|Write|Join|Split|Convert)-[A-Z]\w+") ||
         s.Contains("-ErrorAction", StringComparison.OrdinalIgnoreCase);
 
-    static string? ScriptFromText(string text, string baseName)
-    {
-        if (string.IsNullOrWhiteSpace(text)) return null;
-        var dir = Path.Combine(Path.GetTempPath(), "SI_script_" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-        var path = Path.Combine(dir, baseName + (LooksLikePowerShell(text) ? ".ps1" : ".cmd"));
-        File.WriteAllText(path, text);   // WPF multiline text already uses CRLF
-        return path;
-    }
     /// <summary>Off: nothing is copied. On: the listed files of DuLieu\&lt;mã phần mềm&gt; go to DataTargetDir after a successful install.</summary>
     [ObservableProperty] private bool _dataEnabled;
     [ObservableProperty] private string _dataTargetDir = "";
@@ -211,6 +289,10 @@ public partial class PackageEditorViewModel : ObservableObject
     [ObservableProperty] private string _dataFilesText = "";
     public string DataFolderHint => $"Thư mục phần mềm tạo ra sau khi cài. File lấy từ DuLieu\\{(string.IsNullOrWhiteSpace(Id) ? "<mã phần mềm>" : Id.Trim())} bên cạnh SecureInstaller.exe (không mã hóa).";
     [ObservableProperty] private string _scriptTimeoutText = "300";
+    /// <summary>Where this package goes when several are installed in one run.</summary>
+    [ObservableProperty] private InstallOrder _installOrder = InstallOrder.Normal;
+    public IReadOnlyList<InstallOrderOption> InstallOrders { get; } =
+        new[] { InstallOrder.First, InstallOrder.Normal, InstallOrder.Last }.Select(o => new InstallOrderOption(o, InstallQueue.Label(o))).ToList();
 
     [ObservableProperty] private bool _blockIfWindowsCracked;
     [ObservableProperty] private bool _blockIfOfficeCracked;
@@ -242,6 +324,14 @@ public partial class PackageEditorViewModel : ObservableObject
         var path = _pickFile();
         if (string.IsNullOrEmpty(path)) return;
         InstallerPath = path;
+        if (Installer.Core.Install.ScriptRunner.Extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
+        {
+            // A script is the whole package: it runs as is, with no silent switches and no installer metadata to read.
+            Type = InstallerType.Script; Kind = InstallerKind.Script; SilentArgs = ""; _pickedUnknown = false;
+            OnPropertyChanged(nameof(KindWarning));
+            if (string.IsNullOrWhiteSpace(Id) && !string.IsNullOrWhiteSpace(Name)) Id = Slug(Name);
+            return;
+        }
         Type = Path.GetExtension(path).ToLowerInvariant() switch
         {
             ".msi" => InstallerType.Msi,
@@ -284,17 +374,13 @@ public partial class PackageEditorViewModel : ObservableObject
     [RelayCommand] private void RemoveDoc(string? f) { if (f != null) DocFiles.Remove(f); }
     [RelayCommand] private void PickIcon() { if (_pickFile() is { Length: > 0 } p) IconPath = p; }
     [RelayCommand] private void ClearIcon() { IconPath = null; KeepIconPngB64 = null; }
-    [RelayCommand] private void PickPreScript() { if (_pickFile() is { Length: > 0 } p) PreScriptPath = p; }
-    [RelayCommand] private void ClearPreScript() => PreScriptPath = null;
-    [RelayCommand] private void PickPostScript() { if (_pickFile() is { Length: > 0 } p) PostScriptPath = p; }
-    [RelayCommand] private void ClearPostScript() => PostScriptPath = null;
-    [RelayCommand] private void PickUninstallScript() { if (_pickFile() is { Length: > 0 } p) UninstallScriptPath = p; }
-    [RelayCommand] private void ClearUninstallScript() => UninstallScriptPath = null;
 
     private static string? Opt(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
     private static bool TryParseSeconds(string? text, out int sec) =>
         int.TryParse(text?.Trim(), out sec) && sec is >= 1 and <= 86400;
+
+    internal const string NoInstaller = "Chọn file cài, hoặc viết một script (trước hoặc sau cài) để làm gói chỉ có script";
 
     /// <summary>Returns the first validation error, or builds the draft.</summary>
     private string? Validate(out PackageDraft? draft)
@@ -304,17 +390,27 @@ public partial class PackageEditorViewModel : ObservableObject
         if (!SafeId.IsMatch(Id?.Trim() ?? "")) return "Mã phần mềm chỉ được chứa chữ không dấu, số, dấu chấm, gạch ngang hoặc gạch dưới";
         if (string.IsNullOrWhiteSpace(Version)) return "Nhập phiên bản";
         if (!SafeVersion.IsMatch(Version.Trim())) return "Phiên bản chỉ được chứa chữ không dấu, số, dấu chấm, gạch ngang hoặc gạch dưới";
-        if (string.IsNullOrEmpty(InstallerPath) && !IsEdit) return "Chọn file cài";
         if (!TryParseSeconds(TimeoutText, out var timeout)) return "Thời gian chờ phải từ 1 đến 86400 giây";
+        var instPath = InstallerPath; var type = Type; var kind = Kind;
         var scriptTimeout = 0;
-        // A picked script wins over the stored one; otherwise the row decides (kept name, replacement, or removed).
-        string? Pick(string? picked, ExistingFileRow? row) => picked ?? (row?.IsReplace == true ? row.Replacement : null);
-        string? Kept(string? picked, ExistingFileRow? row) => picked is null && row?.IsKeep == true ? row.Name : null;
-        // Typed content wins over a picked file.
-        var pre = ScriptFromText(PreScriptText, "truoc-cai") ?? Pick(PreScriptPath, _preRow);
-        var post = ScriptFromText(PostScriptText, "sau-cai") ?? Pick(PostScriptPath, _postRow);
-        var uninst = ScriptFromText(UninstallScriptText, "go-cai") ?? Pick(UninstallScriptPath, _uninstRow);
-        var keptPre = Kept(PreScriptPath, _preRow); var keptPost = Kept(PostScriptPath, _postRow); var keptUninst = Kept(UninstallScriptPath, _uninstRow);
+        var (pre, keptPre) = PreScript.Resolve();
+        var (post, keptPost) = PostScript.Resolve();
+        var (uninst, keptUninst) = UninstallScript.Resolve();
+        bool Gone(ScriptBox b, string? n, string? k) => n is not null || (b.OldFile is not null && k is null);
+        var scriptsChanged = Gone(PreScript, pre, keptPre) || Gone(PostScript, post, keptPost) || Gone(UninstallScript, uninst, keptUninst);
+        if (_postIsMain)
+        {
+            // The slot holds the main script of a Script package: a new content replaces it, an empty slot is not allowed.
+            if (instPath is null && post is not null) { instPath = post; type = InstallerType.Script; kind = InstallerKind.Script; }
+            else if (instPath is null && keptPost is null) return NoInstaller;
+            post = keptPost = null;
+        }
+        if (string.IsNullOrEmpty(instPath) && !IsEdit)
+        {
+            // No installer: exactly one pre/post script becomes the whole package (a script package).
+            if ((pre is null) == (post is null)) return NoInstaller;
+            instPath = pre ?? post; pre = post = null; type = InstallerType.Script; kind = InstallerKind.Script;
+        }
         if ((pre ?? post ?? uninst ?? keptPre ?? keptPost ?? keptUninst) is not null && !TryParseSeconds(ScriptTimeoutText, out scriptTimeout))
             return "Thời gian chờ của script phải từ 1 đến 86400 giây";
 
@@ -333,11 +429,11 @@ public partial class PackageEditorViewModel : ObservableObject
         PackageEdit? edit = null;
         if (_existing is not null)
         {
-            var kept = new KeptFiles(InstallerPath is null ? _existing.InstallerFile : null,
+            var kept = new KeptFiles(instPath is null ? _existing.InstallerFile : null,
                 _existing.Extras is null ? null : Rows("File đi kèm").Where(r => r.IsKeep).Select(r => r.Name).ToList(),
                 Rows("Tài liệu").Where(r => r.IsKeep).Select(r => r.Name).ToList(), keptPre, keptPost, keptUninst);
-            var changed = InstallerPath is not null || IconPath is not null || extras.Count > 0 || docs.Count > 0 || entries is not null
-                || (pre ?? post ?? uninst) is not null || ExistingFiles.Any(r => !r.IsKeep);
+            var changed = instPath is not null || IconPath is not null || extras.Count > 0 || docs.Count > 0 || entries is not null
+                || scriptsChanged || ExistingFiles.Any(r => !r.IsKeep);
             edit = new PackageEdit(_existing, kept, changed);
         }
         DataCopy? data = null;
@@ -346,10 +442,10 @@ public partial class PackageEditorViewModel : ObservableObject
             data = new DataCopy(DataTargetDir.Trim(), DataFilesText.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList());
             if (Installer.Core.Install.DataCopier.Validate(data) is { } dataErr) return dataErr;
         }
-        draft = new PackageDraft(Id!.Trim(), Name.Trim(), Version.Trim(), Type, InstallerPath, SilentArgs?.Trim() ?? "",
+        draft = new PackageDraft(Id!.Trim(), Name.Trim(), Version.Trim(), type, instPath, type == InstallerType.Script ? "" : SilentArgs?.Trim() ?? "",
             Opt(TargetDir), timeout, new DetectRule(Opt(_productCode), Opt(DisplayNameRegex)), extras,
             docs, IconPath, pre, post, scriptTimeout, rules, _uninstall,
-            _postActions.ToList(), IconPath is null ? KeepIconPngB64 : null, Kind, uninst, entries, edit, data);
+            _postActions.ToList(), IconPath is null ? KeepIconPngB64 : null, kind, uninst, entries, edit, data, InstallOrder);
         return null;
     }
 
