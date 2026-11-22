@@ -72,5 +72,11 @@ public class MasterStoreTests : IDisposable
         Assert.False(MasterStore.Ensure(path, new("", "PC4", "SER4 | |")));                               // no unit -> nothing
         var all = MasterStore.Read(path);
         Assert.Equal(new[] { ("VanThu", "PC1"), ("KeToan", "PC2"), ("VanThu", "PC3") }, all.Select(m => (m.Unit!, m.Hostname!)));
+
+        // PC2 was filed with its serial only: a login that knows all 3 ids fills them in, keeping its unit.
+        Assert.True(MasterStore.Ensure(path, new("VanThu", "PC2-NEW", "SER2 | AA-BB-CC-DD-EE-FF | DISK2")));
+        var pc2 = MasterStore.Read(path)[1];
+        Assert.Equal(("KeToan", "PC2-NEW", "SER2 | AA-BB-CC-DD-EE-FF | DISK2"), (pc2.Unit, pc2.Hostname, pc2.Ids));
+        Assert.Contains("SER2", File.ReadAllText(Path.Combine(_dir, "danh-sach-bi-xoa.csv")));
     }
 }

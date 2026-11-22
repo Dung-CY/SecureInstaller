@@ -719,11 +719,12 @@ public partial class AdminViewModel : ObservableObject
             var master = MasterStore.Read(MasterPath);
             // A unit outside the list holds the machine back for review; the rest goes straight into Dữ liệu tổng.
             bool Held(SystemMachine m) => AllUnits.Count > 0 && !string.IsNullOrWhiteSpace(m.Unit) && UnitList.Match(AllUnits, m.Unit) is null;
-            int added = 0;
+            int added = 0, existing = 0;
             var held = new List<SystemMachine>();
             foreach (var im in imported)
             {
-                if (master.Any(m => MachineSystemCompare.SameMachine(m.Ids, im.Ids))) continue;
+                // Already in Dữ liệu tổng (often from a scan, with more detail): keep what is there.
+                if (master.Any(m => MachineSystemCompare.SameMachine(m.Ids, im.Ids))) { existing++; continue; }
                 if (Held(im)) { if (!held.Any(h => MachineSystemCompare.SameMachine(h.Ids, im.Ids))) held.Add(im); continue; }
                 master.Add(im); added++;
             }
@@ -732,7 +733,9 @@ public partial class AdminViewModel : ObservableObject
             PendingImport.Clear();
             foreach (var h in held) PendingImport.Add(new PendingMachineRow(PendingImport.Count + 1, h.Unit ?? "", h.Hostname, h.Ids, this));
             RefreshPending();
-            Status = $"Đã nhập {added} máy mới vào Dữ liệu tổng" + (held.Count > 0 ? $"; {held.Count} máy chờ duyệt đơn vị" : "");
+            Status = $"Đã nhập {added} máy mới vào Dữ liệu tổng"
+                + (existing > 0 ? $"; {existing} máy đã có trong Dữ liệu tổng nên giữ dữ liệu cũ" : "")
+                + (held.Count > 0 ? $"; {held.Count} máy chờ duyệt đơn vị" : "");
         }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); }
     }

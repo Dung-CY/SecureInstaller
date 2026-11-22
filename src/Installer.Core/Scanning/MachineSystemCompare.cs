@@ -117,7 +117,15 @@ public static class MachineSystemCompare
             switch (status)
             {
                 case SystemStatus.OnSystem:
-                    if (moved) { removed.Add(working[mi]); working[mi] = working[mi] with { Unit = unit }; }   // else leave it
+                    if (!MachineIds.Parse(working[mi].Ids).Complete)
+                    {
+                        // The master row (e.g. imported with only a serial) has less than this full scan: take the scan.
+                        removed.Add(working[mi]);
+                        working[mi] = new SystemMachine(string.IsNullOrWhiteSpace(unit) ? working[mi].Unit : unit,
+                            h.Hostname ?? working[mi].Hostname, entry.Ids);
+                        note = note == null ? "Bổ sung thông tin từ lần quét" : note + "; bổ sung thông tin từ lần quét";
+                    }
+                    else if (moved) { removed.Add(working[mi]); working[mi] = working[mi] with { Unit = unit }; }   // else leave it
                     break;
                 case SystemStatus.IncompleteInfo:
                     if (mi < 0) working.Add(entry);

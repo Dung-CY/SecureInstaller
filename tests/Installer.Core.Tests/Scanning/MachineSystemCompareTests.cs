@@ -36,14 +36,14 @@ public class MachineSystemCompareTests
     [Fact]
     public void Matched_but_different_unit_is_on_system_and_moves_to_the_new_unit()
     {
-        var master = new List<SystemMachine> { M("KeToan", null, "ADF4122") };
+        var master = new List<SystemMachine> { M("KeToan", null, "ADF4122 | FC-9D-05-25-A9-CB | ASDFKJ232KJ4") };
         var hist = new List<ScanHistoryItem> { Scan("PTH-HC-02", "HanhChinh", "ADF4122", "FC:9D:05:25:A9:CB", "ASDFKJ232KJ4", T) };
 
         var r = MachineSystemCompare.Run(master, hist);
 
         Assert.Equal(SystemStatus.OnSystem, r.Report[0].Status);
         Assert.Equal("Chuyển đơn vị: KeToan → HanhChinh", r.Report[0].Note);
-        Assert.Equal(("HanhChinh", "ADF4122"), (Assert.Single(r.Master).Unit, r.Master[0].Ids));   // never a new machine
+        Assert.Equal(("HanhChinh", "ADF4122 | FC-9D-05-25-A9-CB | ASDFKJ232KJ4"), (Assert.Single(r.Master).Unit, r.Master[0].Ids));   // never a new machine
         Assert.Equal("KeToan", Assert.Single(r.Removed).Unit);                 // old row kept in danh-sach-bi-xoa
         Assert.Null(MachineSystemCompare.Run(r.Master, hist).Report[0].Note); // settled: no note on the next load
     }
@@ -62,6 +62,22 @@ public class MachineSystemCompareTests
         Assert.Equal(old, Assert.Single(r.Removed));                 // old row logged as removed
         var kept = Assert.Single(r.Master);
         Assert.Equal(("VanThu", "PTH-VT-03", "| 50:EB:71:22:0C:9A |"), (kept.Unit, kept.Hostname, kept.Ids)); // positional slots // new scan took its place
+    }
+
+    [Fact]
+    public void Full_scan_fills_in_a_master_row_that_has_fewer_identifiers()
+    {
+        var old = M("KeToan", null, "ADF4122");                       // imported with the serial only
+        var hist = new List<ScanHistoryItem> { Scan("PTH-KT-01", "KeToan", "ADF4122", "FC:9D:05:25:A9:CB", "ASDFKJ232KJ4", T) };
+
+        var r = MachineSystemCompare.Run(new List<SystemMachine> { old }, hist);
+
+        Assert.Equal(SystemStatus.OnSystem, r.Report[0].Status);
+        Assert.Equal("Bổ sung thông tin từ lần quét", r.Report[0].Note);
+        var kept = Assert.Single(r.Master);
+        Assert.Equal(("KeToan", "PTH-KT-01", true), (kept.Unit, kept.Hostname, MachineIds.Parse(kept.Ids).Complete));
+        Assert.Equal(old, Assert.Single(r.Removed));
+        Assert.Null(MachineSystemCompare.Run(r.Master, hist).Report[0].Note);   // settled: nothing more to fill
     }
 
     [Fact]

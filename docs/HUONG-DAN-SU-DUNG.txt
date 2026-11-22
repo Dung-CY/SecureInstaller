@@ -160,6 +160,9 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
       danh-sach-bi-xoa.csv, ghi chú "Chuyển đơn vị: cũ → mới".
     * Dữ liệu tổng tự cập nhật: máy chưa có -> thêm; máy thiếu thông tin -> thay
       bản cũ bằng bản quét mới (bản cũ lưu sang danh-sach-bi-xoa.csv).
+    * Dữ liệu tổng có ít thông tin hơn lần quét (ví dụ nhập từ file chỉ có seri)
+      -> lấy dữ liệu quét đầy đủ thay vào, ghi chú "Bổ sung thông tin từ lần quét".
+      Ngược lại, nhập file cho máy đã có trong Dữ liệu tổng -> giữ dữ liệu cũ.
     * Xuất báo cáo (CSV): lọc theo trạng thái hoặc đơn vị.
     * Các file du-lieu-tong.csv, danh-sach-bi-xoa.csv nằm cạnh SecureInstaller.exe
       (chạy từ máy chủ thì nằm ở máy chủ, mọi máy trạm dùng chung).

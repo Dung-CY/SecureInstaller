@@ -52,7 +52,8 @@ public static class MasterStore
 
     /// <summary>
     /// Right after login (any account): puts this machine into Dữ liệu tổng when it is not there yet, or gives its row the
-    /// unit when that row has none. A machine already filed under a unit is left to the admin compare (unit-move rule).
+    /// unit when that row has none, or the full identifiers when that row has fewer (old row to danh-sach-bi-xoa.csv).
+    /// The unit of a machine already filed under one is left to the admin compare (unit-move rule).
     /// Returns true when the file changed; never throws.
     /// </summary>
     public static bool Ensure(string path, SystemMachine me)
@@ -61,8 +62,15 @@ public static class MasterStore
         var all = Read(path);
         var i = all.FindIndex(m => MachineSystemCompare.SameMachine(m.Ids, me.Ids));
         if (i < 0) all.Add(me);
-        else if (string.IsNullOrWhiteSpace(all[i].Unit)) all[i] = all[i] with { Unit = me.Unit, Hostname = all[i].Hostname ?? me.Hostname };
-        else return false;
+        else
+        {
+            var row = all[i];
+            var fill = !MachineIds.Parse(row.Ids).Complete && MachineIds.Parse(me.Ids).Complete;   // this machine knows all 3 ids
+            if (!fill && !string.IsNullOrWhiteSpace(row.Unit)) return false;
+            all[i] = new SystemMachine(string.IsNullOrWhiteSpace(row.Unit) ? me.Unit : row.Unit,
+                fill ? me.Hostname ?? row.Hostname : row.Hostname ?? me.Hostname, fill ? me.Ids : row.Ids);
+            if (fill) AppendRemoved(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, "danh-sach-bi-xoa.csv"), new[] { row });
+        }
         SaveMaster(path, all);
         return true;
     }
