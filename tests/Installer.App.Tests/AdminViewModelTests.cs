@@ -248,7 +248,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
 
         var vm = Make(s);
         Assert.Equal("Quản trị", vm.Users.Single().RoleText);
-        vm.NewUsername = "an"; vm.NewPassword = "pw-an-1"; vm.NewRole = UserRole.User;
+        vm.NewUsername = "an"; vm.NewPassword = "pw-an-1"; vm.NewPasswordConfirm = "pw-an-1"; vm.NewRole = UserRole.User;
         await vm.AddUserCommand.ExecuteAsync(null);
         Assert.Null(vm.Error);
         Assert.Equal("Người dùng", vm.Users.Single(x => x.Username == "an").RoleText);
@@ -933,5 +933,26 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         Assert.Equal(new[] { "KeToan", "PhongMoi", "ThanhBa" }, MasterStore.Read(masterPath).Select(m => m.Unit));
         Assert.False(vm.HasPending);
         Assert.Equal("Đã đưa 2 máy vào Dữ liệu tổng", vm.Status);
+    }
+
+    [Fact]
+    public async Task Selecting_a_user_fills_the_form_and_reset_needs_the_password_twice()
+    {
+        var s = Login();
+        new VaultAdmin(s).AddUser("nv01", "pw-nv01", UserRole.User);
+        var vm = Make(VaultStore.Open(_root).Unlock("admin", "pw-1234", T0));
+        vm.SelectedUser = vm.Users.Single(u => u.Username == "nv01");
+        Assert.Equal(("nv01", UserRole.User, true, "Đang sửa: nv01"), (vm.NewUsername, vm.NewRole, vm.IsEditingUser, vm.UserFormTitle));
+
+        vm.NewPassword = "Moi-2026"; vm.NewPasswordConfirm = "Moi-2025";
+        await vm.ResetPasswordCommand.ExecuteAsync(null);
+        Assert.Equal("Mật khẩu nhập lại không khớp", vm.Error);
+        vm.NewPasswordConfirm = "Moi-2026";
+        await vm.ResetPasswordCommand.ExecuteAsync(null);
+        Assert.Equal("Đã đặt lại mật khẩu cho nv01", vm.Status);
+        Assert.False(VaultStore.Open(_root).Unlock("nv01", "Moi-2026", T0).IsAdmin);
+
+        vm.NewUserFormCommand.Execute(null);
+        Assert.Equal(("", false, "Thêm người dùng mới"), (vm.NewUsername, vm.IsEditingUser, vm.UserFormTitle));
     }
 }

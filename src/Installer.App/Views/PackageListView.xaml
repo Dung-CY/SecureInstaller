@@ -38,6 +38,13 @@
                         <TextBlock Text="{Binding MachineText}" FontSize="12" Margin="0,2,0,0" TextWrapping="NoWrap"
                                    TextTrimming="CharacterEllipsis" ToolTip="{Binding MachineText}"
                                    Visibility="{Binding MachineText, Converter={StaticResource NullToCollapsed}}"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0" Visibility="{Binding AccountText, Converter={StaticResource NullToCollapsed}}">
+                            <TextBlock Text="{Binding AccountText}" FontSize="12" VerticalAlignment="Center"/>
+                            <TextBlock FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center"
+                                       Visibility="{Binding CanChangePassword, Converter={StaticResource BoolToVisibility}}">
+                                <Hyperlink Command="{Binding ChangePasswordCommand}" Foreground="{StaticResource AccentBrush}">Đổi mật khẩu</Hyperlink>
+                            </TextBlock>
+                        </StackPanel>
                     </StackPanel>
                 </StackPanel>
                 <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,6,0,0"

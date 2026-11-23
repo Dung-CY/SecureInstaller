@@ -436,7 +436,34 @@ public partial class AdminViewModel : ObservableObject
     private AdminUserRow? _selectedUser;
     [ObservableProperty] private string _newUsername = "";
     [ObservableProperty] private string _newPassword = "";
+    [ObservableProperty] private string _newPasswordConfirm = "";
     [ObservableProperty] private UserRole _newRole = UserRole.User;
+
+    /// <summary>A selected row fills the form (name locked) so only the new password has to be typed.</summary>
+    public bool IsEditingUser => SelectedUser is not null;
+    public bool IsAddingUser => SelectedUser is null;
+    public string UserFormTitle => SelectedUser is { } u ? "Đang sửa: " + u.Username : "Thêm người dùng mới";
+
+    partial void OnSelectedUserChanged(AdminUserRow? value)
+    {
+        if (value is not null) { NewUsername = value.Username; NewRole = value.RoleText == "Quản trị" ? UserRole.Admin : UserRole.User; }
+        NewPassword = ""; NewPasswordConfirm = "";
+        OnPropertyChanged(nameof(IsEditingUser)); OnPropertyChanged(nameof(IsAddingUser)); OnPropertyChanged(nameof(UserFormTitle));
+    }
+
+    [RelayCommand]
+    private void NewUserForm()
+    {
+        SelectedUser = null;
+        NewUsername = ""; NewRole = UserRole.User; NewPassword = ""; NewPasswordConfirm = "";
+    }
+
+    private bool PasswordsMatch()
+    {
+        if (string.IsNullOrEmpty(NewPassword)) { Error = "Mật khẩu mới không được để trống"; return false; }
+        if (NewPassword != NewPasswordConfirm) { Error = "Mật khẩu nhập lại không khớp"; return false; }
+        return true;
+    }
 
     public IReadOnlyList<RoleOption> Roles { get; } =
         new[] { new RoleOption(UserRole.User, "Người dùng"), new RoleOption(UserRole.Admin, "Quản trị") };
@@ -497,9 +524,11 @@ public partial class AdminViewModel : ObservableObject
     private async Task AddUser()
     {
         var name = NewUsername.Trim();
+        Error = null; Status = null;
+        if (!PasswordsMatch()) return;
         if (await Run(() => Admin.AddUser(name, NewPassword, NewRole), $"Đã thêm người dùng {name}"))
             NewUsername = "";
-        NewPassword = "";
+        NewPassword = ""; NewPasswordConfirm = "";
         RefreshUsers();
     }
 
@@ -516,9 +545,14 @@ public partial class AdminViewModel : ObservableObject
     private async Task ResetPassword()
     {
         if (SelectedUser is not { } sel) return;
-        if (string.IsNullOrEmpty(NewPassword)) { Error = "Mật khẩu mới không được để trống"; return; }
-        await Run(() => Admin.SetPassword(sel.Username, NewPassword), $"Đã đặt lại mật khẩu cho {sel.Username}");
-        NewPassword = "";
+        Error = null; Status = null;
+        if (!PasswordsMatch()) return;
+        var role = NewRole;
+        var roleChanged = (sel.RoleText == "Quản trị") != (role == UserRole.Admin);
+        if (await Run(() => Admin.SetPassword(sel.Username, NewPassword, role),
+                roleChanged ? $"Đã đặt lại mật khẩu và đổi vai trò cho {sel.Username}" : $"Đã đặt lại mật khẩu cho {sel.Username}"))
+            RefreshUsers();
+        NewPassword = ""; NewPasswordConfirm = "";
     }
 
     // ---------- Settings ----------

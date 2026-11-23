@@ -370,18 +370,29 @@
                         </Border>
                     </Grid>
                     <StackPanel Grid.Column="1">
+                        <DockPanel Margin="0,0,0,10">
+                            <Button DockPanel.Dock="Right" Content="+ Thêm mới" Command="{Binding NewUserFormCommand}" Style="{StaticResource SecondaryButton}"
+                                    Padding="10,3" Visibility="{Binding IsEditingUser, Converter={StaticResource BoolToVisibility}}"/>
+                            <TextBlock Text="{Binding UserFormTitle}" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center"/>
+                        </DockPanel>
                         <TextBlock Text="Tên đăng nhập" Style="{StaticResource FieldLabel}" FontSize="13" Margin="0,0,0,4"/>
-                        <TextBox Text="{Binding NewUsername, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,12"/>
-                        <TextBlock Text="Mật khẩu" Style="{StaticResource FieldLabel}" FontSize="13" Margin="0,0,0,4"/>
+                        <TextBox Text="{Binding NewUsername, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="{Binding IsEditingUser}" Margin="0,0,0,12"/>
+                        <TextBlock Text="Mật khẩu mới" Style="{StaticResource FieldLabel}" FontSize="13" Margin="0,0,0,4"/>
                         <PasswordBox x:Name="PwBox" PasswordChanged="PwBox_PasswordChanged" Margin="0,0,0,12"/>
+                        <TextBlock Text="Nhập lại mật khẩu" Style="{StaticResource FieldLabel}" FontSize="13" Margin="0,0,0,4"/>
+                        <PasswordBox x:Name="PwBox2" PasswordChanged="PwBox2_PasswordChanged" Margin="0,0,0,12"/>
                         <TextBlock Text="Vai trò" Style="{StaticResource FieldLabel}" FontSize="13" Margin="0,0,0,4"/>
                         <ComboBox Style="{StaticResource AppComboBox}" ItemsSource="{Binding Roles}" SelectedValue="{Binding NewRole}" SelectedValuePath="Role"
-                                  DisplayMemberPath="Label" Margin="0,0,0,14"/>
-                        <Button Content="Thêm người dùng" Command="{Binding AddUserCommand}" Padding="16,7" Margin="0,0,0,8"/>
-                        <Button Content="Đặt lại mật khẩu (người đang chọn)" Command="{Binding ResetPasswordCommand}"
-                                Style="{StaticResource SecondaryButton}" Padding="14,7" Margin="0,0,0,8"/>
+                                  DisplayMemberPath="Label" Margin="0,0,0,4"/>
+                        <TextBlock Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,14"
+                                   Visibility="{Binding IsEditingUser, Converter={StaticResource BoolToVisibility}}"
+                                   Text="Đổi vai trò đi kèm đặt mật khẩu mới cho tài khoản đó."/>
+                        <Button Content="Thêm người dùng" Command="{Binding AddUserCommand}" Padding="16,7" Margin="0,0,0,8"
+                                Visibility="{Binding IsAddingUser, Converter={StaticResource BoolToVisibility}}"/>
+                        <Button Content="Đặt lại mật khẩu" Command="{Binding ResetPasswordCommand}" Padding="16,7" Margin="0,0,0,8"
+                                Visibility="{Binding IsEditingUser, Converter={StaticResource BoolToVisibility}}"/>
                         <Button Content="Xóa người dùng" Command="{Binding RemoveUserCommand}" Style="{StaticResource DangerOutline}"
-                                Padding="14,7"/>
+                                Padding="14,7" Visibility="{Binding IsEditingUser, Converter={StaticResource BoolToVisibility}}"/>
                     </StackPanel>
                 </Grid>
             </TabItem>

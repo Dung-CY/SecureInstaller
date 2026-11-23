@@ -206,7 +206,17 @@ public sealed class AppServices
             session.IsAdmin ? () => ShowAdmin(session, report) : null,
             MachineText(report),
             () => Scan(session, new LastScanCache(session.Store.Meta.VaultId, session.VaultKey)),
-            session.IsGuest ? null : () => ShowRepair(session, report)));
+            session.IsGuest ? null : () => ShowRepair(session, report),
+            session.IsGuest ? null : session.Username,
+            session.IsGuest ? null : () => Main.NavigateTo(new ChangePasswordViewModel(session.Username,
+                (current, next) =>
+                {
+                    try { session.Store.ChangeOwnPassword(session, current, next, DateTimeOffset.UtcNow); return null; }
+                    catch (BadCredentialsException) { return "Mật khẩu hiện tại không đúng"; }
+                    catch (AccountLockedException ex) { return string.Format(Strings.AccountLocked, ex.Until.ToLocalTime()); }
+                    catch (Exception ex) { return Installer.Core.Errors.ErrorText.ForUser(ex); }
+                },
+                () => ShowPackages(session, report)))));
     }
 
     /// <summary>Sổ sửa chữa máy: files next to the exe (central when run from the server share); this machine is offered first.</summary>

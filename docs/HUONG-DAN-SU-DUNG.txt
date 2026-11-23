@@ -27,6 +27,9 @@ Yêu cầu máy đích: Windows 10/11 64-bit. Không cần cài .NET.
   khác, màn đăng nhập báo tên máy đó. Đóng phần mềm ở máy kia là đăng nhập được
   ngay; nếu máy kia bị treo/mất điện, chờ tối đa 3 phút (hoặc nhờ admin "Gỡ khóa").
 - Nút "Vào chế độ khách" chỉ hiện khi admin bật chế độ khách (xem mục 8).
+- ĐỔI MẬT KHẨU CỦA CHÍNH MÌNH: mọi tài khoản (trừ khách) bấm "Đổi mật khẩu" cạnh
+  dòng "Tài khoản: ..." ở màn hình chính, nhập mật khẩu hiện tại và mật khẩu mới
+  (hai lần).
   Khách cài/gỡ như tài khoản thường nhưng không vào được Quản trị.
 
 Sau khi đăng nhập, màn "Thông tin máy cài đặt":
@@ -138,6 +141,10 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
     * Bắt buộc tắt Secure Boot trước khi cài: máy còn bật Secure Boot sẽ bị chặn
       cho tới khi tắt trong BIOS và khởi động lại. Nội dung cảnh báo sửa được.
 - Người dùng:
+    * Bấm chọn một tài khoản: form bên phải tự điền tên và vai trò; chỉ cần gõ mật
+      khẩu mới hai lần rồi bấm "Đặt lại mật khẩu". Đổi vai trò (Người dùng <->
+      Quản trị) đi kèm đặt mật khẩu mới. Không tự bỏ quyền quản trị của chính mình
+      được, và luôn phải còn ít nhất một quản trị viên. "+ Thêm mới" để tạo tài khoản.
     * Cột "Đang mở trên máy" / "Từ lúc": tài khoản nào đang dùng ở máy nào.
       "Gỡ khóa" để mở ngay tài khoản bị kẹt (máy kia treo), không phải chờ 3 phút.
     * "Cho phép chế độ khách": bật thì màn đăng nhập có nút "Vào chế độ khách".
