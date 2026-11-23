@@ -110,6 +110,11 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
     thư mục nhận và danh sách file. Mỗi dòng:
         tên trong DuLieu => tên khi chép
     Ví dụ:  {DonVi}.txt => config.txt   (máy đơn vị LamThao lấy LamThao.txt)
+            {DonVi} => QLVB_DONVI        (lấy file trùng tên đơn vị, đuôi gì cũng
+                                          được: LamThao.cfg, LamThao.lic…, chép thành
+                                          QLVB_DONVI — tên tùy ý, có hay không có đuôi)
+    Nếu có 2 file trùng tên đơn vị khác đuôi (LamThao.cfg và LamThao.bak) thì báo lỗi:
+    ghi rõ đuôi file trong dòng đó.
   - Chỉ file được liệt kê mới được chép; file của đơn vị khác không lọt sang.
 
 
