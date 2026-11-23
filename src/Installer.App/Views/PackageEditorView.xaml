@@ -294,7 +294,7 @@
                                              AcceptsReturn="True" Height="64" VerticalScrollBarVisibility="Auto"
                                              AutomationProperties.Name="Các file cần chép"/>
                                     <TextBlock Style="{StaticResource Hint}"
-                                               Text="Dạng: tên trong DuLieu => tên khi chép. Ví dụ {DonVi}.txt => config.txt lấy file LamThao.txt của đơn vị LamThao và chép thành config.txt. Dòng không có => thì giữ nguyên tên. Chỉ các file được ghi mới được chép."/>
+                                               Text="Dạng: tên trong DuLieu => tên khi chép (đặt tên tùy ý, có hay không có đuôi). Ví dụ {DonVi} => QLVB_DONVI lấy file trùng tên đơn vị (LamThao.cfg, LamThao.lic… đuôi gì cũng được) và chép thành QLVB_DONVI; {DonVi}.txt => config.txt chỉ lấy đúng LamThao.txt. Dòng không có => thì giữ nguyên tên. Chỉ các file được ghi mới được chép."/>
                                 </StackPanel>
                             </StackPanel>
                                 </StackPanel>

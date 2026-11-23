@@ -9,7 +9,8 @@ public sealed record DataCopyResult(int Copied, List<string> Missing);
 /// After a package installs, copies the files listed in its <see cref="Model.DataCopy"/> from the shared, unencrypted
 /// folder <c>DuLieu\&lt;package id&gt;</c> (next to the exe) into the folder the software created. Only listed files
 /// are copied, so data kept for other units never reaches this machine. Line forms:
-/// <c>{DonVi}.txt =&gt; config.txt</c> (pick the unit's file, copy it under a common name) or <c>huongdan.pdf</c> (same name).
+/// <c>{DonVi}.txt =&gt; config.txt</c> (pick the unit's file, copy it under a common name), <c>{DonVi} =&gt; cauhinh</c>
+/// (the unit's file whatever its extension, copied under any name, extension or not) or <c>huongdan.pdf</c> (same name).
 /// </summary>
 public static class DataCopier
 {
@@ -61,6 +62,9 @@ public static class DataCopier
             var dest = Path.GetFullPath(Path.Combine(target, to));
             if (!file.StartsWith(src, StringComparison.OrdinalIgnoreCase) || !dest.StartsWith(root, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Tên file không hợp lệ: " + line);
+            // "{DonVi} => x" (no extension written): the one file named after the unit, whatever its extension.
+            if (!File.Exists(file) && fromRaw.Contains("{DonVi}", StringComparison.OrdinalIgnoreCase) && Path.GetExtension(from).Length == 0)
+                file = AnyExtension(file) ?? file;
             if (!File.Exists(file) || (File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) { missing.Add(from); continue; }
             SafePath.EnsureNoReparseAncestors(dest);
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
@@ -68,5 +72,18 @@ public static class DataCopier
             copied++;
         }
         return new DataCopyResult(copied, missing);
+    }
+
+    /// <summary>The single file "name.anything" next to <paramref name="path"/>; throws when several would match.</summary>
+    static string? AnyExtension(string path)
+    {
+        var dir = Path.GetDirectoryName(path)!;
+        if (!Directory.Exists(dir)) return null;
+        var name = Path.GetFileName(path);
+        var hits = Directory.GetFiles(dir)
+            .Where(f => string.Equals(Path.GetFileNameWithoutExtension(f), name, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (hits.Count > 1)
+            throw new InvalidDataException($"Có {hits.Count} file trùng tên {name} trong DuLieu ({string.Join(", ", hits.Select(Path.GetFileName))}); ghi rõ đuôi file.");
+        return hits.FirstOrDefault();
     }
 }

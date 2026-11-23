@@ -37,6 +37,21 @@ public class DataCopierTests : IDisposable
     }
 
     [Fact]
+    public void Unit_name_without_extension_takes_the_units_file_whatever_its_extension_under_any_name()
+    {
+        var src = Src("LamThao.cfg", "HoaBinh.dat", "ThanhBa.lic");
+        var d = new DataCopy(Target, new() { "{DonVi} => QLVB_DONVI" });
+
+        Assert.Equal(1, DataCopier.Copy(src, d, "lamthao").Copied);   // unit case does not matter on Windows
+        Assert.Equal(new[] { "QLVB_DONVI" }, Copied());               // the name the admin chose, no extension
+        Assert.Equal("LamThao.cfg", File.ReadAllText(Path.Combine(Target, "QLVB_DONVI")));
+
+        Assert.Equal(new[] { "VanThu" }, DataCopier.Copy(src, d, "VanThu").Missing);
+        Src("LamThao.bak");
+        Assert.Contains("Có 2 file trùng tên LamThao", Assert.Throws<InvalidDataException>(() => DataCopier.Copy(src, d, "LamThao")).Message);
+    }
+
+    [Fact]
     public void A_unit_without_its_file_is_reported_not_copied()
     {
         var src = Src("HoaBinh.txt");
