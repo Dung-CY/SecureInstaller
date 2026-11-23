@@ -68,7 +68,7 @@ Sau khi đăng nhập, màn "Thông tin máy cài đặt":
 - Key nhập khi cài ngầm: ghi vào ô "Tham số cài ngầm"
   (ví dụ PIDKEY=..., /key=...).
 - File license của nhà phát hành: thêm vào "File đi kèm", hoặc chép theo
-  từng đơn vị (xem mục 6), ví dụ dòng:  {DonVi}.lic => license.lic
+  từng đơn vị (xem mục 6), ví dụ dòng:  {DonVi} => license.lic
 - Công cụ kích hoạt chính thức: thêm vào "File đi kèm" và dùng "Script sau
   khi cài" để mở (xem mục 5).
 LƯU Ý: không đưa keygen/crack vào kho. App có phần quét phát hiện crack.
@@ -109,12 +109,12 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
   - Trong form phần mềm, bật "Chép dữ liệu theo đơn vị sau khi cài", nhập
     thư mục nhận và danh sách file. Mỗi dòng:
         tên trong DuLieu => tên khi chép
-    Ví dụ:  {DonVi}.txt => config.txt   (máy đơn vị LamThao lấy LamThao.txt)
-            {DonVi} => QLVB_DONVI        (lấy file trùng tên đơn vị, đuôi gì cũng
-                                          được: LamThao.cfg, LamThao.lic…, chép thành
-                                          QLVB_DONVI — tên tùy ý, có hay không có đuôi)
+    Ví dụ:  {DonVi} => QLVB_DONVI   (máy đơn vị LamThao lấy file trùng tên đơn vị,
+                                     đuôi gì cũng được: LamThao.cfg, LamThao.lic…,
+                                     chép thành QLVB_DONVI — tên tùy ý, có hay không
+                                     có đuôi)
     Nếu có 2 file trùng tên đơn vị khác đuôi (LamThao.cfg và LamThao.bak) thì báo lỗi:
-    ghi rõ đuôi file trong dòng đó.
+    giữ lại 1 file cho mỗi đơn vị.
   - Chỉ file được liệt kê mới được chép; file của đơn vị khác không lọt sang.
 
 

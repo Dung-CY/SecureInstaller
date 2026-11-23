@@ -9,8 +9,8 @@ public sealed record DataCopyResult(int Copied, List<string> Missing);
 /// After a package installs, copies the files listed in its <see cref="Model.DataCopy"/> from the shared, unencrypted
 /// folder <c>DuLieu\&lt;package id&gt;</c> (next to the exe) into the folder the software created. Only listed files
 /// are copied, so data kept for other units never reaches this machine. Line forms:
-/// <c>{DonVi}.txt =&gt; config.txt</c> (pick the unit's file, copy it under a common name), <c>{DonVi} =&gt; cauhinh</c>
-/// (the unit's file whatever its extension, copied under any name, extension or not) or <c>huongdan.pdf</c> (same name).
+/// <c>{DonVi} =&gt; cauhinh</c> (the file named after the unit, whatever its extension, copied under any name with or
+/// without an extension) or <c>huongdan.pdf</c> (a fixed file, same name). An extension written after {DonVi} is ignored.
 /// </summary>
 public static class DataCopier
 {
@@ -62,9 +62,16 @@ public static class DataCopier
             var dest = Path.GetFullPath(Path.Combine(target, to));
             if (!file.StartsWith(src, StringComparison.OrdinalIgnoreCase) || !dest.StartsWith(root, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Tên file không hợp lệ: " + line);
-            // "{DonVi} => x" (no extension written): the one file named after the unit, whatever its extension.
-            if (!File.Exists(file) && fromRaw.Contains("{DonVi}", StringComparison.OrdinalIgnoreCase) && Path.GetExtension(from).Length == 0)
+            // A {DonVi} line takes the one file named after the unit, whatever its extension (unit names hold no dots).
+            if (fromRaw.Contains("{DonVi}", StringComparison.OrdinalIgnoreCase))
+            {
+                if (Path.GetExtension(fromRaw).Length > 0 && !Path.GetFileName(fromRaw).EndsWith("}", StringComparison.Ordinal))
+                {
+                    from = from[..^Path.GetExtension(from).Length];
+                    file = file[..^Path.GetExtension(file).Length];
+                }
                 file = AnyExtension(file) ?? file;
+            }
             if (!File.Exists(file) || (File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) { missing.Add(from); continue; }
             SafePath.EnsureNoReparseAncestors(dest);
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);

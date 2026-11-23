@@ -52,18 +52,26 @@ public class DataCopierTests : IDisposable
     }
 
     [Fact]
+    public void An_extension_written_after_the_unit_is_ignored()
+    {
+        var src = Src("LamThao.cfg");
+        Assert.Equal(1, DataCopier.Copy(src, new DataCopy(Target, new() { "{DonVi}.txt => config.txt" }), "LamThao").Copied);
+        Assert.Equal("LamThao.cfg", File.ReadAllText(Path.Combine(Target, "config.txt")));
+    }
+
+    [Fact]
     public void A_unit_without_its_file_is_reported_not_copied()
     {
         var src = Src("HoaBinh.txt");
-        var r = DataCopier.Copy(src, new DataCopy(Target, new() { "{DonVi}.txt => config.txt" }), "LamThao");
+        var r = DataCopier.Copy(src, new DataCopy(Target, new() { "{DonVi} => config.txt" }), "LamThao");
         Assert.Equal(0, r.Copied);
-        Assert.Equal(new[] { "LamThao.txt" }, r.Missing);
+        Assert.Equal(new[] { "LamThao" }, r.Missing);
         Assert.False(Directory.Exists(Target));
     }
 
     [Fact]
     public void Missing_data_folder_reports_every_file() =>
-        Assert.Equal(new[] { "LamThao.docconf" },
+        Assert.Equal(new[] { "LamThao" },
             DataCopier.Copy(Path.Combine(_root, "khong-co"), new DataCopy(Target, new() { "{DonVi}.docconf => app.docconf" }), "LamThao").Missing);
 
     [Theory]
