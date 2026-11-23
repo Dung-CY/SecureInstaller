@@ -223,6 +223,18 @@ public class VaultAdminTests : IDisposable
     }
 
     [Fact]
+    public void Admin_changing_own_password_keeps_admin_and_drops_the_old_password()
+    {
+        var (root, _, a) = NewVault();
+        a.SetPassword("admin", "Mat-khau-moi-2026");
+        var store = VaultStore.Open(root);
+        Assert.Throws<BadCredentialsException>(() => store.Unlock("admin", "pw-1", T0));
+        var s = VaultStore.Open(root).Unlock("admin", "Mat-khau-moi-2026", T0);
+        Assert.True(s.IsAdmin);
+        new VaultAdmin(s).AddPackage(SamplePackage.Create(_tmp));      // still signs the catalog
+    }
+
+    [Fact]
     public void Added_admin_can_sign()
     {
         var (root, _, a) = NewVault();
