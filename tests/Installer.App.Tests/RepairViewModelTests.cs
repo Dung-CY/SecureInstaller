@@ -139,6 +139,27 @@ public class RepairViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Overview_unit_filter_is_typed_contains_ignoring_marks_and_a_picked_unit_matches_exactly()
+    {
+        RepairStore.Upsert(Repairs, Rec("kt", Kt01, Today.AddDays(-1)));
+        RepairStore.Upsert(Repairs, Rec("vt", VanThu, Today.AddDays(-1)));
+        RepairStore.Upsert(Repairs, Rec("tc", Me, Today.AddDays(-1)));
+        var vm = Make();
+        Assert.Equal(3, vm.Rows.Count);
+        vm.UnitFilterText = "toan";                                   // contains, case-insensitive
+        Assert.Equal(new[] { "kt" }, vm.Rows.Select(r => r.Record.Id));
+        Assert.Equal(new[] { "KeToan" }, vm.FilterUnitChoices);
+        Assert.True(vm.IsFilterDropOpen);
+        vm.UnitFilterText = "a";
+        Assert.Equal(3, vm.Rows.Count);
+        vm.PickFilterUnitCommand.Execute("VanThu");
+        Assert.Equal(("VanThu", false), (vm.UnitFilterText, vm.IsFilterDropOpen));
+        Assert.Equal(new[] { "vt" }, vm.Rows.Select(r => r.Record.Id));
+        vm.ClearUnitFilterCommand.Execute(null);
+        Assert.Equal(3, vm.Rows.Count);
+    }
+
+    [Fact]
     public void Done_this_week_counts_returns_since_last_weeks_saturday()
     {
         // Today is Wednesday 18/11/2026: the week counts from Saturday 14/11.

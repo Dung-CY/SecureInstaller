@@ -307,15 +307,46 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
-                    <TextBlock Text="Tổng quát" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,8"/>
-                    <WrapPanel Grid.Row="1" Margin="0,0,0,10">
-                        <ComboBox Style="{StaticResource AppComboBox}" Width="130" Margin="0,0,8,0" ItemsSource="{Binding OverviewStatusOptions}"
-                                  SelectedItem="{Binding StatusFilter}" AutomationProperties.Name="Lọc trạng thái"/>
-                        <ComboBox Style="{StaticResource AppComboBox}" Width="140" Margin="0,0,14,0" ItemsSource="{Binding UnitOptions}"
-                                  SelectedItem="{Binding UnitFilter}" AutomationProperties.Name="Lọc đơn vị"/>
+                    <!-- Heading, then filters on one line and the figures on the next -->
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
+                        <Border Width="4" Background="{StaticResource AccentBrush}" CornerRadius="2" Margin="0,2,10,2"/>
+                        <TextBlock Text="Tổng quát" FontWeight="Bold" FontSize="20" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <Grid Grid.Row="1" Margin="0,0,0,10" Panel.ZIndex="20">
+                        <StackPanel Orientation="Horizontal">
+                            <ComboBox Style="{StaticResource AppComboBox}" Width="130" Margin="0,0,8,0" ItemsSource="{Binding OverviewStatusOptions}"
+                                      SelectedItem="{Binding StatusFilter}" AutomationProperties.Name="Lọc trạng thái"/>
+                            <TextBox x:Name="FilterUnitBox" Style="{StaticResource SearchBox}" Tag="Tất cả đơn vị — gõ để tìm" Width="230" Height="32"
+                                     Text="{Binding UnitFilterText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Lọc đơn vị"
+                                     PreviewKeyDown="FilterUnitBox_PreviewKeyDown" GotKeyboardFocus="FilterUnitBox_GotKeyboardFocus"/>
+                            <Button Style="{StaticResource SecondaryButton}" Padding="10,9" Margin="6,0,0,0" Command="{Binding ClearUnitFilterCommand}"
+                                    ToolTip="Bỏ lọc đơn vị" AutomationProperties.Name="Bỏ lọc đơn vị">
+                                <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11"/>
+                            </Button>
+                        </StackPanel>
+                        <!-- Canvas: the list floats over the rows below instead of growing this one -->
+                        <Canvas VerticalAlignment="Top" Height="0" Margin="0,36,0,0">
+                        <Border Canvas.Left="138" Width="230" Background="{StaticResource CardBrush}"
+                                BorderBrush="{StaticResource AccentBrush}" BorderThickness="1" CornerRadius="6"
+                                Visibility="{Binding IsFilterDropOpen, Converter={StaticResource BoolToVisibility}}">
+                            <Border.Effect><DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.22"/></Border.Effect>
+                            <ListBox x:Name="FilterUnitList" ItemsSource="{Binding FilterUnitChoices}" MaxHeight="220" BorderThickness="0"
+                                     Background="Transparent" PreviewMouseLeftButtonUp="FilterUnitList_PreviewMouseLeftButtonUp"
+                                     AutomationProperties.Name="Chọn đơn vị để lọc">
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="Padding" Value="10,6"/>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                            </ListBox>
+                        </Border>
+                        </Canvas>
+                    </Grid>
+                    <WrapPanel Grid.Row="2" Margin="0,0,0,10">
                         <Border Style="{StaticResource Chip}" Background="{StaticResource PendingBgBrush}">
                             <TextBlock Text="{Binding OverText}" Foreground="{StaticResource PendingBrush}" FontWeight="SemiBold"/>
                         </Border>
@@ -323,10 +354,13 @@
                             <TextBlock Text="{Binding OngoingText}" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"/>
                         </Border>
                         <Border Style="{StaticResource Chip}" Background="{StaticResource SuccessBgBrush}">
+                            <TextBlock Text="{Binding DoneWeekText}" Foreground="{StaticResource SuccessBrush}" FontWeight="SemiBold"/>
+                        </Border>
+                        <Border Style="{StaticResource Chip}" Background="{StaticResource SuccessBgBrush}">
                             <TextBlock Text="{Binding DoneMonthText}" Foreground="{StaticResource SuccessBrush}" FontWeight="SemiBold"/>
                         </Border>
                     </WrapPanel>
-                    <DataGrid Grid.Row="2" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" MinRowHeight="32"
+                    <DataGrid Grid.Row="3" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" MinRowHeight="32"
                               RowStyle="{StaticResource RepairRowStyle}" AutomationProperties.Name="Tổng quát sửa chữa">
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Width="34">
@@ -352,7 +386,7 @@
                             <DataGridTextColumn Header="Người nhận máy" Binding="{Binding PickedUpBy}" Width="95" ElementStyle="{StaticResource WrapCell}"/>
                         </DataGrid.Columns>
                     </DataGrid>
-                    <Border Grid.Row="3" Background="{StaticResource WindowBrush}" CornerRadius="6" Padding="10,8" Margin="0,10,0,0">
+                    <Border Grid.Row="4" Background="{StaticResource WindowBrush}" CornerRadius="6" Padding="10,8" Margin="0,10,0,0">
                         <DockPanel>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                 <TextBlock Text="Người nhận máy" VerticalAlignment="Center" Margin="0,0,6,0"/>

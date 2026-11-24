@@ -353,9 +353,43 @@ public partial class RepairViewModel : ObservableObject
 
     // ---------- Overview (right) ----------
     [ObservableProperty] private string _statusFilter = OverviewStatuses[0];
-    [ObservableProperty] private string _unitFilter = AllUnits;
+    /// <summary>Typed unit filter: empty = every unit; a listed unit = that unit; other text = units containing it (marks ignored).</summary>
+    [ObservableProperty] private string _unitFilterText = "";
+    public List<string> FilterUnitChoices { get; private set; } = new();
+    [ObservableProperty] private bool _isFilterDropOpen;
+    private bool _settingFilter;
     partial void OnStatusFilterChanged(string value) => RefreshOverview();
-    partial void OnUnitFilterChanged(string value) => RefreshOverview();
+    partial void OnUnitFilterTextChanged(string value)
+    {
+        RefreshFilterChoices();
+        if (!_settingFilter) IsFilterDropOpen = FilterUnitChoices.Count > 0 && !FilterUnitChoices.Contains(value.Trim(), StringComparer.OrdinalIgnoreCase);
+        RefreshOverview();
+    }
+    static bool HasText(string? s, string q) => !string.IsNullOrEmpty(s) && System.Globalization.CultureInfo.InvariantCulture.CompareInfo.IndexOf(
+        s.Replace('đ', 'd').Replace('Đ', 'D'), q.Replace('đ', 'd').Replace('Đ', 'D'),
+        System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0;
+    private void RefreshFilterChoices()
+    {
+        var q = UnitFilterText.Trim();
+        FilterUnitChoices = UnitOptions.Skip(1).Where(u => q.Length == 0 || HasText(u, q)).ToList();
+        OnPropertyChanged(nameof(FilterUnitChoices));
+    }
+    bool UnitShown(string? unit)
+    {
+        var q = UnitFilterText.Trim();
+        if (q.Length == 0) return true;
+        return UnitOptions.Skip(1).Contains(q, StringComparer.OrdinalIgnoreCase)
+            ? string.Equals(unit, q, StringComparison.OrdinalIgnoreCase) : HasText(unit, q);
+    }
+    [RelayCommand]
+    private void PickFilterUnit(string? unit)
+    {
+        if (unit is { Length: > 0 }) { _settingFilter = true; UnitFilterText = unit; _settingFilter = false; }
+        IsFilterDropOpen = false;
+    }
+    [RelayCommand] private void AcceptFilterUnit() => PickFilterUnit(IsFilterDropOpen ? FilterUnitChoices.FirstOrDefault() : null);
+    [RelayCommand] private void OpenFilterDrop() { RefreshFilterChoices(); IsFilterDropOpen = FilterUnitChoices.Count > 0; }
+    [RelayCommand] private void ClearUnitFilter() { _settingFilter = true; UnitFilterText = ""; _settingFilter = false; IsFilterDropOpen = false; }
 
     public List<RepairRow> Rows { get; private set; } = new();
     [ObservableProperty] private RepairRow? _selectedRow;
@@ -425,7 +459,7 @@ public partial class RepairViewModel : ObservableObject
     {
         var today = Today;
         Rows = _records.Where(r => StatusOk(r, StatusFilter)
-                && (UnitFilter == AllUnits || string.Equals(r.Unit, UnitFilter, StringComparison.OrdinalIgnoreCase)))
+                && UnitShown(r.Unit))
             .OrderByDescending(r => r.Done ? 0 : 1).ThenByDescending(r => r.Days(today)).ThenByDescending(r => r.Received)
             .Select(Row).ToList();
         OverText = $"⚠ Quá 3 ngày: {_records.Count(r => !r.Done && r.IsOver(today))}";
