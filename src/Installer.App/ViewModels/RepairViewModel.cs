@@ -211,8 +211,7 @@ public partial class RepairViewModel : ObservableObject
         else
         {
             foreach (var m in MachineIds.Search(_master, q).Where(OfIntakeUnit)) Hits.Add(Hit(m, false));
-            var of = SavedUnit.Length > 0 ? $" của {SavedUnit}" : "";
-            HitsHeader = Hits.Count > 0 ? $"{Hits.Count} máy{of} khớp “{q}”" : $"Không có máy nào{of} khớp “{q}”";
+            HitsHeader = Hits.Count > 0 ? $"{Hits.Count} máy khớp “{q}”" : $"Không có máy nào khớp “{q}”";
         }
         Highlighted = Hits.FirstOrDefault();
     }

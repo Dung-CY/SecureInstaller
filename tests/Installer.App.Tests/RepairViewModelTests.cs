@@ -283,10 +283,10 @@ public class RepairViewModelTests : IDisposable
         vm.SearchText = "fc-9d-05";
         var hit = Assert.Single(vm.Hits);
         Assert.Equal(Kt01, hit.Machine);
-        Assert.Equal("1 máy của KeToan khớp “fc-9d-05”", vm.HitsHeader);
+        Assert.Equal("1 máy khớp “fc-9d-05”", vm.HitsHeader);
         vm.SearchText = "FC-9D-05-77";
         Assert.Empty(vm.Hits);
-        Assert.Equal("Không có máy nào của KeToan khớp “FC-9D-05-77”", vm.HitsHeader);
+        Assert.Equal("Không có máy nào khớp “FC-9D-05-77”", vm.HitsHeader);
 
         // Unit changed after a machine was added: the machine stays with its own unit.
         vm.SearchText = "ADF4122";
