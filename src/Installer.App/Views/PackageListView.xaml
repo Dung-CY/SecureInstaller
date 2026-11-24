@@ -101,6 +101,18 @@
 
                 <!-- Filter by state, with counts -->
                 <Border Grid.Row="0" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="0,0,0,1" Padding="16,10">
+                    <DockPanel>
+                    <!-- Name search, right of the state filter; case and Vietnamese marks do not matter -->
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                        <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"
+                                   Foreground="{StaticResource MutedBrush}" Margin="0,0,8,0"/>
+                        <TextBox Style="{StaticResource SearchBox}" Tag="Tìm theo tên…" Width="240" Height="32"
+                                 Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tìm phần mềm theo tên"/>
+                        <Button Style="{StaticResource SecondaryButton}" Padding="10,9" Margin="6,0,0,0" Command="{Binding ClearSearchCommand}"
+                                ToolTip="Xóa tìm kiếm" AutomationProperties.Name="Xóa tìm kiếm">
+                            <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11"/>
+                        </Button>
+                    </StackPanel>
                     <WrapPanel>
                         <TextBlock Text="Lọc:" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"/>
                         <ToggleButton Style="{StaticResource FilterPill}" IsChecked="{Binding FilterAll}"
@@ -124,6 +136,7 @@
                             <TextBlock TextWrapping="NoWrap"><Run Text="Đã cài"/>  <Run Text="{Binding CountInstalled, Mode=OneWay}" FontWeight="Bold"/></TextBlock>
                         </ToggleButton>
                     </WrapPanel>
+                    </DockPanel>
                 </Border>
 
                 <!-- Column headers (same widths as the row template) -->

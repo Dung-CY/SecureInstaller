@@ -78,6 +78,7 @@ public partial class PackageListViewModel : ObservableObject
     /// <summary>Name search on the list; case and Vietnamese marks do not matter ("phan mem" finds "Phần mềm").</summary>
     [ObservableProperty] private string _searchText = "";
     partial void OnSearchTextChanged(string value) => ApplyFilter();
+    [RelayCommand] private void ClearSearch() => SearchText = "";
 
     public int CountAll => Rows.Count;
     public int CountNotInstalled => Rows.Count(r => Group(r) == 0);
