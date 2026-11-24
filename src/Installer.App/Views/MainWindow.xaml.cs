@@ -1,5 +1,7 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Windows;
+using System.Windows.Input;
+using System.Windows.Threading;
 using Installer.App.ViewModels;
 
 namespace Installer.App.Views;
@@ -10,6 +12,34 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Closing += OnClosing;
+        _fixedZoom = UiZoom.Load();
+        SizeChanged += (_, _) => ApplyZoom();
+        PreviewKeyDown += OnZoomKey;
+        _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); ZoomToast.Visibility = Visibility.Collapsed; };
+    }
+
+    private double? _fixedZoom;
+    private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+
+    private void ApplyZoom()
+    {
+        var s = UiZoom.Effective(_fixedZoom, ActualWidth);
+        Zoom.ScaleX = Zoom.ScaleY = s;
+    }
+
+    /// <summary>Ctrl + / Ctrl - zoom by 10% (kept on this machine); Ctrl 0 goes back to fitting the window.</summary>
+    private void OnZoomKey(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers != ModifierKeys.Control) return;
+        int dir = e.Key switch { Key.OemPlus or Key.Add => 1, Key.OemMinus or Key.Subtract => -1, Key.D0 or Key.NumPad0 => 0, _ => 2 };
+        if (dir == 2) return;
+        _fixedZoom = dir == 0 ? null : UiZoom.Next(Zoom.ScaleX, dir);
+        UiZoom.Save(_fixedZoom);
+        ApplyZoom();
+        ZoomToastText.Text = $"Cỡ chữ {Math.Round(Zoom.ScaleX * 100)}%" + (_fixedZoom is null ? " (tự động)" : "");
+        ZoomToast.Visibility = Visibility.Visible;
+        _toastTimer.Stop(); _toastTimer.Start();
+        e.Handled = true;
     }
 
     private void OnClosing(object? sender, CancelEventArgs e)

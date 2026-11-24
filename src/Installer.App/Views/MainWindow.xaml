@@ -1,4 +1,4 @@
-<Window x:Class="Installer.App.Views.MainWindow"
+﻿<Window x:Class="Installer.App.Views.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:Installer.App.ViewModels"
@@ -38,7 +38,9 @@
             <v:ChangePasswordView/>
         </DataTemplate>
     </Window.Resources>
-    <DockPanel>
+    <Grid>
+    <DockPanel x:Name="Root">
+        <DockPanel.LayoutTransform><ScaleTransform x:Name="Zoom" ScaleX="1" ScaleY="1"/></DockPanel.LayoutTransform>
         <Border DockPanel.Dock="Top" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrushSoft}"
                 BorderThickness="0,0,0,1" Padding="16,6">
             <Border.Style>
@@ -58,4 +60,10 @@
         </Border>
         <ContentControl Content="{Binding Current}"/>
     </DockPanel>
+    <!-- Shown for 2 s when Ctrl +/-/0 changes the zoom. -->
+    <Border x:Name="ZoomToast" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="16" Padding="12,6"
+            CornerRadius="4" Background="#E6333333" Visibility="Collapsed" IsHitTestVisible="False">
+        <TextBlock x:Name="ZoomToastText" Foreground="White" FontSize="13"/>
+    </Border>
+    </Grid>
 </Window>
