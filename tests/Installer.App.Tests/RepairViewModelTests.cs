@@ -139,6 +139,16 @@ public class RepairViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Done_this_week_counts_returns_since_last_weeks_saturday()
+    {
+        // Today is Wednesday 18/11/2026: the week counts from Saturday 14/11.
+        RepairStore.Upsert(Repairs, Rec("fri", Kt01, Today.AddDays(-10), returned: new DateTime(2026, 11, 13)));
+        RepairStore.Upsert(Repairs, Rec("sat", Me, Today.AddDays(-10), returned: new DateTime(2026, 11, 14)));
+        RepairStore.Upsert(Repairs, Rec("wed", VanThu, Today.AddDays(-2), returned: Today));
+        Assert.Equal("Xong từ T7 14/11: 2", Make().DoneWeekText);
+    }
+
+    [Fact]
     public void Overview_highlights_repairs_over_three_days_and_complete_returns_the_machine()
     {
         RepairStore.Upsert(Repairs, Rec("late", Kt01, Today.AddDays(-5)));

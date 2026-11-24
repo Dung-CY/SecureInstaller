@@ -366,6 +366,8 @@ public partial class RepairViewModel : ObservableObject
     public string OverText { get; private set; } = "";
     public string OngoingText { get; private set; } = "";
     public string DoneMonthText { get; private set; } = "";
+    /// <summary>Returned since the Saturday of last week (the week runs Monday–Sunday), named by its date.</summary>
+    public string DoneWeekText { get; private set; } = "";
 
     /// <summary>What the buttons act on: the ticked rows, else the highlighted row.</summary>
     private List<RepairRow> Targets => Rows.Where(r => r.IsChecked).ToList() is { Count: > 0 } t ? t
@@ -428,9 +430,11 @@ public partial class RepairViewModel : ObservableObject
             .Select(Row).ToList();
         OverText = $"⚠ Quá 3 ngày: {_records.Count(r => !r.Done && r.IsOver(today))}";
         OngoingText = $"Đang sửa: {_records.Count(r => !r.Done)}";
+        var weekFrom = today.AddDays(-(((int)today.DayOfWeek + 6) % 7) - 2);
+        DoneWeekText = $"Xong từ T7 {weekFrom:dd/MM}: {_records.Count(r => r.Returned is { } x && x.Date >= weekFrom && x.Date <= today)}";
         DoneMonthText = $"Xong tháng này: {_records.Count(r => r.Returned is { } x && x.Year == today.Year && x.Month == today.Month)}";
         SelectedRow = null;
-        OnPropertyChanged(nameof(Rows)); OnPropertyChanged(nameof(OverText)); OnPropertyChanged(nameof(OngoingText)); OnPropertyChanged(nameof(DoneMonthText));
+        OnPropertyChanged(nameof(Rows)); OnPropertyChanged(nameof(OverText)); OnPropertyChanged(nameof(OngoingText)); OnPropertyChanged(nameof(DoneMonthText)); OnPropertyChanged(nameof(DoneWeekText));
         RaiseTargets();
     }
 
