@@ -274,7 +274,8 @@ public partial class AdminViewModel : ObservableObject
         SelectedTabIndex = 0;
         PackageEditorViewModel? editor = null;
         editor = new PackageEditorViewModel(existing, _pickFile, _pickFiles,
-            draft => SaveDraft(draft, existing?.Id, editor!.KeepOld), () => _navigate(this), pickFolder: _pickFolder);
+            draft => SaveDraft(draft, existing?.Id, editor!.KeepOld), () => _navigate(this), pickFolder: _pickFolder,
+            dataRoot: _masterDir is null ? null : Path.Combine(_masterDir, Installer.Core.Install.DataCopier.FolderName));
         _navigate(editor);
     }
 

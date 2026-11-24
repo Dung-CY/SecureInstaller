@@ -289,12 +289,30 @@
                                     <TextBlock Text="{Binding DataFolderHint}" Style="{StaticResource Hint}"/>
                                 </StackPanel>
                                 <StackPanel Style="{StaticResource Field}">
-                                    <TextBlock Text="Các file cần chép (mỗi dòng một file)" Style="{StaticResource Label}"/>
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding DataFolderText}" Style="{StaticResource Hint}" Margin="12,0,0,0"
+                                                   VerticalAlignment="Center"/>
+                                        <TextBlock Text="Dữ liệu các đơn vị" Style="{StaticResource Label}"/>
+                                    </DockPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                        <Button Content="+ Chọn file…" Command="{Binding PickDataFilesCommand}" Style="{StaticResource SecondaryButton}"
+                                                Padding="12,5" Margin="0,0,8,0" AutomationProperties.Name="Chọn file dữ liệu"/>
+                                        <Button Content="Mở thư mục" Command="{Binding OpenDataFolderCommand}" Style="{StaticResource SecondaryButton}"
+                                                Padding="12,5" AutomationProperties.Name="Mở thư mục dữ liệu"/>
+                                    </StackPanel>
+                                    <TextBlock Style="{StaticResource Hint}"
+                                               Text="Chọn file của các đơn vị (LamThao.cfg, ThanhBa.cfg…). Phần mềm tự tạo thư mục DuLieu\&lt;mã phần mềm&gt; và chép vào; file trùng tên được ghi đè."/>
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource Field}">
+                                    <TextBlock Text="Tên khi chép (mỗi dòng một file)" Style="{StaticResource Label}"/>
                                     <TextBox Text="{Binding DataFilesText, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas"
                                              AcceptsReturn="True" Height="64" VerticalScrollBarVisibility="Auto"
-                                             AutomationProperties.Name="Các file cần chép"/>
+                                             AutomationProperties.Name="Tên khi chép"/>
                                     <TextBlock Style="{StaticResource Hint}"
-                                               Text="Dạng: tên trong DuLieu => tên khi chép (đặt tên tùy ý, có hay không có đuôi). Ví dụ {DonVi} => QLVB_DONVI lấy file trùng tên đơn vị (LamThao.cfg, LamThao.lic… đuôi gì cũng được) và chép thành QLVB_DONVI. Dòng không có => thì giữ nguyên tên. Chỉ các file được ghi mới được chép."/>
+                                               Text="Dạng: tên trong DuLieu =&gt; tên khi chép, ghi cả đuôi (ví dụ {DonVi} =&gt; config.ini). {DonVi} lấy file trùng tên đơn vị, đuôi gì cũng được. Tên được giữ đúng như gõ; file đã có luôn bị ghi đè."/>
+                                    <TextBlock Text="{Binding DataPreview}" FontFamily="Consolas" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap"
+                                               Foreground="{StaticResource SuccessBrush}"
+                                               Visibility="{Binding DataPreview, Converter={StaticResource NullToCollapsed}}"/>
                                 </StackPanel>
                             </StackPanel>
                                 </StackPanel>

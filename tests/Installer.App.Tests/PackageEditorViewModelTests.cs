@@ -21,6 +21,36 @@ public class PackageEditorViewModelTests
             detect ?? (_ => InstallerKind.Unknown));
 
     [Fact]
+    public void Picked_data_files_go_into_DuLieu_under_the_package_id_overwriting_and_the_preview_shows_the_final_name()
+    {
+        var tmp = Path.Combine(Path.GetTempPath(), "SI_dl Dự án " + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var picked = Path.Combine(tmp, "chon"); Directory.CreateDirectory(picked);
+            File.WriteAllText(Path.Combine(picked, "LamThao.cfg"), "moi");
+            File.WriteAllText(Path.Combine(picked, "ThanhBa.cfg"), "tb");
+            var dataRoot = Path.Combine(tmp, "DuLieu");
+            var old = Path.Combine(dataRoot, "qlvbdh", "LamThao.cfg");
+            Directory.CreateDirectory(Path.GetDirectoryName(old)!); File.WriteAllText(old, "cu"); File.SetAttributes(old, FileAttributes.ReadOnly);
+
+            var vm = new PackageEditorViewModel(null, () => null, () => _nextFiles, _ => Task.CompletedTask, () => { }, dataRoot: dataRoot);
+            Assert.False(vm.PickDataFilesCommand.CanExecute(null));         // no id yet: no folder name
+            vm.Id = "qlvbdh";
+            Assert.True(vm.PickDataFilesCommand.CanExecute(null));
+            _nextFiles = new[] { Path.Combine(picked, "LamThao.cfg"), Path.Combine(picked, "ThanhBa.cfg") };
+            vm.PickDataFilesCommand.Execute(null);
+
+            Assert.Equal("moi", File.ReadAllText(old));                       // overwritten, even read-only
+            Assert.Equal(@"DuLieu\qlvbdh · 2 file", vm.DataFolderText);
+            vm.DataTargetDir = @"C:\Program Files\QLVBDH\config";
+            vm.DataFilesText = "{DonVi} => config.ini";
+            Assert.Equal("Xem trước với đơn vị LamThao (ghi đè nếu đã có):\nLamThao.cfg → " + @"C:\Program Files\QLVBDH\config\config.ini",
+                vm.DataPreview);
+        }
+        finally { try { foreach (var f in Directory.GetFiles(tmp, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal); Directory.Delete(tmp, true); } catch { } }
+    }
+
+    [Fact]
     public void Picking_an_msi_prefills_empty_fields_and_product_code()
     {
         var vm = Make();
