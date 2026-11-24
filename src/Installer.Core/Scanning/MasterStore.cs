@@ -12,8 +12,12 @@ public static class MasterStore
 {
     public const string FileName = "du-lieu-tong.csv";
 
-    public static List<SystemMachine> Read(string path)
+    public static List<SystemMachine> Read(string path) => Read(path, out _);
+
+    /// <summary>Rows with identifiers; <paramref name="blank"/> counts the data rows skipped for an empty "Thông tin máy tính".</summary>
+    public static List<SystemMachine> Read(string path, out int blank)
     {
+        blank = 0;
         var rows = Csv.Parse(path);
         if (rows.Count == 0) return new();
         var head = rows[0];
@@ -23,7 +27,7 @@ public static class MasterStore
         foreach (var r in rows.Skip(1))
         {
             var id = Csv.Cell(r, ids);
-            if (id.Length == 0) continue;
+            if (id.Length == 0) { if (r.Any(c => !string.IsNullOrWhiteSpace(c))) blank++; continue; }
             list.Add(new SystemMachine(unit >= 0 ? Csv.Cell(r, unit) : null, Blank(Csv.Cell(r, host)), id));
         }
         return list;

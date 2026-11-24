@@ -905,6 +905,29 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
     }
 
     [Fact]
+    public void Machine_import_skips_blank_rows_keeps_the_fuller_duplicate_and_reports_every_count()
+    {
+        var s = Login();
+        var masterDir = Path.Combine(_tmp, "soft4"); Directory.CreateDirectory(masterDir);
+        var masterPath = Path.Combine(masterDir, "du-lieu-tong.csv");
+        MasterStore.SaveMaster(masterPath, new[] { new SystemMachine("KeToan", null, "OLD1 | | ") });
+        var csv = Path.Combine(_tmp, "import4.csv");
+        File.WriteAllText(csv, string.Join("\r\n",
+            "Đơn vị,Thông tin máy tính",
+            "KeToan,AAA1",                                   // same machine as the next row, fewer identifiers
+            "KeToan,AAA1 | 10-20-30-40-50-60 | D1",
+            "KeToan,",                                       // no identifiers: skipped
+            "KeToan,OLD1",                                   // already in Dữ liệu tổng
+            "KeToan,BBB2") + "\r\n", new UTF8Encoding(true));
+        var vm = new AdminViewModel(s, _logs, _fallback, () => null, () => null, _ => true, () => { }, pickFile: () => csv, masterDir: masterDir);
+        vm.ImportMachineListCommand.Execute(null);
+
+        Assert.Equal(new[] { "OLD1 | |", "AAA1 | 10-20-30-40-50-60 | D1", "BBB2" }, MasterStore.Read(masterPath).Select(m => m.Ids));
+        Assert.Equal("Đọc 5 dòng: 2 máy mới vào Dữ liệu tổng; 1 máy đã có trong Dữ liệu tổng nên giữ dữ liệu cũ; "
+            + "1 dòng trùng máy trong file (giữ dòng đầy đủ hơn); 1 dòng trống Thông tin máy tính (bỏ qua)", vm.Status);
+    }
+
+    [Fact]
     public void Machine_import_holds_unknown_units_for_review_and_approves_once_every_unit_is_listed()
     {
         var s = Login();
@@ -918,7 +941,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         vm.ImportMachineListCommand.Execute(null);
 
         Assert.Equal(new[] { "KeToan" }, MasterStore.Read(masterPath).Select(m => m.Unit));   // listed unit (normalised) goes straight in
-        Assert.Equal("Đã nhập 1 máy mới vào Dữ liệu tổng; 2 máy chờ duyệt đơn vị", vm.Status);
+        Assert.Equal("Đọc 3 dòng: 1 máy mới vào Dữ liệu tổng; 2 máy chờ duyệt đơn vị", vm.Status);
         Assert.Equal(new[] { "⚠ chưa có", "⚠ chưa có" }, vm.PendingImport.Select(r => r.CheckText));
         Assert.False(vm.ApprovePendingCommand.CanExecute(null));
 

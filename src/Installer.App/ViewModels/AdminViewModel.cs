@@ -748,8 +748,20 @@ public partial class AdminViewModel : ObservableObject
         {
             MasterStore.RequireReadable(path);
             // Units follow the app's spelling and, when an official list exists, the list's spelling ("ketoan" -> "KeToan").
-            var imported = MasterStore.Read(path).Select(m => string.IsNullOrWhiteSpace(m.Unit) ? m
+            var read = MasterStore.Read(path, out var blank).Select(m => string.IsNullOrWhiteSpace(m.Unit) ? m
                 : m with { Unit = UnitList.Match(AllUnits, m.Unit) ?? Installer.Core.Platform.ComputerName.NormalizeUnit(m.Unit) }).ToList();
+            // The same machine twice in the file: keep the row with more identifiers, filling its blanks from the other.
+            static int Filled(SystemMachine m) { var p = MachineIds.Parse(m.Ids); return new[] { p.Serial, p.Mac, p.Disk }.Count(x => x.Length > 0); }
+            var imported = new List<SystemMachine>();
+            var dupes = 0;
+            foreach (var m in read)
+            {
+                var i = imported.FindIndex(x => MachineSystemCompare.SameMachine(x.Ids, m.Ids));
+                if (i < 0) { imported.Add(m); continue; }
+                dupes++;
+                var (keep, other) = Filled(m) > Filled(imported[i]) ? (m, imported[i]) : (imported[i], m);
+                imported[i] = keep with { Unit = string.IsNullOrWhiteSpace(keep.Unit) ? other.Unit : keep.Unit, Hostname = keep.Hostname ?? other.Hostname };
+            }
             var master = MasterStore.Read(MasterPath);
             // A unit outside the list holds the machine back for review; the rest goes straight into Dữ liệu tổng.
             bool Held(SystemMachine m) => AllUnits.Count > 0 && !string.IsNullOrWhiteSpace(m.Unit) && UnitList.Match(AllUnits, m.Unit) is null;
@@ -767,9 +779,11 @@ public partial class AdminViewModel : ObservableObject
             PendingImport.Clear();
             foreach (var h in held) PendingImport.Add(new PendingMachineRow(PendingImport.Count + 1, h.Unit ?? "", h.Hostname, h.Ids, this));
             RefreshPending();
-            Status = $"Đã nhập {added} máy mới vào Dữ liệu tổng"
+            Status = $"Đọc {read.Count + blank} dòng: {added} máy mới vào Dữ liệu tổng"
                 + (existing > 0 ? $"; {existing} máy đã có trong Dữ liệu tổng nên giữ dữ liệu cũ" : "")
-                + (held.Count > 0 ? $"; {held.Count} máy chờ duyệt đơn vị" : "");
+                + (held.Count > 0 ? $"; {held.Count} máy chờ duyệt đơn vị" : "")
+                + (dupes > 0 ? $"; {dupes} dòng trùng máy trong file (giữ dòng đầy đủ hơn)" : "")
+                + (blank > 0 ? $"; {blank} dòng trống Thông tin máy tính (bỏ qua)" : "");
         }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); }
     }
