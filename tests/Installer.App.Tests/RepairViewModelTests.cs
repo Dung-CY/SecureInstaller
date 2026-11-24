@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using Installer.App.ViewModels;
 using Installer.Core.Scanning;
 
@@ -61,7 +61,10 @@ public class RepairViewModelTests : IDisposable
         Assert.Equal("Seri chưa có · MAC FC-9D-05-77-10-02 · Ổ chưa có", card.IdsText);
         Assert.Equal(("VanThu", false, ""), (vm.IntakeUnit, vm.IsDropOpen, vm.SearchText));   // the first machine fills the unit
 
-        vm.SearchText = "fc9d05"; vm.AcceptCommand.Execute(null);   // PTH-KT-01 too
+        vm.SearchText = "fc9d05"; vm.AcceptCommand.Execute(null);   // with VanThu chosen only its machine is offered
+        Assert.StartsWith("Máy VanThu · (chưa có tên máy) đã có trong phiếu", vm.Error);
+        vm.IntakeUnit = "";
+        vm.SearchText = "fc9d05"; vm.AcceptCommand.Execute(null);   // no unit: PTH-KT-01 too
         Assert.Equal(("Máy tiếp nhận (2)", "Lưu tiếp nhận (2 máy)"), (vm.CardsHeader, vm.SaveLabel));
         vm.SearchText = "fc9d05"; vm.AcceptCommand.Execute(null);
         Assert.StartsWith("Máy KeToan · PTH-KT-01 đã có trong phiếu", vm.Error);
@@ -72,6 +75,7 @@ public class RepairViewModelTests : IDisposable
     [Fact]
     public void Intake_of_several_machines_writes_one_record_each_with_the_shared_info()
     {
+        MasterStore.SaveMaster(Master, new[] { Kt01, VanThu, new SystemMachine("KeToan", null, "KT02SER | |") });
         var vm = Make();
         vm.SaveIntakeCommand.Execute(null);
         Assert.Equal("Chọn đơn vị", vm.Error);
@@ -79,7 +83,7 @@ public class RepairViewModelTests : IDisposable
         vm.SaveIntakeCommand.Execute(null);
         Assert.StartsWith("Thêm ít nhất 1 máy", vm.Error);
         vm.SearchText = "PTH-KT"; vm.AcceptCommand.Execute(null);
-        vm.SearchText = "VanThu"; vm.AcceptCommand.Execute(null);
+        vm.SearchText = "KT02SER"; vm.AcceptCommand.Execute(null);
         vm.Cards[0].Reason = "Không lên nguồn";
         vm.SaveIntakeCommand.Execute(null);
         Assert.Equal("Nhập lý do sửa chữa cho máy Ketoan · (chưa có tên máy)", vm.Error);
@@ -270,5 +274,27 @@ public class RepairViewModelTests : IDisposable
         vm.ExportHistoryCommand.Execute(null);
         Assert.Equal(4, File.ReadAllLines(_saveAs).Length);          // header + 3
         Assert.Equal("Đã xuất 3 lần sửa", vm.Status);
+    }
+    [Fact]
+    public void A_chosen_unit_limits_the_search_to_its_machines_and_save_refuses_a_machine_of_another_unit()
+    {
+        var vm = Make();
+        vm.IntakeUnit = "KeToan";
+        vm.SearchText = "fc-9d-05";
+        var hit = Assert.Single(vm.Hits);
+        Assert.Equal(Kt01, hit.Machine);
+        Assert.Equal("1 máy của KeToan khớp “fc-9d-05”", vm.HitsHeader);
+        vm.SearchText = "FC-9D-05-77";
+        Assert.Empty(vm.Hits);
+        Assert.Equal("Không có máy nào của KeToan khớp “FC-9D-05-77”", vm.HitsHeader);
+
+        // Unit changed after a machine was added: the machine stays with its own unit.
+        vm.SearchText = "ADF4122";
+        vm.AcceptCommand.Execute(null);
+        vm.Cards[0].Reason = "Không lên nguồn";
+        vm.IntakeUnit = "VanThu";
+        vm.SaveIntakeCommand.Execute(null);
+        Assert.Equal("Máy KeToan · PTH-KT-01 thuộc đơn vị KeToan — chỉ tiếp nhận máy của VanThu (bỏ máy này hoặc chọn lại đơn vị)", vm.Error);
+        Assert.False(File.Exists(Repairs));
     }
 }

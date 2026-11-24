@@ -43,6 +43,9 @@ public class PackageEditorViewModelTests
             Assert.Equal("moi", File.ReadAllText(old));                       // overwritten, even read-only
             Assert.Equal(@"DuLieu\qlvbdh · 2 file", vm.DataFolderText);
             vm.DataTargetDir = @"C:\Program Files\QLVBDH\config";
+            vm.DataFilesText = "config.ini";                                  // a bare line is the name after copying the unit's file
+            Assert.Equal("Xem trước với đơn vị LamThao (ghi đè nếu đã có):\nLamThao.cfg → " + @"C:\Program Files\QLVBDH\config\config.ini",
+                vm.DataPreview);
             vm.DataFilesText = "{DonVi} => config.ini";
             Assert.Equal("Xem trước với đơn vị LamThao (ghi đè nếu đã có):\nLamThao.cfg → " + @"C:\Program Files\QLVBDH\config\config.ini",
                 vm.DataPreview);

@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Installer.Core.Errors;
@@ -203,17 +203,23 @@ public partial class RepairViewModel : ObservableObject
         if (q.Length == 0)
         {
             // Empty box: offer the machine this program is running on (the one being repaired, usually).
-            if (_thisMachine is { } me)
-                Hits.Add(Hit(_master.FirstOrDefault(m => MachineSystemCompare.SameMachine(m.Ids, me.Ids)) ?? me, true));
+            if (_thisMachine is { } me && _master.FirstOrDefault(m => MachineSystemCompare.SameMachine(m.Ids, me.Ids)) is var row
+                && (row is null || OfIntakeUnit(row)))
+                Hits.Add(Hit(row ?? me, true));
             HitsHeader = Hits.Count > 0 ? "Gợi ý" : "Gõ để tìm máy";
         }
         else
         {
-            foreach (var m in MachineIds.Search(_master, q)) Hits.Add(Hit(m, false));
-            HitsHeader = Hits.Count > 0 ? $"{Hits.Count} máy khớp “{q}”" : $"Không có máy nào khớp “{q}”";
+            foreach (var m in MachineIds.Search(_master, q).Where(OfIntakeUnit)) Hits.Add(Hit(m, false));
+            var of = SavedUnit.Length > 0 ? $" của {SavedUnit}" : "";
+            HitsHeader = Hits.Count > 0 ? $"{Hits.Count} máy{of} khớp “{q}”" : $"Không có máy nào{of} khớp “{q}”";
         }
         Highlighted = Hits.FirstOrDefault();
     }
+
+    /// <summary>With a unit chosen, only that unit's machines can be taken in: a machine of another unit is not repaired here.</summary>
+    bool OfIntakeUnit(SystemMachine m) => SavedUnit.Length == 0 || SameUnit(m.Unit, SavedUnit);
+    bool SameUnit(string? a, string b) => string.Equals(UnitList.Match(_units, a) ?? a?.Trim(), b, StringComparison.OrdinalIgnoreCase);
 
     [RelayCommand] private void Search() { RefreshHits(); IsDropOpen = true; }
     [RelayCommand] private void OpenDrop() { if (!IsEditing) { RefreshHits(); IsDropOpen = true; } }
@@ -313,7 +319,12 @@ public partial class RepairViewModel : ObservableObject
         foreach (var c in Cards)
         {
             SystemMachine m;
-            if (c.Machine is { } known) m = known with { Unit = unit };
+            if (c.Machine is { } known)
+            {
+                if (!IsEditing && master.FirstOrDefault(x => MachineSystemCompare.SameMachine(x.Ids, known.Ids)) is { Unit: { Length: > 0 } own } && !SameUnit(own, unit))
+                { Error = $"Máy {Title(known)} thuộc đơn vị {own} — chỉ tiếp nhận máy của {unit} (bỏ máy này hoặc chọn lại đơn vị)"; return; }
+                m = known with { Unit = unit };
+            }
             else
             {
                 var ids = c.ManualIds;

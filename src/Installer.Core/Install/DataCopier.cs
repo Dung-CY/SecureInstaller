@@ -1,4 +1,4 @@
-using Installer.Core.Platform;
+﻿using Installer.Core.Platform;
 
 namespace Installer.Core.Install;
 
@@ -9,8 +9,9 @@ public sealed record DataCopyResult(int Copied, List<string> Missing);
 /// After a package installs, copies the files listed in its <see cref="Model.DataCopy"/> from the shared, unencrypted
 /// folder <c>DuLieu\&lt;package id&gt;</c> (next to the exe) into the folder the software created. Only listed files
 /// are copied, so data kept for other units never reaches this machine. Line forms:
-/// <c>{DonVi} =&gt; cauhinh</c> (the file named after the unit, whatever its extension, copied under any name with or
-/// without an extension) or <c>huongdan.pdf</c> (a fixed file, same name). An extension written after {DonVi} is ignored.
+/// <c>config.ini</c> (the name after copying: the file named after the unit, whatever its extension, is copied under it),
+/// the same written <c>{DonVi} =&gt; config.ini</c>, or <c>huongdan.pdf =&gt; huongdan.pdf</c> (a fixed file for every unit).
+/// An extension written after {DonVi} is ignored.
 /// </summary>
 public static class DataCopier
 {
@@ -23,15 +24,16 @@ public static class DataCopier
         var lines = (d.Files ?? new()).Where(l => !string.IsNullOrWhiteSpace(l)).ToList();
         if (lines.Count == 0) return "Nhập ít nhất một file cần chép";
         foreach (var line in lines)
-            if (Parse(line) is null) return $"Dòng không hợp lệ: {line} (dạng: tên trong DuLieu => tên khi chép)";
+            if (Parse(line) is null) return $"Dòng không hợp lệ: {line} (ghi tên sau khi chép, ví dụ config.ini)";
         return null;
     }
 
     static (string From, string To)? Parse(string line)
     {
         var i = line.IndexOf("=>", StringComparison.Ordinal);
-        var from = Rel(i < 0 ? line : line[..i]);
-        var to = i < 0 ? from : Rel(line[(i + 2)..]);
+        // A bare line is the name after copying: the unit's own file (DuLieu\<id>\<DonVi>.*) is copied under it.
+        var from = i < 0 ? "{DonVi}" : Rel(line[..i]);
+        var to = Rel(i < 0 ? line : line[(i + 2)..]);
         return from is null || to is null ? null : (from, to);
     }
 
@@ -72,7 +74,7 @@ public static class DataCopier
                     from = from[..^Path.GetExtension(from).Length];
                     file = file[..^Path.GetExtension(file).Length];
                 }
-                file = AnyExtension(file) ?? file;
+                file = AnyExtension(file, Path.GetExtension(to)) ?? file;
             }
             if (!File.Exists(file) || (File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) { missing.Add(from); continue; }
             SafePath.EnsureNoReparseAncestors(dest);
@@ -92,14 +94,17 @@ public static class DataCopier
         return new DataCopyResult(copied, missing);
     }
 
-    /// <summary>The single file "name.anything" next to <paramref name="path"/>; throws when several would match.</summary>
-    static string? AnyExtension(string path)
+    /// <summary>The single file "name.anything" next to <paramref name="path"/>; of several, the one ending in
+    /// <paramref name="preferExt"/>; throws when that still leaves several.</summary>
+    static string? AnyExtension(string path, string preferExt)
     {
         var dir = Path.GetDirectoryName(path)!;
         if (!Directory.Exists(dir)) return null;
         var name = Path.GetFileName(path);
         var hits = Directory.GetFiles(dir)
             .Where(f => string.Equals(Path.GetFileNameWithoutExtension(f), name, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (hits.Count > 1 && preferExt.Length > 0 && hits.Where(f => string.Equals(Path.GetExtension(f), preferExt, StringComparison.OrdinalIgnoreCase)).ToList() is [var one])
+            return one;
         if (hits.Count > 1)
             throw new InvalidDataException($"Có {hits.Count} file trùng tên {name} trong DuLieu ({string.Join(", ", hits.Select(Path.GetFileName))}); ghi rõ đuôi file.");
         return hits.FirstOrDefault();

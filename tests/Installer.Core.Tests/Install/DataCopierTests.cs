@@ -1,4 +1,4 @@
-using Installer.Core.Install;
+﻿using Installer.Core.Install;
 using Installer.Core.Model;
 
 namespace Installer.Core.Tests.Install;
@@ -27,7 +27,7 @@ public class DataCopierTests : IDisposable
     public void Picks_the_units_file_under_a_common_name_and_copies_only_listed_files()
     {
         var src = Src("LamThao.txt", "HoaBinh.txt", "ThanhBa.txt", "huongdan.pdf", "khong-liet-ke.ini");
-        var d = new DataCopy(Target, new() { "{DonVi}.txt => config.txt", "huongdan.pdf" });
+        var d = new DataCopy(Target, new() { "{DonVi}.txt => config.txt", "huongdan.pdf => huongdan.pdf" });
 
         var r = DataCopier.Copy(src, d, "LamThao");
 
@@ -108,5 +108,17 @@ public class DataCopierTests : IDisposable
         var missing = Path.Combine(_root, "DuLieu", "chua-tao");
         var ex = Assert.Throws<InvalidDataException>(() => DataCopier.Copy(missing, new DataCopy(Target, new() { "{DonVi} => a" }), "LamThao"));
         Assert.Contains(missing, ex.Message);
+    }
+
+    [Fact]
+    public void A_bare_line_is_the_name_after_copying_the_units_own_file()
+    {
+        var src = Src("AnNghia.ini", "LamThao.ini", "AnNghia.xml", "LamThao.xml");
+        var r = DataCopier.Copy(src, new DataCopy(Target, new() { "config.ini", "danhmuc.xml" }), "AnNghia");
+        Assert.Equal((2, 0), (r.Copied, r.Missing.Count));
+        Assert.Equal(new[] { "config.ini", "danhmuc.xml" }, Copied());
+        Assert.Equal("AnNghia.ini", File.ReadAllText(Path.Combine(Target, "config.ini")));   // several files of the unit: the one with the same extension
+        Assert.Equal("AnNghia.xml", File.ReadAllText(Path.Combine(Target, "danhmuc.xml")));
+        Assert.Equal(new[] { "VanThu" }, DataCopier.Copy(src, new DataCopy(Target, new() { "config.ini" }), "VanThu").Missing);
     }
 }

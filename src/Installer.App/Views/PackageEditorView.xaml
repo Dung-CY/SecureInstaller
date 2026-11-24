@@ -1,4 +1,4 @@
-<UserControl x:Class="Installer.App.Views.PackageEditorView"
+﻿<UserControl x:Class="Installer.App.Views.PackageEditorView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <UserControl.Resources>
@@ -304,12 +304,12 @@
                                                Text="Chọn file của các đơn vị (LamThao.cfg, ThanhBa.cfg…). Phần mềm tự tạo thư mục DuLieu\&lt;mã phần mềm&gt; và chép vào; file trùng tên được ghi đè."/>
                                 </StackPanel>
                                 <StackPanel Style="{StaticResource Field}">
-                                    <TextBlock Text="Tên khi chép (mỗi dòng một file)" Style="{StaticResource Label}"/>
+                                    <TextBlock Text="Tên sau khi chép (mỗi dòng một file)" Style="{StaticResource Label}"/>
                                     <TextBox Text="{Binding DataFilesText, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas"
                                              AcceptsReturn="True" Height="64" VerticalScrollBarVisibility="Auto"
-                                             AutomationProperties.Name="Tên khi chép"/>
+                                             AutomationProperties.Name="Tên sau khi chép"/>
                                     <TextBlock Style="{StaticResource Hint}"
-                                               Text="Dạng: tên trong DuLieu =&gt; tên khi chép, ghi cả đuôi (ví dụ {DonVi} =&gt; config.ini). {DonVi} lấy file trùng tên đơn vị, đuôi gì cũng được. Tên được giữ đúng như gõ; file đã có luôn bị ghi đè."/>
+                                               Text="Ghi tên file sau khi chép, có cả đuôi (ví dụ config.ini). Khi cài ở đơn vị AnNghia, phần mềm lấy file AnNghia.* trong DuLieu\&lt;mã phần mềm&gt; rồi chép thành tên này; file đã có luôn bị ghi đè. Một file chung cho mọi đơn vị: huongdan.pdf =&gt; huongdan.pdf."/>
                                     <TextBlock Text="{Binding DataPreview}" FontFamily="Consolas" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap"
                                                Foreground="{StaticResource SuccessBrush}"
                                                Visibility="{Binding DataPreview, Converter={StaticResource NullToCollapsed}}"/>

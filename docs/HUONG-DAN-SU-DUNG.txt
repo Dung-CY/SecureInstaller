@@ -71,7 +71,7 @@ Sau khi đăng nhập, màn "Thông tin máy cài đặt":
 - Key nhập khi cài ngầm: ghi vào ô "Tham số cài ngầm"
   (ví dụ PIDKEY=..., /key=...).
 - File license của nhà phát hành: thêm vào "File đi kèm", hoặc chép theo
-  từng đơn vị (xem mục 6), ví dụ dòng:  {DonVi} => license.lic
+  từng đơn vị (xem mục 6), ví dụ dòng:  license.lic
 - Công cụ kích hoạt chính thức: thêm vào "File đi kèm" và dùng "Script sau
   khi cài" để mở (xem mục 5).
 LƯU Ý: không đưa keygen/crack vào kho. App có phần quét phát hiện crack.
@@ -110,14 +110,13 @@ Ví dụ sửa shortcut trỏ sai file (PowerShell, ô Script sau khi cài):
 Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
   - Đặt file trong:  DuLieu\<mã phần mềm>\   (cạnh SecureInstaller.exe, KHÔNG mã hóa)
   - Trong form phần mềm, bật "Chép dữ liệu theo đơn vị sau khi cài", nhập
-    thư mục nhận và danh sách file. Mỗi dòng:
-        tên trong DuLieu => tên khi chép
-    Ví dụ:  {DonVi} => QLVB_DONVI   (máy đơn vị LamThao lấy file trùng tên đơn vị,
-                                     đuôi gì cũng được: LamThao.cfg, LamThao.lic…,
-                                     chép thành QLVB_DONVI — tên tùy ý, có hay không
-                                     có đuôi)
-    Nếu có 2 file trùng tên đơn vị khác đuôi (LamThao.cfg và LamThao.bak) thì báo lỗi:
-    giữ lại 1 file cho mỗi đơn vị.
+    thư mục nhận và ô "Tên sau khi chép" (mỗi dòng một file, ghi cả đuôi).
+  - File trong DuLieu\<mã phần mềm> đặt TÊN THEO ĐƠN VỊ: AnNghia.ini, LamThao.ini…
+    Ví dụ dòng:  config.ini   -> máy đơn vị AnNghia lấy DuLieu\<mã>\AnNghia.ini,
+                                 chép vào thư mục nhận thành config.ini (ghi đè).
+    Mỗi đơn vị có nhiều file (AnNghia.ini, AnNghia.xml): mỗi dòng một tên, file
+    được chọn theo đuôi (config.ini lấy AnNghia.ini, danhmuc.xml lấy AnNghia.xml).
+    File chung cho mọi đơn vị:  huongdan.pdf => huongdan.pdf
   - Chỉ file được liệt kê mới được chép; file của đơn vị khác không lọt sang.
 
 
@@ -244,7 +243,8 @@ Mọi tài khoản dùng được, trừ khách. File so-sua-chua.csv cạnh Sec
       đang đăng nhập), Người sửa chữa, Số điện thoại, Chú thích — dùng chung cho
       mọi máy trong phiếu.
     * Máy tiếp nhận: gõ đơn vị, tên máy, seri, MAC hoặc seri ổ cứng, bấm vào máy
-      ("＋ Thêm") để thêm vào phiếu; thêm lần lượt từng máy. Ô trống thì gợi ý
+      ("＋ Thêm") để thêm vào phiếu; thêm lần lượt từng máy. Đã chọn đơn vị thì
+      chỉ tìm thấy máy của đơn vị đó (không tiếp nhận máy của đơn vị khác). Ô trống thì gợi ý
       máy đang mở phần mềm. Không thấy máy -> "＋ Nhập bằng tay" (cần ít nhất 1
       trong 3 thông số; máy được thêm vào Dữ liệu tổng).
     * Mỗi máy có ô "Lý do sửa chữa" riêng; nút ✕ bỏ máy khỏi phiếu.

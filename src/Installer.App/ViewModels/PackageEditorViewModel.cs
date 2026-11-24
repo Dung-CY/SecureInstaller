@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -317,9 +317,12 @@ public partial class PackageEditorViewModel : ObservableObject
             foreach (var line in lines)
             {
                 var i = line.IndexOf("=>", StringComparison.Ordinal);
-                var from = (i < 0 ? line : line[..i]).Trim();
-                var to = i < 0 ? from : line[(i + 2)..].Trim();
-                var src = from.Contains("{DonVi}", StringComparison.OrdinalIgnoreCase) ? sample ?? "(chưa có file trong DuLieu)"
+                var from = i < 0 ? "{DonVi}" : line[..i].Trim();   // a bare line is the name after copying the unit's file
+                var to = (i < 0 ? line : line[(i + 2)..]).Trim();
+                var ext = Path.GetExtension(to);
+                var src = from.Contains("{DonVi}", StringComparison.OrdinalIgnoreCase)
+                    ? (unit is null ? "(chưa có file trong DuLieu)"
+                        : files.FirstOrDefault(f => string.Equals(f, unit + ext, StringComparison.OrdinalIgnoreCase)) ?? sample!)
                     : files.Contains(from, StringComparer.OrdinalIgnoreCase) ? from : from + " (chưa có trong DuLieu)";
                 outLines.Add($"{src} → {Path.Combine(DataTargetDir.Trim(), to.Replace("{DonVi}", unit ?? "{DonVi}", StringComparison.OrdinalIgnoreCase))}");
             }
