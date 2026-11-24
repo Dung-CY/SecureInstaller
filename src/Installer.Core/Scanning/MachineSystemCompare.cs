@@ -71,6 +71,24 @@ public static class MachineSystemCompare
         return serial != null && macs.Count > 0 && disks.Count > 0;
     }
 
+    /// <summary>The short brand people use ("Dell Inc." → Dell, "Hewlett-Packard" → HP); unknown names are kept as read.</summary>
+    public static string? Maker(string? raw)
+    {
+        var m = raw?.Trim();
+        if (string.IsNullOrEmpty(m) || m.StartsWith("To be filled", StringComparison.OrdinalIgnoreCase)
+            || m.Equals("System manufacturer", StringComparison.OrdinalIgnoreCase)) return null;
+        foreach (var (prefix, brand) in Brands)
+            if (m.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return brand;
+        return m;
+    }
+
+    static readonly (string, string)[] Brands =
+    {
+        ("Dell", "Dell"), ("Hewlett", "HP"), ("HP", "HP"), ("Lenovo", "Lenovo"), ("ASUS", "ASUS"), ("Acer", "Acer"),
+        ("Micro-Star", "MSI"), ("MSI", "MSI"), ("Gigabyte", "Gigabyte"), ("Samsung", "Samsung"), ("Microsoft", "Microsoft"),
+        ("Apple", "Apple"), ("Fujitsu", "Fujitsu"), ("Toshiba", "Toshiba"), ("Intel", "Intel"),
+    };
+
     /// <summary>True when two id strings share any of the 3 identifiers (so they are the same machine).</summary>
     public static bool SameMachine(string? idsA, string? idsB)
     {
@@ -120,7 +138,7 @@ public static class MachineSystemCompare
                                 : match != null ? SystemStatus.OnSystem
                                 : SystemStatus.NotOnSystem;
 
-            var maker = string.IsNullOrWhiteSpace(hw.Manufacturer) ? null : hw.Manufacturer.Trim();
+            var maker = Maker(hw.Manufacturer);
             var entry = new SystemMachine(unit, h.Hostname, PositionalIds(hw), maker ?? match?.Maker);
             if (match == null)
             {

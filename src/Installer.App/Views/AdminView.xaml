@@ -618,7 +618,7 @@
                     <StackPanel Grid.Row="0">
                     <DockPanel Margin="0,0,0,12" LastChildFill="False">
                         <Button Content="Nhập hệ thống (CSV)…" Command="{Binding ImportMachineListCommand}" Padding="16,7"
-                                ToolTip="Mỗi dòng một máy — cột: Đơn vị, Thông tin máy tính (seri / MAC / seri ổ, cách nhau ; , |). Nạp vào Dữ liệu tổng."/>
+                                ToolTip="Mỗi dòng một máy — cột: Đơn vị, Hãng (không bắt buộc), Thông tin máy tính (seri / MAC / seri ổ, cách nhau ; , |). Nạp vào Dữ liệu tổng."/>
                         <Button Content="Xuất báo cáo (CSV)…" Command="{Binding ExportMachineReportCommand}" Style="{StaticResource SecondaryButton}"
                                 Padding="14,7" Margin="8,0,16,0"/>
                         <TextBlock Text="Lọc khi xuất:" VerticalAlignment="Center" Margin="0,0,8,0"/>
@@ -631,9 +631,18 @@
                         <StackPanel>
                             <TextBlock Text="{Binding PendingHeader}" Foreground="{StaticResource PendingBrush}" FontWeight="SemiBold" Margin="0,0,0,8"/>
                             <DataGrid ItemsSource="{Binding PendingImport}" MaxHeight="260" RowHeight="40" AutoGenerateColumns="False"
-                                      CanUserAddRows="False" CanUserDeleteRows="False" AutomationProperties.Name="Máy chờ duyệt đơn vị">
+                                      CanUserAddRows="False" CanUserDeleteRows="False" AutomationProperties.Name="Máy chờ duyệt">
                                 <DataGrid.Columns>
+                                    <DataGridTemplateColumn Header="" Width="36">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <CheckBox IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center"
+                                                          VerticalAlignment="Center" AutomationProperties.Name="Chọn máy để duyệt"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
                                     <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="50" IsReadOnly="True" ElementStyle="{StaticResource CenterCell}"/>
+                                    <DataGridTextColumn Header="Nguồn" Binding="{Binding Source}" Width="90" IsReadOnly="True" ElementStyle="{StaticResource CenterCell}"/>
                                     <DataGridTemplateColumn Header="Đơn vị (sửa được)" Width="200">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
@@ -642,9 +651,7 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="Tên máy" Binding="{Binding Hostname, TargetNullValue='—'}" Width="140" IsReadOnly="True" ElementStyle="{StaticResource CenterCell}"/>
-                                    <DataGridTextColumn Header="Thông tin máy tính" Binding="{Binding Ids}" Width="*" IsReadOnly="True" ElementStyle="{StaticResource CenterCell}"/>
-                                    <DataGridTemplateColumn Header="Kiểm tra" Width="170">
+                                    <DataGridTemplateColumn Header="Kiểm tra" Width="150">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <TextBlock Text="{Binding CheckText}" VerticalAlignment="Center" FontWeight="SemiBold" Margin="4,0">
@@ -662,13 +669,17 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="Tên máy" Binding="{Binding Hostname, TargetNullValue='—'}" Width="130" IsReadOnly="True" ElementStyle="{StaticResource CenterCell}"/>
+                                    <DataGridTextColumn Header="Hãng" Binding="{Binding Maker, TargetNullValue='—'}" Width="100" IsReadOnly="True" ElementStyle="{StaticResource CenterCell}"/>
+                                    <DataGridTextColumn Header="Thông tin máy tính" Binding="{Binding Ids}" Width="*" IsReadOnly="True" ElementStyle="{StaticResource CenterCell}"/>
+                                    <DataGridTextColumn Header="Lần quét" Binding="{Binding ScannedText, TargetNullValue='—'}" Width="100" IsReadOnly="True" ElementStyle="{StaticResource CenterCell}"/>
                                 </DataGrid.Columns>
                             </DataGrid>
                             <DockPanel Margin="0,8,0,0">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                    <Button Content="Thêm các đơn vị còn lạ vào danh sách" Command="{Binding AddPendingUnitsCommand}"
+                                    <Button Content="Thêm đơn vị mới vào danh sách" Command="{Binding AddPendingUnitsCommand}"
                                             Style="{StaticResource SecondaryButton}" Padding="12,4" Margin="0,0,8,0"/>
-                                    <Button Content="Bỏ qua" Command="{Binding DiscardPendingCommand}" Style="{StaticResource SecondaryButton}"
+                                    <Button Content="Bỏ khỏi danh sách chờ" Command="{Binding DiscardPendingCommand}" Style="{StaticResource SecondaryButton}"
                                             Padding="12,4" Margin="0,0,8,0"/>
                                     <Button Content="{Binding ApprovePendingLabel}" Command="{Binding ApprovePendingCommand}" Padding="14,4"/>
                                 </StackPanel>
@@ -706,8 +717,9 @@
                                 <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="44"/>
                                 <DataGridTextColumn Header="Đơn vị" Binding="{Binding Unit, TargetNullValue='—'}" Width="1*"/>
                                 <DataGridTextColumn Header="Tên máy" Binding="{Binding Hostname, TargetNullValue='—'}" Width="1.2*"/>
+                                <DataGridTextColumn Header="Hãng" Binding="{Binding Maker, TargetNullValue='—'}" Width="0.8*"/>
                                 <DataGridTextColumn Header="Thông tin máy tính (đang cài)" Binding="{Binding ScannedIds}" Width="2.4*"/>
-                                <DataGridTemplateColumn Header="Trạng thái" Width="160">
+                                <DataGridTemplateColumn Header="Trạng thái" Width="200">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate DataType="{x:Type scan:CompareRow}">
                                             <TextBlock VerticalAlignment="Center" FontWeight="SemiBold">
@@ -761,6 +773,7 @@
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="56" ElementStyle="{StaticResource CenterCell}"/>
                                 <DataGridTextColumn Header="Đơn vị" Binding="{Binding Name}" Width="*" ElementStyle="{StaticResource CenterCell}"/>
+                                <DataGridTextColumn Header="Số máy" Binding="{Binding Count}" Width="80" ElementStyle="{StaticResource CenterCell}"/>
                                 <DataGridTemplateColumn Header="" Width="80">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>

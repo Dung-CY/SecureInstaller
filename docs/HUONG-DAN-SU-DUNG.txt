@@ -156,22 +156,28 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
     Người dùng | Đơn vị | Hãng máy | Số seri máy | MAC card vật lý | Seri ổ cứng
 - Danh sách máy: so sánh các máy đã quét với "Dữ liệu tổng" (danh sách máy chuẩn).
     * Nhập hệ thống (CSV): điền file mẫu mau-day-du-lieu.xlsx (cột STT | Đơn vị |
-      Thông tin máy tính; thông tin máy = seri máy, MAC vật lý, seri ổ cứng gộp
-      một ô, cách nhau bằng | , hoặc ;), lưu thành .csv rồi nhập.
-      Đơn vị tự chuẩn hóa (lamthao -> LamThao, theo cách viết trong danh sách đơn vị).
-      Máy có đơn vị CHƯA CÓ trong danh sách đơn vị không vào Dữ liệu tổng ngay mà
-      hiện ở bảng "Chờ duyệt": sửa ô Đơn vị ngay trong bảng (cột Kiểm tra hiện
-      ✓ tên chuẩn / ⚠ chưa có), hoặc bấm "Thêm các đơn vị còn lạ vào danh sách"
-      nếu là đơn vị mới thật. Khi mọi dòng đều ✓ thì bấm "Đưa vào Dữ liệu tổng".
-      "Bỏ qua" để bỏ các máy đó. Thoát Quản trị khi chưa duyệt thì phải nhập lại.
+      Hãng | Thông tin máy tính; Hãng không bắt buộc; thông tin máy = seri máy,
+      MAC vật lý, seri ổ cứng gộp một ô, cách nhau bằng | , hoặc ;), lưu thành
+      .csv rồi nhập. Đơn vị tự chuẩn hóa (lamthao -> LamThao). Dòng trống thông tin
+      máy bị bỏ qua; một máy ghi 2 lần trong file thì giữ dòng đầy đủ hơn.
+    * CHỜ DUYỆT: máy CHƯA CÓ trong Dữ liệu tổng không tự thêm vào nữa, gồm:
+        - máy quét mới (Nguồn "Quét"; đơn vị lấy theo lúc đăng nhập),
+        - máy nhập từ file có đơn vị chưa có trong danh sách (Nguồn "Nhập file").
+      Tích chọn máy, sửa ô Đơn vị nếu cần (cột Kiểm tra: ✓ tên chuẩn / ⚠ chưa có /
+      ⚠ trống), rồi bấm "Đưa ... máy đã tích vào Dữ liệu tổng" (chỉ bấm được khi
+      mọi máy đã tích đều ✓). "Thêm đơn vị mới vào danh sách" nếu là đơn vị mới
+      thật. "Bỏ khỏi danh sách chờ": máy quét bị bỏ sẽ hiện lại khi được quét lần
+      sau (lưu trong may-bo-qua.csv); máy nhập file bị bỏ thì phải nhập lại.
+      Máy đã có trong Dữ liệu tổng vẫn tự cập nhật như dưới đây, không cần duyệt.
     * Máy được nhận ra theo 3 thông tin đó (trùng một là cùng máy). Trạng thái:
         Có trên hệ thống / Chưa đầy đủ thông tin (thiếu 1 trong 3) /
         Chưa có trong hệ thống.
     * MÁY CHUYỂN ĐƠN VỊ: máy có trên hệ thống nhưng lần quét mới nhất ghi đơn vị
       khác -> Dữ liệu tổng tự đổi sang đơn vị mới, dòng cũ lưu sang
       danh-sach-bi-xoa.csv, ghi chú "Chuyển đơn vị: cũ → mới".
-    * Dữ liệu tổng tự cập nhật: máy chưa có -> thêm; máy thiếu thông tin -> thay
-      bản cũ bằng bản quét mới (bản cũ lưu sang danh-sach-bi-xoa.csv).
+    * Dữ liệu tổng tự cập nhật (chỉ máy đã có): máy thiếu thông tin -> thay bản cũ
+      bằng bản quét mới (bản cũ lưu sang danh-sach-bi-xoa.csv); Hãng còn trống ->
+      điền theo lần quét (Dell, HP, Lenovo...).
     * Dữ liệu tổng có ít thông tin hơn lần quét (ví dụ nhập từ file chỉ có seri)
       -> lấy dữ liệu quét đầy đủ thay vào, ghi chú "Bổ sung thông tin từ lần quét".
       Ngược lại, nhập file cho máy đã có trong Dữ liệu tổng -> giữ dữ liệu cũ.
@@ -183,6 +189,7 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
     * Nhập từ file mẫu: điền mau-don-vi.xlsx (cột STT | Đơn vị), lưu thành .csv
       rồi bấm "Nhập từ file mẫu (CSV)…". Tên trùng được bỏ qua.
     * Xuất danh sách (CSV); ô "Tìm đơn vị" để lọc.
+    * Cột "Số máy": số máy của đơn vị trong Dữ liệu tổng (máy chờ duyệt chưa tính).
     * "Xóa" phải xác nhận. Máy và dữ liệu cũ của đơn vị đó không bị xóa.
     * Dòng cảnh báo cuối bảng: đơn vị có trong Dữ liệu tổng mà chưa có trong
       danh sách.

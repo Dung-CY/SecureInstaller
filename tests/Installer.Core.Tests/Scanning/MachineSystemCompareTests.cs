@@ -121,6 +121,18 @@ public class MachineSystemCompareTests
         Assert.Single(second.Master);
     }
 
+    [Theory]
+    [InlineData("Dell Inc.", "Dell")]
+    [InlineData("Hewlett-Packard", "HP")]
+    [InlineData("HP", "HP")]
+    [InlineData("LENOVO", "Lenovo")]
+    [InlineData("ASUSTeK COMPUTER INC.", "ASUS")]
+    [InlineData("Micro-Star International Co., Ltd.", "MSI")]
+    [InlineData("Vinfast Computer", "Vinfast Computer")]
+    [InlineData("To be filled by O.E.M.", null)]
+    [InlineData("  ", null)]
+    public void Maker_is_shortened_to_the_brand(string raw, string? brand) => Assert.Equal(brand, MachineSystemCompare.Maker(raw));
+
     [Fact]
     public void SameMachine_matches_on_any_shared_identifier()
     {
