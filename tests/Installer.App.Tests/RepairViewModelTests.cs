@@ -115,7 +115,7 @@ public class RepairViewModelTests : IDisposable
     }
 
     [Fact]
-    public void Manual_entry_adds_the_machine_to_master_with_the_unit_and_refuses_a_known_one()
+    public void Manual_entry_queues_the_machine_for_approval_with_the_unit_and_refuses_a_known_one()
     {
         var vm = Make();
         vm.SearchText = "3C-52-82-11-AB-09";
@@ -128,7 +128,10 @@ public class RepairViewModelTests : IDisposable
         vm.ReceivedDate = new DateTime(2026, 11, 16);               // a date can be typed / picked
         vm.SaveIntakeCommand.Execute(null);
         Assert.Null(vm.Error);
-        Assert.Contains(MasterStore.Read(Master), m => m.Unit == "TaiChinh" && m.Hostname == "PTH-TC-05" && m.Ids == "8CG1234XYZ | 3C-52-82-11-AB-09 |");
+        Assert.DoesNotContain(MasterStore.Read(Master), m => m.Hostname == "PTH-TC-05");
+        var q = Assert.Single(MasterStore.ReadPending(Path.Combine(Path.GetDirectoryName(Master)!, MasterStore.PendingFileName)));
+        Assert.Equal(("Sổ sửa chữa", "TaiChinh", "PTH-TC-05", "8CG1234XYZ | 3C-52-82-11-AB-09 |"), (q.Source, q.Machine.Unit!, q.Machine.Hostname!, q.Machine.Ids));
+        Assert.EndsWith("; 1 máy mới chờ quản trị duyệt vào Dữ liệu tổng", vm.Status);
         Assert.Equal(new DateTime(2026, 11, 16), Assert.Single(RepairStore.Read(Repairs)).Received);
 
         vm.IntakeUnit = "KeToan";

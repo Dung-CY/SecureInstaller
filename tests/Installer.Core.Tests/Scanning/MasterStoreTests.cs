@@ -72,6 +72,21 @@ public class MasterStoreTests : IDisposable
     }
 
     [Fact]
+    public void Pending_queue_adds_replaces_the_same_machine_and_removes()
+    {
+        var path = Path.Combine(_dir, MasterStore.PendingFileName);
+        var t = new DateTimeOffset(2026, 11, 24, 9, 0, 0, TimeSpan.Zero);
+        MasterStore.AddPending(path, new[] { new PendingEntry(t, "Sổ sửa chữa", new("KeToan", "PC1", "SER1 | |", "Dell")),
+                                             new PendingEntry(t, "Nhập file", new("Phòng mới", null, "SER2 | |")) });
+        MasterStore.AddPending(path, new[] { new PendingEntry(t.AddHours(1), "Sổ sửa chữa", new("VanThu", "PC1", "SER1 | |")) });
+        var all = MasterStore.ReadPending(path);
+        Assert.Equal(new[] { ("Nhập file", "Phòng mới"), ("Sổ sửa chữa", "VanThu") }, all.Select(e => (e.Source, e.Machine.Unit!)));
+        Assert.Equal(t.AddHours(1), all[1].At);
+        MasterStore.RemovePending(path, new[] { "ser2" });
+        Assert.Equal("SER1 | |", Assert.Single(MasterStore.ReadPending(path)).Machine.Ids);
+    }
+
+    [Fact]
     public void Removed_log_appends_with_header_once()
     {
         var path = Path.Combine(_dir, "danh-sach-bi-xoa.csv");

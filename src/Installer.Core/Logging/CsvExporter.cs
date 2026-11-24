@@ -45,6 +45,14 @@ public static class CsvExporter
         File.WriteAllText(path, sb.ToString(), new UTF8Encoding(true));
     }
 
+    /// <summary>A plain table (header + rows) with the same escaping as the other exports.</summary>
+    public static void ExportTable(string path, string[] header, IEnumerable<string?[]> rows)
+    {
+        var sb = new StringBuilder(string.Join(",", header.Select(S))).Append("\r\n");
+        foreach (var r in rows) sb.Append(string.Join(",", r.Select(S))).Append("\r\n");
+        File.WriteAllText(path, sb.ToString(), new UTF8Encoding(true));
+    }
+
     private static string S(string? v)
     {
         if (string.IsNullOrEmpty(v)) return "";

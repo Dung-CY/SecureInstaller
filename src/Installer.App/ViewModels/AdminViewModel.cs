@@ -710,10 +710,9 @@ public partial class AdminViewModel : ObservableObject
 
     string MasterPath => Path.Combine(_masterDir!, "du-lieu-tong.csv");
     string IgnoredPath => Path.Combine(_masterDir!, MasterStore.IgnoredFileName);
+    string PendingPath => Path.Combine(_masterDir!, MasterStore.PendingFileName);
     private List<SystemMachine> _master = new();
     private List<PendingScan> _pendingScans = new();
-    /// <summary>Imported machines whose unit is not in the list; kept until approved or dropped.</summary>
-    private readonly List<SystemMachine> _heldImports = new();
     string RemovedPath => Path.Combine(_masterDir!, "danh-sach-bi-xoa.csv");
 
     private void BuildMachineReport()
@@ -787,8 +786,7 @@ public partial class AdminViewModel : ObservableObject
                 master.Add(im); added++;
             }
             MasterStore.SaveMaster(MasterPath, master);
-            foreach (var h in held)
-                if (!_heldImports.Any(x => MachineSystemCompare.SameMachine(x.Ids, h.Ids))) _heldImports.Add(h);
+            if (held.Count > 0) MasterStore.AddPending(PendingPath, held.Select(h => new PendingEntry(DateTimeOffset.Now, "Nhập file", h)));
             BuildMachineReport();
             Status = $"Đọc {read.Count + blank} dòng: {added} máy mới vào Dữ liệu tổng"
                 + (existing > 0 ? $"; {existing} máy đã có trong Dữ liệu tổng nên giữ dữ liệu cũ" : "")
@@ -802,7 +800,7 @@ public partial class AdminViewModel : ObservableObject
     // ---------- Chờ duyệt: machines not in Dữ liệu tổng yet (new scans + imported rows with an unknown unit) ----------
     public ObservableCollection<PendingMachineRow> PendingImport { get; } = new();
     public bool HasPending => PendingImport.Count > 0;
-    public string PendingHeader => $"⚠ Chờ duyệt: {PendingImport.Count} máy chưa có trong Dữ liệu tổng — kiểm tra, sửa đơn vị rồi duyệt";
+    public string PendingHeader => $"⚠ Chờ duyệt: {PendingImport.Count} máy (máy mới hoặc chuyển đơn vị) — kiểm tra, sửa đơn vị rồi duyệt";
     private List<PendingMachineRow> Ticked => PendingImport.Where(r => r.IsChecked).ToList();
     public string PendingRemainingText
     {
@@ -828,16 +826,20 @@ public partial class AdminViewModel : ObservableObject
     {
         var old = PendingImport.ToList();
         PendingImport.Clear();
-        void Add(SystemMachine m, string source, DateTimeOffset? ts)
+        void Add(SystemMachine m, string source, DateTimeOffset? ts, bool fromScan)
         {
             var prev = old.FirstOrDefault(o => MachineSystemCompare.SameMachine(o.Ids, m.Ids));
-            var row = new PendingMachineRow(PendingImport.Count + 1, source, prev?.Unit ?? m.Unit ?? "", m.Hostname, m.Maker, m.Ids, ts, this);
+            var row = new PendingMachineRow(PendingImport.Count + 1, source, prev?.Unit ?? m.Unit ?? "", m.Hostname, m.Maker, m.Ids, ts, fromScan, this);
             if (prev != null) row.IsChecked = prev.IsChecked;
             PendingImport.Add(row);
         }
-        foreach (var p in _pendingScans) Add(p.Machine, "Quét", p.Ts);
-        foreach (var h in _heldImports)
-            if (!_pendingScans.Any(p => MachineSystemCompare.SameMachine(p.Machine.Ids, h.Ids))) Add(h, "Nhập file", null);
+        foreach (var p in _pendingScans) Add(p.Machine, p.FromUnit is { } from ? "Chuyển từ " + from : "Quét", p.Ts, true);
+        var queued = new List<PendingEntry>();
+        try { queued = MasterStore.ReadPending(PendingPath); } catch (Exception) { }
+        foreach (var e in queued)
+            if (!_pendingScans.Any(p => MachineSystemCompare.SameMachine(p.Machine.Ids, e.Machine.Ids))
+                && !_master.Any(m => MachineSystemCompare.SameMachine(m.Ids, e.Machine.Ids)))
+                Add(e.Machine, e.Source, e.At == default ? null : e.At, false);
         RefreshPending();
     }
 
@@ -870,8 +872,9 @@ public partial class AdminViewModel : ObservableObject
         if (_masterDir is null) return;
         var ticked = Ticked;
         if (!_confirm($"Bỏ {ticked.Count} máy khỏi danh sách chờ duyệt? Máy quét sẽ hiện lại khi được quét lần sau.")) return;
-        MasterStore.AppendIgnored(IgnoredPath, ticked.Where(r => r.Source == "Quét").Select(r => r.Ids), DateTimeOffset.Now);
-        _heldImports.RemoveAll(h => ticked.Any(r => MachineSystemCompare.SameMachine(r.Ids, h.Ids)));
+        MasterStore.AppendIgnored(IgnoredPath, ticked.Where(r => r.FromScan).Select(r => r.Ids), DateTimeOffset.Now);
+        try { MasterStore.RemovePending(PendingPath, ticked.Where(r => !r.FromScan).Select(r => r.Ids)); }
+        catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
         BuildMachineReport();
         Status = $"Đã bỏ {ticked.Count} máy khỏi danh sách chờ";
     }
@@ -884,17 +887,41 @@ public partial class AdminViewModel : ObservableObject
         Error = null; Status = null;
         var ticked = Ticked;
         var master = MasterStore.Read(MasterPath);
-        int added = 0;
+        var removed = new List<SystemMachine>();
+        int added = 0, moved = 0;
         foreach (var r in ticked)
-            if (!master.Any(m => MachineSystemCompare.SameMachine(m.Ids, r.Ids)))
-            {
-                var unit = UnitList.Match(AllUnits, r.Unit) ?? Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit);
-                master.Add(new SystemMachine(unit.Length > 0 ? unit : null, r.Hostname, r.Ids, r.Maker)); added++;
+        {
+            var unit = UnitList.Match(AllUnits, r.Unit) ?? Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit);
+            var i = master.FindIndex(m => MachineSystemCompare.SameMachine(m.Ids, r.Ids));
+            if (i < 0) { master.Add(new SystemMachine(unit.Length > 0 ? unit : null, r.Hostname, r.Ids, r.Maker)); added++; }
+            else if (!string.Equals(master[i].Unit, unit, StringComparison.OrdinalIgnoreCase))
+            {   // an approved unit move: the old row goes to danh-sach-bi-xoa.csv
+                removed.Add(master[i]);
+                master[i] = master[i] with { Unit = unit, Hostname = r.Hostname ?? master[i].Hostname, Maker = master[i].Maker ?? r.Maker };
+                moved++;
             }
+        }
         MasterStore.SaveMaster(MasterPath, master);
-        _heldImports.RemoveAll(h => ticked.Any(r => MachineSystemCompare.SameMachine(r.Ids, h.Ids)));
+        MasterStore.AppendRemoved(RemovedPath, removed);
+        try { MasterStore.RemovePending(PendingPath, ticked.Where(r => !r.FromScan).Select(r => r.Ids)); } catch (Exception) { }
         BuildMachineReport();
-        Status = $"Đã đưa {added} máy vào Dữ liệu tổng";
+        Status = moved == 0 ? $"Đã đưa {added} máy vào Dữ liệu tổng" : $"Đã đưa {added} máy vào Dữ liệu tổng, chuyển đơn vị {moved} máy";
+    }
+
+    /// <summary>The Chờ duyệt list as it stands (every row, ticked or not), for checking outside the app.</summary>
+    [RelayCommand]
+    private void ExportPending()
+    {
+        var path = _pickSaveAs("danh-sach-cho-duyet.csv");
+        if (string.IsNullOrEmpty(path)) return;
+        Error = null; Status = null;
+        try
+        {
+            CsvExporter.ExportTable(path, new[] { "STT", "Nguồn", "Đơn vị", "Kiểm tra", "Tên máy", "Hãng", "Thông tin máy tính", "Thời gian" },
+                PendingImport.Select(r => new string?[] { r.Stt.ToString(), r.Source, r.Unit, r.CheckText, r.Hostname, r.Maker, r.Ids, r.ScannedText }));
+            Status = $"Đã xuất {PendingImport.Count} máy chờ duyệt";
+        }
+        catch (Exception ex) { Error = ErrorText.ForUser(ex); }
     }
 
     [RelayCommand]
@@ -1136,14 +1163,17 @@ public sealed record UnitRow(int Stt, string Name, int Count);
 public sealed partial class PendingMachineRow : ObservableObject
 {
     private readonly AdminViewModel _owner;
-    public PendingMachineRow(int stt, string source, string unit, string? hostname, string? maker, string ids, DateTimeOffset? scannedAt, AdminViewModel owner)
+    public PendingMachineRow(int stt, string source, string unit, string? hostname, string? maker, string ids, DateTimeOffset? scannedAt,
+        bool fromScan, AdminViewModel owner)
     {
-        Stt = stt; Source = source; _unit = unit; Hostname = hostname; Maker = maker; Ids = ids; _owner = owner;
+        Stt = stt; Source = source; _unit = unit; Hostname = hostname; Maker = maker; Ids = ids; FromScan = fromScan; _owner = owner;
         ScannedText = scannedAt?.ToLocalTime().ToString("dd/MM HH:mm");
     }
     public int Stt { get; }
-    /// <summary>"Quét" (a new scanned machine) or "Nhập file" (an imported row whose unit is not in the list).</summary>
+    /// <summary>"Quét" (new scanned machine), "Chuyển từ X" (scanned under another unit), "Nhập file" or "Sổ sửa chữa".</summary>
     public string Source { get; }
+    /// <summary>Comes from the scan history (dropping hides it until the next scan) rather than from may-cho-duyet.csv.</summary>
+    public bool FromScan { get; }
     public string? Hostname { get; }
     public string? Maker { get; }
     public string Ids { get; }

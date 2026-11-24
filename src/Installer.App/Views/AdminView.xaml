@@ -642,7 +642,7 @@
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
                                     <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="50" IsReadOnly="True" ElementStyle="{StaticResource CenterCell}"/>
-                                    <DataGridTextColumn Header="Nguồn" Binding="{Binding Source}" Width="90" IsReadOnly="True" ElementStyle="{StaticResource CenterCell}"/>
+                                    <DataGridTextColumn Header="Nguồn" Binding="{Binding Source}" Width="130" IsReadOnly="True" ElementStyle="{StaticResource CenterCell}"/>
                                     <DataGridTemplateColumn Header="Đơn vị (sửa được)" Width="200">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
@@ -672,13 +672,15 @@
                                     <DataGridTextColumn Header="Tên máy" Binding="{Binding Hostname, TargetNullValue='—'}" Width="130" IsReadOnly="True" ElementStyle="{StaticResource CenterCell}"/>
                                     <DataGridTextColumn Header="Hãng" Binding="{Binding Maker, TargetNullValue='—'}" Width="100" IsReadOnly="True" ElementStyle="{StaticResource CenterCell}"/>
                                     <DataGridTextColumn Header="Thông tin máy tính" Binding="{Binding Ids}" Width="*" IsReadOnly="True" ElementStyle="{StaticResource CenterCell}"/>
-                                    <DataGridTextColumn Header="Lần quét" Binding="{Binding ScannedText, TargetNullValue='—'}" Width="100" IsReadOnly="True" ElementStyle="{StaticResource CenterCell}"/>
+                                    <DataGridTextColumn Header="Thời gian" Binding="{Binding ScannedText, TargetNullValue='—'}" Width="100" IsReadOnly="True" ElementStyle="{StaticResource CenterCell}"/>
                                 </DataGrid.Columns>
                             </DataGrid>
                             <DockPanel Margin="0,8,0,0">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                     <Button Content="Thêm đơn vị mới vào danh sách" Command="{Binding AddPendingUnitsCommand}"
                                             Style="{StaticResource SecondaryButton}" Padding="12,4" Margin="0,0,8,0"/>
+                                    <Button Content="Xuất danh sách chờ (CSV)…" Command="{Binding ExportPendingCommand}" Style="{StaticResource SecondaryButton}"
+                                            Padding="12,4" Margin="0,0,8,0"/>
                                     <Button Content="Bỏ khỏi danh sách chờ" Command="{Binding DiscardPendingCommand}" Style="{StaticResource SecondaryButton}"
                                             Padding="12,4" Margin="0,0,8,0"/>
                                     <Button Content="{Binding ApprovePendingLabel}" Command="{Binding ApprovePendingCommand}" Padding="14,4"/>
@@ -703,7 +705,7 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
-                        <DataGrid ItemsSource="{Binding MachineRows}" AutomationProperties.Name="Danh sách máy" RowHeight="36">
+                        <DataGrid ItemsSource="{Binding MachineRows}" AutomationProperties.Name="Danh sách máy" MinRowHeight="36">
                             <DataGrid.Style>
                                 <Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
                                     <Style.Triggers>
@@ -743,7 +745,14 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="Ghi chú" Binding="{Binding Note}" Width="1.6*"/>
+                                <DataGridTextColumn Header="Ghi chú" Binding="{Binding Note}" Width="1.6*">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="TextWrapping" Value="Wrap"/>
+                                            <Setter Property="VerticalAlignment" Value="Center"/>
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>

@@ -329,20 +329,26 @@ public partial class RepairViewModel : ObservableObject
         }
         try
         {
-            // Machines typed by hand (or "this machine" when it was never scanned) join Dữ liệu tổng.
+            // Machines typed by hand (or "this machine" when it was never scanned) wait for the admin in Chờ duyệt.
             var added = machines.Select(x => x.M).Where(m => !master.Any(y => MachineSystemCompare.SameMachine(y.Ids, m.Ids))).ToList();
-            if (added.Count > 0) { master.AddRange(added); MasterStore.SaveMaster(_masterPath, master); }
+            if (added.Count > 0)
+                MasterStore.AddPending(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(_masterPath))!, MasterStore.PendingFileName),
+                    added.Select(m => new PendingEntry(DateTimeOffset.Now, "Sổ sửa chữa", m)));
+            _queued = added.Count;
             foreach (var (c, m) in machines)
                 RepairStore.Upsert(_repairPath, new RepairRecord(Editing?.Id ?? Guid.NewGuid().ToString("N"), unit, m.Hostname, m.Ids,
                     received.Date, Editing?.Receiver ?? Receiver, c.Reason.Trim(), Opt(Repairer), Opt(Phone), Opt(Note), Editing?.Returned, Editing?.PickedUpBy,
                     m.Maker ?? Editing?.Maker));
         }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
-        Status = IsEditing ? $"Đã lưu thay đổi cho máy {Title(machines[0].M)}"
-            : machines.Count == 1 ? $"Đã tiếp nhận máy {Title(machines[0].M)}" : $"Đã tiếp nhận {machines.Count} máy của {unit}";
+        Status = (IsEditing ? $"Đã lưu thay đổi cho máy {Title(machines[0].M)}"
+            : machines.Count == 1 ? $"Đã tiếp nhận máy {Title(machines[0].M)}" : $"Đã tiếp nhận {machines.Count} máy của {unit}")
+            + (_queued > 0 ? $"; {_queued} máy mới chờ quản trị duyệt vào Dữ liệu tổng" : "");
         ClearForm();
         Reload();
     }
+
+    private int _queued;
 
     [RelayCommand] private void CancelEdit() { ClearForm(); Error = null; }
 

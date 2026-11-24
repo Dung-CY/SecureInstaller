@@ -821,6 +821,30 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
     }
 
     [Fact]
+    public async Task Machines_typed_in_the_repair_log_wait_in_the_queue_survive_a_reload_and_export()
+    {
+        var s = Login();
+        var masterDir = Path.Combine(_tmp, "soft6"); Directory.CreateDirectory(masterDir);
+        MasterStore.AddPending(Path.Combine(masterDir, MasterStore.PendingFileName),
+            new[] { new PendingEntry(DateTimeOffset.Now, "Sổ sửa chữa", new SystemMachine("KeToan", "PC-TAY", "SERTAY | |")) });
+        string? saved = null;
+        var vm = new AdminViewModel(s, _logs, _fallback, () => null, () => null, _ => true, () => { },
+            pickSaveAs: _ => saved = Path.Combine(_tmp, "cho.csv"), masterDir: masterDir);
+        await vm.LoadLogsCommand.ExecuteAsync(null);
+        var row = Assert.Single(vm.PendingImport);
+        Assert.Equal(("Sổ sửa chữa", "KeToan", false), (row.Source, row.Unit, row.FromScan));
+
+        vm.ExportPendingCommand.Execute(null);
+        var lines = File.ReadAllLines(saved!);
+        Assert.Equal("STT,Nguồn,Đơn vị,Kiểm tra,Tên máy,Hãng,Thông tin máy tính,Thời gian", lines[0].TrimStart('\uFEFF'));
+        Assert.StartsWith("1,Sổ sửa chữa,KeToan,✓ KeToan,PC-TAY,,SERTAY | |,", lines[1]);
+
+        vm.ApprovePendingCommand.Execute(null);
+        Assert.Equal("KeToan", Assert.Single(MasterStore.Read(Path.Combine(masterDir, "du-lieu-tong.csv"))).Unit);
+        Assert.Empty(MasterStore.ReadPending(Path.Combine(masterDir, MasterStore.PendingFileName)));
+    }
+
+    [Fact]
     public async Task Dropped_scan_stays_hidden_until_the_machine_is_scanned_again()
     {
         var s = Login();
@@ -856,8 +880,15 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
 
         var row = Assert.Single(vm.MachineRows);
         Assert.Equal(Installer.Core.Scanning.SystemStatus.OnSystem, row.Status);
-        Assert.Equal("Chuyển đơn vị: KeToan → HanhChinh", row.Note);   // unit differs -> the master follows the new unit
-        Assert.Contains("HanhChinh", File.ReadAllText(Path.Combine(masterDir, "du-lieu-tong.csv")));
+        Assert.Equal("Chờ duyệt chuyển đơn vị: KeToan → HanhChinh", row.Note);   // unit differs -> the move waits for approval
+        Assert.DoesNotContain("HanhChinh", File.ReadAllText(Path.Combine(masterDir, "du-lieu-tong.csv")));
+        var move = Assert.Single(vm.PendingImport);
+        Assert.Equal(("Chuyển từ KeToan", "HanhChinh"), (move.Source, move.Unit));
+        vm.ApprovePendingCommand.Execute(null);
+        Assert.Equal("Đã đưa 0 máy vào Dữ liệu tổng, chuyển đơn vị 1 máy", vm.Status);
+        Assert.Equal("HanhChinh", Assert.Single(MasterStore.Read(Path.Combine(masterDir, "du-lieu-tong.csv"))).Unit);
+        Assert.Contains("KeToan", File.ReadAllText(Path.Combine(masterDir, "danh-sach-bi-xoa.csv")));   // old row kept
+        Assert.Empty(vm.PendingImport);
 
         vm.ImportMachineListCommand.Execute(null);                      // imports a second, unseen machine
         Assert.Contains("ZZ9981K2", File.ReadAllText(Path.Combine(masterDir, "du-lieu-tong.csv")));

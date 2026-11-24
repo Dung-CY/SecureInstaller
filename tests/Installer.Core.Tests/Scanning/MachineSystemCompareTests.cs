@@ -34,7 +34,7 @@ public class MachineSystemCompareTests
     }
 
     [Fact]
-    public void Matched_but_different_unit_is_on_system_and_moves_to_the_new_unit()
+    public void Matched_but_different_unit_is_on_system_and_the_move_waits_for_approval()
     {
         var master = new List<SystemMachine> { M("KeToan", null, "ADF4122 | FC-9D-05-25-A9-CB | ASDFKJ232KJ4") };
         var hist = new List<ScanHistoryItem> { Scan("PTH-HC-02", "HanhChinh", "ADF4122", "FC:9D:05:25:A9:CB", "ASDFKJ232KJ4", T) };
@@ -42,10 +42,11 @@ public class MachineSystemCompareTests
         var r = MachineSystemCompare.Run(master, hist);
 
         Assert.Equal(SystemStatus.OnSystem, r.Report[0].Status);
-        Assert.Equal("Chuyển đơn vị: KeToan → HanhChinh", r.Report[0].Note);
-        Assert.Equal(("HanhChinh", "ADF4122 | FC-9D-05-25-A9-CB | ASDFKJ232KJ4"), (Assert.Single(r.Master).Unit, r.Master[0].Ids));   // never a new machine
-        Assert.Equal("KeToan", Assert.Single(r.Removed).Unit);                 // old row kept in danh-sach-bi-xoa
-        Assert.Null(MachineSystemCompare.Run(r.Master, hist).Report[0].Note); // settled: no note on the next load
+        Assert.Equal("Chờ duyệt chuyển đơn vị: KeToan → HanhChinh", r.Report[0].Note);
+        Assert.Equal("KeToan", Assert.Single(r.Master).Unit);                 // unchanged until approved
+        Assert.Empty(r.Removed);
+        var p = Assert.Single(r.New);
+        Assert.Equal(("HanhChinh", "KeToan"), (p.Machine.Unit, p.FromUnit));
     }
 
     [Fact]
@@ -58,10 +59,11 @@ public class MachineSystemCompareTests
         var r = MachineSystemCompare.Run(master, hist);
 
         Assert.Equal(SystemStatus.IncompleteInfo, r.Report[0].Status);
-        Assert.Equal("Chuyển đơn vị: TaiChinh → VanThu", r.Report[0].Note);
+        Assert.Equal("Chờ duyệt chuyển đơn vị: TaiChinh → VanThu", r.Report[0].Note);
         Assert.Equal(old, Assert.Single(r.Removed));                 // old row logged as removed
         var kept = Assert.Single(r.Master);
-        Assert.Equal(("VanThu", "PTH-VT-03", "| 50:EB:71:22:0C:9A |"), (kept.Unit, kept.Hostname, kept.Ids)); // positional slots // new scan took its place
+        Assert.Equal(("TaiChinh", "PTH-VT-03", "| 50:EB:71:22:0C:9A |"), (kept.Unit, kept.Hostname, kept.Ids)); // new scan, unit kept until approved
+        Assert.Equal("TaiChinh", Assert.Single(r.New).FromUnit);
     }
 
     [Fact]

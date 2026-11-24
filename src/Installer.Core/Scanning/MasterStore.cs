@@ -92,6 +92,53 @@ public static class MasterStore
 
     static string? Blank(string s) => string.IsNullOrWhiteSpace(s) ? null : s;
 
+    /// <summary>Chờ duyệt rows no scan explains (imported rows, machines typed in Sổ sửa chữa); next to the exe, plain CSV.</summary>
+    public const string PendingFileName = "may-cho-duyet.csv";
+
+    public static List<PendingEntry> ReadPending(string path)
+    {
+        var rows = Csv.Parse(path);
+        if (rows.Count == 0) return new();
+        var h = rows[0];
+        int at = Csv.Col(h, "Thời gian"), src = Csv.Col(h, "Nguồn"), unit = Csv.Col(h, "Đơn vị"), host = Csv.Col(h, "Tên máy"),
+            maker = Csv.Col(h, "Hãng"), ids = Csv.Col(h, "Thông tin");
+        var list = new List<PendingEntry>();
+        foreach (var r in rows.Skip(1))
+            if (Csv.Cell(r, ids) is { Length: > 0 } id)
+                list.Add(new PendingEntry(DateTimeOffset.TryParse(Csv.Cell(r, at), CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? t : default,
+                    Csv.Cell(r, src), new SystemMachine(Blank(Csv.Cell(r, unit)), Blank(Csv.Cell(r, host)), id, Blank(Csv.Cell(r, maker)))));
+        return list;
+    }
+
+    /// <summary>Adds rows to the queue; a machine already waiting is replaced by the newer row. Throws when it cannot write.</summary>
+    public static void AddPending(string path, IEnumerable<PendingEntry> add)
+    {
+        var all = ReadPending(path);
+        foreach (var e in add)
+        {
+            all.RemoveAll(x => MachineSystemCompare.SameMachine(x.Machine.Ids, e.Machine.Ids));
+            all.Add(e);
+        }
+        SavePending(path, all);
+    }
+
+    public static void RemovePending(string path, IEnumerable<string> ids)
+    {
+        var drop = ids.ToList();
+        var all = ReadPending(path);
+        if (all.RemoveAll(x => drop.Any(d => MachineSystemCompare.SameMachine(x.Machine.Ids, d))) > 0) SavePending(path, all);
+    }
+
+    static void SavePending(string path, IEnumerable<PendingEntry> all)
+    {
+        var sb = new StringBuilder("Thời gian,Nguồn,Đơn vị,Tên máy,Hãng,Thông tin máy tính\r\n");
+        foreach (var e in all)
+            sb.Append(string.Join(",", new[] { Csv.Esc(e.At.ToString("o", CultureInfo.InvariantCulture)), Csv.Esc(e.Source), Csv.Esc(e.Machine.Unit),
+                Csv.Esc(e.Machine.Hostname), Csv.Esc(e.Machine.Maker), Csv.Esc(e.Machine.Ids) })).Append("\r\n");
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        Csv.WriteAtomic(path, sb.ToString());
+    }
+
     /// <summary>Machines the admin dropped from the approval queue (next to the exe, plain CSV).</summary>
     public const string IgnoredFileName = "may-bo-qua.csv";
 

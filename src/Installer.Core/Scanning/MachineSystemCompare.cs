@@ -6,8 +6,12 @@ public enum SystemStatus { OnSystem, IncompleteInfo, NotOnSystem }
 /// <summary>One machine in "Dữ liệu tổng" (the master system list). Ids holds the 3 identifiers in one cell.</summary>
 public sealed record SystemMachine(string? Unit, string? Hostname, string Ids, string? Maker = null);
 
-/// <summary>A scanned machine not yet in Dữ liệu tổng: it waits for the admin's approval.</summary>
-public sealed record PendingScan(SystemMachine Machine, DateTimeOffset Ts);
+/// <summary>A scan waiting for the admin's approval: a machine not in Dữ liệu tổng yet, or (FromUnit set) one filed under
+/// another unit than the scan says.</summary>
+public sealed record PendingScan(SystemMachine Machine, DateTimeOffset Ts, string? FromUnit = null);
+
+/// <summary>A machine waiting in Chờ duyệt that no scan explains: an imported row or one typed in Sổ sửa chữa.</summary>
+public sealed record PendingEntry(DateTimeOffset At, string Source, SystemMachine Machine);
 
 /// <summary>One comparison row: a scanned machine checked against the master list.</summary>
 public sealed record CompareRow(int Stt, string? Unit, string? Hostname, string ScannedIds, string? SystemIds, SystemStatus Status, string? Note,
@@ -129,10 +133,10 @@ public static class MachineSystemCompare
             int mi = working.FindIndex(m => IdTokens(m.Ids).Any(toks.Contains));
             var match = mi >= 0 ? working[mi] : null;
 
-            // A machine moved to another unit: the newest scan's unit wins (the old row goes to danh-sach-bi-xoa.csv).
+            // A machine scanned under another unit: the move waits for the admin's approval; the master keeps the old unit.
             var moved = match != null && !string.IsNullOrWhiteSpace(match.Unit) && !string.IsNullOrWhiteSpace(unit)
                         && !string.Equals(match.Unit, unit, StringComparison.OrdinalIgnoreCase);
-            string? note = moved ? $"Chuyển đơn vị: {match!.Unit} → {unit}" : null;
+            string? note = moved ? $"Chờ duyệt chuyển đơn vị: {match!.Unit} → {unit}" : null;
 
             SystemStatus status = !complete ? SystemStatus.IncompleteInfo
                                 : match != null ? SystemStatus.OnSystem
@@ -147,6 +151,8 @@ public static class MachineSystemCompare
                 report.Add(new CompareRow(++stt, unit, h.Hostname, scannedIds, null, status, null, maker));
                 continue;
             }
+            if (moved) fresh.Add(new PendingScan(entry, h.Ts, match!.Unit));
+            var keepUnit = moved || string.IsNullOrWhiteSpace(unit) ? working[mi].Unit : unit;
             switch (status)
             {
                 case SystemStatus.OnSystem:
@@ -154,15 +160,14 @@ public static class MachineSystemCompare
                     {
                         // The master row (e.g. imported with only a serial) has less than this full scan: take the scan.
                         removed.Add(working[mi]);
-                        working[mi] = new SystemMachine(string.IsNullOrWhiteSpace(unit) ? working[mi].Unit : unit,
-                            h.Hostname ?? working[mi].Hostname, entry.Ids, entry.Maker);
+                        working[mi] = new SystemMachine(keepUnit, h.Hostname ?? working[mi].Hostname, entry.Ids, entry.Maker);
                         note = note == null ? "Bổ sung thông tin từ lần quét" : note + "; bổ sung thông tin từ lần quét";
                     }
-                    else if (moved) { removed.Add(working[mi]); working[mi] = working[mi] with { Unit = unit }; }   // else leave it
                     if (maker != null && string.IsNullOrWhiteSpace(working[mi].Maker)) working[mi] = working[mi] with { Maker = maker };
                     break;
                 case SystemStatus.IncompleteInfo:
-                    if (working[mi] != entry) { removed.Add(working[mi]); working[mi] = entry; } // replace old with the new scan (skip if identical)
+                    var replace = entry with { Unit = keepUnit };
+                    if (working[mi] != replace) { removed.Add(working[mi]); working[mi] = replace; } // replace old with the new scan (skip if identical)
                     break;
             }
             report.Add(new CompareRow(++stt, unit, h.Hostname, scannedIds, match?.Ids, status, note, working[mi].Maker));
