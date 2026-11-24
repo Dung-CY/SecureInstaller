@@ -128,7 +128,8 @@ public partial class RepairViewModel : ObservableObject
 
     static string Or(string? v, string fallback) => string.IsNullOrWhiteSpace(v) ? fallback : v;
     static string? Opt(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
-    static string Title(SystemMachine m) => $"{Or(m.Unit, "(chưa có đơn vị)")} · {Or(m.Hostname, "(chưa có tên máy)")}";
+    static string Title(SystemMachine m) =>
+        $"{Or(m.Unit, "(chưa có đơn vị)")} · {(string.IsNullOrWhiteSpace(m.Maker) ? "" : m.Maker + " · ")}{Or(m.Hostname, "(chưa có tên máy)")}";
     static IdCell Cell(string label, string v) => new(label, v.Length == 0 ? "chưa có" : v, v.Length == 0);
     int RepairCount(string ids) => _records.Count(r => MachineSystemCompare.SameMachine(r.Ids, ids));
 
@@ -333,7 +334,8 @@ public partial class RepairViewModel : ObservableObject
             if (added.Count > 0) { master.AddRange(added); MasterStore.SaveMaster(_masterPath, master); }
             foreach (var (c, m) in machines)
                 RepairStore.Upsert(_repairPath, new RepairRecord(Editing?.Id ?? Guid.NewGuid().ToString("N"), unit, m.Hostname, m.Ids,
-                    received.Date, Editing?.Receiver ?? Receiver, c.Reason.Trim(), Opt(Repairer), Opt(Phone), Opt(Note), Editing?.Returned, Editing?.PickedUpBy));
+                    received.Date, Editing?.Receiver ?? Receiver, c.Reason.Trim(), Opt(Repairer), Opt(Phone), Opt(Note), Editing?.Returned, Editing?.PickedUpBy,
+                    m.Maker ?? Editing?.Maker));
         }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
         Status = IsEditing ? $"Đã lưu thay đổi cho máy {Title(machines[0].M)}"
@@ -465,7 +467,7 @@ public partial class RepairViewModel : ObservableObject
         OverText = $"⚠ Quá 3 ngày: {_records.Count(r => !r.Done && r.IsOver(today))}";
         OngoingText = $"Đang sửa: {_records.Count(r => !r.Done)}";
         var weekFrom = today.AddDays(-(((int)today.DayOfWeek + 6) % 7) - 2);
-        DoneWeekText = $"Xong từ T7 {weekFrom:dd/MM}: {_records.Count(r => r.Returned is { } x && x.Date >= weekFrom && x.Date <= today)}";
+        DoneWeekText = $"Xong từ T7 ({weekFrom:dd/MM}): {_records.Count(r => r.Returned is { } x && x.Date >= weekFrom && x.Date <= today)}";
         DoneMonthText = $"Xong tháng này: {_records.Count(r => r.Returned is { } x && x.Year == today.Year && x.Month == today.Month)}";
         SelectedRow = null;
         OnPropertyChanged(nameof(Rows)); OnPropertyChanged(nameof(OverText)); OnPropertyChanged(nameof(OngoingText)); OnPropertyChanged(nameof(DoneMonthText)); OnPropertyChanged(nameof(DoneWeekText));
@@ -506,7 +508,7 @@ public partial class RepairViewModel : ObservableObject
         var r = row.Record;
         ClearForm();
         Editing = r;
-        var m = _master.FirstOrDefault(x => MachineSystemCompare.SameMachine(x.Ids, r.Ids)) ?? new SystemMachine(r.Unit, r.Hostname, r.Ids);
+        var m = _master.FirstOrDefault(x => MachineSystemCompare.SameMachine(x.Ids, r.Ids)) ?? new SystemMachine(r.Unit, r.Hostname, r.Ids, r.Maker);
         SetUnit(r.Unit ?? "");
         AddCard(new IntakeCard(m, Title(m with { Unit = r.Unit }), IdsText(m.Ids), HistoryText(m.Ids), RemoveCard) { Reason = r.Reason });
         ReceivedDate = r.Received; Repairer = r.Repairer ?? ""; Phone = r.Phone ?? ""; Note = r.Note ?? "";

@@ -166,7 +166,7 @@ public class RepairViewModelTests : IDisposable
         RepairStore.Upsert(Repairs, Rec("fri", Kt01, Today.AddDays(-10), returned: new DateTime(2026, 11, 13)));
         RepairStore.Upsert(Repairs, Rec("sat", Me, Today.AddDays(-10), returned: new DateTime(2026, 11, 14)));
         RepairStore.Upsert(Repairs, Rec("wed", VanThu, Today.AddDays(-2), returned: Today));
-        Assert.Equal("Xong từ T7 14/11: 2", Make().DoneWeekText);
+        Assert.Equal("Xong từ T7 (14/11): 2", Make().DoneWeekText);
     }
 
     [Fact]

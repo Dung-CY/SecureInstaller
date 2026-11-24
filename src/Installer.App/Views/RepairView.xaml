@@ -442,6 +442,7 @@
                             <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="44" ElementStyle="{StaticResource WrapCell}"/>
                             <DataGridTextColumn Header="Đơn vị" Binding="{Binding Unit}" Width="85" ElementStyle="{StaticResource WrapCell}"/>
                             <DataGridTextColumn Header="Tên máy" Binding="{Binding Host}" Width="110" ElementStyle="{StaticResource WrapCell}"/>
+                            <DataGridTextColumn Header="Hãng" Binding="{Binding Record.Maker, TargetNullValue='—'}" Width="70" ElementStyle="{StaticResource WrapCell}"/>
                             <DataGridTextColumn Header="Thông tin máy (seri | MAC | ổ cứng)" Binding="{Binding IdsText}" Width="1.6*" ElementStyle="{StaticResource WrapCell}"/>
                             <DataGridTextColumn Header="Lý do" Binding="{Binding Reason}" Width="1.5*" ElementStyle="{StaticResource WrapCell}"/>
                             <DataGridTextColumn Header="Người tiếp nhận" Binding="{Binding Receiver}" Width="85" ElementStyle="{StaticResource WrapCell}"/>
