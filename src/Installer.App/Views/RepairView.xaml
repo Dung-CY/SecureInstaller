@@ -1,4 +1,4 @@
-<UserControl x:Class="Installer.App.Views.RepairView"
+﻿<UserControl x:Class="Installer.App.Views.RepairView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Language="vi-VN">
@@ -230,7 +230,8 @@
                                 Visibility="{Binding IsDropOpen, Converter={StaticResource BoolToVisibility}}">
                             <Border.Effect><DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.22"/></Border.Effect>
                             <StackPanel>
-                                <TextBlock Text="{Binding HitsHeader}" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="12,6,12,2"/>
+                                <TextBlock Text="{Binding HitsHeader}" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="12,6,12,2"
+                                           Visibility="{Binding HitsHeader, Converter={StaticResource NullToCollapsed}}"/>
                                 <ListBox x:Name="HitList" ItemsSource="{Binding Hits}" SelectedItem="{Binding Highlighted}" MaxHeight="420"
                                          BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                          PreviewMouseLeftButtonUp="HitList_PreviewMouseLeftButtonUp" AutomationProperties.Name="Máy khớp">

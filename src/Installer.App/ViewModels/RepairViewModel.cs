@@ -176,7 +176,7 @@ public partial class RepairViewModel : ObservableObject
     public ObservableCollection<MachineHit> Hits { get; } = new();
     [ObservableProperty] private MachineHit? _highlighted;
     [ObservableProperty] private bool _isDropOpen;
-    [ObservableProperty] private string _hitsHeader = "";
+    [ObservableProperty] private string? _hitsHeader = "";
 
     partial void OnSearchTextChanged(string value)
     {
@@ -211,7 +211,7 @@ public partial class RepairViewModel : ObservableObject
         else
         {
             foreach (var m in MachineIds.Search(_master, q).Where(OfIntakeUnit)) Hits.Add(Hit(m, false));
-            HitsHeader = Hits.Count > 0 ? $"{Hits.Count} máy khớp “{q}”" : $"Không có máy nào khớp “{q}”";
+            HitsHeader = Hits.Count > 0 ? null : $"Không có máy nào khớp “{q}”";
         }
         Highlighted = Hits.FirstOrDefault();
     }

@@ -36,7 +36,7 @@ public class RepairViewModelTests : IDisposable
         var vm = Make();
         vm.SearchText = "fc-9d-05";
         Assert.True(vm.IsDropOpen);
-        Assert.Equal("2 máy khớp “fc-9d-05”", vm.HitsHeader);
+        Assert.Null(vm.HitsHeader);
         var kt = vm.Hits[0];
         Assert.Equal(("KeToan · PTH-KT-01", "ADF4122", "FC-9D-05-25-A9-CB", "ASDFKJ232KJ4"), (kt.Title, kt.Serial.Value, kt.Mac.Value, kt.Disk.Value));
         Assert.Equal("✓ Đủ 3 thông số · chưa sửa", kt.Badge);
@@ -283,7 +283,7 @@ public class RepairViewModelTests : IDisposable
         vm.SearchText = "fc-9d-05";
         var hit = Assert.Single(vm.Hits);
         Assert.Equal(Kt01, hit.Machine);
-        Assert.Equal("1 máy khớp “fc-9d-05”", vm.HitsHeader);
+        Assert.Null(vm.HitsHeader);
         vm.SearchText = "FC-9D-05-77";
         Assert.Empty(vm.Hits);
         Assert.Equal("Không có máy nào khớp “FC-9D-05-77”", vm.HitsHeader);
