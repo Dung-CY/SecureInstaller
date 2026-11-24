@@ -792,7 +792,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
     }
 
     [Fact]
-    public async Task First_sighting_is_not_on_system_added_to_master_and_exported()
+    public async Task First_sighting_waits_for_approval_then_joins_the_master_and_exports()
     {
         var s = Login();
         AppendScan(s, "PTH-KT-01", "KeToan", "ADF4122", "FC:9D:05:25:A9:CB", "ASDFKJ232KJ4");
@@ -803,11 +803,40 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         await vm.LoadLogsCommand.ExecuteAsync(null);
 
         var row = Assert.Single(vm.MachineRows);
-        Assert.Equal(("PTH-KT-01", Installer.Core.Scanning.SystemStatus.NotOnSystem), (row.Hostname, row.Status));
-        Assert.Contains("ADF4122", File.ReadAllText(Path.Combine(masterDir, "du-lieu-tong.csv")));  // auto-added to master
+        Assert.Equal(("PTH-KT-01", Installer.Core.Scanning.SystemStatus.NotOnSystem, "Dell"), (row.Hostname, row.Status, row.Maker));
+        Assert.False(File.Exists(Path.Combine(masterDir, "du-lieu-tong.csv")) && File.ReadAllText(Path.Combine(masterDir, "du-lieu-tong.csv")).Contains("ADF4122"));
+        var p = Assert.Single(vm.PendingImport);                    // waits in Chờ duyệt, unit from the scan
+        Assert.Equal(("Quét", "KeToan", "Dell", true), (p.Source, p.Unit, p.Maker, p.IsOk));   // no unit list: any unit passes
 
         vm.ExportMachineReportCommand.Execute(null);
         Assert.Contains("Chưa có trong hệ thống", File.ReadAllText(saved!));
+        Assert.Contains(",Hãng,", File.ReadAllText(saved!));
+
+        vm.ApprovePendingCommand.Execute(null);
+        Assert.Equal("Đã đưa 1 máy vào Dữ liệu tổng", vm.Status);
+        var m = Assert.Single(MasterStore.Read(Path.Combine(masterDir, "du-lieu-tong.csv")));
+        Assert.Equal(("KeToan", "Dell"), (m.Unit, m.Maker));
+        Assert.Empty(vm.PendingImport);
+        Assert.Equal("0 đơn vị · 1 máy trong Dữ liệu tổng", vm.UnitCountText);
+    }
+
+    [Fact]
+    public async Task Dropped_scan_stays_hidden_until_the_machine_is_scanned_again()
+    {
+        var s = Login();
+        AppendScan(s, "PTH-KT-09", "KeToan", "ZZ1", "AA:BB:CC:DD:EE:01", "DD1");
+        var masterDir = Path.Combine(_tmp, "soft5"); Directory.CreateDirectory(masterDir);
+        var vm = new AdminViewModel(s, _logs, _fallback, () => null, () => null, _ => true, () => { }, masterDir: masterDir);
+        await vm.LoadLogsCommand.ExecuteAsync(null);
+        Assert.Single(vm.PendingImport);
+        vm.DiscardPendingCommand.Execute(null);
+        Assert.Empty(vm.PendingImport);
+        await vm.LoadLogsCommand.ExecuteAsync(null);
+        Assert.Empty(vm.PendingImport);                              // still dropped after a reload
+        await Task.Delay(20);
+        AppendScan(s, "PTH-KT-09", "KeToan", "ZZ1", "AA:BB:CC:DD:EE:01", "DD1");
+        await vm.LoadLogsCommand.ExecuteAsync(null);
+        Assert.Single(vm.PendingImport);                             // scanned again: back in the queue
     }
 
     [Fact]
@@ -947,7 +976,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
 
         vm.PendingImport[1].Unit = "thanh ba";                        // fixed in place
         Assert.Equal(("✓ ThanhBa", true), (vm.PendingImport[1].CheckText, vm.PendingImport[1].IsOk));
-        Assert.Equal("Còn 1 máy có đơn vị chưa có trong danh sách: PhongMoi", vm.PendingRemainingText);
+        Assert.Equal("Còn 1 máy đã tích chưa có đơn vị hợp lệ: PhongMoi", vm.PendingRemainingText);
         vm.AddPendingUnitsCommand.Execute(null);                      // PhongMoi is a real new unit
         Assert.Equal(new[] { "KeToan", "PhongMoi", "ThanhBa" }, vm.AllUnits);
         Assert.True(vm.ApprovePendingCommand.CanExecute(null));

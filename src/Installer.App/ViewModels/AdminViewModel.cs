@@ -709,6 +709,11 @@ public partial class AdminViewModel : ObservableObject
     [ObservableProperty] private string _machineUnitFilter = "Tất cả đơn vị";
 
     string MasterPath => Path.Combine(_masterDir!, "du-lieu-tong.csv");
+    string IgnoredPath => Path.Combine(_masterDir!, MasterStore.IgnoredFileName);
+    private List<SystemMachine> _master = new();
+    private List<PendingScan> _pendingScans = new();
+    /// <summary>Imported machines whose unit is not in the list; kept until approved or dropped.</summary>
+    private readonly List<SystemMachine> _heldImports = new();
     string RemovedPath => Path.Combine(_masterDir!, "danh-sach-bi-xoa.csv");
 
     private void BuildMachineReport()
@@ -716,10 +721,16 @@ public partial class AdminViewModel : ObservableObject
         if (_masterDir is null) return;
         var master = MasterStore.Read(MasterPath);
         var res = MachineSystemCompare.Run(master, _history);
-        // Persist the auto-updated master and log any replaced rows.
-        if (res.Removed.Count > 0 || res.Master.Count != master.Count) MasterStore.SaveMaster(MasterPath, res.Master);
+        // Persist the auto-updated master (fills, unit moves, makers) and log any replaced rows. New machines are not in it:
+        // they wait in Chờ duyệt.
+        if (res.Removed.Count > 0 || !res.Master.SequenceEqual(master)) MasterStore.SaveMaster(MasterPath, res.Master);
         MasterStore.AppendRemoved(RemovedPath, res.Removed);
         MasterCount = res.Master.Count;
+        _master = res.Master.ToList();
+        var ignored = MasterStore.ReadIgnored(IgnoredPath);
+        _pendingScans = res.New.Where(n => !MasterStore.IsIgnored(ignored, n.Machine.Ids, n.Ts)).ToList();
+        RebuildPending();
+        OnPropertyChanged(nameof(UnitRows)); OnPropertyChanged(nameof(UnitCountText));
         MachineRows = res.Report.ToList();
         UnitFilters = new[] { "Tất cả đơn vị" }.Concat(
             MachineRows.Select(r => r.Unit).OfType<string>().Where(u => u.Length > 0).Distinct().OrderBy(u => u)).ToList();
@@ -776,10 +787,9 @@ public partial class AdminViewModel : ObservableObject
                 master.Add(im); added++;
             }
             MasterStore.SaveMaster(MasterPath, master);
+            foreach (var h in held)
+                if (!_heldImports.Any(x => MachineSystemCompare.SameMachine(x.Ids, h.Ids))) _heldImports.Add(h);
             BuildMachineReport();
-            PendingImport.Clear();
-            foreach (var h in held) PendingImport.Add(new PendingMachineRow(PendingImport.Count + 1, h.Unit ?? "", h.Hostname, h.Ids, this));
-            RefreshPending();
             Status = $"Đọc {read.Count + blank} dòng: {added} máy mới vào Dữ liệu tổng"
                 + (existing > 0 ? $"; {existing} máy đã có trong Dữ liệu tổng nên giữ dữ liệu cũ" : "")
                 + (held.Count > 0 ? $"; {held.Count} máy chờ duyệt đơn vị" : "")
@@ -789,24 +799,47 @@ public partial class AdminViewModel : ObservableObject
         catch (Exception ex) { Error = ErrorText.ForUser(ex); }
     }
 
-    // ---------- Imported machines whose unit is not in the list: fixed in place, then approved ----------
+    // ---------- Chờ duyệt: machines not in Dữ liệu tổng yet (new scans + imported rows with an unknown unit) ----------
     public ObservableCollection<PendingMachineRow> PendingImport { get; } = new();
     public bool HasPending => PendingImport.Count > 0;
-    public string PendingHeader => $"⚠ Chờ duyệt: {PendingImport.Count} máy có đơn vị chưa có trong danh sách — sửa ô Đơn vị rồi duyệt";
+    public string PendingHeader => $"⚠ Chờ duyệt: {PendingImport.Count} máy chưa có trong Dữ liệu tổng — kiểm tra, sửa đơn vị rồi duyệt";
+    private List<PendingMachineRow> Ticked => PendingImport.Where(r => r.IsChecked).ToList();
     public string PendingRemainingText
     {
         get
         {
-            var bad = PendingImport.Where(r => !r.IsOk).ToList();
-            return bad.Count == 0 ? "✓ Tất cả đơn vị đã đúng danh sách"
-                : $"Còn {bad.Count} máy có đơn vị chưa có trong danh sách: {string.Join(", ", PendingUnknownUnits())}";
+            var ticked = Ticked;
+            if (ticked.Count == 0) return "Tích chọn máy cần duyệt";
+            var bad = ticked.Where(r => !r.IsOk).ToList();
+            if (bad.Count == 0) return "✓ Các máy đã tích đều có đơn vị trong danh sách";
+            var names = bad.Select(r => Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit) is { Length: > 0 } u ? u : "(trống)")
+                .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(u => u);
+            return $"Còn {bad.Count} máy đã tích chưa có đơn vị hợp lệ: {string.Join(", ", names)}";
         }
     }
-    public string ApprovePendingLabel => $"Đưa vào Dữ liệu tổng ({PendingImport.Count} máy)";
+    public string ApprovePendingLabel => $"Đưa {Ticked.Count} máy đã tích vào Dữ liệu tổng";
 
     private List<string> PendingUnknownUnits() => PendingImport.Where(r => !r.IsOk)
         .Select(r => Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit)).Where(u => u.Length > 0)
         .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(u => u).ToList();
+
+    /// <summary>New scans first, then held imports; a row the admin already edited keeps its unit and tick.</summary>
+    private void RebuildPending()
+    {
+        var old = PendingImport.ToList();
+        PendingImport.Clear();
+        void Add(SystemMachine m, string source, DateTimeOffset? ts)
+        {
+            var prev = old.FirstOrDefault(o => MachineSystemCompare.SameMachine(o.Ids, m.Ids));
+            var row = new PendingMachineRow(PendingImport.Count + 1, source, prev?.Unit ?? m.Unit ?? "", m.Hostname, m.Maker, m.Ids, ts, this);
+            if (prev != null) row.IsChecked = prev.IsChecked;
+            PendingImport.Add(row);
+        }
+        foreach (var p in _pendingScans) Add(p.Machine, "Quét", p.Ts);
+        foreach (var h in _heldImports)
+            if (!_pendingScans.Any(p => MachineSystemCompare.SameMachine(p.Machine.Ids, h.Ids))) Add(h, "Nhập file", null);
+        RefreshPending();
+    }
 
     internal void RefreshPending()
     {
@@ -814,9 +847,11 @@ public partial class AdminViewModel : ObservableObject
         OnPropertyChanged(nameof(HasPending)); OnPropertyChanged(nameof(PendingHeader));
         OnPropertyChanged(nameof(PendingRemainingText)); OnPropertyChanged(nameof(ApprovePendingLabel));
         ApprovePendingCommand.NotifyCanExecuteChanged(); AddPendingUnitsCommand.NotifyCanExecuteChanged();
+        DiscardPendingCommand.NotifyCanExecuteChanged();
     }
 
-    private bool CanApprovePending() => PendingImport.Count > 0 && PendingImport.All(r => r.IsOk);
+    private bool CanApprovePending() => Ticked is { Count: > 0 } t && t.All(r => r.IsOk);
+    private bool CanDiscardPending() => Ticked.Count > 0;
     private bool CanAddPendingUnits() => PendingImport.Any(r => !r.IsOk && Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit).Length > 0);
 
     [RelayCommand(CanExecute = nameof(CanAddPendingUnits))]
@@ -828,29 +863,36 @@ public partial class AdminViewModel : ObservableObject
         RefreshPending();
     }
 
-    [RelayCommand]
+    /// <summary>Drops the ticked rows: a scanned machine stays hidden until it is scanned again; an imported row is forgotten.</summary>
+    [RelayCommand(CanExecute = nameof(CanDiscardPending))]
     private void DiscardPending()
     {
-        var n = PendingImport.Count;
-        PendingImport.Clear();
-        RefreshPending();
-        Status = $"Đã bỏ qua {n} máy chờ duyệt";
+        if (_masterDir is null) return;
+        var ticked = Ticked;
+        if (!_confirm($"Bỏ {ticked.Count} máy khỏi danh sách chờ duyệt? Máy quét sẽ hiện lại khi được quét lần sau.")) return;
+        MasterStore.AppendIgnored(IgnoredPath, ticked.Where(r => r.Source == "Quét").Select(r => r.Ids), DateTimeOffset.Now);
+        _heldImports.RemoveAll(h => ticked.Any(r => MachineSystemCompare.SameMachine(r.Ids, h.Ids)));
+        BuildMachineReport();
+        Status = $"Đã bỏ {ticked.Count} máy khỏi danh sách chờ";
     }
 
-    /// <summary>Every row's unit is in the list: write them into Dữ liệu tổng with the list's spelling.</summary>
+    /// <summary>Every ticked row has a listed unit: write them into Dữ liệu tổng with the list's spelling.</summary>
     [RelayCommand(CanExecute = nameof(CanApprovePending))]
     private void ApprovePending()
     {
         if (_masterDir is null) return;
         Error = null; Status = null;
+        var ticked = Ticked;
         var master = MasterStore.Read(MasterPath);
         int added = 0;
-        foreach (var r in PendingImport)
+        foreach (var r in ticked)
             if (!master.Any(m => MachineSystemCompare.SameMachine(m.Ids, r.Ids)))
-            { master.Add(new SystemMachine(UnitList.Match(AllUnits, r.Unit), r.Hostname, r.Ids)); added++; }
+            {
+                var unit = UnitList.Match(AllUnits, r.Unit) ?? Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit);
+                master.Add(new SystemMachine(unit.Length > 0 ? unit : null, r.Hostname, r.Ids, r.Maker)); added++;
+            }
         MasterStore.SaveMaster(MasterPath, master);
-        PendingImport.Clear();
-        RefreshPending();
+        _heldImports.RemoveAll(h => ticked.Any(r => MachineSystemCompare.SameMachine(r.Ids, h.Ids)));
         BuildMachineReport();
         Status = $"Đã đưa {added} máy vào Dữ liệu tổng";
     }
@@ -1010,8 +1052,17 @@ public partial class AdminViewModel : ObservableObject
     public IReadOnlyList<string> AllUnits => _session.Catalog.Units ?? new List<string>();
     public IReadOnlyList<UnitRow> UnitRows => AllUnits
         .Where(u => UnitSearch.Trim().Length == 0 || u.Contains(UnitSearch.Trim(), StringComparison.OrdinalIgnoreCase))
-        .Select((u, i) => new UnitRow(i + 1, u)).ToList();
-    public string UnitCountText => $"{AllUnits.Count} đơn vị";
+        .Select((u, i) => new UnitRow(i + 1, u, _master.Count(m => string.Equals(m.Unit, u, StringComparison.OrdinalIgnoreCase)))).ToList();
+    public string UnitCountText
+    {
+        get
+        {
+            var vi = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
+            var noUnit = _master.Count(m => string.IsNullOrWhiteSpace(m.Unit));
+            return string.Format(vi, "{0:N0} đơn vị · {1:N0} máy trong Dữ liệu tổng", AllUnits.Count, _master.Count)
+                + (noUnit > 0 ? string.Format(vi, " · {0:N0} máy chưa có đơn vị", noUnit) : "");
+        }
+    }
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(UnitRows))] private string _unitSearch = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(NewUnitPreview))] private string _newUnit = "";
@@ -1079,22 +1130,32 @@ public partial class AdminViewModel : ObservableObject
     }
 }
 
-public sealed record UnitRow(int Stt, string Name);
+public sealed record UnitRow(int Stt, string Name, int Count);
 
 /// <summary>An imported machine held back because its unit is not in the list; the unit is edited in place.</summary>
 public sealed partial class PendingMachineRow : ObservableObject
 {
     private readonly AdminViewModel _owner;
-    public PendingMachineRow(int stt, string unit, string? hostname, string ids, AdminViewModel owner)
+    public PendingMachineRow(int stt, string source, string unit, string? hostname, string? maker, string ids, DateTimeOffset? scannedAt, AdminViewModel owner)
     {
-        Stt = stt; _unit = unit; Hostname = hostname; Ids = ids; _owner = owner;
+        Stt = stt; Source = source; _unit = unit; Hostname = hostname; Maker = maker; Ids = ids; _owner = owner;
+        ScannedText = scannedAt?.ToLocalTime().ToString("dd/MM HH:mm");
     }
     public int Stt { get; }
+    /// <summary>"Quét" (a new scanned machine) or "Nhập file" (an imported row whose unit is not in the list).</summary>
+    public string Source { get; }
     public string? Hostname { get; }
+    public string? Maker { get; }
     public string Ids { get; }
+    public string? ScannedText { get; }
+    [ObservableProperty] private bool _isChecked = true;
+    partial void OnIsCheckedChanged(bool value) => _owner.RefreshPending();
     [ObservableProperty] private string _unit;
     partial void OnUnitChanged(string value) => _owner.RefreshPending();
-    public bool IsOk => UnitList.Match(_owner.AllUnits, Unit) is not null;
-    public string CheckText => UnitList.Match(_owner.AllUnits, Unit) is { } u ? "✓ " + u : "⚠ chưa có";
+    /// <summary>Unit in the list; with no list at all, any non-empty unit (an empty list disables the check).</summary>
+    public bool IsOk => _owner.AllUnits.Count == 0 ? Installer.Core.Platform.ComputerName.NormalizeUnit(Unit).Length > 0
+        : UnitList.Match(_owner.AllUnits, Unit) is not null;
+    public string CheckText => !IsOk ? (Installer.Core.Platform.ComputerName.NormalizeUnit(Unit).Length == 0 ? "⚠ trống" : "⚠ chưa có")
+        : "✓ " + (UnitList.Match(_owner.AllUnits, Unit) ?? Installer.Core.Platform.ComputerName.NormalizeUnit(Unit));
     internal void Recheck() { OnPropertyChanged(nameof(IsOk)); OnPropertyChanged(nameof(CheckText)); }
 }

@@ -157,7 +157,7 @@ public sealed class AppServices
         // Every account files this machine in Dữ liệu tổng as soon as its unit is known.
         if ((_info?.Unit ?? report.Unit) is { Length: > 0 } unit)
             MasterStore.Ensure(Path.Combine(_root, MasterStore.FileName),
-                new SystemMachine(unit, report.Hardware.Hostname, MachineSystemCompare.PositionalIds(report.Hardware)));
+                new SystemMachine(unit, report.Hardware.Hostname, MachineSystemCompare.PositionalIds(report.Hardware), report.Hardware.Manufacturer));
         if (session.Catalog.SecureBoot is { Require: true } p && new SecureBootInfo().Enabled == true)
         {
             Main.NavigateTo(new SecureBootBlockViewModel(
@@ -223,7 +223,7 @@ public sealed class AppServices
     private void ShowRepair(VaultSession session, ScanReport report)
     {
         var hw = report.Hardware;
-        var me = new SystemMachine(_info?.Unit ?? report.Unit, hw.Hostname, MachineSystemCompare.PositionalIds(hw));
+        var me = new SystemMachine(_info?.Unit ?? report.Unit, hw.Hostname, MachineSystemCompare.PositionalIds(hw), hw.Manufacturer);
         Main.NavigateTo(new RepairViewModel(Path.Combine(_root, MasterStore.FileName), Path.Combine(_root, RepairStore.FileName),
             session.Username, me, () => DateTime.Today, PickSaveAs, ConfirmYesNo, () => ShowPackages(session, report),
             session.Catalog.Units));

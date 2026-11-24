@@ -49,6 +49,29 @@ public class MasterStoreTests : IDisposable
     }
 
     [Fact]
+    public void Maker_round_trips_and_old_files_without_it_still_read()
+    {
+        var path = Path.Combine(_dir, "du-lieu-tong.csv");
+        MasterStore.SaveMaster(path, new List<SystemMachine> { new("KeToan", "PC1", "SER1", "Dell") });
+        Assert.StartsWith("STT,Đơn vị,Tên máy,Hãng,Thông tin máy tính", File.ReadAllLines(path)[0].TrimStart('\uFEFF'));
+        Assert.Equal("Dell", Assert.Single(MasterStore.Read(path)).Maker);
+        File.WriteAllText(path, "STT,Đơn vị,Tên máy,Thông tin máy tính\r\n1,KeToan,PC1,SER1\r\n");
+        Assert.Equal(("SER1", null), (Assert.Single(MasterStore.Read(path)).Ids, MasterStore.Read(path)[0].Maker));
+    }
+
+    [Fact]
+    public void Ignored_machines_hide_only_scans_made_before_they_were_dropped()
+    {
+        var path = Path.Combine(_dir, MasterStore.IgnoredFileName);
+        var t = new DateTimeOffset(2026, 11, 24, 9, 0, 0, TimeSpan.Zero);
+        MasterStore.AppendIgnored(path, new[] { "SER1 | 11-22-33-44-55-66 |" }, t);
+        var ignored = MasterStore.ReadIgnored(path);
+        Assert.True(MasterStore.IsIgnored(ignored, "SER1", t.AddHours(-1)));
+        Assert.False(MasterStore.IsIgnored(ignored, "SER1", t.AddHours(1)));   // scanned again afterwards: back in the queue
+        Assert.False(MasterStore.IsIgnored(ignored, "SER9", t.AddHours(-1)));
+    }
+
+    [Fact]
     public void Removed_log_appends_with_header_once()
     {
         var path = Path.Combine(_dir, "danh-sach-bi-xoa.csv");
@@ -62,16 +85,16 @@ public class MasterStoreTests : IDisposable
     }
 
     [Fact]
-    public void Ensure_adds_an_unknown_machine_fills_a_missing_unit_and_leaves_a_filed_one()
+    public void Ensure_never_adds_an_unknown_machine_but_fills_a_missing_unit_and_maker_and_leaves_a_filed_one()
     {
         var path = Path.Combine(_dir, "du-lieu-tong.csv");
-        MasterStore.SaveMaster(path, new List<SystemMachine> { new(null, null, "SER1 | 11-22-33-44-55-66 | DISK1"), new("KeToan", "PC2", "SER2 | |") });
-        Assert.True(MasterStore.Ensure(path, new("VanThu", "PC1", "SER1 | 11:22:33:44:55:66 | DISK1")));   // row had no unit
-        Assert.True(MasterStore.Ensure(path, new("VanThu", "PC3", "SER3 | |")));                          // unknown -> added
-        Assert.False(MasterStore.Ensure(path, new("VanThu", "PC2", "SER2 | |")));                         // already filed under KeToan
+        MasterStore.SaveMaster(path, new List<SystemMachine> { new(null, null, "SER1 | 11-22-33-44-55-66 | DISK1"), new("KeToan", "PC2", "SER2 | |", "HP") });
+        Assert.True(MasterStore.Ensure(path, new("VanThu", "PC1", "SER1 | 11:22:33:44:55:66 | DISK1", "Dell")));   // row had no unit
+        Assert.False(MasterStore.Ensure(path, new("VanThu", "PC3", "SER3 | |")));                         // unknown -> waits for approval
+        Assert.False(MasterStore.Ensure(path, new("VanThu", "PC2", "SER2 | |", "Lenovo")));               // filed under KeToan, maker kept
         Assert.False(MasterStore.Ensure(path, new("", "PC4", "SER4 | |")));                               // no unit -> nothing
         var all = MasterStore.Read(path);
-        Assert.Equal(new[] { ("VanThu", "PC1"), ("KeToan", "PC2"), ("VanThu", "PC3") }, all.Select(m => (m.Unit!, m.Hostname!)));
+        Assert.Equal(new[] { ("VanThu", "PC1", "Dell"), ("KeToan", "PC2", "HP") }, all.Select(m => (m.Unit!, m.Hostname!, m.Maker!)));
 
         // PC2 was filed with its serial only: a login that knows all 3 ids fills them in, keeping its unit.
         Assert.True(MasterStore.Ensure(path, new("VanThu", "PC2-NEW", "SER2 | AA-BB-CC-DD-EE-FF | DISK2")));

@@ -81,16 +81,31 @@ public class MachineSystemCompareTests
     }
 
     [Fact]
-    public void Unknown_machine_is_added_to_the_master()
+    public void Unknown_machine_waits_for_approval_instead_of_joining_the_master()
     {
         var master = new List<SystemMachine>();
-        var hist = new List<ScanHistoryItem> { Scan("PTH-KH-04", "KhoQuy", "ZZ9981K2", "9C:7B:EF:10:22:80", "WD-WCC4E1AH", T) };
+        var hist = new List<ScanHistoryItem>
+        {
+            Scan("PTH-KH-04", "KhoQuy", "ZZ9981K2", "9C:7B:EF:10:22:80", "WD-WCC4E1AH", T),
+            Scan("PTH-VT-03", "VanThu", null, "50:EB:71:22:0C:9A", null, T.AddMinutes(-5)),   // incomplete and unknown: waits too
+        };
 
         var r = MachineSystemCompare.Run(master, hist);
 
-        Assert.Equal(SystemStatus.NotOnSystem, r.Report[0].Status);
-        var added = Assert.Single(r.Master);
-        Assert.Equal(("KhoQuy", "PTH-KH-04"), (added.Unit, added.Hostname));
+        Assert.Equal(new[] { SystemStatus.NotOnSystem, SystemStatus.IncompleteInfo }, r.Report.Select(x => x.Status));
+        Assert.Empty(r.Master);
+        Assert.Equal(new[] { ("KhoQuy", "PTH-KH-04", "Dell", T), ("VanThu", "PTH-VT-03", "Dell", T.AddMinutes(-5)) },
+            r.New.Select(n => (n.Machine.Unit!, n.Machine.Hostname!, n.Machine.Maker!, n.Ts)));
+        Assert.Empty(r.Removed);
+    }
+
+    [Fact]
+    public void A_scan_gives_its_maker_to_a_master_row_without_one()
+    {
+        var master = new List<SystemMachine> { M("KeToan", null, "ADF4122 | FC-9D-05-25-A9-CB | ASDFKJ232KJ4") };
+        var hist = new List<ScanHistoryItem> { Scan("PTH-KT-01", "KeToan", "ADF4122", "FC:9D:05:25:A9:CB", "ASDFKJ232KJ4", T) };
+        var r = MachineSystemCompare.Run(master, hist);
+        Assert.Equal(("Dell", "Dell"), (Assert.Single(r.Master).Maker, r.Report[0].Maker));
         Assert.Empty(r.Removed);
     }
 
@@ -98,7 +113,7 @@ public class MachineSystemCompareTests
     public void Re_running_an_incomplete_machine_does_not_churn_the_master()
     {
         var hist = new List<ScanHistoryItem> { Scan("PTH-VT-03", "VanThu", null, "50:EB:71:22:0C:9A", null, T) };
-        var first = MachineSystemCompare.Run(new List<SystemMachine>(), hist);   // adds it (incomplete, no match)
+        var first = MachineSystemCompare.Run(new List<SystemMachine> { M("VanThu", null, "50-EB-71-22-0C-9A") }, hist);
         var second = MachineSystemCompare.Run(first.Master, hist);               // same scan again
 
         Assert.Equal(SystemStatus.IncompleteInfo, second.Report[0].Status);
@@ -125,6 +140,6 @@ public class MachineSystemCompareTests
         var r = MachineSystemCompare.Run(new List<SystemMachine>(), hist);
 
         Assert.Equal("NEW-NAME", Assert.Single(r.Report).Hostname);
-        Assert.Equal("NEW-NAME", Assert.Single(r.Master).Hostname);
+        Assert.Equal("NEW-NAME", Assert.Single(r.New).Machine.Hostname);
     }
 }

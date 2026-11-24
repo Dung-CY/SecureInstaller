@@ -4,15 +4,20 @@ namespace Installer.Core.Scanning;
 public enum SystemStatus { OnSystem, IncompleteInfo, NotOnSystem }
 
 /// <summary>One machine in "Dữ liệu tổng" (the master system list). Ids holds the 3 identifiers in one cell.</summary>
-public sealed record SystemMachine(string? Unit, string? Hostname, string Ids);
+public sealed record SystemMachine(string? Unit, string? Hostname, string Ids, string? Maker = null);
+
+/// <summary>A scanned machine not yet in Dữ liệu tổng: it waits for the admin's approval.</summary>
+public sealed record PendingScan(SystemMachine Machine, DateTimeOffset Ts);
 
 /// <summary>One comparison row: a scanned machine checked against the master list.</summary>
-public sealed record CompareRow(int Stt, string? Unit, string? Hostname, string ScannedIds, string? SystemIds, SystemStatus Status, string? Note);
+public sealed record CompareRow(int Stt, string? Unit, string? Hostname, string ScannedIds, string? SystemIds, SystemStatus Status, string? Note,
+    string? Maker = null);
 
 /// <summary>
 /// Compares each scanned machine (from the scan history) against "Dữ liệu tổng" (the master list) and updates the master:
 /// matched+complete → kept (skipped); machine missing one of the 3 ids → its matched row is replaced by the new scan
-/// (the old row is returned in <see cref="Result.Removed"/>); not matched → added. Machines are keyed only by the 3
+/// (the old row is returned in <see cref="Result.Removed"/>); not matched → returned in <see cref="Result.New"/> to wait for
+/// the admin's approval (never added here). Machines are keyed only by the 3
 /// identifiers (BIOS serial / physical MAC / disk serial); a different unit is recorded as a note, never as a new machine.
 /// </summary>
 public static class MachineSystemCompare
@@ -80,12 +85,14 @@ public static class MachineSystemCompare
         _ => "Chưa có trong hệ thống",
     };
 
-    public sealed record Result(IReadOnlyList<CompareRow> Report, IReadOnlyList<SystemMachine> Master, IReadOnlyList<SystemMachine> Removed);
+    public sealed record Result(IReadOnlyList<CompareRow> Report, IReadOnlyList<SystemMachine> Master, IReadOnlyList<SystemMachine> Removed,
+        IReadOnlyList<PendingScan> New);
 
     public static Result Run(IReadOnlyList<SystemMachine> master, IReadOnlyList<ScanHistoryItem> history)
     {
         var working = (master ?? new List<SystemMachine>()).ToList();
         var removed = new List<SystemMachine>();
+        var fresh = new List<PendingScan>();
         var report = new List<CompareRow>();
         var seen = new HashSet<string>(StringComparer.Ordinal);   // tokens of machines already processed
         int stt = 0;
@@ -113,7 +120,15 @@ public static class MachineSystemCompare
                                 : match != null ? SystemStatus.OnSystem
                                 : SystemStatus.NotOnSystem;
 
-            var entry = new SystemMachine(unit, h.Hostname, PositionalIds(hw));
+            var maker = string.IsNullOrWhiteSpace(hw.Manufacturer) ? null : hw.Manufacturer.Trim();
+            var entry = new SystemMachine(unit, h.Hostname, PositionalIds(hw), maker ?? match?.Maker);
+            if (match == null)
+            {
+                // Not in Dữ liệu tổng yet, complete or not: the admin approves it first.
+                fresh.Add(new PendingScan(entry, h.Ts));
+                report.Add(new CompareRow(++stt, unit, h.Hostname, scannedIds, null, status, null, maker));
+                continue;
+            }
             switch (status)
             {
                 case SystemStatus.OnSystem:
@@ -122,21 +137,18 @@ public static class MachineSystemCompare
                         // The master row (e.g. imported with only a serial) has less than this full scan: take the scan.
                         removed.Add(working[mi]);
                         working[mi] = new SystemMachine(string.IsNullOrWhiteSpace(unit) ? working[mi].Unit : unit,
-                            h.Hostname ?? working[mi].Hostname, entry.Ids);
+                            h.Hostname ?? working[mi].Hostname, entry.Ids, entry.Maker);
                         note = note == null ? "Bổ sung thông tin từ lần quét" : note + "; bổ sung thông tin từ lần quét";
                     }
                     else if (moved) { removed.Add(working[mi]); working[mi] = working[mi] with { Unit = unit }; }   // else leave it
+                    if (maker != null && string.IsNullOrWhiteSpace(working[mi].Maker)) working[mi] = working[mi] with { Maker = maker };
                     break;
                 case SystemStatus.IncompleteInfo:
-                    if (mi < 0) working.Add(entry);
-                    else if (working[mi] != entry) { removed.Add(working[mi]); working[mi] = entry; } // replace old with the new scan (skip if identical)
-                    break;
-                case SystemStatus.NotOnSystem:
-                    working.Add(entry);
+                    if (working[mi] != entry) { removed.Add(working[mi]); working[mi] = entry; } // replace old with the new scan (skip if identical)
                     break;
             }
-            report.Add(new CompareRow(++stt, unit, h.Hostname, scannedIds, match?.Ids, status, note));
+            report.Add(new CompareRow(++stt, unit, h.Hostname, scannedIds, match?.Ids, status, note, working[mi].Maker));
         }
-        return new Result(report, working, removed);
+        return new Result(report, working, removed, fresh);
     }
 }
