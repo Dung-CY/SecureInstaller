@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using Installer.Core.Install;
 using Installer.Core.Model;
 
@@ -21,6 +21,18 @@ public class ScriptRunnerTests : IDisposable
     static Task<InstallOutcome> Run(string path, int timeoutSec = 60, CancellationToken ct = default) =>
         new ScriptRunner().RunAsync(new InstallRequest(InstallerType.Script, path, "", null, TimeSpan.FromSeconds(timeoutSec)),
             new Progress<InstallProgress>(), ct);
+
+    [Fact]
+    public async Task A_bom_less_utf8_powershell_script_keeps_vietnamese_text()
+    {
+        var p = Path.Combine(_tmp, "ten.ps1");
+        File.WriteAllText(p, "New-Item -ItemType File -Path (Join-Path $PSScriptRoot 'Phần mềm Kế toán.txt') | Out-Null\r\nexit 0\r\n",
+            new UTF8Encoding(false));                       // older packages stored their scripts without a BOM
+        var r = await Run(p);
+        Assert.Equal(InstallStatus.Success, r.Status);
+        Assert.True(File.Exists(Path.Combine(_tmp, "Phần mềm Kế toán.txt")));
+        Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, File.ReadAllBytes(p)[..3]);   // given a BOM: on a non-UTF-8 Windows PowerShell 5.1 reads ANSI
+    }
 
     [Fact]
     public async Task Cmd_exit_0_is_success()

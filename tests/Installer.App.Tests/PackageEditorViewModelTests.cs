@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using Installer.App.ViewModels;
 using Installer.Core.Model;
 using Installer.Core.Vault;
@@ -442,6 +442,19 @@ public class PackageEditorViewModelTests
         vm.PostScript.Text = text;
         vm.SaveCommand.Execute(null);
         Assert.EndsWith("sau-cai" + ext, _saved!.PostScriptPath);
+    }
+
+    [Fact]
+    public void A_powershell_script_is_written_with_a_bom_so_windows_powershell_reads_vietnamese()
+    {
+        var vm = Make();
+        _nextFile = @"D:\setup.exe"; vm.PickInstallerCommand.Execute(null);
+        vm.Name = "App"; vm.Id = "app"; vm.Version = "1.0"; vm.ScriptTimeoutText = "600";
+        vm.PostScript.Text = "$newName = \"Phần mềm Kế toán\"\r\nWrite-Output $newName";
+        vm.SaveCommand.Execute(null);
+        var bytes = File.ReadAllBytes(_saved!.PostScriptPath!);
+        Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, bytes[..3]);   // PowerShell 5.1 reads a BOM-less file as ANSI
+        Assert.Contains("Phần mềm Kế toán", File.ReadAllText(_saved.PostScriptPath!));
     }
 
     [Fact]

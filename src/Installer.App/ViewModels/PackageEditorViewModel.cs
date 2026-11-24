@@ -122,7 +122,8 @@ public sealed partial class ScriptBox : ObservableObject
         var dir = Path.Combine(Path.GetTempPath(), "SI_script_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, BaseName + (Ext ?? (PackageEditorViewModel.LooksLikePowerShell(Text) ? ".ps1" : ".cmd")));
-        File.WriteAllText(path, Text);   // WPF multiline text already uses CRLF
+        // WPF multiline text already uses CRLF. Windows PowerShell 5.1 reads a BOM-less .ps1 as ANSI and garbles Vietnamese.
+        File.WriteAllText(path, Text, new System.Text.UTF8Encoding(path.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase)));
         return path;
     }
 }

@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 
@@ -18,6 +18,7 @@ public sealed class ScriptRunner : IInstallerRunner
         var sys = Environment.GetFolderPath(Environment.SpecialFolder.System);
         var ps = string.Equals(Path.GetExtension(script), ".ps1", StringComparison.OrdinalIgnoreCase);
         var enc = OemEncoding();
+        if (ps) AddBomIfUtf8(script);
         var psi = new ProcessStartInfo(ps ? Path.Combine(sys, "WindowsPowerShell", "v1.0", "powershell.exe") : Path.Combine(sys, "cmd.exe"))
         {
             Arguments = ps ? $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{script}\"" : $"/d /c \"\"{script}\"\"",
@@ -75,6 +76,23 @@ public sealed class ScriptRunner : IInstallerRunner
                 ? new InstallOutcome(InstallStatus.Success, 0, "Cài đặt thành công", outText)
                 : new InstallOutcome(InstallStatus.Failed, code, $"Lỗi cài đặt (mã {code})", outText);
         }
+    }
+
+    /// <summary>
+    /// Windows PowerShell 5.1 reads a BOM-less .ps1 in the ANSI code page, garbling Vietnamese names; scripts stored
+    /// before the editor wrote a BOM are fixed here (the file sits in a throwaway workspace). Never throws.
+    /// </summary>
+    static void AddBomIfUtf8(string path)
+    {
+        try
+        {
+            var b = File.ReadAllBytes(path);
+            if (b.Length >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF) return;
+            if (b.All(x => x < 0x80)) return;
+            var text = new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(b);   // not UTF-8 → leave it alone
+            File.WriteAllText(path, text, new UTF8Encoding(true));
+        }
+        catch (Exception) { }
     }
 
     static async Task Pump(StreamReader r, Action<string?> add)
