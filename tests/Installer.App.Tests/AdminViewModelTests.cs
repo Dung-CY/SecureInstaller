@@ -965,7 +965,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
     }
 
     [Fact]
-    public void Machine_import_skips_blank_rows_keeps_the_fuller_duplicate_and_reports_every_count()
+    public async Task Machine_import_skips_blank_rows_keeps_the_fuller_duplicate_and_reports_every_count()
     {
         var s = Login();
         var masterDir = Path.Combine(_tmp, "soft4"); Directory.CreateDirectory(masterDir);
@@ -980,6 +980,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
             "KeToan,OLD1",                                   // already in Dữ liệu tổng
             "KeToan,BBB2") + "\r\n", new UTF8Encoding(true));
         var vm = new AdminViewModel(s, _logs, _fallback, () => null, () => null, _ => true, () => { }, pickFile: () => csv, masterDir: masterDir);
+        await vm.InitialLoad;   // the background history load rebuilds the queue: let it finish first
         vm.ImportMachineListCommand.Execute(null);
 
         Assert.Equal(new[] { "OLD1 | |", "AAA1 | 10-20-30-40-50-60 | D1", "BBB2" }, MasterStore.Read(masterPath).Select(m => m.Ids));
@@ -988,7 +989,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
     }
 
     [Fact]
-    public void Machine_import_holds_unknown_units_for_review_and_approves_once_every_unit_is_listed()
+    public async Task Machine_import_holds_unknown_units_for_review_and_approves_once_every_unit_is_listed()
     {
         var s = Login();
         new VaultAdmin(s).UpdateUnits(new List<string> { "KeToan", "ThanhBa" });
@@ -998,6 +999,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         File.WriteAllText(csv, "Đơn vị,Thông tin máy tính\r\nketoan,AAA1 | 10-20-30-40-50-60 | D1\r\nPhòng mới,BBB2\r\nThanh Baa,CCC3\r\n",
             new UTF8Encoding(true));
         var vm = new AdminViewModel(s, _logs, _fallback, () => null, () => null, _ => true, () => { }, pickFile: () => csv, masterDir: masterDir);
+        await vm.InitialLoad;   // the background history load rebuilds the queue: let it finish first
         vm.ImportMachineListCommand.Execute(null);
 
         Assert.Equal(new[] { "KeToan" }, MasterStore.Read(masterPath).Select(m => m.Unit));   // listed unit (normalised) goes straight in
