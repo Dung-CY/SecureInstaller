@@ -1007,6 +1007,13 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         Assert.Equal(new[] { "⚠ chưa có", "⚠ chưa có" }, vm.PendingImport.Select(r => r.CheckText));
         Assert.False(vm.ApprovePendingCommand.CanExecute(null));
 
+        Assert.True(vm.AllPendingChecked);                            // rows start ticked
+        vm.AllPendingChecked = false;
+        Assert.Equal(("Tích chọn máy cần duyệt", false), (vm.PendingRemainingText, vm.PendingImport.Any(r => r.IsChecked)));
+        vm.PendingImport[0].IsChecked = true;
+        Assert.Null(vm.AllPendingChecked);                            // some ticked
+        vm.AllPendingChecked = true;
+        Assert.True(vm.PendingImport.All(r => r.IsChecked));
         vm.PendingImport[1].Unit = "thanh ba";                        // fixed in place
         Assert.Equal(("✓ ThanhBa", true), (vm.PendingImport[1].CheckText, vm.PendingImport[1].IsOk));
         Assert.Equal("Còn 1 máy đã tích chưa có đơn vị hợp lệ: PhongMoi", vm.PendingRemainingText);

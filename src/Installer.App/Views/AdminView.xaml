@@ -2,8 +2,11 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:Installer.App.ViewModels"
-             xmlns:scan="clr-namespace:Installer.Core.Scanning;assembly=Installer.Core">
+             xmlns:scan="clr-namespace:Installer.Core.Scanning;assembly=Installer.Core"
+             xmlns:conv="clr-namespace:Installer.App.Converters">
     <UserControl.Resources>
+        <!-- The Chờ duyệt grid starts collapsed, so its select-all header binds through this instead of RelativeSource -->
+        <conv:BindingProxy x:Key="VmProxy" Data="{Binding}"/>
         <!-- Shown while logs are decrypted on the worker thread -->
         <Style x:Key="LoadingHint" TargetType="TextBlock" BasedOn="{StaticResource Muted}">
             <Setter Property="VerticalAlignment" Value="Center"/>
@@ -633,7 +636,11 @@
                             <DataGrid ItemsSource="{Binding PendingImport}" MaxHeight="260" RowHeight="40" AutoGenerateColumns="False"
                                       CanUserAddRows="False" CanUserDeleteRows="False" AutomationProperties.Name="Máy chờ duyệt">
                                 <DataGrid.Columns>
-                                    <DataGridTemplateColumn Header="" Width="36">
+                                    <DataGridTemplateColumn Width="36">
+                                        <DataGridTemplateColumn.Header>
+                                            <CheckBox IsThreeState="True" ToolTip="Chọn tất cả" AutomationProperties.Name="Chọn tất cả máy chờ duyệt"
+                                                      IsChecked="{Binding Data.AllPendingChecked, Source={StaticResource VmProxy}}"/>
+                                        </DataGridTemplateColumn.Header>
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <CheckBox IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center"

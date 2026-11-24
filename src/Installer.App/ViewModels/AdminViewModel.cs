@@ -802,6 +802,19 @@ public partial class AdminViewModel : ObservableObject
     public bool HasPending => PendingImport.Count > 0;
     public string PendingHeader => $"⚠ Chờ duyệt: {PendingImport.Count} máy (máy mới hoặc chuyển đơn vị) — kiểm tra, sửa đơn vị rồi duyệt";
     private List<PendingMachineRow> Ticked => PendingImport.Where(r => r.IsChecked).ToList();
+    private bool _bulkTick;
+    /// <summary>Header box of Chờ duyệt: ticks or clears every row (null = some ticked).</summary>
+    public bool? AllPendingChecked
+    {
+        get => PendingImport.Count == 0 || PendingImport.All(r => !r.IsChecked) ? false : PendingImport.All(r => r.IsChecked) ? true : null;
+        set
+        {
+            _bulkTick = true;
+            foreach (var r in PendingImport) r.IsChecked = value == true;
+            _bulkTick = false;
+            RefreshPending();
+        }
+    }
     public string PendingRemainingText
     {
         get
@@ -845,6 +858,8 @@ public partial class AdminViewModel : ObservableObject
 
     internal void RefreshPending()
     {
+        if (_bulkTick) return;
+        OnPropertyChanged(nameof(AllPendingChecked));
         foreach (var r in PendingImport) r.Recheck();
         OnPropertyChanged(nameof(HasPending)); OnPropertyChanged(nameof(PendingHeader));
         OnPropertyChanged(nameof(PendingRemainingText)); OnPropertyChanged(nameof(ApprovePendingLabel));
