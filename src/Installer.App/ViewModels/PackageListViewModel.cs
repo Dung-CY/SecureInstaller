@@ -75,6 +75,9 @@ public partial class PackageListViewModel : ObservableObject
     [ObservableProperty] private bool _filterOlder;
     [ObservableProperty] private bool _filterInstalled;
     private bool _syncingFilter;
+    /// <summary>Name search on the list; case and Vietnamese marks do not matter ("phan mem" finds "Phần mềm").</summary>
+    [ObservableProperty] private string _searchText = "";
+    partial void OnSearchTextChanged(string value) => ApplyFilter();
 
     public int CountAll => Rows.Count;
     public int CountNotInstalled => Rows.Count(r => Group(r) == 0);
@@ -102,12 +105,16 @@ public partial class PackageListViewModel : ObservableObject
 
     private void ApplyFilter()
     {
-        bool Shown(PackageRowViewModel r) => FilterAll || Group(r) switch
+        var q = (SearchText ?? "").Trim();
+        bool Found(PackageRowViewModel r) => q.Length == 0 || System.Globalization.CultureInfo.InvariantCulture.CompareInfo
+            .IndexOf(r.Name.Replace('đ', 'd').Replace('Đ', 'D'), q.Replace('đ', 'd').Replace('Đ', 'D'),
+                System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0;
+        bool Shown(PackageRowViewModel r) => Found(r) && (FilterAll || Group(r) switch
         {
             0 => FilterNotInstalled,
             1 => FilterOlder,
             _ => FilterInstalled,
-        };
+        });
         // OrderBy is stable, so the name/version order of Rows is kept inside each group.
         var list = Rows.Where(Shown).OrderBy(r => Group(r) <= 1 ? 0 : 1).ToList();
         VisibleRows.Clear();

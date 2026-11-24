@@ -373,6 +373,33 @@ public class UninstallServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Zip_uninstall_runs_its_uninstall_script_first_then_deletes_the_folder()
+    {
+        var src = Path.Combine(_tmp, "src"); var vault = Path.Combine(_tmp, "vault-root"); var ran = Path.Combine(_tmp, "ran.txt");
+        var target = Path.Combine(_tmp, "Dự án 1", "UniKey");
+        Directory.CreateDirectory(Path.Combine(src, "installer")); Directory.CreateDirectory(Path.Combine(src, "scripts"));
+        using (var z = System.IO.Compression.ZipFile.Open(Path.Combine(src, "installer", "app.zip"), System.IO.Compression.ZipArchiveMode.Create))
+            using (var w = new StreamWriter(z.CreateEntry("UniKeyNT.exe").Open())) w.Write("x");
+        // The script still sees the folder: it runs before the delete.
+        File.WriteAllText(Path.Combine(src, "scripts", "un.cmd"), $"@if exist \"{target}\" echo done> \"{ran}\"" + "\r\n@exit /b 0");
+        File.WriteAllText(Path.Combine(src, "manifest.json"), System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string>
+            { ["id"] = "p1", ["name"] = "UniKey", ["version"] = "1.0", ["installer_type"] = "zip", ["installer_file"] = "app.zip",
+              ["target_dir"] = target, ["uninstall_script"] = "un.cmd" }));
+        var pkg = Installer.Core.Vault.PackageBuilder.Build(src, vault);
+        Directory.CreateDirectory(target);
+
+        var reg = new FakeRegistry();
+        reg.AddKey(RegistryHive.LocalMachine, RegistryView.Registry64, MarkerKey, new() { ["Version"] = "1.0" });
+        var svc = new UninstallService(new BlobRepo(vault), new InstallMarker(reg, reg), _ => new FakeRunner(),
+            workspaceFactory: () => TempWorkspace.Create(Path.Combine(Path.GetTempPath(), "SItest_ws", "work")));
+        var o = await svc.UninstallAsync(pkg, None, "u", Hw, NoProgress, CancellationToken.None);
+
+        Assert.Equal(InstallStatus.Success, o.Status);
+        Assert.True(File.Exists(ran));
+        Assert.False(Directory.Exists(target));
+    }
+
+    [Fact]
     public async Task Zip_uninstall_deletes_the_recorded_folder_not_an_edited_target_dir()
     {
         var (svc, _, _, reg) = Make();

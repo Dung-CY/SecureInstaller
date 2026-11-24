@@ -556,6 +556,22 @@ public class PackageListViewModelTests
     }
 
     [Fact]
+    public void Search_by_name_ignores_case_and_vietnamese_marks_and_combines_with_the_state_filter()
+    {
+        var vm = Harness.Create(Cat(Pkg("UniKey", "1.0"), Pkg("Phần mềm kế toán", "1.0"), Pkg("RustDesk", "1.0")), Report(),
+            x => x.Installed = p => p.Name == "RustDesk" ? "1.0" : null).Vm;
+        vm.SearchText = "unikey";
+        Assert.Equal(new[] { "UniKey" }, vm.VisibleRows.Select(r => r.Name));
+        vm.SearchText = "phan mem";
+        Assert.Equal(new[] { "Phần mềm kế toán" }, vm.VisibleRows.Select(r => r.Name));
+        vm.SearchText = "e";
+        vm.FilterInstalled = true;
+        Assert.Equal(new[] { "RustDesk" }, vm.VisibleRows.Select(r => r.Name));
+        vm.FilterAll = true; vm.SearchText = "  ";
+        Assert.Equal(3, vm.VisibleRows.Count);
+    }
+
+    [Fact]
     public void Select_all_ticks_only_rows_the_filter_shows()
     {
         var vm = FilterHarness().Vm;

@@ -50,6 +50,8 @@ public static class DataCopier
         var target = Path.GetFullPath(Environment.ExpandEnvironmentVariables(d.TargetDir));
         var root = Path.TrimEndingDirectorySeparator(target) + Path.DirectorySeparatorChar;
         var src = Path.TrimEndingDirectorySeparator(Path.GetFullPath(sourceDir)) + Path.DirectorySeparatorChar;
+        if (!Directory.Exists(src))
+            throw new InvalidDataException($"Không thấy thư mục dữ liệu {Path.TrimEndingDirectorySeparator(src)} (tên thư mục phải là mã phần mềm)");
         string Fill(string s) => s.Replace("{DonVi}", unit ?? "", StringComparison.OrdinalIgnoreCase);
         var copied = 0;
         var missing = new List<string>();
@@ -75,7 +77,16 @@ public static class DataCopier
             if (!File.Exists(file) || (File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) { missing.Add(from); continue; }
             SafePath.EnsureNoReparseAncestors(dest);
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-            File.Copy(file, dest, overwrite: true);
+            try
+            {
+                // A read-only file of the same name (common for shipped config) would refuse the overwrite.
+                if (File.Exists(dest)) File.SetAttributes(dest, File.GetAttributes(dest) & ~FileAttributes.ReadOnly);
+                File.Copy(file, dest, overwrite: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new InvalidDataException($"Không ghi được {dest} (file đang mở hoặc bị khóa — tắt phần mềm rồi cài lại): {ex.Message}", ex);
+            }
             copied++;
         }
         return new DataCopyResult(copied, missing);

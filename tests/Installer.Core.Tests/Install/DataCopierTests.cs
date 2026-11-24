@@ -69,11 +69,6 @@ public class DataCopierTests : IDisposable
         Assert.False(Directory.Exists(Target));
     }
 
-    [Fact]
-    public void Missing_data_folder_reports_every_file() =>
-        Assert.Equal(new[] { "LamThao" },
-            DataCopier.Copy(Path.Combine(_root, "khong-co"), new DataCopy(Target, new() { "{DonVi}.docconf => app.docconf" }), "LamThao").Missing);
-
     [Theory]
     [InlineData("a.txt => ../thoat.txt")]
     [InlineData("a.txt => C:\\Windows\\x.txt")]
@@ -92,5 +87,26 @@ public class DataCopierTests : IDisposable
         var src = Src("a.txt");
         Assert.Throws<InvalidDataException>(() => DataCopier.Copy(src, new DataCopy(Target, new() { "a.txt => {DonVi}/a.txt" }), ".."));
         Assert.False(File.Exists(Path.Combine(_root, "Cài đặt", "a.txt")));
+    }
+
+    [Fact]
+    public void Overwrites_a_read_only_file_of_the_same_name_already_in_the_target()
+    {
+        var src = Src("LamThao.cfg");
+        Directory.CreateDirectory(Target);
+        var old = Path.Combine(Target, "config.ini");
+        File.WriteAllText(old, "mac dinh");
+        File.SetAttributes(old, FileAttributes.ReadOnly);
+
+        Assert.Equal(1, DataCopier.Copy(src, new DataCopy(Target, new() { "{DonVi} => config.ini" }), "LamThao").Copied);
+        Assert.Equal("LamThao.cfg", File.ReadAllText(old));
+    }
+
+    [Fact]
+    public void A_missing_data_folder_is_reported_by_its_path()
+    {
+        var missing = Path.Combine(_root, "DuLieu", "chua-tao");
+        var ex = Assert.Throws<InvalidDataException>(() => DataCopier.Copy(missing, new DataCopy(Target, new() { "{DonVi} => a" }), "LamThao"));
+        Assert.Contains(missing, ex.Message);
     }
 }
