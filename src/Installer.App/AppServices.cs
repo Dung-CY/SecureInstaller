@@ -105,7 +105,8 @@ public sealed class AppServices
                 if (cached == null) { Scan(session, cache); return; }
                 // Same machine already scanned: reuse it; only a different unit is worth a new history line.
                 var report = cached with { Unit = info.Unit };
-                if (cached.Unit != info.Unit) { LogScan(session, report); cache.Save(report); }
+                // A different unit or a rename just made is worth a new history line (the admin compares the newest scan).
+                if (cached.Unit != info.Unit || Named(report).Hardware.Hostname != report.Hardware.Hostname) { LogScan(session, report); cache.Save(report); }
                 EnterInstall(session, report);
             },
             bitLocker is { } b ? () => b : null,
@@ -160,7 +161,7 @@ public sealed class AppServices
             List<SystemMachine> master;
             try { master = MasterDb.For(session).Read(); } catch (Exception) { master = new(); }
             MasterStore.ProposeFromLogin(master, Path.Combine(_root, MasterStore.PendingFileName),
-                new SystemMachine(unit, report.Hardware.Hostname, MachineSystemCompare.PositionalIds(report.Hardware), MachineSystemCompare.Maker(report.Hardware.Manufacturer)));
+                new SystemMachine(unit, Named(report).Hardware.Hostname, MachineSystemCompare.PositionalIds(report.Hardware), MachineSystemCompare.Maker(report.Hardware.Manufacturer)));
         }
         if (session.Catalog.SecureBoot is { Require: true } p && new SecureBootInfo().Enabled == true)
         {
@@ -226,7 +227,7 @@ public sealed class AppServices
     /// <summary>Sổ sửa chữa máy: files next to the exe (central when run from the server share); this machine is offered first.</summary>
     private void ShowRepair(VaultSession session, ScanReport report)
     {
-        var hw = report.Hardware;
+        var hw = Named(report).Hardware;
         var me = new SystemMachine(_info?.Unit ?? report.Unit, hw.Hostname, MachineSystemCompare.PositionalIds(hw), MachineSystemCompare.Maker(hw.Manufacturer));
         Main.NavigateTo(new RepairViewModel(Path.Combine(_root, MasterStore.FileName), Path.Combine(_root, RepairStore.FileName),
             session.Username, me, () => DateTime.Today, PickSaveAs, ConfirmYesNo, () => ShowPackages(session, report),
@@ -277,8 +278,17 @@ public sealed class AppServices
     private static bool ConfirmYesNo(string msg) =>
         MessageBox.Show(msg, "Xác nhận", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
 
+    /// <summary>
+    /// The report under the name the machine will have after the pending rename (done on the setup screen, effective
+    /// after a restart), else its current name: Dữ liệu tổng and the scan history keep the new name.
+    /// The scan cache keeps the real name (it is matched against the current name).
+    /// </summary>
+    private static ScanReport Named(ScanReport r) =>
+        ComputerName.PendingName() is { Length: > 0 } n ? r with { Hardware = r.Hardware with { Hostname = n } } : r;
+
     private void LogScan(VaultSession session, ScanReport r)
     {
+        r = Named(r);
         _repo?.WriteLog(new LogEntry(DateTimeOffset.Now, session.Username, r.Hardware.Hostname, r.Hardware.BiosSerial,
             "scan", null, null, "ok", null,
             $"Windows: {DisplayText.Of(r.Windows.Verdict)}; Office: {DisplayText.Of(r.Office.Verdict)}; File từ khóa: {r.Keywords.MatchedFiles.Count}",

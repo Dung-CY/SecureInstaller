@@ -872,6 +872,25 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
     }
 
     [Fact]
+    public async Task A_machine_sharing_only_the_serial_is_queued_and_approved_as_a_new_machine()
+    {
+        var s = Login();
+        var db = MasterDb.For(s);
+        db.Save(new[] { new SystemMachine("KeToan", "PTH-KT-01", "OEM123 | AA-AA-AA-AA-AA-01 | DISKA", "Dell") });
+        AppendScan(s, "PTH-KT-01", "KeToan", "OEM123", "AA:AA:AA:AA:AA:01", "DISKA");   // the same machine: nothing to do
+        AppendScan(s, "PTH-KT-02", "KeToan", "OEM123", "BB:BB:BB:BB:BB:02", "DISKB");   // a clone with the same serial
+        var masterDir = Path.Combine(_tmp, "soft8"); Directory.CreateDirectory(masterDir);
+        var vm = new AdminViewModel(s, _logs, _fallback, () => null, () => null, _ => true, () => { }, masterDir: masterDir);
+        await vm.LoadLogsCommand.ExecuteAsync(null);
+
+        var p = Assert.Single(vm.PendingImport);
+        Assert.Equal(("Quét (Trùng seri máy với KeToan · PTH-KT-01)", "PTH-KT-02"), (p.Source, p.Hostname));
+        vm.ApprovePendingCommand.Execute(null);
+        Assert.Equal("Đã đưa 1 máy vào Dữ liệu tổng", vm.Status);
+        Assert.Equal(new[] { "PTH-KT-01", "PTH-KT-02" }, db.Read().Select(m => m.Hostname));   // the first machine is untouched
+    }
+
+    [Fact]
     public async Task Machines_typed_in_the_repair_log_wait_in_the_queue_survive_a_reload_and_export()
     {
         var s = Login();

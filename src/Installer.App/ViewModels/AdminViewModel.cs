@@ -810,7 +810,7 @@ public partial class AdminViewModel : ObservableObject
             var dupes = 0;
             foreach (var m in read)
             {
-                var i = imported.FindIndex(x => MachineSystemCompare.SameMachine(x.Ids, m.Ids));
+                var i = imported.FindIndex(x => MachineSystemCompare.Compatible(x.Ids, m.Ids));
                 if (i < 0) { imported.Add(m); continue; }
                 dupes++;
                 var (keep, other) = Filled(m) > Filled(imported[i]) ? (m, imported[i]) : (imported[i], m);
@@ -824,8 +824,8 @@ public partial class AdminViewModel : ObservableObject
             foreach (var im in imported)
             {
                 // Already in Dữ liệu tổng (often from a scan, with more detail): keep what is there.
-                if (master.Any(m => MachineSystemCompare.SameMachine(m.Ids, im.Ids))) { existing++; continue; }
-                if (Held(im)) { if (!held.Any(h => MachineSystemCompare.SameMachine(h.Ids, im.Ids))) held.Add(im); continue; }
+                if (master.Any(m => MachineSystemCompare.Compatible(m.Ids, im.Ids))) { existing++; continue; }
+                if (Held(im)) { if (!held.Any(h => MachineSystemCompare.Compatible(h.Ids, im.Ids))) held.Add(im); continue; }
                 master.Add(im); added++;
             }
             _db.Save(master);
@@ -884,21 +884,22 @@ public partial class AdminViewModel : ObservableObject
         PendingImport.Clear();
         void Add(SystemMachine m, string source, DateTimeOffset? ts, bool fromScan)
         {
-            var prev = old.FirstOrDefault(o => MachineSystemCompare.SameMachine(o.Ids, m.Ids));
+            var prev = old.FirstOrDefault(o => MachineSystemCompare.Compatible(o.Ids, m.Ids));
             var row = new PendingMachineRow(PendingImport.Count + 1, source, prev?.Unit ?? m.Unit ?? "", m.Hostname, m.Maker, m.Ids, ts, fromScan, this);
             if (prev != null) row.IsChecked = prev.IsChecked;
             PendingImport.Add(row);
         }
         static string Source(string head, string? change) => change is null ? head : head + ": " + change;
         foreach (var p in _pendingScans)
-            Add(p.Machine, p.FromUnit is { } from ? Source("Chuyển từ " + from, p.Change) : p.Change is { } c ? "Bổ sung từ quét: " + c : "Quét", p.Ts, true);
+            Add(p.Machine, p.FromUnit is { } from ? Source("Chuyển từ " + from, p.Change) : p.Change is { } c ? "Bổ sung từ quét: " + c
+                : p.Note is { } n ? "Quét (" + n + ")" : "Quét", p.Ts, true);
         var queued = new List<PendingEntry>();
         try { queued = MasterStore.ReadPending(PendingPath); } catch (Exception) { }
         foreach (var e in queued)
         {
-            if (_pendingScans.Any(p => MachineSystemCompare.SameMachine(p.Machine.Ids, e.Machine.Ids))) continue;
+            if (_pendingScans.Any(p => MachineSystemCompare.Compatible(p.Machine.Ids, e.Machine.Ids))) continue;
             // A machine already in Dữ liệu tổng stays only while it still adds something (e.g. a login's proposal).
-            var row = _master.FirstOrDefault(m => MachineSystemCompare.SameMachine(m.Ids, e.Machine.Ids));
+            var row = _master.FirstOrDefault(m => MachineSystemCompare.Compatible(m.Ids, e.Machine.Ids));
             DateTimeOffset? at = e.At == default ? null : e.At;
             if (row is null) Add(e.Machine, e.Source, at, false);
             else if (MachineSystemCompare.Merge(row, e.Machine).Change is { } change) Add(e.Machine, Source(e.Source, change), at, false);
@@ -958,7 +959,7 @@ public partial class AdminViewModel : ObservableObject
         foreach (var r in ticked)
         {
             var unit = UnitList.Match(AllUnits, r.Unit) ?? Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit);
-            var i = master.FindIndex(m => MachineSystemCompare.SameMachine(m.Ids, r.Ids));
+            var i = master.FindIndex(m => MachineSystemCompare.Compatible(m.Ids, r.Ids));
             if (i < 0) { master.Add(new SystemMachine(unit.Length > 0 ? unit : null, r.Hostname, r.Ids, r.Maker)); added++; continue; }
             // A unit move and/or what a scan or login adds (the pending row already holds the merged identifiers).
             var old = master[i];

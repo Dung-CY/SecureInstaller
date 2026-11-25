@@ -66,7 +66,7 @@ public static class MasterStore
         try
         {
             if (string.IsNullOrWhiteSpace(me.Unit) || MachineIds.Parse(me.Ids) is { Serial: "", Mac: "", Disk: "" }) return false;
-            if (master.FirstOrDefault(m => MachineSystemCompare.SameMachine(m.Ids, me.Ids)) is not { } row) return false;
+            if (master.FirstOrDefault(m => MachineSystemCompare.Compatible(m.Ids, me.Ids)) is not { } row) return false;
             var (proposed, change) = MachineSystemCompare.Merge(row, me);
             if (change is null) return false;
             AddPending(pendingPath, new[] { new PendingEntry(DateTimeOffset.Now, "Đăng nhập", proposed) });
@@ -112,7 +112,7 @@ public static class MasterStore
         var all = ReadPending(path);
         foreach (var e in add)
         {
-            all.RemoveAll(x => MachineSystemCompare.SameMachine(x.Machine.Ids, e.Machine.Ids));
+            all.RemoveAll(x => MachineSystemCompare.Compatible(x.Machine.Ids, e.Machine.Ids));
             all.Add(e);
         }
         SavePending(path, all);
@@ -122,7 +122,7 @@ public static class MasterStore
     {
         var drop = ids.ToList();
         var all = ReadPending(path);
-        if (all.RemoveAll(x => drop.Any(d => MachineSystemCompare.SameMachine(x.Machine.Ids, d))) > 0) SavePending(path, all);
+        if (all.RemoveAll(x => drop.Any(d => MachineSystemCompare.Compatible(x.Machine.Ids, d))) > 0) SavePending(path, all);
     }
 
     static void SavePending(string path, IEnumerable<PendingEntry> all)
@@ -160,5 +160,5 @@ public static class MasterStore
 
     /// <summary>Dropped, and not scanned again since: a newer scan puts the machine back in the queue.</summary>
     public static bool IsIgnored(IEnumerable<(string Ids, DateTimeOffset At)> ignored, string ids, DateTimeOffset scannedAt) =>
-        ignored.Any(x => x.At >= scannedAt && MachineSystemCompare.SameMachine(x.Ids, ids));
+        ignored.Any(x => x.At >= scannedAt && MachineSystemCompare.Compatible(x.Ids, ids));
 }

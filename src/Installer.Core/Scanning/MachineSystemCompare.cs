@@ -8,7 +8,8 @@ public sealed record SystemMachine(string? Unit, string? Hostname, string Ids, s
 
 /// <summary>A scan waiting for the admin's approval: a machine not in Dữ liệu tổng yet, one filed under another unit
 /// (FromUnit), or one the scan knows more about (Change, e.g. "+ MAC, + Hãng"; Machine then holds the merged row).</summary>
-public sealed record PendingScan(SystemMachine Machine, DateTimeOffset Ts, string? FromUnit = null, string? Change = null);
+/// Note: a new machine sharing some identifiers with another one (e.g. "Trùng seri máy với KeToan · PC-A").
+public sealed record PendingScan(SystemMachine Machine, DateTimeOffset Ts, string? FromUnit = null, string? Change = null, string? Note = null);
 
 /// <summary>A machine waiting in Chờ duyệt that no scan explains: an imported row or one typed in Sổ sửa chữa.</summary>
 public sealed record PendingEntry(DateTimeOffset At, string Source, SystemMachine Machine);
@@ -99,6 +100,40 @@ public static class MachineSystemCompare
         return a.Count > 0 && IdTokens(idsB).Any(a.Contains);
     }
 
+    /// <summary>
+    /// Same machine: they share an identifier and no slot (serial / MAC / disk) holds different values on both sides.
+    /// Cloned boards often share one BIOS serial, so a shared serial with a different MAC or disk is another machine.
+    /// </summary>
+    public static bool Compatible(string? idsA, string? idsB) => SameMachine(idsA, idsB) && Clashes(idsA, idsB).Count == 0;
+
+    /// <summary>The slots filled on both sides with nothing in common.</summary>
+    static List<string> Clashes(string? idsA, string? idsB)
+    {
+        var a = MachineIds.Parse(idsA); var b = MachineIds.Parse(idsB);
+        var list = new List<string>();
+        void Check(string x, string y, string name)
+        {
+            var tx = IdTokens(x).ToHashSet(StringComparer.Ordinal);
+            if (tx.Count > 0 && IdTokens(y).ToList() is { Count: > 0 } ty && !ty.Any(tx.Contains)) list.Add(name);
+        }
+        Check(a.Serial, b.Serial, "seri máy"); Check(a.Mac, b.Mac, "MAC"); Check(a.Disk, b.Disk, "seri ổ");
+        return list;
+    }
+
+    /// <summary>Which slots two machines share ("seri máy", "MAC", "seri ổ").</summary>
+    static List<string> Shared(string? idsA, string? idsB)
+    {
+        var a = MachineIds.Parse(idsA); var b = MachineIds.Parse(idsB);
+        var list = new List<string>();
+        void Check(string x, string y, string name)
+        {
+            var tx = IdTokens(x).ToHashSet(StringComparer.Ordinal);
+            if (IdTokens(y).Any(tx.Contains)) list.Add(name);
+        }
+        Check(a.Serial, b.Serial, "seri máy"); Check(a.Mac, b.Mac, "MAC"); Check(a.Disk, b.Disk, "seri ổ");
+        return list;
+    }
+
     public static string StatusText(SystemStatus s) => s switch
     {
         SystemStatus.OnSystem => "Có trên hệ thống",
@@ -144,21 +179,22 @@ public static class MachineSystemCompare
         var removed = new List<SystemMachine>();
         var fresh = new List<PendingScan>();
         var report = new List<CompareRow>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);   // tokens of machines already processed
+        var seen = new List<string>();   // identifiers of machines already processed
         int stt = 0;
 
         foreach (var h in (history ?? new List<ScanHistoryItem>()).OrderByDescending(x => x.Ts))
         {
             var hw = h.Report.Hardware;
             var toks = ScanTokens(hw);
-            if (toks.Count > 0 && toks.Overlaps(seen)) continue;   // an older scan of a machine already seen
-            foreach (var t in toks) seen.Add(t);
+            var positional = PositionalIds(hw);
+            if (toks.Count > 0 && seen.Any(x => Compatible(x, positional))) continue;   // an older scan of a machine already seen
+            seen.Add(positional);
 
             var unit = h.Report.Unit;
             var scannedIds = Display(hw);
             var complete = Complete(hw);
 
-            int mi = working.FindIndex(m => IdTokens(m.Ids).Any(toks.Contains));
+            int mi = working.FindIndex(m => Compatible(m.Ids, positional));
             var match = mi >= 0 ? working[mi] : null;
 
             // A machine scanned under another unit: the move waits for the admin's approval; the master keeps the old unit.
@@ -174,9 +210,12 @@ public static class MachineSystemCompare
             var entry = new SystemMachine(unit, h.Hostname, PositionalIds(hw), maker);
             if (match == null)
             {
-                // Not in Dữ liệu tổng yet, complete or not: the admin approves it first.
-                fresh.Add(new PendingScan(entry, h.Ts));
-                report.Add(new CompareRow(++stt, unit, h.Hostname, scannedIds, null, status, null, maker));
+                // Not in Dữ liệu tổng yet, complete or not: the admin approves it first. Say which machine it looks like.
+                var lookalike = working.FirstOrDefault(m => SameMachine(m.Ids, positional));
+                var like = lookalike is null ? null
+                    : $"Trùng {string.Join(", ", Shared(lookalike.Ids, positional))} với {lookalike.Unit} · {lookalike.Hostname ?? "(chưa có tên máy)"}";
+                fresh.Add(new PendingScan(entry, h.Ts, Note: like));
+                report.Add(new CompareRow(++stt, unit, h.Hostname, scannedIds, null, status, like, maker));
                 continue;
             }
             // Dữ liệu tổng is never changed here: a move or anything the scan adds waits in Chờ duyệt.

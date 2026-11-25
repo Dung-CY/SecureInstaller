@@ -142,7 +142,7 @@ public partial class RepairViewModel : ObservableObject
     static string Title(SystemMachine m) =>
         $"{Or(m.Unit, "(chưa có đơn vị)")} · {(string.IsNullOrWhiteSpace(m.Maker) ? "" : m.Maker + " · ")}{Or(m.Hostname, "(chưa có tên máy)")}";
     static IdCell Cell(string label, string v) => new(label, v.Length == 0 ? "chưa có" : v, v.Length == 0);
-    int RepairCount(string ids) => _records.Count(r => MachineSystemCompare.SameMachine(r.Ids, ids));
+    int RepairCount(string ids) => _records.Count(r => MachineSystemCompare.Compatible(r.Ids, ids));
 
     // ---------- Unit picker: the official list when there is one, else the units already used; typing filters it ----------
     [ObservableProperty, NotifyPropertyChangedFor(nameof(UnitWarning))] private string _intakeUnit = "";
@@ -214,7 +214,7 @@ public partial class RepairViewModel : ObservableObject
         if (q.Length == 0)
         {
             // Empty box: offer the machine this program is running on (the one being repaired, usually).
-            if (_thisMachine is { } me && _master.FirstOrDefault(m => MachineSystemCompare.SameMachine(m.Ids, me.Ids)) is var row
+            if (_thisMachine is { } me && _master.FirstOrDefault(m => MachineSystemCompare.Compatible(m.Ids, me.Ids)) is var row
                 && (row is null || OfIntakeUnit(row)))
                 Hits.Add(Hit(row ?? me, true));
             HitsHeader = Hits.Count > 0 ? "Gợi ý" : "Gõ để tìm máy";
@@ -261,7 +261,7 @@ public partial class RepairViewModel : ObservableObject
         IsDropOpen = false;
         SetSearch("");
         var m = h.Machine;
-        if (Cards.Any(c => c.Machine is { } x && MachineSystemCompare.SameMachine(x.Ids, m.Ids))) { Error = $"Máy {Title(m)} đã có trong phiếu"; return; }
+        if (Cards.Any(c => c.Machine is { } x && MachineSystemCompare.Compatible(x.Ids, m.Ids))) { Error = $"Máy {Title(m)} đã có trong phiếu"; return; }
         if (IntakeUnit.Trim().Length == 0 && m.Unit is { Length: > 0 } u) SetUnit(UnitList.Match(_units, u) ?? u);
         AddCard(new IntakeCard(m, Title(m), IdsText(m.Ids), HistoryText(m.Ids), RemoveCard));
     }
@@ -287,7 +287,7 @@ public partial class RepairViewModel : ObservableObject
 
     private string HistoryText(string ids)
     {
-        var mine = _records.Where(r => MachineSystemCompare.SameMachine(r.Ids, ids)).ToList();
+        var mine = _records.Where(r => MachineSystemCompare.Compatible(r.Ids, ids)).ToList();
         return mine.Count == 0 ? "Chưa sửa lần nào" : $"Đã sửa {mine.Count} lần · gần nhất {mine.Max(r => r.Received):dd/MM/yyyy}";
     }
 
@@ -331,7 +331,7 @@ public partial class RepairViewModel : ObservableObject
             SystemMachine m;
             if (c.Machine is { } known)
             {
-                if (!IsEditing && master.FirstOrDefault(x => MachineSystemCompare.SameMachine(x.Ids, known.Ids)) is { Unit: { Length: > 0 } own } && !SameUnit(own, unit))
+                if (!IsEditing && master.FirstOrDefault(x => MachineSystemCompare.Compatible(x.Ids, known.Ids)) is { Unit: { Length: > 0 } own } && !SameUnit(own, unit))
                 { Error = $"Máy {Title(known)} thuộc đơn vị {own} — chỉ tiếp nhận máy của {unit} (bỏ máy này hoặc chọn lại đơn vị)"; return; }
                 m = known with { Unit = unit };
             }
@@ -340,18 +340,18 @@ public partial class RepairViewModel : ObservableObject
                 var ids = c.ManualIds;
                 if (MachineIds.Parse(ids) is { Serial: "", Mac: "", Disk: "" })
                 { Error = "Máy nhập bằng tay: nhập ít nhất 1 trong 3 thông số (seri máy, MAC vật lý, seri ổ cứng)"; return; }
-                if (master.FirstOrDefault(x => MachineSystemCompare.SameMachine(x.Ids, ids)) is { } dup)
+                if (master.FirstOrDefault(x => MachineSystemCompare.Compatible(x.Ids, ids)) is { } dup)
                 { Error = $"Máy này đã có trong Dữ liệu tổng: {Title(dup)} — tìm và thêm máy đó trong ô tìm máy."; return; }
                 m = new SystemMachine(unit, Opt(c.ManualHost), ids);
             }
-            if (machines.Any(x => MachineSystemCompare.SameMachine(x.M.Ids, m.Ids))) { Error = $"Máy {Title(m)} bị nhập 2 lần"; return; }
+            if (machines.Any(x => MachineSystemCompare.Compatible(x.M.Ids, m.Ids))) { Error = $"Máy {Title(m)} bị nhập 2 lần"; return; }
             if (string.IsNullOrWhiteSpace(c.Reason)) { Error = $"Nhập lý do sửa chữa cho máy {Title(m)}"; return; }
             machines.Add((c, m));
         }
         try
         {
             // Machines typed by hand (or "this machine" when it was never scanned) wait for the admin in Chờ duyệt.
-            var added = machines.Select(x => x.M).Where(m => !master.Any(y => MachineSystemCompare.SameMachine(y.Ids, m.Ids))).ToList();
+            var added = machines.Select(x => x.M).Where(m => !master.Any(y => MachineSystemCompare.Compatible(y.Ids, m.Ids))).ToList();
             if (added.Count > 0)
                 MasterStore.AddPending(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(_masterPath))!, MasterStore.PendingFileName),
                     added.Select(m => new PendingEntry(DateTimeOffset.Now, "Sổ sửa chữa", m)));
@@ -535,7 +535,7 @@ public partial class RepairViewModel : ObservableObject
         var r = row.Record;
         ClearForm();
         Editing = r;
-        var m = _master.FirstOrDefault(x => MachineSystemCompare.SameMachine(x.Ids, r.Ids)) ?? new SystemMachine(r.Unit, r.Hostname, r.Ids, r.Maker);
+        var m = _master.FirstOrDefault(x => MachineSystemCompare.Compatible(x.Ids, r.Ids)) ?? new SystemMachine(r.Unit, r.Hostname, r.Ids, r.Maker);
         SetUnit(r.Unit ?? "");
         AddCard(new IntakeCard(m, Title(m with { Unit = r.Unit }), IdsText(m.Ids), HistoryText(m.Ids), RemoveCard) { Reason = r.Reason });
         ReceivedDate = r.Received; Repairer = r.Repairer ?? ""; Phone = r.Phone ?? ""; Note = r.Note ?? "";

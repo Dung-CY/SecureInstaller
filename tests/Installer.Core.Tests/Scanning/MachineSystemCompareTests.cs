@@ -83,6 +83,30 @@ public class MachineSystemCompareTests
     }
 
     [Fact]
+    public void Machines_sharing_a_serial_are_different_machines_and_each_waits_for_approval()
+    {
+        // Cloned/OEM boards often report the same BIOS serial: only all three identifiers make one machine.
+        var a = new SystemMachine("KeToan", "PC-A", "OEM123 | AA-AA-AA-AA-AA-01 | DISKA", "Dell");
+        var hist = new List<ScanHistoryItem>
+        {
+            Scan("PC-A", "KeToan", "OEM123", "AA:AA:AA:AA:AA:01", "DISKA", T),
+            Scan("PC-B", "KeToan", "OEM123", "BB:BB:BB:BB:BB:02", "DISKB", T.AddMinutes(-1)),
+            Scan("PC-C", "VanThu", "OEM123", "CC:CC:CC:CC:CC:03", "DISKC", T.AddMinutes(-2)),
+        };
+
+        var r = MachineSystemCompare.Run(new List<SystemMachine> { a }, hist);
+
+        Assert.Equal(3, r.Report.Count);                                   // none folded into another
+        Assert.Equal(new[] { "PC-B", "PC-C" }, r.New.Select(n => n.Machine.Hostname));   // PC-A matches in full: skipped
+        Assert.All(r.New, n => Assert.Null(n.FromUnit));
+        Assert.Equal("Trùng seri máy với KeToan · PC-A", r.New[0].Note);
+        Assert.Equal(SystemStatus.NotOnSystem, r.Report[1].Status);
+        Assert.True(MachineSystemCompare.SameMachine(a.Ids, r.New[0].Machine.Ids));
+        Assert.False(MachineSystemCompare.Compatible(a.Ids, r.New[0].Machine.Ids));
+        Assert.True(MachineSystemCompare.Compatible("OEM123", a.Ids));     // a thinner row is the same machine
+    }
+
+    [Fact]
     public void Merge_names_replaced_identifiers_and_a_new_host_name_and_keeps_the_unit()
     {
         var row = new SystemMachine("KeToan", "PTH-KT-01", "ADF4122 | FC-9D-05-25-A9-CB | OLDDISK", "Dell");
