@@ -1,4 +1,4 @@
-using Installer.Core.Install;
+﻿using Installer.Core.Install;
 using Installer.Core.Model;
 
 namespace Installer.Core.Tests.Install;
@@ -76,6 +76,29 @@ public class ExeInstallerTests : IDisposable
             new InstallRequest(InstallerType.Exe, s, "", null, TimeSpan.FromSeconds(20)), new Collect(), cts.Token);
         Assert.Equal(InstallStatus.Failed, o.Status);
         Assert.Equal("Người dùng hủy cài đặt", o.Message);
+    }
+
+    [Fact]
+    public async Task A_bootstrapper_that_returns_at_once_is_waited_for_until_its_child_finishes()
+    {
+        // Like setup.exe bootstrappers: hand the work to a child process and exit 0 straight away. The workspace is
+        // deleted right after RunAsync returns, so returning before the child is done would break the install.
+        var s = Script("boot.cmd", "start \"\" /b cmd /c \"ping -n 3 127.0.0.1 >nul & echo xong>\"%~dp0done.txt\"\"\r\nexit /b 0");
+        var o = await new ExeInstaller().RunAsync(
+            new InstallRequest(InstallerType.Exe, s, "", null, TimeSpan.FromSeconds(30)), new Collect(), CancellationToken.None);
+        Assert.Equal(InstallStatus.Success, o.Status);
+        Assert.True(File.Exists(Path.Combine(_root, "done.txt")));
+    }
+
+    [Fact]
+    public async Task A_child_left_running_does_not_hold_the_install_past_the_tail_wait()
+    {
+        var s = Script("launch.cmd", "start \"\" /b ping -n 30 127.0.0.1 >nul" + Environment.NewLine + "exit /b 0");   // e.g. the app started at the end
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var o = await new ExeInstaller { TailWait = TimeSpan.FromSeconds(2) }.RunAsync(
+            new InstallRequest(InstallerType.Exe, s, "", null, TimeSpan.FromSeconds(60)), new Collect(), CancellationToken.None);
+        Assert.Equal(InstallStatus.Success, o.Status);
+        Assert.InRange(sw.Elapsed.TotalSeconds, 1.5, 15);
     }
 
     [Fact]
