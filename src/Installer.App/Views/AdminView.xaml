@@ -1,4 +1,4 @@
-<UserControl x:Class="Installer.App.Views.AdminView"
+﻿<UserControl x:Class="Installer.App.Views.AdminView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:Installer.App.ViewModels"
@@ -619,6 +619,20 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
                     <StackPanel Grid.Row="0">
+                    <!-- Dữ liệu tổng failed its signature check: say so and offer the last good backup. -->
+                    <Border Background="{StaticResource DangerBgBrush}" BorderBrush="{StaticResource DangerBrush}" BorderThickness="1"
+                            CornerRadius="6" Padding="12,8" Margin="0,0,0,12"
+                            Visibility="{Binding MasterError, Converter={StaticResource NullToCollapsed}}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Khôi phục bản sao lưu" Command="{Binding RestoreMasterBackupCommand}"
+                                    Padding="14,6" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                            <StackPanel>
+                                <TextBlock Text="{Binding MasterError, StringFormat=⚠ {0}}" Foreground="{StaticResource DangerBrush}"
+                                           FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding BackupText}" Foreground="{StaticResource DangerBrush}" Margin="0,2,0,0"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
                     <DockPanel Margin="0,0,0,12" LastChildFill="False">
                         <Button Content="Nhập hệ thống (CSV)…" Command="{Binding ImportMachineListCommand}" Padding="16,7"
                                 ToolTip="Mỗi dòng một máy — cột: Đơn vị, Hãng (không bắt buộc), Thông tin máy tính (seri / MAC / seri ổ, cách nhau ; , |). Nạp vào Dữ liệu tổng."/>
@@ -633,7 +647,7 @@
                             Visibility="{Binding HasPending, Converter={StaticResource BoolToVisibility}}">
                         <StackPanel>
                             <TextBlock Text="{Binding PendingHeader}" Foreground="{StaticResource PendingBrush}" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                            <DataGrid ItemsSource="{Binding PendingImport}" MaxHeight="260" RowHeight="40" AutoGenerateColumns="False"
+                            <DataGrid ItemsSource="{Binding PendingImport}" MaxHeight="300" MinRowHeight="40" AutoGenerateColumns="False"
                                       CanUserAddRows="False" CanUserDeleteRows="False" AutomationProperties.Name="Máy chờ duyệt">
                                 <DataGrid.Columns>
                                     <DataGridTemplateColumn Width="36">
@@ -649,7 +663,14 @@
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
                                     <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="50" IsReadOnly="True" ElementStyle="{StaticResource CenterCell}"/>
-                                    <DataGridTextColumn Header="Nguồn" Binding="{Binding Source}" Width="130" IsReadOnly="True" ElementStyle="{StaticResource CenterCell}"/>
+                                    <DataGridTextColumn Header="Nguồn" Binding="{Binding Source}" Width="230" IsReadOnly="True">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource CenterCell}">
+                                                <Setter Property="TextWrapping" Value="Wrap"/>
+                                                <Setter Property="Margin" Value="4,4"/>
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
                                     <DataGridTemplateColumn Header="Đơn vị (sửa được)" Width="200">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>

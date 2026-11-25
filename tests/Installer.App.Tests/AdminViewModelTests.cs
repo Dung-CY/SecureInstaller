@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
@@ -804,7 +804,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
 
         var row = Assert.Single(vm.MachineRows);
         Assert.Equal(("PTH-KT-01", Installer.Core.Scanning.SystemStatus.NotOnSystem, "Dell"), (row.Hostname, row.Status, row.Maker));
-        Assert.False(File.Exists(Path.Combine(masterDir, "du-lieu-tong.csv")) && File.ReadAllText(Path.Combine(masterDir, "du-lieu-tong.csv")).Contains("ADF4122"));
+        Assert.Empty(MasterDb.For(s).Read());
         var p = Assert.Single(vm.PendingImport);                    // waits in Chờ duyệt, unit from the scan
         Assert.Equal(("Quét", "KeToan", "Dell", true), (p.Source, p.Unit, p.Maker, p.IsOk));   // no unit list: any unit passes
 
@@ -814,10 +814,42 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
 
         vm.ApprovePendingCommand.Execute(null);
         Assert.Equal("Đã đưa 1 máy vào Dữ liệu tổng", vm.Status);
-        var m = Assert.Single(MasterStore.Read(Path.Combine(masterDir, "du-lieu-tong.csv")));
+        var m = Assert.Single(MasterDb.For(s).Read());
         Assert.Equal(("KeToan", "Dell"), (m.Unit, m.Maker));
         Assert.Empty(vm.PendingImport);
         Assert.Equal("0 đơn vị · 1 máy trong Dữ liệu tổng", vm.UnitCountText);
+    }
+
+    [Fact]
+    public async Task What_a_scan_or_login_adds_waits_for_approval_and_a_tampered_master_is_restored_from_backup()
+    {
+        var s = Login();
+        var db = MasterDb.For(s);
+        db.Save(new[] { new SystemMachine("KeToan", null, "ADF4122") });                 // filed with the serial only
+        db.Save(new[] { new SystemMachine("KeToan", null, "ADF4122"), new SystemMachine("VanThu", "PC-VT", "SERVT | |") });
+        AppendScan(s, "PTH-KT-01", "KeToan", "ADF4122", "FC:9D:05:25:A9:CB", "ASDFKJ232KJ4");
+        var masterDir = Path.Combine(_tmp, "soft7"); Directory.CreateDirectory(masterDir);
+        MasterStore.ProposeFromLogin(db.Read(), Path.Combine(masterDir, MasterStore.PendingFileName),
+            new SystemMachine("VanThu", "PC-VT", "SERVT | 11-22-33-44-55-66 |"));
+        var vm = new AdminViewModel(s, _logs, _fallback, () => null, () => null, _ => true, () => { }, masterDir: masterDir);
+        await vm.LoadLogsCommand.ExecuteAsync(null);
+
+        Assert.Equal(new[] { "Bổ sung từ quét: + MAC, + seri ổ, + Hãng, + tên máy", "Đăng nhập: + MAC" }, vm.PendingImport.Select(r => r.Source));
+        Assert.Equal("ADF4122", db.Read()[0].Ids);                                        // nothing written before approval
+        vm.ApprovePendingCommand.Execute(null);
+        Assert.Equal("Đã đưa 0 máy vào Dữ liệu tổng, bổ sung thông tin 2 máy", vm.Status);
+        Assert.Equal(new[] { "ADF4122 | FC:9D:05:25:A9:CB | ASDFKJ232KJ4", "SERVT | 11-22-33-44-55-66 |" }, db.Read().Select(m => m.Ids));
+        Assert.Empty(vm.PendingImport);
+
+        // Someone edits the vault file by hand: refused, and the admin puts the last good version back.
+        var enc = Path.Combine(s.Store.Root, "vault", MasterDb.FileName);
+        var bytes = File.ReadAllBytes(enc); bytes[^1] ^= 1; File.WriteAllBytes(enc, bytes);
+        await vm.LoadLogsCommand.ExecuteAsync(null);
+        Assert.StartsWith("Dữ liệu tổng bị sửa ngoài phần mềm", vm.MasterError);
+        Assert.Matches(@"^Bản sao lưu gần nhất: .* \(2 máy\)$", vm.BackupText);
+        vm.RestoreMasterBackupCommand.Execute(null);
+        Assert.Null(vm.MasterError);
+        Assert.Equal(2, db.Read().Count);
     }
 
     [Fact]
@@ -840,7 +872,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         Assert.StartsWith("1,Sổ sửa chữa,KeToan,✓ KeToan,PC-TAY,,SERTAY | |,", lines[1]);
 
         vm.ApprovePendingCommand.Execute(null);
-        Assert.Equal("KeToan", Assert.Single(MasterStore.Read(Path.Combine(masterDir, "du-lieu-tong.csv"))).Unit);
+        Assert.Equal("KeToan", Assert.Single(MasterDb.For(s).Read()).Unit);
         Assert.Empty(MasterStore.ReadPending(Path.Combine(masterDir, MasterStore.PendingFileName)));
     }
 
@@ -880,18 +912,20 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
 
         var row = Assert.Single(vm.MachineRows);
         Assert.Equal(Installer.Core.Scanning.SystemStatus.OnSystem, row.Status);
-        Assert.Equal("Chờ duyệt chuyển đơn vị: KeToan → HanhChinh", row.Note);   // unit differs -> the move waits for approval
-        Assert.DoesNotContain("HanhChinh", File.ReadAllText(Path.Combine(masterDir, "du-lieu-tong.csv")));
+        Assert.Equal("Chờ duyệt chuyển đơn vị: KeToan → HanhChinh; bổ sung: + Hãng, + tên máy", row.Note);   // unit differs -> the move waits for approval
+        Assert.Equal("KeToan", Assert.Single(MasterDb.For(s).Read()).Unit);
+        Assert.False(File.Exists(Path.Combine(masterDir, "du-lieu-tong.csv")));          // the old plain file moved into the vault
+        Assert.True(File.Exists(Path.Combine(masterDir, "du-lieu-tong.csv.da-chuyen")));
         var move = Assert.Single(vm.PendingImport);
-        Assert.Equal(("Chuyển từ KeToan", "HanhChinh"), (move.Source, move.Unit));
+        Assert.Equal(("Chuyển từ KeToan: + Hãng, + tên máy", "HanhChinh"), (move.Source, move.Unit));
         vm.ApprovePendingCommand.Execute(null);
         Assert.Equal("Đã đưa 0 máy vào Dữ liệu tổng, chuyển đơn vị 1 máy", vm.Status);
-        Assert.Equal("HanhChinh", Assert.Single(MasterStore.Read(Path.Combine(masterDir, "du-lieu-tong.csv"))).Unit);
+        Assert.Equal("HanhChinh", Assert.Single(MasterDb.For(s).Read()).Unit);
         Assert.Contains("KeToan", File.ReadAllText(Path.Combine(masterDir, "danh-sach-bi-xoa.csv")));   // old row kept
         Assert.Empty(vm.PendingImport);
 
         vm.ImportMachineListCommand.Execute(null);                      // imports a second, unseen machine
-        Assert.Contains("ZZ9981K2", File.ReadAllText(Path.Combine(masterDir, "du-lieu-tong.csv")));
+        Assert.Contains(MasterDb.For(s).Read(), m => m.Ids.Contains("ZZ9981K2"));
     }
 
     [Fact]
@@ -983,7 +1017,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         await vm.InitialLoad;   // the background history load rebuilds the queue: let it finish first
         vm.ImportMachineListCommand.Execute(null);
 
-        Assert.Equal(new[] { "OLD1 | |", "AAA1 | 10-20-30-40-50-60 | D1", "BBB2" }, MasterStore.Read(masterPath).Select(m => m.Ids));
+        Assert.Equal(new[] { "OLD1 | |", "AAA1 | 10-20-30-40-50-60 | D1", "BBB2" }, MasterDb.For(s).Read().Select(m => m.Ids));
         Assert.Equal("Đọc 5 dòng: 2 máy mới vào Dữ liệu tổng; 1 máy đã có trong Dữ liệu tổng nên giữ dữ liệu cũ; "
             + "1 dòng trùng máy trong file (giữ dòng đầy đủ hơn); 1 dòng trống Thông tin máy tính (bỏ qua)", vm.Status);
     }
@@ -1002,7 +1036,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         await vm.InitialLoad;   // the background history load rebuilds the queue: let it finish first
         vm.ImportMachineListCommand.Execute(null);
 
-        Assert.Equal(new[] { "KeToan" }, MasterStore.Read(masterPath).Select(m => m.Unit));   // listed unit (normalised) goes straight in
+        Assert.Equal(new[] { "KeToan" }, MasterDb.For(s).Read().Select(m => m.Unit));   // listed unit (normalised) goes straight in
         Assert.Equal("Đọc 3 dòng: 1 máy mới vào Dữ liệu tổng; 2 máy chờ duyệt đơn vị", vm.Status);
         Assert.Equal(new[] { "⚠ chưa có", "⚠ chưa có" }, vm.PendingImport.Select(r => r.CheckText));
         Assert.False(vm.ApprovePendingCommand.CanExecute(null));
@@ -1022,7 +1056,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         Assert.True(vm.ApprovePendingCommand.CanExecute(null));
         vm.ApprovePendingCommand.Execute(null);
 
-        Assert.Equal(new[] { "KeToan", "PhongMoi", "ThanhBa" }, MasterStore.Read(masterPath).Select(m => m.Unit));
+        Assert.Equal(new[] { "KeToan", "PhongMoi", "ThanhBa" }, MasterDb.For(s).Read().Select(m => m.Unit));
         Assert.False(vm.HasPending);
         Assert.Equal("Đã đưa 2 máy vào Dữ liệu tổng", vm.Status);
     }

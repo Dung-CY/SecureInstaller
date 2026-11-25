@@ -93,8 +93,10 @@ public partial class RepairViewModel : ObservableObject
     /// <param name="units">The official unit list (Catalog.Units); empty or null = no check, units come from the data.</param>
     public RepairViewModel(string masterPath, string repairPath, string receiver, SystemMachine? thisMachine,
         Func<DateTime> today, Func<string, string?> pickSaveAs, Func<string, bool> confirm, Action onBack,
-        IReadOnlyList<string>? units = null)
+        IReadOnlyList<string>? units = null, Func<List<SystemMachine>>? readMaster = null)
     {
+        // masterPath's folder holds may-cho-duyet.csv; Dữ liệu tổng itself comes from readMaster (the signed vault copy).
+        _readMaster = readMaster ?? (() => MasterStore.Read(masterPath));
         _masterPath = masterPath; _repairPath = repairPath; _thisMachine = thisMachine; _today = today;
         _pickSaveAs = pickSaveAs; _confirm = confirm; _onBack = onBack;
         _units = units is { Count: > 0 } ? units : null;
@@ -114,9 +116,18 @@ public partial class RepairViewModel : ObservableObject
     [ObservableProperty] private string? _error;
     [ObservableProperty] private string? _status;
 
+    private readonly Func<List<SystemMachine>> _readMaster;
+
+    /// <summary>Dữ liệu tổng, or empty with the reason in Error when it failed its check (the admin restores it).</summary>
+    private List<SystemMachine> ReadMaster()
+    {
+        try { return _readMaster(); }
+        catch (Installer.Core.Vault.MasterTamperedException ex) { Error = ex.Message; return new(); }
+    }
+
     private void Reload()
     {
-        _master = MasterStore.Read(_masterPath);
+        _master = ReadMaster();
         _records = RepairStore.Read(_repairPath);
         UnitOptions = new[] { AllUnits }.Concat(_records.Select(r => r.Unit).Concat(_master.Select(m => m.Unit))
             .OfType<string>().Where(u => u.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(u => u)).ToList();
@@ -312,7 +323,7 @@ public partial class RepairViewModel : ObservableObject
         if (Cards.Count == 0) { Error = "Thêm ít nhất 1 máy: tìm trong ô tìm máy, hoặc \"Nhập bằng tay\""; return; }
 
         List<SystemMachine> master;
-        try { master = MasterStore.Read(_masterPath); }
+        try { master = _readMaster(); }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
         var machines = new List<(IntakeCard Card, SystemMachine M)>();
         foreach (var c in Cards)

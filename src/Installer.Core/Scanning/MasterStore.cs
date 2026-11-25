@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 
 namespace Installer.Core.Scanning;
@@ -56,27 +56,23 @@ public static class MasterStore
     }
 
     /// <summary>
-    /// Right after login (any account): gives this machine's row the unit when that row has none, the maker when it has
-    /// none, or the full identifiers when that row has fewer (old row to danh-sach-bi-xoa.csv). A machine not in Dữ liệu
-    /// tổng is never added here: it waits for the admin's approval (Danh sách máy › Chờ duyệt).
-    /// The unit of a machine already filed under one is left to the admin compare (unit-move rule).
-    /// Returns true when the file changed; never throws.
+    /// Right after login (any account): when this machine's Dữ liệu tổng row lacks something the login knows (unit,
+    /// identifiers, maker, host name), the merged row is queued in Chờ duyệt (source "Đăng nhập") for the admin — Dữ liệu
+    /// tổng itself is never written here. An unknown machine is left to the scan history (source "Quét").
+    /// Returns true when a proposal was queued; never throws.
     /// </summary>
-    public static bool Ensure(string path, SystemMachine me)
+    public static bool ProposeFromLogin(IReadOnlyList<SystemMachine> master, string pendingPath, SystemMachine me)
     {
-        if (string.IsNullOrWhiteSpace(me.Unit) || MachineIds.Parse(me.Ids) is { Serial: "", Mac: "", Disk: "" }) return false;
-        var all = Read(path);
-        var i = all.FindIndex(m => MachineSystemCompare.SameMachine(m.Ids, me.Ids));
-        if (i < 0) return false;
-        var row = all[i];
-        var fill = !MachineIds.Parse(row.Ids).Complete && MachineIds.Parse(me.Ids).Complete;   // this machine knows all 3 ids
-        var maker = string.IsNullOrWhiteSpace(row.Maker) && !string.IsNullOrWhiteSpace(me.Maker);
-        if (!fill && !maker && !string.IsNullOrWhiteSpace(row.Unit)) return false;
-        all[i] = new SystemMachine(string.IsNullOrWhiteSpace(row.Unit) ? me.Unit : row.Unit,
-            fill ? me.Hostname ?? row.Hostname : row.Hostname ?? me.Hostname, fill ? me.Ids : row.Ids, maker ? me.Maker : row.Maker);
-        if (fill) AppendRemoved(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, "danh-sach-bi-xoa.csv"), new[] { row });
-        SaveMaster(path, all);
-        return true;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(me.Unit) || MachineIds.Parse(me.Ids) is { Serial: "", Mac: "", Disk: "" }) return false;
+            if (master.FirstOrDefault(m => MachineSystemCompare.SameMachine(m.Ids, me.Ids)) is not { } row) return false;
+            var (proposed, change) = MachineSystemCompare.Merge(row, me);
+            if (change is null) return false;
+            AddPending(pendingPath, new[] { new PendingEntry(DateTimeOffset.Now, "Đăng nhập", proposed) });
+            return true;
+        }
+        catch (Exception) { return false; }
     }
 
     /// <summary>For a file the admin picked to import: Read() swallows errors, so say plainly when the file is locked

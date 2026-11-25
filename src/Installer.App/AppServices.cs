@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using Microsoft.Win32;
 using System.Windows;
@@ -154,10 +154,14 @@ public sealed class AppServices
     /// <summary>Secure Boot gate before the install list; passes straight through when the check is off or Secure Boot is off/legacy.</summary>
     private void EnterInstall(VaultSession session, ScanReport report)
     {
-        // Every account files this machine in Dữ liệu tổng as soon as its unit is known.
+        // Anything this login knows that the machine's Dữ liệu tổng row lacks waits in Chờ duyệt for the admin.
         if ((_info?.Unit ?? report.Unit) is { Length: > 0 } unit)
-            MasterStore.Ensure(Path.Combine(_root, MasterStore.FileName),
+        {
+            List<SystemMachine> master;
+            try { master = MasterDb.For(session).Read(); } catch (Exception) { master = new(); }
+            MasterStore.ProposeFromLogin(master, Path.Combine(_root, MasterStore.PendingFileName),
                 new SystemMachine(unit, report.Hardware.Hostname, MachineSystemCompare.PositionalIds(report.Hardware), MachineSystemCompare.Maker(report.Hardware.Manufacturer)));
+        }
         if (session.Catalog.SecureBoot is { Require: true } p && new SecureBootInfo().Enabled == true)
         {
             Main.NavigateTo(new SecureBootBlockViewModel(
@@ -226,7 +230,7 @@ public sealed class AppServices
         var me = new SystemMachine(_info?.Unit ?? report.Unit, hw.Hostname, MachineSystemCompare.PositionalIds(hw), MachineSystemCompare.Maker(hw.Manufacturer));
         Main.NavigateTo(new RepairViewModel(Path.Combine(_root, MasterStore.FileName), Path.Combine(_root, RepairStore.FileName),
             session.Username, me, () => DateTime.Today, PickSaveAs, ConfirmYesNo, () => ShowPackages(session, report),
-            session.Catalog.Units));
+            session.Catalog.Units, MasterDb.For(session).Read));
     }
 
     private void ShowAdmin(VaultSession session, ScanReport report)

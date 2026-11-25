@@ -159,8 +159,12 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
       MAC vật lý, seri ổ cứng gộp một ô, cách nhau bằng | , hoặc ;), lưu thành
       .csv rồi nhập. Đơn vị tự chuẩn hóa (lamthao -> LamThao). Dòng trống thông tin
       máy bị bỏ qua; một máy ghi 2 lần trong file thì giữ dòng đầy đủ hơn.
-    * CHỜ DUYỆT: các thay đổi sau không tự vào Dữ liệu tổng mà chờ quản trị duyệt:
+    * CHỜ DUYỆT: MỌI thay đổi Dữ liệu tổng đều chờ quản trị duyệt:
         - máy quét mới (Nguồn "Quét"; đơn vị lấy theo lúc đăng nhập),
+        - máy đã có nhưng lần quét / lần đăng nhập biết thêm thông tin (Nguồn
+          "Bổ sung từ quét: + MAC, + seri ổ, + Hãng, tên máy mới…" hoặc "Đăng nhập:
+          …"; duyệt thì thay bằng dòng đầy đủ, giữ đơn vị, dòng cũ lưu sang
+          danh-sach-bi-xoa.csv). Lần quét ít thông tin hơn thì bỏ qua (không mất),
         - máy đã có nhưng lần quét mới ghi đơn vị khác (Nguồn "Chuyển từ <đơn vị
           cũ>"; ô Đơn vị là đơn vị mới; duyệt thì đổi đơn vị, dòng cũ lưu sang
           danh-sach-bi-xoa.csv),
@@ -173,22 +177,25 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
       mọi máy đã tích đều ✓). "Thêm đơn vị mới vào danh sách" nếu là đơn vị mới
       thật. "Bỏ khỏi danh sách chờ": máy quét bị bỏ sẽ hiện lại khi được quét lần
       sau (lưu trong may-bo-qua.csv); máy nhập file / Sổ sửa chữa bị bỏ thì xóa
-      khỏi danh sách. Các cập nhật khác của máy đã có vẫn tự động (dưới đây).
+      khỏi danh sách.
     * Máy được nhận ra theo 3 thông tin đó (trùng một là cùng máy). Trạng thái:
         Có trên hệ thống / Chưa đầy đủ thông tin (thiếu 1 trong 3) /
         Chưa có trong hệ thống.
     * MÁY CHUYỂN ĐƠN VỊ: máy có trên hệ thống nhưng lần quét mới nhất ghi đơn vị
       khác -> ghi chú "Chờ duyệt chuyển đơn vị: cũ → mới" và vào Chờ duyệt;
       Dữ liệu tổng giữ đơn vị cũ cho tới khi duyệt.
-    * Dữ liệu tổng tự cập nhật (chỉ máy đã có): máy thiếu thông tin -> thay bản cũ
-      bằng bản quét mới (bản cũ lưu sang danh-sach-bi-xoa.csv); Hãng còn trống ->
-      điền theo lần quét (Dell, HP, Lenovo...).
-    * Dữ liệu tổng có ít thông tin hơn lần quét (ví dụ nhập từ file chỉ có seri)
-      -> lấy dữ liệu quét đầy đủ thay vào, ghi chú "Bổ sung thông tin từ lần quét".
-      Ngược lại, nhập file cho máy đã có trong Dữ liệu tổng -> giữ dữ liệu cũ.
-    * Xuất báo cáo (CSV): lọc theo trạng thái hoặc đơn vị.
-    * Các file du-lieu-tong.csv, danh-sach-bi-xoa.csv nằm cạnh SecureInstaller.exe
-      (chạy từ máy chủ thì nằm ở máy chủ, mọi máy trạm dùng chung).
+    * Nhập file do quản trị làm nên ghi thẳng; máy đã có trong Dữ liệu tổng thì
+      giữ dữ liệu cũ.
+    * Xuất báo cáo (CSV): lọc theo trạng thái hoặc đơn vị (muốn xem bằng Excel thì
+      xuất ra).
+    * BẢO VỆ: Dữ liệu tổng lưu trong vault\du-lieu-tong.enc, MÃ HÓA và KÝ bằng khóa
+      quản trị: mọi tài khoản đọc được trong phần mềm, chỉ quản trị sửa được.
+      Ai sửa / chép đè file ngoài phần mềm -> báo "Dữ liệu tổng bị sửa ngoài phần
+      mềm" và không dùng; quản trị bấm "Khôi phục bản sao lưu" (mỗi lần lưu đều
+      giữ bản trước). Lần đầu vào tab này, file du-lieu-tong.csv cũ được chuyển
+      vào và đổi tên thành du-lieu-tong.csv.da-chuyen — kiểm tra xong thì xóa.
+    * Các file danh-sach-bi-xoa.csv, may-cho-duyet.csv, may-bo-qua.csv vẫn nằm cạnh
+      SecureInstaller.exe (chạy từ máy chủ thì mọi máy trạm dùng chung).
 - Đơn vị: danh sách đơn vị chuẩn (lưu trong kho, mã hóa).
     * Thêm: gõ tên, dòng "Sẽ lưu là:..." cho xem trước; trùng tên thì báo.
     * Nhập từ file mẫu: điền mau-don-vi.xlsx (cột STT | Đơn vị), lưu thành .csv
@@ -207,7 +214,7 @@ Từ nay cập nhật chỉ cần GHI ĐÈ FILE CHƯƠNG TRÌNH:
   - Thường chỉ file  SecureInstaller.exe  thay đổi -> chép đè đúng file này.
     (Mỗi lần giao bản sẽ kèm mã SHA-256 để đối chiếu, và báo nếu cần chép thêm
      file: các *_cor3.dll cạnh exe, hay tools\SecureInstaller.Packager.exe.)
-  - KHÔNG xóa/ghi đè: vault\, DuLieu\, logs\, du-lieu-tong.csv, danh-sach-bi-xoa.csv.
+  - KHÔNG xóa/ghi đè: vault\, DuLieu\, logs\, các file .csv cạnh SecureInstaller.exe.
   - Kho, tài khoản, mật khẩu, phần mềm giữ nguyên, không phải cấu hình lại.
 Mang kho sang máy khác: chép thư mục vault\ (và DuLieu\ nếu có); kho không
 phụ thuộc phiên bản chương trình.
@@ -246,7 +253,7 @@ Mọi tài khoản dùng được, trừ khách. File so-sua-chua.csv cạnh Sec
       ("＋ Thêm") để thêm vào phiếu; thêm lần lượt từng máy. Đã chọn đơn vị thì
       chỉ tìm thấy máy của đơn vị đó (không tiếp nhận máy của đơn vị khác). Ô trống thì gợi ý
       máy đang mở phần mềm. Không thấy máy -> "＋ Nhập bằng tay" (cần ít nhất 1
-      trong 3 thông số; máy được thêm vào Dữ liệu tổng).
+      trong 3 thông số; máy vào Chờ duyệt, quản trị duyệt mới vào Dữ liệu tổng).
     * Mỗi máy có ô "Lý do sửa chữa" riêng; nút ✕ bỏ máy khỏi phiếu.
     * "Lưu tiếp nhận (n máy)": mỗi máy thành một dòng trong sổ.
 - TỔNG QUÁT (bên phải): lọc trạng thái/đơn vị; máy sửa quá 3 ngày tô màu cam.

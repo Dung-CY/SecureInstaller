@@ -1,4 +1,4 @@
-using Installer.Core.Scanning;
+﻿using Installer.Core.Scanning;
 
 namespace Installer.Core.Tests.Scanning;
 
@@ -100,21 +100,19 @@ public class MasterStoreTests : IDisposable
     }
 
     [Fact]
-    public void Ensure_never_adds_an_unknown_machine_but_fills_a_missing_unit_and_maker_and_leaves_a_filed_one()
+    public void A_login_never_writes_the_master_but_queues_what_it_adds()
     {
-        var path = Path.Combine(_dir, "du-lieu-tong.csv");
-        MasterStore.SaveMaster(path, new List<SystemMachine> { new(null, null, "SER1 | 11-22-33-44-55-66 | DISK1"), new("KeToan", "PC2", "SER2 | |", "HP") });
-        Assert.True(MasterStore.Ensure(path, new("VanThu", "PC1", "SER1 | 11:22:33:44:55:66 | DISK1", "Dell")));   // row had no unit
-        Assert.False(MasterStore.Ensure(path, new("VanThu", "PC3", "SER3 | |")));                         // unknown -> waits for approval
-        Assert.False(MasterStore.Ensure(path, new("VanThu", "PC2", "SER2 | |", "Lenovo")));               // filed under KeToan, maker kept
-        Assert.False(MasterStore.Ensure(path, new("", "PC4", "SER4 | |")));                               // no unit -> nothing
-        var all = MasterStore.Read(path);
-        Assert.Equal(new[] { ("VanThu", "PC1", "Dell"), ("KeToan", "PC2", "HP") }, all.Select(m => (m.Unit!, m.Hostname!, m.Maker!)));
+        var pending = Path.Combine(_dir, MasterStore.PendingFileName);
+        var master = new List<SystemMachine> { new(null, null, "SER1 | 11-22-33-44-55-66 | DISK1"), new("KeToan", "PC2", "SER2 | |", "HP") };
+        Assert.True(MasterStore.ProposeFromLogin(master, pending, new("VanThu", "PC1", "SER1 | 11:22:33:44:55:66 | DISK1", "Dell")));
+        Assert.False(MasterStore.ProposeFromLogin(master, pending, new("VanThu", "PC3", "SER3 | |")));        // unknown: left to the scan
+        Assert.False(MasterStore.ProposeFromLogin(master, pending, new("VanThu", "PC2", "SER2 | |", "Lenovo"))); // nothing new (unit/maker kept)
+        Assert.False(MasterStore.ProposeFromLogin(master, pending, new("", "PC4", "SER1 | |")));              // no unit: nothing
+        Assert.True(MasterStore.ProposeFromLogin(master, pending, new("VanThu", "PC2", "SER2 | AA-BB-CC-DD-EE-FF | DISK2")));
 
-        // PC2 was filed with its serial only: a login that knows all 3 ids fills them in, keeping its unit.
-        Assert.True(MasterStore.Ensure(path, new("VanThu", "PC2-NEW", "SER2 | AA-BB-CC-DD-EE-FF | DISK2")));
-        var pc2 = MasterStore.Read(path)[1];
-        Assert.Equal(("KeToan", "PC2-NEW", "SER2 | AA-BB-CC-DD-EE-FF | DISK2"), (pc2.Unit, pc2.Hostname, pc2.Ids));
-        Assert.Contains("SER2", File.ReadAllText(Path.Combine(_dir, "danh-sach-bi-xoa.csv")));
+        var q = MasterStore.ReadPending(pending);
+        Assert.All(q, e => Assert.Equal("Đăng nhập", e.Source));
+        Assert.Equal(("VanThu", "PC1", "Dell"), (q[0].Machine.Unit!, q[0].Machine.Hostname!, q[0].Machine.Maker!));   // row had no unit
+        Assert.Equal(("KeToan", "SER2 | AA-BB-CC-DD-EE-FF | DISK2"), (q[1].Machine.Unit!, q[1].Machine.Ids));          // unit kept
     }
 }

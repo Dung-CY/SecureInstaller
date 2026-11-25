@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Text.RegularExpressions;
@@ -101,6 +101,7 @@ public partial class AdminViewModel : ObservableObject
     private readonly Func<IReadOnlyList<string>>? _pickFiles;
     private readonly Func<Installer.Core.Install.TempWorkspace> _workspaceFactory;
     private readonly string? _masterDir;
+    private readonly MasterDb _db;
 
     /// <summary>Tab order in AdminView: Phần mềm, Bộ cài đặt, Người dùng, Cấu hình quét, Log, Lịch sử quét.</summary>
     public const int HistoryTabIndex = 5;
@@ -114,6 +115,7 @@ public partial class AdminViewModel : ObservableObject
         string? masterDir = null)
     {
         _masterDir = masterDir;
+        _db = MasterDb.For(session);
         _pickSaveAs = pickSaveAs ?? (_ => pickSavePath());
         _navigate = navigate; _pickFile = pickFile; _pickFiles = pickFiles;
         _workspaceFactory = workspaceFactory ?? (() => Installer.Core.Install.TempWorkspace.Create());
@@ -708,7 +710,25 @@ public partial class AdminViewModel : ObservableObject
     [ObservableProperty] private string _machineStatusFilter = StatusFilters[0];
     [ObservableProperty] private string _machineUnitFilter = "Tất cả đơn vị";
 
-    string MasterPath => Path.Combine(_masterDir!, "du-lieu-tong.csv");
+    string MasterPath => Path.Combine(_masterDir!, MasterStore.FileName);
+
+    /// <summary>Set when Dữ liệu tổng failed its signature check (edited or swapped outside the program).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(BackupText))]
+    [NotifyCanExecuteChangedFor(nameof(RestoreMasterBackupCommand), nameof(ApprovePendingCommand))]
+    private string? _masterError;
+    public string? BackupText => MasterError is null ? null
+        : _db.BackupInfo() is { } b ? $"Bản sao lưu gần nhất: {b.SavedAt.ToLocalTime():dd/MM/yyyy HH:mm} ({b.Count} máy)" : "Không có bản sao lưu hợp lệ.";
+    private bool CanRestoreMaster() => MasterError != null && _db.BackupInfo() != null;
+
+    [RelayCommand(CanExecute = nameof(CanRestoreMaster))]
+    private void RestoreMasterBackup()
+    {
+        if (!_confirm("Khôi phục Dữ liệu tổng từ bản sao lưu gần nhất? Bản đang hỏng sẽ bị thay.")) return;
+        try { _db.RestoreBackup(); }
+        catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
+        BuildMachineReport();
+        Status = "Đã khôi phục Dữ liệu tổng từ bản sao lưu";
+    }
     string IgnoredPath => Path.Combine(_masterDir!, MasterStore.IgnoredFileName);
     string PendingPath => Path.Combine(_masterDir!, MasterStore.PendingFileName);
     private List<SystemMachine> _master = new();
@@ -718,12 +738,18 @@ public partial class AdminViewModel : ObservableObject
     private void BuildMachineReport()
     {
         if (_masterDir is null) return;
-        var master = MasterStore.Read(MasterPath);
+        List<SystemMachine> master;
+        try
+        {
+            if (_db.MigrateFromCsv(MasterPath))
+                Status = "Đã chuyển du-lieu-tong.csv vào Dữ liệu tổng mã hóa; file cũ đổi tên thành du-lieu-tong.csv.da-chuyen (xóa đi khi đã kiểm tra)";
+            master = _db.Read();
+            MasterError = null;
+        }
+        catch (MasterTamperedException ex) { MasterError = ex.Message; master = new(); }
+        catch (Exception ex) { MasterError = ErrorText.ForUser(ex); master = new(); }
+        // Dữ liệu tổng is only read here: new machines, unit moves and anything a scan adds wait in Chờ duyệt.
         var res = MachineSystemCompare.Run(master, _history);
-        // Persist the auto-updated master (fills, unit moves, makers) and log any replaced rows. New machines are not in it:
-        // they wait in Chờ duyệt.
-        if (res.Removed.Count > 0 || !res.Master.SequenceEqual(master)) MasterStore.SaveMaster(MasterPath, res.Master);
-        MasterStore.AppendRemoved(RemovedPath, res.Removed);
         MasterCount = res.Master.Count;
         _master = res.Master.ToList();
         var ignored = MasterStore.ReadIgnored(IgnoredPath);
@@ -773,7 +799,7 @@ public partial class AdminViewModel : ObservableObject
                 var (keep, other) = Filled(m) > Filled(imported[i]) ? (m, imported[i]) : (imported[i], m);
                 imported[i] = keep with { Unit = string.IsNullOrWhiteSpace(keep.Unit) ? other.Unit : keep.Unit, Hostname = keep.Hostname ?? other.Hostname };
             }
-            var master = MasterStore.Read(MasterPath);
+            var master = _db.Read();
             // A unit outside the list holds the machine back for review; the rest goes straight into Dữ liệu tổng.
             bool Held(SystemMachine m) => AllUnits.Count > 0 && !string.IsNullOrWhiteSpace(m.Unit) && UnitList.Match(AllUnits, m.Unit) is null;
             int added = 0, existing = 0;
@@ -785,7 +811,7 @@ public partial class AdminViewModel : ObservableObject
                 if (Held(im)) { if (!held.Any(h => MachineSystemCompare.SameMachine(h.Ids, im.Ids))) held.Add(im); continue; }
                 master.Add(im); added++;
             }
-            MasterStore.SaveMaster(MasterPath, master);
+            _db.Save(master);
             if (held.Count > 0) MasterStore.AddPending(PendingPath, held.Select(h => new PendingEntry(DateTimeOffset.Now, "Nhập file", h)));
             BuildMachineReport();
             Status = $"Đọc {read.Count + blank} dòng: {added} máy mới vào Dữ liệu tổng"
@@ -800,7 +826,7 @@ public partial class AdminViewModel : ObservableObject
     // ---------- Chờ duyệt: machines not in Dữ liệu tổng yet (new scans + imported rows with an unknown unit) ----------
     public ObservableCollection<PendingMachineRow> PendingImport { get; } = new();
     public bool HasPending => PendingImport.Count > 0;
-    public string PendingHeader => $"⚠ Chờ duyệt: {PendingImport.Count} máy (máy mới hoặc chuyển đơn vị) — kiểm tra, sửa đơn vị rồi duyệt";
+    public string PendingHeader => $"⚠ Chờ duyệt: {PendingImport.Count} máy (máy mới, chuyển đơn vị hoặc bổ sung thông tin) — kiểm tra, sửa đơn vị rồi duyệt";
     private List<PendingMachineRow> Ticked => PendingImport.Where(r => r.IsChecked).ToList();
     private bool _bulkTick;
     /// <summary>Header box of Chờ duyệt: ticks or clears every row (null = some ticked).</summary>
@@ -846,13 +872,20 @@ public partial class AdminViewModel : ObservableObject
             if (prev != null) row.IsChecked = prev.IsChecked;
             PendingImport.Add(row);
         }
-        foreach (var p in _pendingScans) Add(p.Machine, p.FromUnit is { } from ? "Chuyển từ " + from : "Quét", p.Ts, true);
+        static string Source(string head, string? change) => change is null ? head : head + ": " + change;
+        foreach (var p in _pendingScans)
+            Add(p.Machine, p.FromUnit is { } from ? Source("Chuyển từ " + from, p.Change) : p.Change is { } c ? "Bổ sung từ quét: " + c : "Quét", p.Ts, true);
         var queued = new List<PendingEntry>();
         try { queued = MasterStore.ReadPending(PendingPath); } catch (Exception) { }
         foreach (var e in queued)
-            if (!_pendingScans.Any(p => MachineSystemCompare.SameMachine(p.Machine.Ids, e.Machine.Ids))
-                && !_master.Any(m => MachineSystemCompare.SameMachine(m.Ids, e.Machine.Ids)))
-                Add(e.Machine, e.Source, e.At == default ? null : e.At, false);
+        {
+            if (_pendingScans.Any(p => MachineSystemCompare.SameMachine(p.Machine.Ids, e.Machine.Ids))) continue;
+            // A machine already in Dữ liệu tổng stays only while it still adds something (e.g. a login's proposal).
+            var row = _master.FirstOrDefault(m => MachineSystemCompare.SameMachine(m.Ids, e.Machine.Ids));
+            DateTimeOffset? at = e.At == default ? null : e.At;
+            if (row is null) Add(e.Machine, e.Source, at, false);
+            else if (MachineSystemCompare.Merge(row, e.Machine).Change is { } change) Add(e.Machine, Source(e.Source, change), at, false);
+        }
         RefreshPending();
     }
 
@@ -867,7 +900,7 @@ public partial class AdminViewModel : ObservableObject
         DiscardPendingCommand.NotifyCanExecuteChanged();
     }
 
-    private bool CanApprovePending() => Ticked is { Count: > 0 } t && t.All(r => r.IsOk);
+    private bool CanApprovePending() => MasterError is null && Ticked is { Count: > 0 } t && t.All(r => r.IsOk);
     private bool CanDiscardPending() => Ticked.Count > 0;
     private bool CanAddPendingUnits() => PendingImport.Any(r => !r.IsOk && Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit).Length > 0);
 
@@ -901,26 +934,28 @@ public partial class AdminViewModel : ObservableObject
         if (_masterDir is null) return;
         Error = null; Status = null;
         var ticked = Ticked;
-        var master = MasterStore.Read(MasterPath);
+        List<SystemMachine> master;
+        try { master = _db.Read(); } catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
         var removed = new List<SystemMachine>();
-        int added = 0, moved = 0;
+        int added = 0, moved = 0, updated = 0;
         foreach (var r in ticked)
         {
             var unit = UnitList.Match(AllUnits, r.Unit) ?? Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit);
             var i = master.FindIndex(m => MachineSystemCompare.SameMachine(m.Ids, r.Ids));
-            if (i < 0) { master.Add(new SystemMachine(unit.Length > 0 ? unit : null, r.Hostname, r.Ids, r.Maker)); added++; }
-            else if (!string.Equals(master[i].Unit, unit, StringComparison.OrdinalIgnoreCase))
-            {   // an approved unit move: the old row goes to danh-sach-bi-xoa.csv
-                removed.Add(master[i]);
-                master[i] = master[i] with { Unit = unit, Hostname = r.Hostname ?? master[i].Hostname, Maker = master[i].Maker ?? r.Maker };
-                moved++;
-            }
+            if (i < 0) { master.Add(new SystemMachine(unit.Length > 0 ? unit : null, r.Hostname, r.Ids, r.Maker)); added++; continue; }
+            // A unit move and/or what a scan or login adds (the pending row already holds the merged identifiers).
+            var old = master[i];
+            var now = new SystemMachine(unit.Length > 0 ? unit : old.Unit, r.Hostname ?? old.Hostname, r.Ids, r.Maker ?? old.Maker);
+            if (now == old) continue;
+            removed.Add(old);                                     // the old row goes to danh-sach-bi-xoa.csv
+            master[i] = now;
+            if (!string.Equals(old.Unit, now.Unit, StringComparison.OrdinalIgnoreCase)) moved++; else updated++;
         }
-        MasterStore.SaveMaster(MasterPath, master);
+        try { _db.Save(master); } catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
         MasterStore.AppendRemoved(RemovedPath, removed);
         try { MasterStore.RemovePending(PendingPath, ticked.Where(r => !r.FromScan).Select(r => r.Ids)); } catch (Exception) { }
         BuildMachineReport();
-        Status = moved == 0 ? $"Đã đưa {added} máy vào Dữ liệu tổng" : $"Đã đưa {added} máy vào Dữ liệu tổng, chuyển đơn vị {moved} máy";
+        Status = $"Đã đưa {added} máy vào Dữ liệu tổng" + (moved > 0 ? $", chuyển đơn vị {moved} máy" : "") + (updated > 0 ? $", bổ sung thông tin {updated} máy" : "");
     }
 
     /// <summary>The Chờ duyệt list as it stands (every row, ticked or not), for checking outside the app.</summary>
@@ -1116,7 +1151,7 @@ public partial class AdminViewModel : ObservableObject
         get
         {
             if (AllUnits.Count == 0 || _masterDir is null) return null;
-            var missing = MasterStore.Read(MasterPath).Select(m => m.Unit).Where(u => !string.IsNullOrWhiteSpace(u))
+            var missing = _master.Select(m => m.Unit).Where(u => !string.IsNullOrWhiteSpace(u))
                 .Where(u => UnitList.Match(AllUnits, u) is null).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(u => u).ToList();
             return missing.Count == 0 ? null : $"⚠ Có trong Dữ liệu tổng nhưng chưa có trong danh sách: {string.Join(", ", missing)}";
         }
