@@ -85,6 +85,10 @@ Publish-Project 'src\Installer.Packager' $toolsDir
 Copy-Item (Join-Path $repo 'docs\HUONG-DAN-SU-DUNG.txt') (Join-Path $appDir 'HUONG-DAN-SU-DUNG.txt') -Force
 # Import templates for the admin tabs Danh sách máy and Đơn vị (fill in Excel, save as CSV).
 Get-ChildItem (Join-Path $repo 'samples') -Filter 'mau-*.xlsx' | Copy-Item -Destination $appDir -Force
+# Sample scripts for the package editor (pre/post/uninstall hooks), with their guide.
+$scriptDir = Join-Path $appDir 'Script-mau'
+New-Item -ItemType Directory -Force -Path $scriptDir | Out-Null
+Copy-Item (Join-Path $repo 'samples\Script-mau\*') -Destination $scriptDir -Force
 
 $packager = Join-Path $toolsDir 'SecureInstaller.Packager.exe'
 if (-not (Test-Path -LiteralPath $packager)) { throw "Không thấy $packager sau khi publish." }
