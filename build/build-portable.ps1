@@ -83,6 +83,34 @@ Get-ChildItem (Join-Path $repo 'samples') -Filter 'mau-*.xlsx' | Copy-Item -Dest
 $packager = Join-Path $toolsDir 'SecureInstaller.Packager.exe'
 if (-not (Test-Path -LiteralPath $packager)) { throw "Không thấy $packager sau khi publish." }
 
+# Bulk Crap Uninstaller (Apache 2.0, portable, self-contained) removes installed apps and their leftovers:
+# tools\BCU\BCU-console.exe. Pinned to the release's SHA-256; cached in samples\.cache\tools; only unpacked, never run here.
+$bcuVer = '6.3'; $bcuFile = 'BCUninstaller_6.3.0_portable.7z'
+$bcuSha = '1ab75c8fdb88cfc8c05012ef21136f35e7c477bb58b7f69d7d3b4495179c5dc3'
+$bcuDir = Join-Path $toolsDir 'BCU'
+if (-not (Test-Path -LiteralPath (Join-Path $bcuDir 'BCU-console.exe'))) {
+    $cache = Join-Path $repo 'samples\.cache\tools'
+    New-Item -ItemType Directory -Force -Path $cache | Out-Null
+    $archive = Join-Path $cache $bcuFile
+    if (-not (Test-Path -LiteralPath $archive)) {
+        Write-Host "Tải Bulk Crap Uninstaller $bcuVer..."
+        Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/BCUninstaller/Bulk-Crap-Uninstaller/releases/download/v$bcuVer/$bcuFile" -OutFile $archive
+    }
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash -ne $bcuSha) {
+        Remove-Item -LiteralPath $archive -Force
+        throw "Sai mã SHA-256 của $bcuFile (đã xóa bản tải về, chạy lại để tải lại)."
+    }
+    $tmp = Join-Path $cache 'bcu-x'
+    if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+    & "$env:SystemRoot\System32\tar.exe" -xf $archive -C $tmp win-x64 Licence.txt NOTICE
+    if ($LASTEXITCODE -ne 0) { throw "Không giải nén được $bcuFile (cần Windows có tar.exe hỗ trợ 7z)." }
+    if (Test-Path -LiteralPath $bcuDir) { Remove-Item -LiteralPath $bcuDir -Recurse -Force }
+    Move-Item -LiteralPath (Join-Path $tmp 'win-x64') -Destination $bcuDir
+    Copy-Item (Join-Path $tmp 'Licence.txt'), (Join-Path $tmp 'NOTICE') -Destination $bcuDir -Force
+    Remove-Item -LiteralPath $tmp -Recurse -Force
+}
+
 function Get-MsiProductCode([string]$msi) {
     # Chỉ đọc bảng Property của MSI, không chạy bộ cài.
     $wi = New-Object -ComObject WindowsInstaller.Installer

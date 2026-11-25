@@ -196,7 +196,7 @@ public sealed class AppServices
             DataRoot = Path.Combine(_root, DataCopier.FolderName),
             Unit = () => _info?.Unit,
         };
-        var uninstallService = new UninstallService(_repo!, marker, _ => new ExeInstaller(), apps.KeyExists);
+        var uninstallService = new UninstallService(_repo!, marker, new InstallerRunnerFactory().For, apps.KeyExists);
         Main.NavigateTo(new PackageListViewModel(session.Catalog, report,
             pkg => apps.FindForPackage(pkg),
             (pkg, progress, ct) => installService.InstallAsync(pkg, session.Username, report.Hardware, progress, ct),

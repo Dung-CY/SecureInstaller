@@ -126,6 +126,15 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
   và cần cập nhật xếp lên đầu.
 - Nút "Cài đặt" mờ khi máy đã có bản bằng hoặc mới hơn.
 - Tab "Bộ cài đặt": cài theo nhóm phần mềm.
+- Nhận ra phần mềm đã cài cả khi khác phiên bản: tên trên máy chứa đủ mọi chữ
+  của tên gói (gói "UltraViewer" nhận "UltraViewer version 6.6.112") rồi so
+  phiên bản -> Cần cập nhật / Đã cài. Đặt tên gói đủ cụ thể để không nhận nhầm.
+- GỠ: phần mềm cài vào Windows được gỡ bằng Bulk Crap Uninstaller (BCU, miễn
+  phí, mã nguồn mở) có sẵn trong tools\BCU: gỡ ngầm nếu có cách gỡ ngầm, rồi DỌN
+  file / registry còn sót ở mức an toàn nhất (VeryGood). Chỉ báo "Đã gỡ cài
+  đặt" khi phần mềm đã biến mất khỏi danh sách đã cài của Windows. Gói dạng
+  .zip vẫn xóa thư mục cài; gói script chạy "Script gỡ". Thiếu thư mục
+  tools\BCU -> báo "Thiếu công cụ gỡ Bulk Crap Uninstaller".
 
 
 8. QUẢN TRỊ
@@ -213,7 +222,8 @@ Từ nay cập nhật chỉ cần GHI ĐÈ FILE CHƯƠNG TRÌNH:
   - Đóng app đang chạy.
   - Thường chỉ file  SecureInstaller.exe  thay đổi -> chép đè đúng file này.
     (Mỗi lần giao bản sẽ kèm mã SHA-256 để đối chiếu, và báo nếu cần chép thêm
-     file: các *_cor3.dll cạnh exe, hay tools\SecureInstaller.Packager.exe.)
+     file: các *_cor3.dll cạnh exe, tools\SecureInstaller.Packager.exe, hay cả
+     thư mục tools\BCU — công cụ gỡ, khoảng 200 MB, chỉ cần chép một lần.)
   - KHÔNG xóa/ghi đè: vault\, DuLieu\, logs\, các file .csv cạnh SecureInstaller.exe.
   - Kho, tài khoản, mật khẩu, phần mềm giữ nguyên, không phải cấu hình lại.
 Mang kho sang máy khác: chép thư mục vault\ (và DuLieu\ nếu có); kho không
