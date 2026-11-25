@@ -111,6 +111,25 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
     }
 
     [Fact]
+    public async Task Package_search_matches_name_or_id_ignoring_case_and_marks()
+    {
+        var s = Login();
+        var vm = Make(s, () => MakePackage(_tmp));
+        await vm.AddPackageCommand.ExecuteAsync(null);
+        var name = Assert.Single(vm.Packages).Name;
+
+        vm.PackageSearch = "DÉM";                                     // case and marks ignored
+        Assert.Single(vm.Packages);
+        vm.PackageSearch = "xyz";
+        Assert.Empty(vm.Packages);
+        Assert.Equal("0 / 1 phần mềm", vm.PackageCountText);
+        vm.PackageSearch = "demo";                                    // the id
+        Assert.Equal(name, Assert.Single(vm.Packages).Name);
+        vm.ClearPackageSearchCommand.Execute(null);
+        Assert.Equal(("", "1 phần mềm"), (vm.PackageSearch, vm.PackageCountText));
+    }
+
+    [Fact]
     public async Task Cancel_picker_does_nothing()
     {
         var s = Login();

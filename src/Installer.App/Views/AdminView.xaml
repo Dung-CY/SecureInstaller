@@ -92,10 +92,25 @@
             <TabItem Header="Phần mềm" Style="{StaticResource ReportTab}">
                 <Grid>
                     <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
-                    <DataGrid Grid.Row="0" ItemsSource="{Binding Packages}" SelectedItem="{Binding SelectedPackage}"
+                    <!-- Search by name or id (same look as the main screen's search). -->
+                    <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding PackageCountText}" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"
+                                       Foreground="{StaticResource MutedBrush}" Margin="0,0,8,0"/>
+                            <TextBox Style="{StaticResource SearchBox}" Tag="Tìm theo tên hoặc mã phần mềm…" Width="300" Height="32"
+                                     Text="{Binding PackageSearch, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tìm phần mềm trong kho"/>
+                            <Button Style="{StaticResource SecondaryButton}" Padding="10,9" Margin="6,0,0,0" Command="{Binding ClearPackageSearchCommand}"
+                                    ToolTip="Xóa tìm kiếm" AutomationProperties.Name="Xóa tìm kiếm">
+                                <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11"/>
+                            </Button>
+                        </StackPanel>
+                    </DockPanel>
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding Packages}" SelectedItem="{Binding SelectedPackage}"
                               AutomationProperties.Name="Danh sách phần mềm trong kho">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Tên" Binding="{Binding Name}" Width="1.5*"/>
@@ -117,7 +132,7 @@
                             </DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
-                    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,12,0,0">
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,12,0,0">
                         <Button Content="Thêm phần mềm" Command="{Binding NewPackageCommand}" Padding="16,7" Margin="0,0,8,0"/>
                         <Button Content="Sửa" Command="{Binding EditPackageCommand}" Style="{StaticResource SecondaryButton}"
                                 Padding="14,7" Margin="0,0,16,0"/>

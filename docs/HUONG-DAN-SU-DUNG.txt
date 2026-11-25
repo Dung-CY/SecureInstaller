@@ -139,6 +139,8 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
 
 8. QUẢN TRỊ
 ------------------------------------------------------------------------
+- Tab Phần mềm: ô "Tìm theo tên hoặc mã phần mềm…" (không phân biệt hoa thường,
+  có dấu hay không dấu); góc phải hiện số phần mềm đang thấy / tổng số.
 - Cột "Hiện": tắt để ẩn phần mềm khỏi danh sách cài của người dùng (vẫn ở trong kho).
 - Cấu hình quét: từ khóa, đường dẫn, dấu hiệu crack; các tùy chọn là nút gạt.
 - Bảo mật máy (áp dụng sau khi đăng nhập, báo kết quả ở màn nhập đơn vị):

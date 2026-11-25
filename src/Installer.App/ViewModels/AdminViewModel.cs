@@ -201,16 +201,33 @@ public partial class AdminViewModel : ObservableObject
     private AdminPackageRow? _selectedPackage;
     [ObservableProperty] private bool _keepOld;
 
+    private List<AdminPackageRow> _allPackages = new();
+    /// <summary>Tab Phần mềm search: name or id containing the text, case and Vietnamese marks ignored.</summary>
+    [ObservableProperty] private string _packageSearch = "";
+    partial void OnPackageSearchChanged(string value) => FilterPackages();
+    [RelayCommand] private void ClearPackageSearch() => PackageSearch = "";
+    public string PackageCountText => Packages.Count == _allPackages.Count ? $"{_allPackages.Count} phần mềm" : $"{Packages.Count} / {_allPackages.Count} phần mềm";
+
     private void RefreshPackages()
     {
-        Packages = _session.Catalog.Packages
+        _allPackages = _session.Catalog.Packages
             .OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(p => p.Version, StringComparer.Ordinal)
             .Select(p => new AdminPackageRow(p.Name, p.Version, p.Id, p.InstallerType.ToString().ToLowerInvariant(), p.Docs.Count, !p.Hidden,
                 p.Order == InstallOrder.Normal ? "" : InstallQueue.Label(p.Order)))
             .ToList();
-        SelectedPackage = null;
-        OnPropertyChanged(nameof(Packages));
+        FilterPackages();
         LoadPick(PickedItems());
+    }
+
+    private void FilterPackages()
+    {
+        static string Plain(string s) => s.Replace('đ', 'd').Replace('Đ', 'D');
+        var q = Plain(PackageSearch.Trim());
+        bool Has(string s) => System.Globalization.CultureInfo.InvariantCulture.CompareInfo.IndexOf(Plain(s), q,
+            System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0;
+        Packages = q.Length == 0 ? _allPackages : _allPackages.Where(p => Has(p.Name) || Has(p.Id)).ToList();
+        SelectedPackage = null;
+        OnPropertyChanged(nameof(Packages)); OnPropertyChanged(nameof(PackageCountText));
     }
 
     [RelayCommand(CanExecute = nameof(CanMutate))]
