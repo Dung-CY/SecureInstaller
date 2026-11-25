@@ -121,4 +121,20 @@ public class DataCopierTests : IDisposable
         Assert.Equal("AnNghia.xml", File.ReadAllText(Path.Combine(Target, "danhmuc.xml")));
         Assert.Equal(new[] { "VanThu" }, DataCopier.Copy(src, new DataCopy(Target, new() { "config.ini" }), "VanThu").Missing);
     }
+
+    [Fact]
+    public void A_star_copies_every_file_as_it_is_whatever_the_unit_overwriting()
+    {
+        var src = Src("plugin.dll", "Mẫu biểu.docx", @"cau hinh\app.ini");
+        Directory.CreateDirectory(Target);
+        File.WriteAllText(Path.Combine(Target, "plugin.dll"), "cu");
+        File.SetAttributes(Path.Combine(Target, "plugin.dll"), FileAttributes.ReadOnly);
+
+        var r = DataCopier.Copy(src, new DataCopy(Target, new() { "*" }), null);   // no unit needed
+
+        Assert.Equal((3, 0), (r.Copied, r.Missing.Count));
+        Assert.Equal(new[] { @"cau hinh\app.ini", "Mẫu biểu.docx", "plugin.dll" }, Copied());
+        Assert.Equal("plugin.dll", File.ReadAllText(Path.Combine(Target, "plugin.dll")));   // replaced, never skipped
+        Assert.Null(DataCopier.Validate(new DataCopy(Target, new() { "*" })));
+    }
 }

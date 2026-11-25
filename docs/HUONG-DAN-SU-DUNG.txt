@@ -117,6 +117,10 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
     Mỗi đơn vị có nhiều file (AnNghia.ini, AnNghia.xml): mỗi dòng một tên, file
     được chọn theo đuôi (config.ini lấy AnNghia.ini, danhmuc.xml lấy AnNghia.xml).
     File chung cho mọi đơn vị:  huongdan.pdf => huongdan.pdf
+  - CHỈ CẦN CHÉP NGUYÊN FILE (không đổi tên, không theo đơn vị): bấm "+ Chọn file…"
+    chọn các file cần đưa vào, ô "Tên sau khi chép" ghi một dòng:  *
+    -> sau khi cài, mọi file trong DuLieu\<mã phần mềm> (cả thư mục con) được chép
+       vào thư mục nhận, giữ nguyên tên, ghi đè file trùng tên.
   - Chỉ file được liệt kê mới được chép; file của đơn vị khác không lọt sang.
 
 

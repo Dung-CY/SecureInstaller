@@ -11,7 +11,7 @@ public sealed record DataCopyResult(int Copied, List<string> Missing);
 /// are copied, so data kept for other units never reaches this machine. Line forms:
 /// <c>config.ini</c> (the name after copying: the file named after the unit, whatever its extension, is copied under it),
 /// the same written <c>{DonVi} =&gt; config.ini</c>, or <c>huongdan.pdf =&gt; huongdan.pdf</c> (a fixed file for every unit).
-/// An extension written after {DonVi} is ignored.
+/// An extension written after {DonVi} is ignored. A line "*" copies every file of the folder as it is (no rename, no unit).
 /// </summary>
 public static class DataCopier
 {
@@ -28,8 +28,12 @@ public static class DataCopier
         return null;
     }
 
+    /// <summary>A "*" line: every file of DuLieu\&lt;id&gt; (subfolders too) goes to the target as it is.</summary>
+    public const string All = "*";
+
     static (string From, string To)? Parse(string line)
     {
+        if (line.Trim() == All) return (All, All);
         var i = line.IndexOf("=>", StringComparison.Ordinal);
         // A bare line is the name after copying: the unit's own file (DuLieu\<id>\<DonVi>.*) is copied under it.
         var from = i < 0 ? "{DonVi}" : Rel(line[..i]);
@@ -57,8 +61,35 @@ public static class DataCopier
         string Fill(string s) => s.Replace("{DonVi}", unit ?? "", StringComparison.OrdinalIgnoreCase);
         var copied = 0;
         var missing = new List<string>();
+        void Put(string file, string dest)
+        {
+            SafePath.EnsureNoReparseAncestors(dest);
+            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            try
+            {
+                // A read-only file of the same name (common for shipped config) would refuse the overwrite.
+                if (File.Exists(dest)) File.SetAttributes(dest, File.GetAttributes(dest) & ~FileAttributes.ReadOnly);
+                File.Copy(file, dest, overwrite: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new InvalidDataException($"Không ghi được {dest} (file đang mở hoặc bị khóa — tắt phần mềm rồi cài lại): {ex.Message}", ex);
+            }
+            copied++;
+        }
         foreach (var line in d.Files!.Where(l => !string.IsNullOrWhiteSpace(l)))
         {
+            if (line.Trim() == All)
+            {
+                foreach (var each in Directory.GetFiles(src, "*", SearchOption.AllDirectories))
+                {
+                    if ((File.GetAttributes(each) & FileAttributes.ReparsePoint) != 0) continue;
+                    var into = Path.GetFullPath(Path.Combine(target, Path.GetRelativePath(src, each)));
+                    if (!into.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Tên file không hợp lệ: " + each);
+                    Put(each, into);
+                }
+                continue;
+            }
             var (fromRaw, toRaw) = Parse(line)!.Value;
             string from = Fill(fromRaw), to = Fill(toRaw);
             if (Rel(from) is null || Rel(to) is null) throw new InvalidDataException("Tên file không hợp lệ: " + line);
@@ -77,19 +108,7 @@ public static class DataCopier
                 file = AnyExtension(file, Path.GetExtension(to)) ?? file;
             }
             if (!File.Exists(file) || (File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) { missing.Add(from); continue; }
-            SafePath.EnsureNoReparseAncestors(dest);
-            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-            try
-            {
-                // A read-only file of the same name (common for shipped config) would refuse the overwrite.
-                if (File.Exists(dest)) File.SetAttributes(dest, File.GetAttributes(dest) & ~FileAttributes.ReadOnly);
-                File.Copy(file, dest, overwrite: true);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                throw new InvalidDataException($"Không ghi được {dest} (file đang mở hoặc bị khóa — tắt phần mềm rồi cài lại): {ex.Message}", ex);
-            }
-            copied++;
+            Put(file, dest);
         }
         return new DataCopyResult(copied, missing);
     }

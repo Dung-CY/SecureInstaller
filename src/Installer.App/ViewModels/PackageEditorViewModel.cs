@@ -317,6 +317,12 @@ public partial class PackageEditorViewModel : ObservableObject
             var outLines = new List<string>();
             foreach (var line in lines)
             {
+                if (line == Installer.Core.Install.DataCopier.All)
+                {
+                    outLines.Add(files.Count == 0 ? "* (chưa có file trong DuLieu)"
+                        : $"Tất cả {files.Count} file, giữ nguyên tên → {DataTargetDir.Trim()}");
+                    continue;
+                }
                 var i = line.IndexOf("=>", StringComparison.Ordinal);
                 var from = i < 0 ? "{DonVi}" : line[..i].Trim();   // a bare line is the name after copying the unit's file
                 var to = (i < 0 ? line : line[(i + 2)..]).Trim();

@@ -309,7 +309,7 @@
                                              AcceptsReturn="True" Height="64" VerticalScrollBarVisibility="Auto"
                                              AutomationProperties.Name="Tên sau khi chép"/>
                                     <TextBlock Style="{StaticResource Hint}"
-                                               Text="Ghi tên file sau khi chép, có cả đuôi (ví dụ config.ini). Khi cài ở đơn vị AnNghia, phần mềm lấy file AnNghia.* trong DuLieu\&lt;mã phần mềm&gt; rồi chép thành tên này; file đã có luôn bị ghi đè. Một file chung cho mọi đơn vị: huongdan.pdf =&gt; huongdan.pdf."/>
+                                               Text="Ghi tên file sau khi chép, có cả đuôi (ví dụ config.ini). Khi cài ở đơn vị AnNghia, phần mềm lấy file AnNghia.* trong DuLieu\&lt;mã phần mềm&gt; rồi chép thành tên này; file đã có luôn bị ghi đè. Một file chung cho mọi đơn vị: huongdan.pdf =&gt; huongdan.pdf. Chỉ cần chép nguyên mọi file đã chọn vào thư mục nhận (không đổi tên, không theo đơn vị): ghi một dòng *."/>
                                     <TextBlock Text="{Binding DataPreview}" FontFamily="Consolas" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap"
                                                Foreground="{StaticResource SuccessBrush}"
                                                Visibility="{Binding DataPreview, Converter={StaticResource NullToCollapsed}}"/>
