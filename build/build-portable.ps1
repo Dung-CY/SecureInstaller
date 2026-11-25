@@ -67,9 +67,15 @@ if ($InitVault) {
 if ($plain -and $plain.Contains('"')) { $plain = $null; throw 'Mật khẩu không được chứa dấu ngoặc kép (")' }
 
 function Publish-Project([string]$proj, [string]$dest) {
+    # Publish into a fresh folder, then copy: publishing straight into a folder that already holds an earlier build
+    # deletes the WPF native DLLs (*_cor3.dll) on every second run, and the app then cannot start.
+    $stage = Join-Path ([IO.Path]::GetTempPath()) ('SI_publish_' + [guid]::NewGuid().ToString('N'))
     & $dotnet publish (Join-Path $repo $proj) -c $Configuration -r win-x64 --self-contained `
-        -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o $dest
+        -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o $stage
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish thất bại cho $proj (mã $LASTEXITCODE)" }
+    New-Item -ItemType Directory -Force -Path $dest | Out-Null
+    Copy-Item -Path (Join-Path $stage '*') -Destination $dest -Recurse -Force
+    Remove-Item -LiteralPath $stage -Recurse -Force
 }
 
 Publish-Project 'src\Installer.App' $appDir
@@ -82,6 +88,9 @@ Get-ChildItem (Join-Path $repo 'samples') -Filter 'mau-*.xlsx' | Copy-Item -Dest
 
 $packager = Join-Path $toolsDir 'SecureInstaller.Packager.exe'
 if (-not (Test-Path -LiteralPath $packager)) { throw "Không thấy $packager sau khi publish." }
+foreach ($dll in 'D3DCompiler_47_cor3.dll', 'PenImc_cor3.dll', 'PresentationNative_cor3.dll', 'vcruntime140_cor3.dll', 'wpfgfx_cor3.dll') {
+    if (-not (Test-Path -LiteralPath (Join-Path $appDir $dll))) { throw "Thiếu $dll cạnh SecureInstaller.exe sau khi publish (app sẽ không mở được)." }
+}
 
 # Bulk Crap Uninstaller (Apache 2.0, portable, self-contained) removes installed apps and their leftovers:
 # tools\BCU\BCU-console.exe. Pinned to the release's SHA-256; cached in samples\.cache\tools; only unpacked, never run here.
