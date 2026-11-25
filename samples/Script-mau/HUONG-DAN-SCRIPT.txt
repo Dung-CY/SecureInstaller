@@ -48,4 +48,9 @@ kiem-tra-shortcut.ps1   (KHÔNG gắn vào gói — chạy tay để tìm lỗi)
    vào "File đi kèm" thì file đó không tự chạy). Thêm file .exe vào "File đi kèm",
    sửa dòng $ten. Muốn mở sau khi cài xong thì dán vào ô "Script sau khi cài".
 
+kiem-tra-tien-trinh-cai.ps1   (KHÔNG gắn vào gói — chạy tay để tìm lỗi)
+   Bộ cài chạy cmd thì ngầm nhưng qua SecureInstaller lại hiện giao diện: bấm cài, để nguyên
+   cửa sổ cài, chạy file này (Run with PowerShell). Nó ghi dòng lệnh thật của bộ cài và các
+   tiến trình con vào kiem-tra-tien-trinh-cai.txt ngoài Desktop chung.
+
 Lưu ý: KHÔNG đổi tên file chương trình (.exe) trong Program Files — chỉ đổi shortcut.
