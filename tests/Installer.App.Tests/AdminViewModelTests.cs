@@ -798,6 +798,10 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         Assert.Null(s.Catalog.SecureBoot!.Message);
     }
 
+    MachinesViewModel Mv(VaultSession s, string dir, Func<string?>? pickFile = null, Func<string, string?>? pickSaveAs = null,
+        Func<object, bool>? showDialog = null) =>
+        new(s, dir, _logs, _fallback, pickFile ?? (() => null), pickSaveAs ?? (_ => null), _ => true, () => { }, showDialog, () => new DateTime(2026, 11, 26));
+
     void AppendScan(VaultSession s, string host, string unit, string serial, string mac, string disk)
     {
         var log = new Installer.Core.Logging.EncryptedLog(_root, s.Store.Meta.VaultId, s.VaultKey, false, _fallback);
@@ -817,9 +821,8 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         AppendScan(s, "PTH-KT-01", "KeToan", "ADF4122", "FC:9D:05:25:A9:CB", "ASDFKJ232KJ4");
         var masterDir = Path.Combine(_tmp, "soft"); Directory.CreateDirectory(masterDir);
         string? saved = null;
-        var vm = new AdminViewModel(s, _logs, _fallback, () => null, () => null, _ => true, () => { },
-            pickSaveAs: _ => { saved = Path.Combine(_tmp, "out.csv"); return saved; }, masterDir: masterDir);
-        await vm.LoadLogsCommand.ExecuteAsync(null);
+        var vm = Mv(s, masterDir, pickSaveAs: _ => { saved = Path.Combine(_tmp, "out.csv"); return saved; });
+        await vm.LoadCommand.ExecuteAsync(null);
 
         var row = Assert.Single(vm.MachineRows);
         Assert.Equal(("PTH-KT-01", Installer.Core.Scanning.SystemStatus.NotOnSystem, "Dell"), (row.Hostname, row.Status, row.Maker));
@@ -836,7 +839,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         var m = Assert.Single(MasterDb.For(s).Read());
         Assert.Equal(("KeToan", "Dell"), (m.Unit, m.Maker));
         Assert.Empty(vm.PendingImport);
-        Assert.Equal("0 đơn vị · 1 máy trong Dữ liệu tổng", vm.UnitCountText);
+        Assert.Equal(1, vm.MasterCount);
     }
 
     [Fact]
@@ -850,10 +853,11 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         var masterDir = Path.Combine(_tmp, "soft7"); Directory.CreateDirectory(masterDir);
         MasterStore.ProposeFromLogin(db.Read(), Path.Combine(masterDir, MasterStore.PendingFileName),
             new SystemMachine("VanThu", "PC-VT", "SERVT | 11-22-33-44-55-66 |"));
-        var vm = new AdminViewModel(s, _logs, _fallback, () => null, () => null, _ => true, () => { }, masterDir: masterDir);
-        await vm.LoadLogsCommand.ExecuteAsync(null);
+        var vm = Mv(s, masterDir);
+        await vm.LoadCommand.ExecuteAsync(null);
 
-        Assert.Equal(new[] { "Bổ sung từ quét: + MAC, + seri ổ, + Hãng, + tên máy", "Đăng nhập: + MAC" }, vm.PendingImport.Select(r => r.Source));
+        Assert.Equal(new[] { ("Quét", "Bổ sung: + MAC, + seri ổ, + Hãng, + tên máy"), ("Đăng nhập", "Bổ sung: + MAC") },
+            vm.PendingImport.Select(r => (r.Source, r.State)));
         Assert.Equal("ADF4122", db.Read()[0].Ids);                                        // nothing written before approval
         vm.ApprovePendingCommand.Execute(null);
         Assert.Equal("Đã đưa 0 máy vào Dữ liệu tổng, bổ sung thông tin 2 máy", vm.Status);
@@ -863,7 +867,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         // Someone edits the vault file by hand: refused, and the admin puts the last good version back.
         var enc = Path.Combine(s.Store.Root, "vault", MasterDb.FileName);
         var bytes = File.ReadAllBytes(enc); bytes[^1] ^= 1; File.WriteAllBytes(enc, bytes);
-        await vm.LoadLogsCommand.ExecuteAsync(null);
+        await vm.LoadCommand.ExecuteAsync(null);
         Assert.StartsWith("Dữ liệu tổng bị sửa ngoài phần mềm", vm.MasterError);
         Assert.Matches(@"^Bản sao lưu gần nhất: .* \(2 máy\)$", vm.BackupText);
         vm.RestoreMasterBackupCommand.Execute(null);
@@ -880,14 +884,125 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         AppendScan(s, "PTH-KT-01", "KeToan", "OEM123", "AA:AA:AA:AA:AA:01", "DISKA");   // the same machine: nothing to do
         AppendScan(s, "PTH-KT-02", "KeToan", "OEM123", "BB:BB:BB:BB:BB:02", "DISKB");   // a clone with the same serial
         var masterDir = Path.Combine(_tmp, "soft8"); Directory.CreateDirectory(masterDir);
-        var vm = new AdminViewModel(s, _logs, _fallback, () => null, () => null, _ => true, () => { }, masterDir: masterDir);
-        await vm.LoadLogsCommand.ExecuteAsync(null);
+        var vm = Mv(s, masterDir);
+        await vm.LoadCommand.ExecuteAsync(null);
 
         var p = Assert.Single(vm.PendingImport);
-        Assert.Equal(("Quét (Trùng seri máy với KeToan · PTH-KT-01)", "PTH-KT-02"), (p.Source, p.Hostname));
+        Assert.Equal(("Quét", "Trùng seri máy với KeToan · PTH-KT-01", "PTH-KT-02"), (p.Source, p.State, p.Hostname));
         vm.ApprovePendingCommand.Execute(null);
         Assert.Equal("Đã đưa 1 máy vào Dữ liệu tổng", vm.Status);
         Assert.Equal(new[] { "PTH-KT-01", "PTH-KT-02" }, db.Read().Select(m => m.Hostname));   // the first machine is untouched
+    }
+
+    [Fact]
+    public async Task List_filters_apply_on_screen_and_the_master_exports_before_anything_loads()
+    {
+        var s = Login();
+        MasterDb.For(s).Save(new[] { new SystemMachine("KeToan", "PTH-KT-01", "S1 | AA-AA-AA-AA-AA-01 | D1", "Dell OptiPlex 5080") });
+        AppendScan(s, "PTH-KT-01", "KeToan", "S1", "AA:AA:AA:AA:AA:01", "D1");
+        AppendScan(s, "PTH-VT-02", "VanThu", "S2", "BB:BB:BB:BB:BB:02", "D2");
+        var dir = Path.Combine(_tmp, "soft9"); Directory.CreateDirectory(dir);
+        var saved = Path.Combine(_tmp, "tong.csv");
+        var vm = Mv(s, dir, pickSaveAs: _ => saved);
+
+        Assert.Equal((1, "—", false), (vm.MasterCount, vm.ScannedText, vm.IsLoaded));   // nothing decrypted yet
+        vm.ExportMasterCommand.Execute(null);
+        Assert.Equal(new[] { "STT,Đơn vị,Tên máy,Hãng/Model,Thông tin máy", "1,KeToan,PTH-KT-01,Dell OptiPlex 5080,S1 | AA-AA-AA-AA-AA-01 | D1" },
+            File.ReadAllLines(saved).Select(l => l.TrimStart('﻿')));
+
+        await vm.LoadCommand.ExecuteAsync(null);
+        Assert.Equal(("2", "1", "Đang thấy 2 / 2 máy"), (vm.ScannedText, vm.NotOnSystemText, vm.MachineCountText));
+        vm.MachineStatusFilter = "Chưa có trong hệ thống";
+        Assert.Equal("PTH-VT-02", Assert.Single(vm.VisibleMachines).Hostname);
+        vm.MachineStatusFilter = MachinesViewModel.StatusFilters[0];
+        vm.MachineSearch = "aa:aa";                                       // ids match with or without separators
+        Assert.Equal("PTH-KT-01", Assert.Single(vm.VisibleMachines).Hostname);
+        vm.MachineSearch = ""; vm.MachineUnitFilter = "VanThu";
+        Assert.Equal("Đang thấy 1 / 2 máy", vm.MachineCountText);
+
+        vm.PendingStateFilter = "Trùng";
+        Assert.Empty(vm.VisiblePending);
+        vm.PendingStateFilter = "Máy mới";
+        Assert.Equal("PTH-VT-02", Assert.Single(vm.VisiblePending).Hostname);
+    }
+
+    [Fact]
+    public async Task An_ordinary_account_sees_and_exports_but_cannot_write_dữ_liệu_tổng()
+    {
+        var admin = Login();
+        new VaultAdmin(admin).AddUser("nv01", "pw-5678", UserRole.User);
+        AppendScan(admin, "PTH-KT-03", "KeToan", "S3", "CC:CC:CC:CC:CC:03", "D3");
+        var user = VaultStore.Open(_root).Unlock("nv01", "pw-5678", DateTimeOffset.Now);
+        var vm = Mv(user, Path.Combine(_tmp, "soft10"));
+        await vm.LoadCommand.ExecuteAsync(null);
+
+        Assert.Single(vm.PendingImport);
+        Assert.Equal((false, MachinesViewModel.AdminOnly), (vm.IsAdmin, vm.AdminOnlyTip));
+        Assert.False(vm.ApprovePendingCommand.CanExecute(null));
+        Assert.False(vm.DiscardPendingCommand.CanExecute(null));
+        Assert.True(vm.TransferToRepairCommand.CanExecute(null));
+        Assert.True(vm.ExportPendingCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task A_mistaken_approval_is_undone_from_the_removed_machines_dialog()
+    {
+        var s = Login();
+        var db = MasterDb.For(s);
+        db.Save(new[] { new SystemMachine("KeToan", "PTH-KT-07", "S7 | AA-AA-AA-AA-AA-07 | D7", "Dell") });
+        AppendScan(s, "PTH-KT-07", "VanThu", "S7", "AA:AA:AA:AA:AA:07", "D7");      // scanned under another unit
+        var dir = Path.Combine(_tmp, "soft11"); Directory.CreateDirectory(dir);
+        RemovedMachinesViewModel? seen = null;
+        var vm = Mv(s, dir, showDialog: d =>
+        {
+            seen = (RemovedMachinesViewModel)d;
+            var row = Assert.Single(seen.Rows);
+            Assert.Equal(("KeToan", "VanThu · PTH-KT-07"), (row.Machine.Unit, row.NowText));
+            row.IsChecked = true;
+            Assert.Equal("Khôi phục 1 máy đã tích", seen.RestoreLabel);
+            seen.RestoreCommand.Execute(null);
+            return true;
+        });
+        await vm.LoadCommand.ExecuteAsync(null);
+        vm.ApprovePendingCommand.Execute(null);                               // the move approved by mistake
+        Assert.Equal("VanThu", Assert.Single(db.Read()).Unit);
+
+        vm.OpenRemovedCommand.Execute(null);
+        Assert.Equal("KeToan", Assert.Single(db.Read()).Unit);                // back as it was
+        Assert.Equal("Đã khôi phục 1 máy vào Dữ liệu tổng", vm.Status);
+        Assert.Equal(2, MasterStore.ReadRemoved(Path.Combine(dir, "danh-sach-bi-xoa.csv")).Count);   // the undone row is kept too
+    }
+
+    [Fact]
+    public async Task Pending_machines_go_to_the_repair_log_as_one_intake_of_one_unit()
+    {
+        var s = Login();
+        AppendScan(s, "PTH-KT-03", "KeToan", "S3", "CC:CC:CC:CC:CC:03", "D3");
+        AppendScan(s, "PTH-KT-04", "KeToan", "S4", "DD:DD:DD:DD:DD:04", "D4");
+        AppendScan(s, "PTH-VT-05", "VanThu", "S5", "EE:EE:EE:EE:EE:05", "D5");
+        var dir = Path.Combine(_tmp, "soft12"); Directory.CreateDirectory(dir);
+        var vm = Mv(s, dir, showDialog: d =>
+        {
+            var t = (TransferToRepairViewModel)d;
+            Assert.Equal(new[] { "KeToan", "VanThu" }, t.Units);
+            Assert.Equal(("VanThu", 1), (t.Unit, t.Rows.Count));              // the first ticked row's unit; one unit at a time
+            t.Unit = "KeToan";
+            Assert.Equal(2, t.Rows.Count);
+            t.Rows[1].IsChecked = false;
+            t.Repairer = "Nguyễn Văn An";
+            t.SaveCommand.Execute(null);
+            Assert.StartsWith("Nhập lý do sửa chữa cho máy", t.Error);
+            t.Rows[0].Reason = "Không lên nguồn";
+            t.SaveCommand.Execute(null);
+            return t.Saved > 0;
+        });
+        await vm.LoadCommand.ExecuteAsync(null);
+        vm.TransferToRepairCommand.Execute(null);
+
+        var rec = Assert.Single(RepairStore.Read(Path.Combine(dir, RepairStore.FileName)));
+        Assert.Equal(("KeToan", "admin", "Không lên nguồn", "Nguyễn Văn An", new DateTime(2026, 11, 26)), (rec.Unit, rec.Receiver, rec.Reason, rec.Repairer, rec.Received));
+        Assert.Equal("Đã tiếp nhận 1 máy của KeToan vào Sửa chữa, cài đặt", vm.Status);
+        Assert.Equal(3, vm.PendingImport.Count);                              // they still wait for approval
     }
 
     [Fact]
@@ -898,16 +1013,15 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         MasterStore.AddPending(Path.Combine(masterDir, MasterStore.PendingFileName),
             new[] { new PendingEntry(DateTimeOffset.Now, "Sổ sửa chữa", new SystemMachine("KeToan", "PC-TAY", "SERTAY | |")) });
         string? saved = null;
-        var vm = new AdminViewModel(s, _logs, _fallback, () => null, () => null, _ => true, () => { },
-            pickSaveAs: _ => saved = Path.Combine(_tmp, "cho.csv"), masterDir: masterDir);
-        await vm.LoadLogsCommand.ExecuteAsync(null);
+        var vm = Mv(s, masterDir, pickSaveAs: _ => saved = Path.Combine(_tmp, "cho.csv"));
+        await vm.LoadCommand.ExecuteAsync(null);
         var row = Assert.Single(vm.PendingImport);
         Assert.Equal(("Sổ sửa chữa", "KeToan", false), (row.Source, row.Unit, row.FromScan));
 
         vm.ExportPendingCommand.Execute(null);
         var lines = File.ReadAllLines(saved!);
-        Assert.Equal("STT,Nguồn,Đơn vị,Kiểm tra,Tên máy,Hãng,Thông tin máy tính,Thời gian", lines[0].TrimStart('\uFEFF'));
-        Assert.StartsWith("1,Sổ sửa chữa,KeToan,✓ KeToan,PC-TAY,,SERTAY | |,", lines[1]);
+        Assert.Equal("STT,Nguồn,Trạng thái,Đơn vị,Kiểm tra,Tên máy,Hãng/Model,Thông tin máy,Thời gian", lines[0].TrimStart('\uFEFF'));
+        Assert.StartsWith("1,Sổ sửa chữa,Máy mới,KeToan,✓ KeToan,PC-TAY,,SERTAY | |,", lines[1]);
 
         vm.ApprovePendingCommand.Execute(null);
         Assert.Equal("KeToan", Assert.Single(MasterDb.For(s).Read()).Unit);
@@ -920,16 +1034,16 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         var s = Login();
         AppendScan(s, "PTH-KT-09", "KeToan", "ZZ1", "AA:BB:CC:DD:EE:01", "DD1");
         var masterDir = Path.Combine(_tmp, "soft5"); Directory.CreateDirectory(masterDir);
-        var vm = new AdminViewModel(s, _logs, _fallback, () => null, () => null, _ => true, () => { }, masterDir: masterDir);
-        await vm.LoadLogsCommand.ExecuteAsync(null);
+        var vm = Mv(s, masterDir);
+        await vm.LoadCommand.ExecuteAsync(null);
         Assert.Single(vm.PendingImport);
         vm.DiscardPendingCommand.Execute(null);
         Assert.Empty(vm.PendingImport);
-        await vm.LoadLogsCommand.ExecuteAsync(null);
+        await vm.LoadCommand.ExecuteAsync(null);
         Assert.Empty(vm.PendingImport);                              // still dropped after a reload
         await Task.Delay(20);
         AppendScan(s, "PTH-KT-09", "KeToan", "ZZ1", "AA:BB:CC:DD:EE:01", "DD1");
-        await vm.LoadLogsCommand.ExecuteAsync(null);
+        await vm.LoadCommand.ExecuteAsync(null);
         Assert.Single(vm.PendingImport);                             // scanned again: back in the queue
     }
 
@@ -944,9 +1058,8 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
             new[] { new Installer.Core.Scanning.SystemMachine("KeToan", null, "ADF4122 | FC-9D-05-25-A9-CB | ASDFKJ232KJ4") });
         var csv = Path.Combine(_tmp, "import.csv");
         File.WriteAllText(csv, "Đơn vị,Thông tin máy tính\r\nVanThu,ZZ9981K2 | 9C-7B-EF-10-22-80\r\n");
-        var vm = new AdminViewModel(s, _logs, _fallback, () => null, () => null, _ => true, () => { },
-            pickFile: () => csv, masterDir: masterDir);
-        await vm.LoadLogsCommand.ExecuteAsync(null);
+        var vm = Mv(s, masterDir, pickFile: () => csv);
+        await vm.LoadCommand.ExecuteAsync(null);
 
         var row = Assert.Single(vm.MachineRows);
         Assert.Equal(Installer.Core.Scanning.SystemStatus.OnSystem, row.Status);
@@ -955,7 +1068,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         Assert.False(File.Exists(Path.Combine(masterDir, "du-lieu-tong.csv")));          // the old plain file moved into the vault
         Assert.True(File.Exists(Path.Combine(masterDir, "du-lieu-tong.csv.da-chuyen")));
         var move = Assert.Single(vm.PendingImport);
-        Assert.Equal(("Chuyển từ KeToan: + Hãng, + tên máy", "HanhChinh"), (move.Source, move.Unit));
+        Assert.Equal(("Quét", "Chuyển đơn vị: KeToan → HanhChinh; bổ sung: + Hãng, + tên máy", "HanhChinh"), (move.Source, move.State, move.Unit));
         vm.ApprovePendingCommand.Execute(null);
         Assert.Equal("Đã đưa 0 máy vào Dữ liệu tổng, chuyển đơn vị 1 máy", vm.Status);
         Assert.Equal("HanhChinh", Assert.Single(MasterDb.For(s).Read()).Unit);
@@ -1051,8 +1164,8 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
             "KeToan,",                                       // no identifiers: skipped
             "KeToan,OLD1",                                   // already in Dữ liệu tổng
             "KeToan,BBB2") + "\r\n", new UTF8Encoding(true));
-        var vm = new AdminViewModel(s, _logs, _fallback, () => null, () => null, _ => true, () => { }, pickFile: () => csv, masterDir: masterDir);
-        await vm.InitialLoad;   // the background history load rebuilds the queue: let it finish first
+        var vm = Mv(s, masterDir, pickFile: () => csv);
+        await vm.LoadCommand.ExecuteAsync(null);
         vm.ImportMachineListCommand.Execute(null);
 
         Assert.Equal(new[] { "OLD1 | |", "AAA1 | 10-20-30-40-50-60 | D1", "BBB2" }, MasterDb.For(s).Read().Select(m => m.Ids));
@@ -1070,8 +1183,8 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         var csv = Path.Combine(_tmp, "import3.csv");
         File.WriteAllText(csv, "Đơn vị,Thông tin máy tính\r\nketoan,AAA1 | 10-20-30-40-50-60 | D1\r\nPhòng mới,BBB2\r\nThanh Baa,CCC3\r\n",
             new UTF8Encoding(true));
-        var vm = new AdminViewModel(s, _logs, _fallback, () => null, () => null, _ => true, () => { }, pickFile: () => csv, masterDir: masterDir);
-        await vm.InitialLoad;   // the background history load rebuilds the queue: let it finish first
+        var vm = Mv(s, masterDir, pickFile: () => csv);
+        await vm.LoadCommand.ExecuteAsync(null);
         vm.ImportMachineListCommand.Execute(null);
 
         Assert.Equal(new[] { "KeToan" }, MasterDb.For(s).Read().Select(m => m.Unit));   // listed unit (normalised) goes straight in
