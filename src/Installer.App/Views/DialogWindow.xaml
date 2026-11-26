@@ -1,4 +1,4 @@
-<Window x:Class="Installer.App.Views.DialogWindow"
+﻿<Window x:Class="Installer.App.Views.DialogWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:Installer.App.ViewModels"
@@ -11,6 +11,9 @@
         </DataTemplate>
         <DataTemplate DataType="{x:Type vm:TransferToRepairViewModel}">
             <v:TransferToRepairView/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:MasterDataViewModel}">
+            <v:MasterDataView/>
         </DataTemplate>
     </Window.Resources>
     <ContentControl Content="{Binding}" Margin="20"/>

@@ -173,14 +173,17 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
   "Chuyển sang sửa chữa"; các nút ghi vào Dữ liệu tổng (đưa vào, nhập file, khôi phục,
   bỏ khỏi danh sách chờ, thêm đơn vị) chỉ quản trị bấm được. Nút Duyệt máy có số máy
   đang chờ.
-    * Danh sách máy mở ngay, chưa tải gì: các ô số liệu, "Xuất Dữ liệu tổng (CSV)…"
-      (xuất thẳng, không cần tải). Bấm "Xem danh sách" mới tải các máy đã quét để so
+    * Danh sách máy mở ngay, chưa tải gì: các ô số liệu và nút "Dữ liệu tổng…" (hộp
+      thoại các máy đã duyệt: tìm, lọc đơn vị, tích chọn, xuất CSV các máy đã tích
+      hoặc đang thấy — không cần tải gì). Bấm "Xem danh sách" mới tải các máy đã quét để so
       sánh; ô tìm, lọc trạng thái, lọc đơn vị lọc NGAY trên bảng; "Xuất báo cáo so
       sánh" xuất đúng các dòng đang thấy.
     * "Máy đã xóa…": các dòng cũ bị thay khi duyệt hoặc nhập file. Cột "Hiện trong Dữ
       liệu tổng" cho biết máy đó bây giờ thế nào. Tích rồi "Khôi phục" để lấy lại khi
       duyệt nhầm (dòng đang có chuyển sang danh sách đã xóa, nên khôi phục ngược lại
-      được).
+      được). Mọi hộp thoại đều có cột STT và ô chọn tất cả ở đầu bảng.
+    * Máy quét được ghi thêm vào "sổ máy quét" (logs\scanbook-*.enc, mã hóa, mỗi lần
+      quét một dòng ngắn) nên mở Danh sách máy / Duyệt máy nhanh dù nhật ký dài.
     * Duyệt máy: cột Nguồn (Quét / Đăng nhập / Nhập file / Sổ sửa chữa) và cột Trạng
       thái (Máy mới / Trùng seri máy với … / Chuyển đơn vị: A → B / Bổ sung: + MAC…).
       Lọc theo nguồn, trạng thái, đơn vị. "Chuyển sang sửa chữa…": chọn đơn vị, tích

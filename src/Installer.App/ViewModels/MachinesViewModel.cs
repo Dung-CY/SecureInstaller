@@ -103,19 +103,12 @@ public sealed partial class MachinesViewModel : ObservableObject
         Status = "Đã khôi phục Dữ liệu tổng từ bản sao lưu";
     }
 
-    /// <summary>Straight from the vault file: needs no scan history, so it works before anything is loaded.</summary>
+    /// <summary>"Dữ liệu tổng…": the approved machines straight from the vault file (no scan history needed), exportable.</summary>
     [RelayCommand]
-    private void ExportMaster()
+    private void OpenMaster()
     {
-        if (_pickSaveAs("du-lieu-tong.csv") is not { Length: > 0 } path) return;
-        Error = null; Status = null;
-        try
-        {
-            CsvExporter.ExportTable(path, new[] { "STT", "Đơn vị", "Tên máy", "Hãng/Model", "Thông tin máy" },
-                _master.Select((m, i) => new string?[] { (i + 1).ToString(CultureInfo.InvariantCulture), m.Unit, m.Hostname, m.Maker, m.Ids }));
-            Status = $"Đã xuất {_master.Count} máy của Dữ liệu tổng";
-        }
-        catch (Exception ex) { Error = ErrorText.ForUser(ex); }
+        ReadMaster();
+        _showDialog(new MasterDataViewModel(_master, _pickSaveAs));
     }
 
     // ---------- Scan history (loaded on demand) ----------

@@ -905,10 +905,18 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         AppendScan(s, "PTH-VT-02", "VanThu", "S2", "BB:BB:BB:BB:BB:02", "D2");
         var dir = Path.Combine(_tmp, "soft9"); Directory.CreateDirectory(dir);
         var saved = Path.Combine(_tmp, "tong.csv");
-        var vm = Mv(s, dir, pickSaveAs: _ => saved);
+        var vm = Mv(s, dir, pickSaveAs: _ => saved, showDialog: d =>
+        {
+            var m = (MasterDataViewModel)d;
+            Assert.Equal(("Đang thấy 1 / 1 máy", 1, "Xuất 1 máy đang thấy (CSV)…"), (m.CountText, m.Rows[0].Stt, m.ExportLabel));
+            m.AllChecked = true;
+            Assert.Equal(("Xuất 1 máy đã tích (CSV)…", true), (m.ExportLabel, m.Rows[0].IsChecked));
+            m.ExportCommand.Execute(null);
+            return true;
+        });
 
         Assert.Equal((1, "—", false), (vm.MasterCount, vm.ScannedText, vm.IsLoaded));   // nothing decrypted yet
-        vm.ExportMasterCommand.Execute(null);
+        vm.OpenMasterCommand.Execute(null);
         Assert.Equal(new[] { "STT,Đơn vị,Tên máy,Hãng/Model,Thông tin máy", "1,KeToan,PTH-KT-01,Dell OptiPlex 5080,S1 | AA-AA-AA-AA-AA-01 | D1" },
             File.ReadAllLines(saved).Select(l => l.TrimStart('﻿')));
 
@@ -976,8 +984,10 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         {
             seen = (RemovedMachinesViewModel)d;
             var row = Assert.Single(seen.Rows);
-            Assert.Equal(("KeToan", "VanThu · PTH-KT-07"), (row.Machine.Unit, row.NowText));
+            Assert.Equal(("KeToan", "VanThu · PTH-KT-07", 1), (row.Machine.Unit, row.NowText, row.Stt));
+            Assert.False(seen.AllChecked);
             row.IsChecked = true;
+            Assert.True(seen.AllChecked);
             Assert.Equal("Khôi phục 1 máy đã tích", seen.RestoreLabel);
             seen.RestoreCommand.Execute(null);
             return true;
@@ -1006,7 +1016,8 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
             Assert.Equal(new[] { "KeToan", "VanThu" }, t.Units);
             Assert.Equal(("VanThu", 1), (t.Unit, t.Rows.Count));              // the first ticked row's unit; one unit at a time
             t.Unit = "KeToan";
-            Assert.Equal(2, t.Rows.Count);
+            Assert.Equal(new[] { 1, 2 }, t.Rows.Select(r => r.Stt));
+            Assert.True(t.AllChecked);
             t.Rows[1].IsChecked = false;
             t.Repairer = "Nguyễn Văn An";
             t.SaveCommand.Execute(null);

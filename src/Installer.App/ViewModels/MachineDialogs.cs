@@ -14,10 +14,31 @@ public abstract partial class DialogViewModel : ObservableObject
     [ObservableProperty] private string? _error;
     [ObservableProperty] private string? _status;
     [RelayCommand] private void Cancel() => Close?.Invoke(false);
+
+    /// <summary>The rows on screen (after filters), numbered from 1, each with a tick.</summary>
+    protected abstract IEnumerable<ITickRow> Shown { get; }
+    private bool _bulk;
+    /// <summary>Header box: ticks or clears every shown row (null = some ticked).</summary>
+    public bool? AllChecked
+    {
+        get => !Shown.Any() || Shown.All(r => !r.IsChecked) ? false : Shown.All(r => r.IsChecked) ? true : null;
+        set { _bulk = true; foreach (var r in Shown) r.IsChecked = value == true; _bulk = false; Ticked(); }
+    }
+    /// <summary>A tick changed (row or header): refresh labels and commands.</summary>
+    protected void Ticked() { if (_bulk) return; OnPropertyChanged(nameof(AllChecked)); OnTicked(); }
+    protected virtual void OnTicked() { }
+    protected static void Number(IEnumerable<ITickRow> rows) { var n = 0; foreach (var r in rows) r.Stt = ++n; }
 }
 
-public sealed partial class RemovedRow : ObservableObject
+public interface ITickRow
 {
+    bool IsChecked { get; set; }
+    int Stt { get; set; }
+}
+
+public sealed partial class RemovedRow : ObservableObject, ITickRow
+{
+    [ObservableProperty] private int _stt;
     public RemovedRow(DateTimeOffset at, SystemMachine machine, string now) { At = at; Machine = machine; NowText = now; }
     public DateTimeOffset At { get; }
     public SystemMachine Machine { get; }
@@ -70,7 +91,7 @@ public sealed partial class RemovedMachinesViewModel : DialogViewModel
             ? (cur == m ? "Đang dùng đúng dòng này" : $"{cur.Unit} · {cur.Hostname ?? "(chưa có tên máy)"}")
             : "Không còn — khôi phục sẽ thêm lại máy";
         _all = MasterStore.ReadRemoved(_path).OrderByDescending(r => r.At).Select(r => new RemovedRow(r.At, r.Machine, Now(r.Machine))).ToList();
-        foreach (var r in _all) r.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(RemovedRow.IsChecked)) Changed(); };
+        foreach (var r in _all) r.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(RemovedRow.IsChecked)) Ticked(); };
         UnitFilters = new[] { MachinesViewModel.AllUnitsText }.Concat(_all.Select(r => r.Machine.Unit).OfType<string>().Where(u => u.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(u => u)).ToList();
         OnPropertyChanged(nameof(UnitFilters));
@@ -85,11 +106,13 @@ public sealed partial class RemovedMachinesViewModel : DialogViewModel
             && (To is not { } t || r.At == default || r.At.ToLocalTime().Date <= t.Date)
             && (q.Length == 0 || MachinesViewModel.Has(r.Machine.Hostname, q) || MachinesViewModel.Has(r.Machine.Unit, q)
                 || MachineSystemCompare.Canon(r.Machine.Ids).Contains(MachineSystemCompare.Canon(q), StringComparison.Ordinal))).ToList();
+        Number(Rows);
         OnPropertyChanged(nameof(Rows));
-        Changed();
+        Ticked();
     }
 
-    private void Changed() { OnPropertyChanged(nameof(RestoreLabel)); RestoreCommand.NotifyCanExecuteChanged(); }
+    protected override IEnumerable<ITickRow> Shown => Rows;
+    protected override void OnTicked() { OnPropertyChanged(nameof(RestoreLabel)); RestoreCommand.NotifyCanExecuteChanged(); }
     private bool CanRestore() => IsAdmin && Rows.Any(r => r.IsChecked);
 
     [RelayCommand(CanExecute = nameof(CanRestore))]
@@ -125,8 +148,9 @@ public sealed partial class RemovedMachinesViewModel : DialogViewModel
     }
 }
 
-public sealed partial class TransferRow : ObservableObject
+public sealed partial class TransferRow : ObservableObject, ITickRow
 {
+    [ObservableProperty] private int _stt;
     public TransferRow(PendingMachineRow p, Action changed)
     {
         Hostname = p.Hostname; Maker = p.Maker; Ids = p.Ids; Unit = Installer.Core.Platform.ComputerName.NormalizeUnit(p.Unit);
@@ -155,7 +179,7 @@ public sealed partial class TransferToRepairViewModel : DialogViewModel
         Func<DateTime> today)
     {
         _receiver = receiver; _repairPath = repairPath;
-        _all = pending.Select(p => new TransferRow(p, Changed)).ToList();
+        _all = pending.Select(p => new TransferRow(p, Ticked)).ToList();
         Units = _all.Select(r => r.Unit).Where(u => u.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(u => u).ToList();
         _receivedDate = today().Date;
         _unit = _all.FirstOrDefault(r => r.IsChecked && r.Unit.Length > 0)?.Unit ?? Units.FirstOrDefault() ?? "";
@@ -183,11 +207,13 @@ public sealed partial class TransferToRepairViewModel : DialogViewModel
         Rows = _all.Where(r => string.Equals(r.Unit, Unit, StringComparison.OrdinalIgnoreCase)
             && (q.Length == 0 || MachinesViewModel.Has(r.Hostname, q) || MachinesViewModel.Has(r.Maker, q)
                 || MachineSystemCompare.Canon(r.Ids).Contains(MachineSystemCompare.Canon(q), StringComparison.Ordinal))).ToList();
+        Number(Rows);
         OnPropertyChanged(nameof(Rows));
-        Changed();
+        Ticked();
     }
 
-    private void Changed() { OnPropertyChanged(nameof(SaveLabel)); SaveCommand.NotifyCanExecuteChanged(); }
+    protected override IEnumerable<ITickRow> Shown => Rows;
+    protected override void OnTicked() { OnPropertyChanged(nameof(SaveLabel)); SaveCommand.NotifyCanExecuteChanged(); }
     private bool CanSave() => Picked.Count > 0;
 
     [RelayCommand(CanExecute = nameof(CanSave))]
@@ -210,5 +236,72 @@ public sealed partial class TransferToRepairViewModel : DialogViewModel
         Saved = picked.Count;
         Status = $"Đã tiếp nhận {picked.Count} máy của {Unit} vào Sửa chữa, cài đặt";
         Close?.Invoke(true);
+    }
+}
+
+public sealed partial class MasterRow : ObservableObject, ITickRow
+{
+    public MasterRow(SystemMachine machine, Action changed) { Machine = machine; _changed = changed; }
+    private readonly Action _changed;
+    public SystemMachine Machine { get; }
+    [ObservableProperty] private int _stt;
+    [ObservableProperty] private bool _isChecked;
+    partial void OnIsCheckedChanged(bool value) => _changed();
+}
+
+/// <summary>
+/// "Dữ liệu tổng": every approved machine, read straight from the vault file (no scan history needed), with search,
+/// unit filter, ticks and CSV export of the ticked rows (or of every shown row when none is ticked).
+/// </summary>
+public sealed partial class MasterDataViewModel : DialogViewModel
+{
+    private readonly Func<string, string?> _pickSaveAs;
+    private readonly List<MasterRow> _all;
+
+    public MasterDataViewModel(IEnumerable<SystemMachine> master, Func<string, string?> pickSaveAs)
+    {
+        _pickSaveAs = pickSaveAs;
+        _all = master.Select(m => new MasterRow(m, Ticked)).ToList();
+        UnitFilters = new[] { MachinesViewModel.AllUnitsText }.Concat(_all.Select(r => r.Machine.Unit).OfType<string>().Where(u => u.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(u => u)).ToList();
+        Filter();
+    }
+
+    public List<MasterRow> Rows { get; private set; } = new();
+    public IReadOnlyList<string> UnitFilters { get; }
+    [ObservableProperty] private string _search = "";
+    [ObservableProperty] private string _unitFilter = MachinesViewModel.AllUnitsText;
+    partial void OnSearchChanged(string value) => Filter();
+    partial void OnUnitFilterChanged(string value) => Filter();
+    public string CountText => $"Đang thấy {Rows.Count:N0} / {_all.Count:N0} máy";
+    public string ExportLabel => Rows.Any(r => r.IsChecked) ? $"Xuất {Rows.Count(r => r.IsChecked)} máy đã tích (CSV)…" : $"Xuất {Rows.Count} máy đang thấy (CSV)…";
+
+    private void Filter()
+    {
+        var q = Search.Trim();
+        Rows = _all.Where(r => (UnitFilter == MachinesViewModel.AllUnitsText || string.Equals(r.Machine.Unit, UnitFilter, StringComparison.OrdinalIgnoreCase))
+            && (q.Length == 0 || MachinesViewModel.Has(r.Machine.Hostname, q) || MachinesViewModel.Has(r.Machine.Unit, q) || MachinesViewModel.Has(r.Machine.Maker, q)
+                || (MachineSystemCompare.Canon(q) is { Length: >= 2 } c && MachineSystemCompare.Canon(r.Machine.Ids).Contains(c, StringComparison.Ordinal)))).ToList();
+        Number(Rows);
+        OnPropertyChanged(nameof(Rows)); OnPropertyChanged(nameof(CountText));
+        Ticked();
+    }
+
+    protected override IEnumerable<ITickRow> Shown => Rows;
+    protected override void OnTicked() => OnPropertyChanged(nameof(ExportLabel));
+
+    [RelayCommand]
+    private void Export()
+    {
+        if (_pickSaveAs("du-lieu-tong.csv") is not { Length: > 0 } path) return;
+        Error = null; Status = null;
+        var rows = Rows.Any(r => r.IsChecked) ? Rows.Where(r => r.IsChecked).ToList() : Rows;
+        try
+        {
+            CsvExporter.ExportTable(path, new[] { "STT", "Đơn vị", "Tên máy", "Hãng/Model", "Thông tin máy" },
+                rows.Select((r, i) => new string?[] { (i + 1).ToString(CultureInfo.InvariantCulture), r.Machine.Unit, r.Machine.Hostname, r.Machine.Maker, r.Machine.Ids }));
+            Status = $"Đã xuất {rows.Count} máy của Dữ liệu tổng";
+        }
+        catch (Exception ex) { Error = ErrorText.ForUser(ex); }
     }
 }

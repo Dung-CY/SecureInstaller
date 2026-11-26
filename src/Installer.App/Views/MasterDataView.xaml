@@ -1,0 +1,64 @@
+﻿<UserControl x:Class="Installer.App.Views.MasterDataView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctl="clr-namespace:Installer.App.Controls"
+             xmlns:conv="clr-namespace:Installer.App.Converters">
+    <UserControl.Resources>
+        <!-- The select-all header binds through this: a column header is outside the grid's data context -->
+        <conv:BindingProxy x:Key="VmProxy" Data="{Binding}"/>
+        <Style x:Key="Cell" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="4,4"/>
+        </Style>
+    </UserControl.Resources>
+    <DockPanel>
+        <ctl:Heading DockPanel.Dock="Top" Style="{StaticResource SectionBand}" Text="Dữ liệu tổng" Glyph="&#xE7F4;"
+                     Subtitle="Các máy đã được duyệt. Tích máy rồi xuất CSV; không tích máy nào thì xuất các máy đang thấy." Margin="0,0,0,12"/>
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
+            <WrapPanel>
+                <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" Margin="0,0,8,0"/>
+                <TextBox Style="{StaticResource SearchBox}" Tag="Tìm tên máy, hãng, seri, MAC…" Width="260" Height="32" Margin="0,0,10,0"
+                         Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tìm máy trong Dữ liệu tổng"/>
+                <ComboBox Width="160" VerticalAlignment="Center" ItemsSource="{Binding UnitFilters}" SelectedItem="{Binding UnitFilter}"/>
+            </WrapPanel>
+        </DockPanel>
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,0,0,8" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"/>
+            <TextBlock Text="{Binding Status}" Foreground="{StaticResource SuccessBrush}" Margin="0,0,0,8" Visibility="{Binding Status, Converter={StaticResource NullToCollapsed}}"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Command="{Binding CancelCommand}" IsCancel="True" Style="{StaticResource SecondaryButton}" Padding="12,7" Margin="0,0,8,0">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}"/>
+                        <TextBlock Text="Đóng"/></StackPanel>
+                </Button>
+                <Button Command="{Binding ExportCommand}" Padding="12,7">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xEDE1;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding ExportLabel}"/></StackPanel>
+                </Button>
+            </StackPanel>
+        </StackPanel>
+        <DataGrid ItemsSource="{Binding Rows}" AutoGenerateColumns="False" CanUserAddRows="False" MinRowHeight="34" AutomationProperties.Name="Dữ liệu tổng"
+                  EnableRowVirtualization="True">
+            <DataGrid.Columns>
+                <DataGridTemplateColumn Width="36">
+                    <DataGridTemplateColumn.Header>
+                        <CheckBox IsThreeState="True" ToolTip="Chọn tất cả" AutomationProperties.Name="Chọn tất cả"
+                                  IsChecked="{Binding Data.AllChecked, Source={StaticResource VmProxy}}"/>
+                    </DataGridTemplateColumn.Header>
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <CheckBox IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                      AutomationProperties.Name="Chọn máy"/>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="44" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
+                <DataGridTextColumn Header="Đơn vị" Binding="{Binding Machine.Unit, TargetNullValue='—'}" Width="110" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
+                <DataGridTextColumn Header="Tên máy" Binding="{Binding Machine.Hostname, TargetNullValue='—'}" Width="1*" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
+                <DataGridTextColumn Header="Hãng/Model" Binding="{Binding Machine.Maker, TargetNullValue='—'}" Width="1.3*" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
+                <DataGridTextColumn Header="Thông tin máy" Binding="{Binding Machine.Ids}" Width="2.2*" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</UserControl>

@@ -54,9 +54,9 @@
             </StackPanel>
 
             <WrapPanel Margin="0,0,0,12">
-                <Button Command="{Binding ExportMasterCommand}" Padding="12,7" Margin="0,0,8,0" ToolTip="Xuất toàn bộ Dữ liệu tổng ra file CSV (không cần tải danh sách)">
-                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xEDE1;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Text="Xuất Dữ liệu tổng (CSV)…"/></StackPanel>
+                <Button Command="{Binding OpenMasterCommand}" Padding="12,7" Margin="0,0,8,0" ToolTip="Xem, tìm, chọn và xuất các máy trong Dữ liệu tổng (không cần tải danh sách)">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7F4;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="Dữ liệu tổng…"/></StackPanel>
                 </Button>
                 <Button Command="{Binding ImportMachineListCommand}" Style="{StaticResource SecondaryButton}" Padding="12,7" Margin="0,0,8,0"
                         IsEnabled="{Binding IsAdmin}" ToolTipService.ShowOnDisabled="True"
