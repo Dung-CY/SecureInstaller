@@ -82,8 +82,7 @@
                 <TextBlock Text="{Binding Status}" Foreground="{StaticResource SuccessBrush}" FontSize="13" Margin="0,6,0,0"
                            Visibility="{Binding Status, Converter={StaticResource NullToCollapsed}}"/>
             </StackPanel>
-            <Button Grid.Column="1" Content="Quay lại" Command="{Binding BackCommand}" Style="{StaticResource SecondaryButton}"
-                    VerticalAlignment="Top" Padding="14,8"/>
+            <Button Grid.Column="1" Command="{Binding BackCommand}" Style="{StaticResource BackButton}"/>
         </Grid>
 
         <TabControl Grid.Row="1" Style="{StaticResource ReportTabs}" SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}">

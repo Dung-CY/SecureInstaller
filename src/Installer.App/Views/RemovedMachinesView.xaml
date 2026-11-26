@@ -31,7 +31,7 @@
                     <StackPanel Orientation="Horizontal"><TextBlock Text="&#xEDE1;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}"/>
                         <TextBlock Text="Xuất CSV…"/></StackPanel>
                 </Button>
-                <Button Command="{Binding CancelCommand}" Style="{StaticResource SecondaryButton}" Padding="12,7" Margin="0,0,8,0">
+                <Button Command="{Binding CancelCommand}" IsCancel="True" Style="{StaticResource SecondaryButton}" Padding="12,7" Margin="0,0,8,0">
                     <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}"/>
                         <TextBlock Text="Đóng"/></StackPanel>
                 </Button>

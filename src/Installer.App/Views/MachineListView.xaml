@@ -1,4 +1,4 @@
-<UserControl x:Class="Installer.App.Views.MachineListView"
+﻿<UserControl x:Class="Installer.App.Views.MachineListView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ctl="clr-namespace:Installer.App.Controls"
@@ -19,12 +19,7 @@
     <DockPanel Margin="24,18,24,20">
         <!-- Header: screen title on the left, Back on the right -->
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
-            <Button DockPanel.Dock="Right" Command="{Binding BackCommand}" Style="{StaticResource SecondaryButton}" Padding="12,7" VerticalAlignment="Top">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="&#xE72B;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}"/>
-                    <TextBlock Text="Quay lại" VerticalAlignment="Center"/>
-                </StackPanel>
-            </Button>
+            <Button DockPanel.Dock="Right" Command="{Binding BackCommand}" Style="{StaticResource BackButton}"/>
             <ctl:Heading Style="{StaticResource ScreenHeading}" Text="Danh sách máy" Glyph="&#xE7F4;" Subtitle="Dữ liệu tổng và các máy đã quét"/>
         </DockPanel>
 

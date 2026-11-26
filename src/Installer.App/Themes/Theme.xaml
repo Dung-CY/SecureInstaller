@@ -869,4 +869,26 @@
             </Setter.Value>
         </Setter>
     </Style>
+
+    <!-- Blue button with a glyph (Tag) before its text: "Quay lại" everywhere (Esc does the same) and "Lịch sử sửa chữa". -->
+    <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Padding" Value="14,7"/>
+        <Setter Property="VerticalAlignment" Value="Top"/>
+        <Setter Property="ContentTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" FontFamily="Segoe MDL2 Assets"
+                                   Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </DataTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="BackButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
+        <Setter Property="Content" Value="Quay lại"/>
+        <Setter Property="Tag" Value="&#xE72B;"/>
+        <Setter Property="ToolTip" Value="Quay lại (Esc)"/>
+    </Style>
 </ResourceDictionary>

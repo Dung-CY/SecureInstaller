@@ -147,7 +147,7 @@
                             </Style>
                         </Button.Style>
                     </Button>
-                    <Button Content="Quay lại" Command="{Binding BackCommand}" MinWidth="120"/>
+                    <Button Command="{Binding BackCommand}" Style="{StaticResource BackButton}" MinWidth="120" VerticalAlignment="Center"/>
                 </StackPanel>
             </Grid>
         </Border>

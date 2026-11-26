@@ -115,8 +115,7 @@
                     <TextBlock Text="{Binding EditHint}" Foreground="{StaticResource WarnBrush}" FontSize="13"/>
                 </Border>
             </StackPanel>
-            <Button Grid.Column="1" Content="Quay lại" Command="{Binding CancelCommand}" Style="{StaticResource SecondaryButton}"
-                    VerticalAlignment="Top" Padding="14,8"/>
+            <Button Grid.Column="1" Command="{Binding CancelCommand}" Style="{StaticResource BackButton}"/>
         </Grid>
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">

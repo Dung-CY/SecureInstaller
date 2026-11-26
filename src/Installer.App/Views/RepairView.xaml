@@ -62,9 +62,8 @@
         <!-- Header: "Lịch sử sửa chữa" sits next to "Quay lại" -->
         <DockPanel Margin="0,0,0,10">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
-                <Button Content="Lịch sử sửa chữa" Command="{Binding OpenHistoryCommand}" Style="{StaticResource SecondaryButton}"
-                        Padding="12,5" Margin="0,0,8,0"/>
-                <Button Content="Quay lại" Command="{Binding BackCommand}" Style="{StaticResource SecondaryButton}" Padding="12,5"/>
+                <Button Content="Lịch sử sửa chữa" Tag="&#xE81C;" Command="{Binding OpenHistoryCommand}" Style="{StaticResource IconButton}" Margin="0,0,8,0"/>
+                <Button Command="{Binding BackCommand}" Style="{StaticResource BackButton}"/>
             </StackPanel>
             <ctl:Heading Style="{StaticResource ScreenHeading}" Text="Sửa chữa, cài đặt" Glyph="&#xE90F;" Subtitle="{Binding ReceiverText}"/>
         </DockPanel>
