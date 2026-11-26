@@ -232,9 +232,10 @@ public class UninstallServiceTests : IDisposable
         var svc = new UninstallService(new Repo(), new InstallMarker(reg, reg), t => { Assert.Equal(InstallerType.Script, t); return probe; },
             _ => false, (_, _) => Task.CompletedTask, workspaceFactory: Ws, bcuConsole: _bcu);
         var row = new InstalledApp("Foxit PDF Reader", "2024.1", "{ABCD-1}", true, false, "\"C:\\a\\un.exe\"");
-        Assert.True(svc.CanUninstall(Pkg(InstallerType.Exe), new List<InstalledApp> { row }));
+        var foxit = Pkg(InstallerType.Exe) with { Version = "2024.1" };
+        Assert.True(svc.CanUninstall(foxit, new List<InstalledApp> { row }));
 
-        var o = await svc.UninstallAsync(Pkg(InstallerType.Exe), new List<InstalledApp> { row }, "u", Hw, NoProgress, CancellationToken.None);
+        var o = await svc.UninstallAsync(foxit, new List<InstalledApp> { row }, "u", Hw, NoProgress, CancellationToken.None);
 
         Assert.Equal(InstallStatus.Success, o.Status);
         Assert.Contains($"& '{_bcu}' uninstall '", script);
@@ -274,6 +275,30 @@ public class UninstallServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Two_versions_side_by_side_only_the_packages_own_version_is_removed()
+    {
+        // The name rule matches both "PN 3" and "PN 2": removing package 2.0 must never take 3.0 instead.
+        string? list = null;
+        var reg = new FakeRegistry();
+        var svc = new UninstallService(new Repo(), new InstallMarker(reg, reg),
+            _ => new ProbeRunner(r => list = File.ReadAllText(Path.Combine(Path.GetDirectoryName(r.InstallerPath)!, "go.bcul"))),
+            _ => false, (_, _) => Task.CompletedTask, workspaceFactory: Ws, bcuConsole: _bcu);
+        var pn3 = new InstalledApp("PN", "3.0.1", "{PN-3}", true, false, "\"C:\\pn3\\un.exe\"");
+        var pn2 = new InstalledApp("PN", "2.0.5", "{PN-2}", true, false, "\"C:\\pn2\\un.exe\"");
+        var both = new List<InstalledApp> { pn3, pn2 };
+
+        var o = await svc.UninstallAsync(Pkg(InstallerType.Exe) with { Version = "2.0.5" }, both, "u", Hw, NoProgress, CancellationToken.None);
+        Assert.Equal(InstallStatus.Success, o.Status);
+        Assert.Contains("<FilterText>{PN-2}</FilterText>", list);
+        Assert.DoesNotContain("{PN-3}", list);
+
+        // Neither installed entry is this package's version: nothing to remove rather than a guess.
+        Assert.False(svc.CanUninstall(Pkg(InstallerType.Exe) with { Version = "4.0" }, both));
+        // One entry only: that is the app, even when the package writes its version differently.
+        Assert.True(svc.CanUninstall(Pkg(InstallerType.Exe) with { Version = "2.0" }, new List<InstalledApp> { pn2 }));
+    }
+
+    [Fact]
     public async Task A_bundle_is_targeted_by_its_visible_entry_not_a_hidden_child()
     {
         string? list = null;
@@ -283,7 +308,7 @@ public class UninstallServiceTests : IDisposable
             a => a.KeyName == "{5F1E}", (_, _) => Task.CompletedTask, workspaceFactory: Ws, bcuConsole: _bcu);   // the child stays, as in real life
         var child = new InstalledApp(".NET Desktop Runtime", "8.0.11", "{5F1E}", true, false, "MsiExec.exe /X" + G, SystemComponent: true);
         var bundle = new InstalledApp(".NET Desktop Runtime", "8.0.11", "{de6c}", false, false, null, "\"C:\\c\\runtime.exe\" /uninstall /quiet");
-        var o = await svc.UninstallAsync(KPkg(InstallerKind.Burn), new List<InstalledApp> { child, bundle }, "u", Hw, NoProgress, CancellationToken.None);
+        var o = await svc.UninstallAsync(KPkg(InstallerKind.Burn) with { Version = "8.0.11" }, new List<InstalledApp> { child, bundle }, "u", Hw, NoProgress, CancellationToken.None);
         Assert.Equal(InstallStatus.Success, o.Status);
         Assert.Contains("<FilterText>{de6c}</FilterText>", list);
     }

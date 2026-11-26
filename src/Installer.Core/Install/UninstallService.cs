@@ -65,8 +65,14 @@ public sealed class UninstallService(IRepositorySource repo, InstallMarker marke
         if (pkg.InstallerType == InstallerType.Zip) return ZipFor(pkg);
 
         // The visible entry (a bundle's hidden SystemComponent children go with it).
-        var row = installed.Where(a => !a.PerUser && !a.IsMarker && !string.IsNullOrWhiteSpace(a.KeyName))
-            .OrderBy(a => a.SystemComponent).FirstOrDefault();
+        var rows = installed.Where(a => !a.PerUser && !a.IsMarker && !string.IsNullOrWhiteSpace(a.KeyName))
+            .OrderBy(a => a.SystemComponent).ToList();
+        // The name rule can match several versions installed side by side (PN 2 and PN 3): then only the entry of this
+        // package's version is removed, and none when no entry has it. A single entry is the app, whatever its version
+        // (package versions are often written differently from the Uninstall entry's).
+        var visible = rows.Where(a => !a.SystemComponent).ToList();
+        var row = visible.Count <= 1 ? rows.FirstOrDefault()
+            : visible.FirstOrDefault(a => VersionComparer.Check(new[] { a }, pkg.Version).Status == VersionStatus.Equal);
         return row == null ? null : new BcuPlan(row);
     }
 
