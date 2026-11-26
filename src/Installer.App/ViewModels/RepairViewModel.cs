@@ -14,7 +14,7 @@ public sealed record IdCell(string Label, string Value, bool Missing);
 public sealed record MachineHit(SystemMachine Machine, string Title, string Badge, IdCell Serial, IdCell Mac, IdCell Disk, bool IsThisMachine);
 
 /// <summary>One repair as a grid row; Over = took (or is taking) more than 3 days; IsChecked = ticked for a batch action.</summary>
-public sealed partial class RepairRow : ObservableObject
+public sealed partial class RepairRow : ObservableObject, ITickRow
 {
     private readonly Action? _onChecked;
     public RepairRow(RepairRecord record, int stt, string unit, string host, string idsText, string repairerPhone,
@@ -24,7 +24,7 @@ public sealed partial class RepairRow : ObservableObject
         In = inText; Out = outText; DaysText = daysText; Over = over; _onChecked = onChecked;
     }
     public RepairRecord Record { get; }
-    public int Stt { get; }
+    [ObservableProperty] private int _stt;
     public string Unit { get; }
     public string Host { get; }
     public string IdsText { get; }
@@ -571,7 +571,10 @@ public partial class RepairViewModel : ObservableObject
     partial void OnHistoryStatusChanged(string value) => RefreshHistory();
     partial void OnHistoryUnitChanged(string value) => RefreshHistory();
 
-    public List<RepairRow> HistoryRows { get; private set; } = new();
+    public List<RepairRow> HistoryRows => HistoryTicks.Rows;
+    private TickSet<RepairRow>? _historyTicks;
+    public TickSet<RepairRow> HistoryTicks => _historyTicks ??= new(() => OnPropertyChanged(nameof(ExportHistoryLabel)));
+    public string ExportHistoryLabel => HistoryTicks.TickedCount > 0 ? $"Xuất {HistoryTicks.TickedCount} dòng đã tích (CSV)…" : "Xuất CSV…";
     public string HistoryCountText { get; private set; } = "";
     private List<RepairRecord> _historyRecords = new();
 
@@ -592,7 +595,7 @@ public partial class RepairViewModel : ObservableObject
     private void RefreshHistory()
     {
         _historyRecords = _records.Where(HistoryMatch).OrderByDescending(r => r.Received).ThenBy(r => r.Id, StringComparer.Ordinal).ToList();
-        HistoryRows = _historyRecords.Select((r, i) => Row(r, i)).ToList();
+        HistoryTicks.Show(_historyRecords.Select((r, i) => Row(r, i)));
         HistoryCountText = $"Tìm thấy {HistoryRows.Count} lần sửa · gõ tìm theo máy, đơn vị, 3 thông số, lý do, người sửa, số điện thoại · Xuất CSV xuất đúng danh sách đang lọc";
         OnPropertyChanged(nameof(HistoryRows)); OnPropertyChanged(nameof(HistoryCountText));
     }
@@ -606,7 +609,9 @@ public partial class RepairViewModel : ObservableObject
         var path = _pickSaveAs("lich-su-sua-chua.csv");
         if (string.IsNullOrEmpty(path)) return;
         Error = null; Status = null;
-        try { RepairStore.Export(path, _historyRecords, Today); Status = $"Đã xuất {_historyRecords.Count} lần sửa"; }
+        // The ticked rows, else every row the filters show.
+        var rows = HistoryTicks.TickedCount > 0 ? HistoryTicks.Ticked.Select(r => r.Record).ToList() : _historyRecords;
+        try { RepairStore.Export(path, rows, Today); Status = $"Đã xuất {rows.Count} lần sửa"; }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); }
     }
 

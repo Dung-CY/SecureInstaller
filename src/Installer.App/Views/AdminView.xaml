@@ -6,6 +6,8 @@
              xmlns:scan="clr-namespace:Installer.Core.Scanning;assembly=Installer.Core"
              xmlns:conv="clr-namespace:Installer.App.Converters">
     <UserControl.Resources>
+        <!-- Select-all headers bind through this: a column header is outside the grid's data context, and tabs start unloaded -->
+        <conv:BindingProxy x:Key="VmProxy" Data="{Binding}"/>
         <!-- The Chờ duyệt grid starts collapsed, so its select-all header binds through this instead of RelativeSource -->
         <!-- Shown while logs are decrypted on the worker thread -->
         <Style x:Key="LoadingHint" TargetType="TextBlock" BasedOn="{StaticResource Muted}">
@@ -112,6 +114,19 @@
                     <DataGrid Grid.Row="1" ItemsSource="{Binding Packages}" SelectedItem="{Binding SelectedPackage}"
                               AutomationProperties.Name="Danh sách phần mềm trong kho">
                         <DataGrid.Columns>
+                            <DataGridTemplateColumn Width="36">
+                                <DataGridTemplateColumn.Header>
+                                    <CheckBox IsThreeState="True" ToolTip="Chọn tất cả" AutomationProperties.Name="Chọn tất cả phần mềm"
+                                              IsChecked="{Binding Data.PackageTicks.AllChecked, Source={StaticResource VmProxy}}"/>
+                                </DataGridTemplateColumn.Header>
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <CheckBox IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  AutomationProperties.Name="Chọn phần mềm"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="50"/>
                             <DataGridTextColumn Header="Tên" Binding="{Binding Name}" Width="1.5*"/>
                             <DataGridTextColumn Header="Phiên bản" Binding="{Binding Version}" Width="100"/>
                             <DataGridTextColumn Header="Mã phần mềm" Binding="{Binding Id}" Width="1*"/>
@@ -142,7 +157,11 @@
                         <CheckBox Style="{StaticResource ToggleSwitch}" Content="Giữ phiên bản cũ" IsChecked="{Binding KeepOld}" VerticalAlignment="Center"
                                   Margin="0,0,16,0"/>
                         <Button Content="Xóa phần mềm" Command="{Binding RemovePackageCommand}" Style="{StaticResource DangerOutline}"
-                                Padding="14,7"/>
+                                Padding="14,7" Margin="0,0,16,0"/>
+                        <Button Content="{Binding HideTickedLabel}" Command="{Binding HideTickedCommand}" Style="{StaticResource SecondaryButton}"
+                                Padding="14,7" Margin="0,0,8,0" ToolTip="Ẩn các gói đã tích khỏi danh sách cài của người dùng (vẫn giữ trong kho)"/>
+                        <Button Content="{Binding ShowTickedLabel}" Command="{Binding ShowTickedCommand}" Style="{StaticResource SecondaryButton}"
+                                Padding="14,7" ToolTip="Hiện lại các gói đã tích trong danh sách cài"/>
                     </StackPanel>
                 </Grid>
             </TabItem>
@@ -357,6 +376,7 @@
                         <DataGrid Grid.Row="0" ItemsSource="{Binding Users}" SelectedItem="{Binding SelectedUser}" RowHeight="36"
                                   AutomationProperties.Name="Danh sách người dùng">
                             <DataGrid.Columns>
+                                <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="50"/>
                                 <DataGridTextColumn Header="Tên đăng nhập" Binding="{Binding Username}" Width="1.1*"/>
                                 <DataGridTextColumn Header="Vai trò" Binding="{Binding RoleText}" Width="1*"/>
                                 <DataGridTextColumn Header="Đang mở trên máy" Binding="{Binding Machine}" Width="1.5*"/>
@@ -472,19 +492,33 @@
                         <TextBox Text="{Binding MachineFilter, UpdateSourceTrigger=PropertyChanged}" Width="110" Margin="0,0,14,0"/>
                         <Button Content="Tải lại" Command="{Binding LoadLogsCommand}" Style="{StaticResource SecondaryButton}"
                                 Margin="0,0,8,0"/>
-                        <Button Content="Xuất CSV..." Command="{Binding ExportCsvCommand}" Style="{StaticResource SecondaryButton}"/>
+                        <Button Content="{Binding ExportLogsLabel}" Command="{Binding ExportCsvCommand}" Style="{StaticResource SecondaryButton}"
+                                ToolTip="Xuất các dòng đã tích; không tích dòng nào thì xuất các dòng đang thấy"/>
                         <TextBlock Style="{StaticResource LoadingHint}"/>
                     </WrapPanel>
-                    <DataGrid Grid.Row="1" ItemsSource="{Binding FilteredLogs}" AutomationProperties.Name="Nhật ký">
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding LogTicks.Rows}" AutomationProperties.Name="Nhật ký">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Thời gian" Binding="{Binding Ts, StringFormat=dd/MM/yyyy HH:mm:ss}" Width="150"/>
-                            <DataGridTextColumn Header="Người dùng" Binding="{Binding Username}" Width="110"/>
-                            <DataGridTextColumn Header="Máy" Binding="{Binding Hostname}" Width="110"/>
-                            <DataGridTextColumn Header="Hành động" Binding="{Binding Action}" Width="90"/>
-                            <DataGridTextColumn Header="Phần mềm" Binding="{Binding PackageId}" Width="100"/>
-                            <DataGridTextColumn Header="Phiên bản" Binding="{Binding PackageVersion}" Width="80"/>
-                            <DataGridTextColumn Header="Kết quả" Binding="{Binding Status}" Width="80"/>
-                            <DataGridTextColumn Header="Chi tiết" Binding="{Binding Detail}" Width="1*"/>
+                            <DataGridTemplateColumn Width="36">
+                                <DataGridTemplateColumn.Header>
+                                    <CheckBox IsThreeState="True" ToolTip="Chọn tất cả" AutomationProperties.Name="Chọn tất cả dòng"
+                                              IsChecked="{Binding Data.LogTicks.AllChecked, Source={StaticResource VmProxy}}"/>
+                                </DataGridTemplateColumn.Header>
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <CheckBox IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  AutomationProperties.Name="Chọn dòng"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="56"/>
+                            <DataGridTextColumn Header="Thời gian" Binding="{Binding Entry.Ts, StringFormat=dd/MM/yyyy HH:mm:ss}" Width="150"/>
+                            <DataGridTextColumn Header="Người dùng" Binding="{Binding Entry.Username}" Width="110"/>
+                            <DataGridTextColumn Header="Máy" Binding="{Binding Entry.Hostname}" Width="110"/>
+                            <DataGridTextColumn Header="Hành động" Binding="{Binding Entry.Action}" Width="90"/>
+                            <DataGridTextColumn Header="Phần mềm" Binding="{Binding Entry.PackageId}" Width="100"/>
+                            <DataGridTextColumn Header="Phiên bản" Binding="{Binding Entry.PackageVersion}" Width="80"/>
+                            <DataGridTextColumn Header="Kết quả" Binding="{Binding Entry.Status}" Width="80"/>
+                            <DataGridTextColumn Header="Chi tiết" Binding="{Binding Entry.Detail}" Width="1*"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </Grid>
@@ -507,9 +541,9 @@
                         <TextBlock Text="Đến ngày" Style="{StaticResource FilterLabel}"/>
                         <DatePicker Style="{StaticResource AppDatePicker}" SelectedDate="{Binding HistoryTo}" Margin="0,0,14,0" VerticalAlignment="Center"/>
                         <Button Content="Tải lại" Command="{Binding LoadLogsCommand}" Style="{StaticResource SecondaryButton}"/>
-                        <Button Content="Xuất CSV" Command="{Binding ExportHistoryCsvCommand}" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0"
+                        <Button Content="{Binding ExportHistoryCsvLabel}" Command="{Binding ExportHistoryCsvCommand}" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0"
                                 ToolTip="Bảng Excel chia cột: Người dùng, Đơn vị, Hãng máy, Số seri máy, MAC card vật lý, Seri ổ cứng"/>
-                        <Button Content="Xuất theo mẫu" Command="{Binding ExportHistoryTextCommand}" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0"
+                        <Button Content="{Binding ExportHistoryTextLabel}" Command="{Binding ExportHistoryTextCommand}" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0"
                                 ToolTip="File .txt, mỗi máy một dòng: Người dùng | Đơn vị | Hãng máy | Số seri máy | MAC card vật lý | Seri ổ cứng"/>
                         <TextBlock Style="{StaticResource LoadingHint}"/>
                     </WrapPanel>
@@ -540,6 +574,19 @@
                                 </Style>
                             </DataGrid.Style>
                             <DataGrid.Columns>
+                                <DataGridTemplateColumn Width="36">
+                                    <DataGridTemplateColumn.Header>
+                                        <CheckBox IsThreeState="True" ToolTip="Chọn tất cả" AutomationProperties.Name="Chọn tất cả lần quét"
+                                                  IsChecked="{Binding Data.HistoryTicks.AllChecked, Source={StaticResource VmProxy}}"/>
+                                    </DataGridTemplateColumn.Header>
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <CheckBox IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      AutomationProperties.Name="Chọn lần quét"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="56" ElementStyle="{StaticResource CellText}"/>
                                 <DataGridTemplateColumn Header="Thời gian" Width="130">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate DataType="{x:Type vm:ScanHistoryRow}">
@@ -645,6 +692,18 @@
                         </DockPanel>
                         <DataGrid Grid.Row="1" ItemsSource="{Binding UnitRows}" RowHeight="36" AutomationProperties.Name="Danh sách đơn vị">
                             <DataGrid.Columns>
+                                <DataGridTemplateColumn Width="36">
+                                    <DataGridTemplateColumn.Header>
+                                        <CheckBox IsThreeState="True" ToolTip="Chọn tất cả" AutomationProperties.Name="Chọn tất cả đơn vị"
+                                                  IsChecked="{Binding Data.UnitTicks.AllChecked, Source={StaticResource VmProxy}}"/>
+                                    </DataGridTemplateColumn.Header>
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <CheckBox IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      AutomationProperties.Name="Chọn đơn vị"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
                                 <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="56" ElementStyle="{StaticResource CenterCell}"/>
                                 <DataGridTextColumn Header="Đơn vị" Binding="{Binding Name}" Width="*" ElementStyle="{StaticResource CenterCell}"/>
                                 <DataGridTextColumn Header="Số máy" Binding="{Binding Count}" Width="80" ElementStyle="{StaticResource CenterCell}"/>
@@ -671,8 +730,10 @@
                                 Padding="14,7" Margin="0,0,0,4"/>
                         <TextBlock Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,12"
                                    Text="File mẫu mau-don-vi.xlsx (cột STT, Đơn vị) cạnh phần mềm — điền rồi lưu thành CSV. Đơn vị trùng được bỏ qua."/>
-                        <Button Content="Xuất danh sách (CSV)…" Command="{Binding ExportUnitsCommand}" Style="{StaticResource SecondaryButton}"
-                                Padding="14,7" Margin="0,0,0,16"/>
+                        <Button Content="{Binding ExportUnitsLabel}" Command="{Binding ExportUnitsCommand}" Style="{StaticResource SecondaryButton}"
+                                Padding="14,7" Margin="0,0,0,8" ToolTip="Xuất các đơn vị đã tích; không tích đơn vị nào thì xuất cả danh sách"/>
+                        <Button Content="{Binding DeleteUnitsLabel}" Command="{Binding DeleteTickedUnitsCommand}" Style="{StaticResource DangerOutline}"
+                                Padding="14,7" Margin="0,0,0,16" ToolTip="Xóa các đơn vị đã tích khỏi danh sách (có hỏi lại)"/>
                         <TextBlock Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap"
                                    Text="Khi có danh sách: ở màn &quot;Thông tin máy cài đặt&quot;, tài khoản thường phải chọn đơn vị trong danh sách (chỉ quản trị được dùng đơn vị ngoài danh sách); Sổ sửa chữa và nhập Dữ liệu tổng thì cảnh báo. Danh sách trống: không kiểm tra."/>
                     </StackPanel>

@@ -123,7 +123,8 @@ public partial class PackageListViewModel : ObservableObject
         // OrderBy is stable, so the name/version order of Rows is kept inside each group.
         var list = Rows.Where(Shown).OrderBy(r => Group(r) <= 1 ? 0 : 1).ToList();
         VisibleRows.Clear();
-        foreach (var r in list) VisibleRows.Add(r);
+        var n = 0;
+        foreach (var r in list) { r.Stt = ++n; VisibleRows.Add(r); }
         OnPropertyChanged(nameof(CountAll));
         OnPropertyChanged(nameof(CountNotInstalled));
         OnPropertyChanged(nameof(CountOlder));

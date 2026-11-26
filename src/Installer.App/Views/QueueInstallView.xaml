@@ -109,11 +109,13 @@
                             <DataTemplate DataType="{x:Type vm:QueueItem}">
                                 <Grid Margin="0,4">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="44"/>
+                                        <ColumnDefinition Width="76"/>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <Image Width="32" Height="32" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                    <TextBlock Text="{Binding Stt, StringFormat='{}{0}.'}" Foreground="{StaticResource MutedBrush}" Width="28"
+                                               HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                    <Image Width="32" Height="32" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="32,0,0,0"
                                            Source="{Binding Icon, Converter={StaticResource PackageIcon}}"
                                            RenderOptions.BitmapScalingMode="HighQuality"/>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">

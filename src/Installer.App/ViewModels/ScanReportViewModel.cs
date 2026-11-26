@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Installer.Core.Errors;
@@ -9,9 +9,9 @@ using Installer.Core.Scanning;
 namespace Installer.App.ViewModels;
 
 public record HardwareRow(string Label, string Value);
-public record NetworkRow(string Name, string Kind, string First, string Last, string Internet);
+public record NetworkRow(int Stt, string Name, string Kind, string First, string Last, string Internet);
 public record OverviewItem(string Label, string Value, bool IsWarning);
-public record UsbRow(string Name, string Serial, string First, string Last);
+public record UsbRow(int Stt, string Name, string Serial, string First, string Last);
 
 /// <summary>One peripheral category. Items holds the devices matching the current search.</summary>
 public partial class PeripheralGroup : ObservableObject
@@ -181,12 +181,12 @@ public partial class ScanReportViewModel : ObservableObject
 
         NetworkRows.Clear();
         foreach (var p in (r.Network?.Profiles ?? new()).Where(p => p is not null))
-            NetworkRows.Add(new(p.Name ?? "—", DisplayText.Of(p.Kind), DisplayText.Of(p.FirstConnected), DisplayText.Of(p.LastConnected),
+            NetworkRows.Add(new(NetworkRows.Count + 1, p.Name ?? "—", DisplayText.Of(p.Kind), DisplayText.Of(p.FirstConnected), DisplayText.Of(p.LastConnected),
                 p.HadInternet switch { true => "Có", false => "Chỉ nội bộ", _ => "Không rõ" }));
         UsbRows.Clear();
         foreach (var u in (r.UsbHistory ?? new()).Where(u => u is not null)
                      .OrderByDescending(u => u.LastConnected ?? u.FirstConnected ?? DateTime.MinValue))
-            UsbRows.Add(new(u.FriendlyName ?? "—", u.Serial ?? "—", DisplayText.Of(u.FirstConnected), DisplayText.Of(u.LastConnected)));
+            UsbRows.Add(new(UsbRows.Count + 1, u.FriendlyName ?? "—", u.Serial ?? "—", DisplayText.Of(u.FirstConnected), DisplayText.Of(u.LastConnected)));
         NoUsbHistory = UsbRows.Count == 0;
         var internet = r.Network?.InternetNow ?? false;
         InternetConclusion = ConclusionOf(r.Internet);

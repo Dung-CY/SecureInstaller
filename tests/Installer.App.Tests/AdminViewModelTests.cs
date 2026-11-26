@@ -252,6 +252,19 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         var text = File.ReadAllText(Path.Combine(_tmp, "out.csv"));
         Assert.Contains("MAY-01", text);
         Assert.DoesNotContain("MAY-02", text);
+
+        // Ticked lines only: clear the filter, tick the second line.
+        vm.UserFilter = "";
+        Assert.Equal(new[] { 1, 2 }, vm.LogTicks.Rows.Select(r => r.Stt));
+        Assert.Equal((false, "Xuất CSV..."), (vm.LogTicks.AllChecked, vm.ExportLogsLabel));
+        vm.LogTicks.Rows.Single(r => r.Entry.Hostname == "MAY-02").IsChecked = true;
+        Assert.Equal(((bool?)null, "Xuất 1 dòng đã tích (CSV)…"), (vm.LogTicks.AllChecked, vm.ExportLogsLabel));
+        vm.ExportCsvCommand.Execute(null);
+        text = File.ReadAllText(Path.Combine(_tmp, "out.csv"));
+        Assert.Contains("MAY-02", text);
+        Assert.DoesNotContain("MAY-01", text);
+        vm.LogTicks.AllChecked = true;
+        Assert.True(vm.LogTicks.Rows.All(r => r.IsChecked));
     }
 
     [Fact]
@@ -764,6 +777,17 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
 
         await vm.ToggleVisibleCommand.ExecuteAsync(vm.Packages[0]);
         Assert.False(Assert.Single(s.Catalog.Packages).Hidden);
+
+        // Ticked packages are hidden/shown together.
+        Assert.Equal((1, false), (vm.Packages[0].Stt, vm.HideTickedCommand.CanExecute(null)));
+        vm.PackageTicks.AllChecked = true;
+        Assert.Equal("Ẩn 1 gói đã tích", vm.HideTickedLabel);
+        await vm.HideTickedCommand.ExecuteAsync(null);
+        Assert.Equal(("Đã ẩn 1 gói khỏi danh sách cài", true), (vm.Status, Assert.Single(s.Catalog.Packages).Hidden));
+        Assert.False(vm.Packages[0].IsChecked);                 // the list is rebuilt
+        vm.Packages[0].IsChecked = true;
+        await vm.ShowTickedCommand.ExecuteAsync(null);
+        Assert.False(Assert.Single(s.Catalog.Packages).Hidden);
     }
 
     [Fact]
@@ -1180,6 +1204,16 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
 
         vm.ExportUnitsCommand.Execute(null);
         Assert.Equal(new[] { "STT,Đơn vị", "1,Ketoan", "2,LamThao" }, File.ReadAllLines(saved!));
+
+        // Ticked units: export only them, delete them together after a confirm.
+        vm.UnitSearch = "";
+        vm.UnitRows[1].IsChecked = true;
+        Assert.Equal(("Xuất 1 đơn vị đã tích (CSV)…", "Xóa 1 đơn vị đã tích"), (vm.ExportUnitsLabel, vm.DeleteUnitsLabel));
+        vm.ExportUnitsCommand.Execute(null);
+        Assert.Equal(new[] { "STT,Đơn vị", "1,LamThao" }, File.ReadAllLines(saved!));
+        vm.UnitTicks.AllChecked = true;
+        vm.DeleteTickedUnitsCommand.Execute(null);
+        Assert.Equal(("Đã xóa 2 đơn vị", 0), (vm.Status, vm.AllUnits.Count));
     }
 
     [Fact]

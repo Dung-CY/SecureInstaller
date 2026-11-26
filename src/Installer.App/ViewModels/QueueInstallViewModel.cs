@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Installer.Core.Errors;
@@ -24,6 +24,7 @@ public partial class QueueItem : ObservableObject
     }
 
     public PackageEntry Package { get; }
+    public int Stt { get; init; }
     public string Name => Package.Name;
     public string Version => Package.Version;
     public byte[]? Icon { get; }
@@ -58,7 +59,7 @@ public partial class QueueInstallViewModel : ObservableObject
         Title = title;
         RunningText = runningText;
         _onBack = onBack;
-        foreach (var p in items) Items.Add(new QueueItem(p));
+        foreach (var p in items) Items.Add(new QueueItem(p) { Stt = Items.Count + 1 });
         Header = $"Phần mềm {Math.Min(1, Items.Count)}/{Items.Count}";
         Step = "Đang chuẩn bị";
         Completion = RunAsync(run, progressFactory);

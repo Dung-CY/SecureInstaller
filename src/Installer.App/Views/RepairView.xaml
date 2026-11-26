@@ -416,7 +416,8 @@
                     </Grid.RowDefinitions>
                     <DockPanel Margin="0,0,0,10">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <Button Content="Xuất CSV…" Command="{Binding ExportHistoryCommand}" Style="{StaticResource SecondaryButton}" Padding="12,4" Margin="0,0,8,0"/>
+                            <Button Content="{Binding ExportHistoryLabel}" Command="{Binding ExportHistoryCommand}" Style="{StaticResource SecondaryButton}" Padding="12,4" Margin="0,0,8,0"
+                                    ToolTip="Xuất các dòng đã tích; không tích dòng nào thì xuất các dòng đang thấy"/>
                             <Button Content="Đóng" Command="{Binding CloseHistoryCommand}" Style="{StaticResource SecondaryButton}" Padding="12,4"/>
                         </StackPanel>
                         <ctl:Heading Style="{StaticResource SectionBand}" Text="Lịch sử sửa chữa" Glyph="&#xE81C;"/>
@@ -436,6 +437,18 @@
                     <DataGrid Grid.Row="2" ItemsSource="{Binding HistoryRows}" MinRowHeight="30" RowStyle="{StaticResource RepairRowStyle}"
                               AutomationProperties.Name="Lịch sử sửa chữa">
                         <DataGrid.Columns>
+                            <DataGridTemplateColumn Width="36">
+                                <DataGridTemplateColumn.Header>
+                                    <CheckBox IsThreeState="True" ToolTip="Chọn tất cả" AutomationProperties.Name="Chọn tất cả lần sửa"
+                                              IsChecked="{Binding DataContext.HistoryTicks.AllChecked, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                </DataGridTemplateColumn.Header>
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <CheckBox IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  AutomationProperties.Name="Chọn lần sửa"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="44" ElementStyle="{StaticResource WrapCell}"/>
                             <DataGridTextColumn Header="Đơn vị" Binding="{Binding Unit}" Width="85" ElementStyle="{StaticResource WrapCell}"/>
                             <DataGridTextColumn Header="Tên máy" Binding="{Binding Host}" Width="110" ElementStyle="{StaticResource WrapCell}"/>

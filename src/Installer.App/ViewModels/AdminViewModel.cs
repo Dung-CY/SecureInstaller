@@ -16,8 +16,19 @@ using Installer.Core.Versioning;
 namespace Installer.App.ViewModels;
 
 /// <summary>Visible: shown on the users' install list (unticking hides it there, it stays in the vault).</summary>
-public sealed record AdminPackageRow(string Name, string Version, string Id, string InstallerType, int DocCount, bool Visible = true,
-    string OrderText = "");
+public sealed partial class AdminPackageRow(string name, string version, string id, string installerType, int docCount, bool visible = true,
+    string orderText = "") : ObservableObject, ITickRow
+{
+    public string Name => name;
+    public string Version => version;
+    public string Id => id;
+    public string InstallerType => installerType;
+    public int DocCount => docCount;
+    public bool Visible => visible;
+    public string OrderText => orderText;
+    [ObservableProperty] private int _stt;
+    [ObservableProperty] private bool _isChecked;
+}
 
 /// <summary>One software item in the bundle picker: ticked rows form the bundle, in the order they appear.</summary>
 public sealed partial class BundlePickRow : ObservableObject
@@ -49,7 +60,18 @@ public sealed partial class BundlePickRow : ObservableObject
 public sealed record RoleOption(UserRole Role, string Label);
 
 /// <summary>Machine/Since: the account's live session ("—" when free); CanUnlock: open on another machine, so "Gỡ khóa" applies.</summary>
-public sealed record AdminUserRow(string Username, string RoleText, string Machine = "—", string Since = "—", bool CanUnlock = false);
+public sealed record AdminUserRow(string Username, string RoleText, string Machine = "—", string Since = "—", bool CanUnlock = false)
+{
+    public int Stt { get; init; }
+}
+
+/// <summary>One line of Nhật ký with its number and tick.</summary>
+public sealed partial class LogRow(LogEntry entry) : ObservableObject, ITickRow
+{
+    public LogEntry Entry => entry;
+    [ObservableProperty] private int _stt;
+    [ObservableProperty] private bool _isChecked;
+}
 
 public sealed record AdminBundleRow(Bundle Bundle)
 {
@@ -61,8 +83,11 @@ public sealed record AdminBundleRow(Bundle Bundle)
 }
 
 /// <summary>One scan in the admin's history list; null-safe for reports written by older or damaged logs.</summary>
-public sealed record ScanHistoryRow(ScanHistoryItem Item)
+public sealed partial class ScanHistoryRow(ScanHistoryItem item) : ObservableObject, ITickRow
 {
+    public ScanHistoryItem Item => item;
+    [ObservableProperty] private int _stt;
+    [ObservableProperty] private bool _isChecked;
     public string TimeText => Item.Ts.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
     public string Hostname => Item.Hostname;
     public string Username => Item.Username;
@@ -124,6 +149,11 @@ public partial class AdminViewModel : ObservableObject
         _pickFolder = pickFolder; _pickSavePath = pickSavePath; _confirm = confirm; _onBack = onBack; _iconFromExe = iconFromExe;
         IsReadOnly = session.Store.IsReadOnly;
         VaultFingerprint = $"Mã kho: {VaultStore.Fingerprint(session.Store.Meta.SigningPublicKeyB64)}";
+        PackageTicks = new(PackagesTicked);
+        LogTicks = new(() => OnPropertyChanged(nameof(ExportLogsLabel)));
+        HistoryTicks = new(() => { OnPropertyChanged(nameof(ExportHistoryCsvLabel)); OnPropertyChanged(nameof(ExportHistoryTextLabel)); });
+        UnitTicks = new(UnitsTicked);
+        RefreshUnitRows();
 
         RefreshPackages();
         RefreshBundles();
@@ -196,7 +226,33 @@ public partial class AdminViewModel : ObservableObject
     private void Back() => _onBack();
 
     // ---------- Packages ----------
-    public List<AdminPackageRow> Packages { get; private set; } = new();
+    public List<AdminPackageRow> Packages => PackageTicks.Rows;
+    public TickSet<AdminPackageRow> PackageTicks { get; }
+    private void PackagesTicked()
+    {
+        OnPropertyChanged(nameof(HideTickedLabel)); OnPropertyChanged(nameof(ShowTickedLabel));
+        HideTickedCommand.NotifyCanExecuteChanged(); ShowTickedCommand.NotifyCanExecuteChanged();
+    }
+    public string HideTickedLabel => PackageTicks.TickedCount > 0 ? $"Ẩn {PackageTicks.TickedCount} gói đã tích" : "Ẩn gói đã tích";
+    public string ShowTickedLabel => PackageTicks.TickedCount > 0 ? $"Hiện {PackageTicks.TickedCount} gói đã tích" : "Hiện gói đã tích";
+    private bool CanSetTickedVisible() => CanMutate() && PackageTicks.TickedCount > 0;
+    [RelayCommand(CanExecute = nameof(CanSetTickedVisible))] private Task HideTicked() => SetTickedVisible(false);
+    [RelayCommand(CanExecute = nameof(CanSetTickedVisible))] private Task ShowTicked() => SetTickedVisible(true);
+
+    /// <summary>Hides or shows every ticked package (each one saved like the "Hiện" box).</summary>
+    private async Task SetTickedVisible(bool visible)
+    {
+        var picked = PackageTicks.Ticked.Select(r => (r.Id, r.Version)).ToList();
+        var n = 0;
+        await Run(() =>
+        {
+            foreach (var (id, version) in picked)
+                if (_session.Catalog.Packages.FirstOrDefault(p => p.Id == id && p.Version == version) is { } e && e.Hidden == visible)
+                { Admin.UpdatePackageInfo(e.Id, e.Version, e with { Hidden = !visible }); n++; }
+        });
+        if (Error is null) Status = visible ? $"Đã hiện {n} gói trong danh sách cài" : $"Đã ẩn {n} gói khỏi danh sách cài";
+        RefreshPackages();
+    }
     [ObservableProperty, NotifyCanExecuteChangedFor(nameof(UpdatePackageCommand), nameof(RemovePackageCommand), nameof(EditPackageCommand))]
     private AdminPackageRow? _selectedPackage;
     [ObservableProperty] private bool _keepOld;
@@ -225,7 +281,8 @@ public partial class AdminViewModel : ObservableObject
         var q = Plain(PackageSearch.Trim());
         bool Has(string s) => System.Globalization.CultureInfo.InvariantCulture.CompareInfo.IndexOf(Plain(s), q,
             System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0;
-        Packages = q.Length == 0 ? _allPackages : _allPackages.Where(p => Has(p.Name) || Has(p.Id)).ToList();
+        foreach (var p in _allPackages) p.IsChecked = false;
+        PackageTicks.Show(q.Length == 0 ? _allPackages : _allPackages.Where(p => Has(p.Name) || Has(p.Id)));
         SelectedPackage = null;
         OnPropertyChanged(nameof(Packages)); OnPropertyChanged(nameof(PackageCountText));
     }
@@ -502,7 +559,7 @@ public partial class AdminViewModel : ObservableObject
             var since = s.Since.ToLocalTime();
             return new AdminUserRow(u.Username, role, me ? s.Machine + " (máy này)" : s.Machine,
                 since.ToString(since.Date == DateTime.Today ? "HH:mm" : "dd/MM HH:mm"), CanUnlock: !me);
-        }).ToList();
+        }).Select((r, i) => r with { Stt = i + 1 }).ToList();
         SelectedUser = null;
         OnPropertyChanged(nameof(Users));
     }
@@ -657,6 +714,8 @@ public partial class AdminViewModel : ObservableObject
     // ---------- Logs ----------
     private List<LogEntry> _allLogs = new();
     public List<LogEntry> FilteredLogs { get; private set; } = new();
+    public TickSet<LogRow> LogTicks { get; }
+    public string ExportLogsLabel => LogTicks.TickedCount > 0 ? $"Xuất {LogTicks.TickedCount} dòng đã tích (CSV)…" : "Xuất CSV...";
     [ObservableProperty] private DateTime? _fromDate;
     [ObservableProperty] private DateTime? _toDate;
     [ObservableProperty] private string _userFilter = "";
@@ -719,7 +778,7 @@ public partial class AdminViewModel : ObservableObject
     private void ReadMasterForUnits()
     {
         try { _master = _db.Read(); } catch (Exception) { _master = new(); }
-        OnPropertyChanged(nameof(UnitRows)); OnPropertyChanged(nameof(UnitCountText)); OnPropertyChanged(nameof(UnitsMissingText));
+        RefreshUnitRows(); OnPropertyChanged(nameof(UnitCountText)); OnPropertyChanged(nameof(UnitsMissingText));
     }
 
     private static bool InDateRange(DateTimeOffset ts, DateTime? from, DateTime? to)
@@ -739,12 +798,18 @@ public partial class AdminViewModel : ObservableObject
         var m = MachineFilter?.Trim() ?? "";
         FilteredLogs = _allLogs.Where(e => InDateRange(e.Ts, FromDate, ToDate) && Matches(e.Username, u) && Matches(e.Hostname, m)).ToList();
         OnPropertyChanged(nameof(FilteredLogs));
+        LogTicks.Show(FilteredLogs.Select(e => new LogRow(e)));
     }
 
     // ---------- Scan history ----------
     private List<ScanHistoryItem> _history = new();
     private List<ScanHistoryItem> _filteredHistory = new();
-    public List<ScanHistoryRow> HistoryPage { get; private set; } = new();
+    public List<ScanHistoryRow> HistoryPage => HistoryTicks.Rows;
+    public TickSet<ScanHistoryRow> HistoryTicks { get; }
+    public string ExportHistoryCsvLabel => HistoryTicks.TickedCount > 0 ? $"Xuất CSV {HistoryTicks.TickedCount} dòng đã tích" : "Xuất CSV";
+    public string ExportHistoryTextLabel => HistoryTicks.TickedCount > 0 ? $"Xuất theo mẫu {HistoryTicks.TickedCount} dòng đã tích" : "Xuất theo mẫu";
+    /// <summary>The ticked scans of this page, else every scan the filters keep (all pages).</summary>
+    private List<ScanHistoryItem> HistoryToExport => HistoryTicks.TickedCount > 0 ? HistoryTicks.Ticked.Select(r => r.Item).ToList() : _filteredHistory;
 
     [ObservableProperty, NotifyCanExecuteChangedFor(nameof(NextPageCommand), nameof(PrevPageCommand))]
     private int _historyPageIndex;
@@ -774,8 +839,8 @@ public partial class AdminViewModel : ObservableObject
     private void ShowHistoryPage()
     {
         if (HistoryPageIndex >= HistoryPageCount) HistoryPageIndex = HistoryPageCount - 1;
-        HistoryPage = _filteredHistory.Skip(HistoryPageIndex * HistoryPageSize).Take(HistoryPageSize)
-            .Select(h => new ScanHistoryRow(h)).ToList();
+        HistoryTicks.Show(_filteredHistory.Skip(HistoryPageIndex * HistoryPageSize).Take(HistoryPageSize).Select(h => new ScanHistoryRow(h)));
+        foreach (var r in HistoryTicks.Rows) r.Stt += HistoryPageIndex * HistoryPageSize;   // numbered across pages
         OnPropertyChanged(nameof(HistoryPage));
         OnPropertyChanged(nameof(HistoryCount));
         OnPropertyChanged(nameof(HistoryPageCount));
@@ -828,8 +893,9 @@ public partial class AdminViewModel : ObservableObject
         Error = null; Status = null;
         try
         {
-            CsvExporter.ExportScans(_filteredHistory, path);
-            Status = $"Đã xuất {_filteredHistory.Count} lần quét";
+            var rows = HistoryToExport;
+            CsvExporter.ExportScans(rows, path);
+            Status = $"Đã xuất {rows.Count} lần quét";
         }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); }
     }
@@ -843,8 +909,9 @@ public partial class AdminViewModel : ObservableObject
         Error = null; Status = null;
         try
         {
-            ScanHistory.ExportText(_filteredHistory, path);
-            Status = $"Đã xuất {_filteredHistory.Count} lần quét theo mẫu";
+            var rows = HistoryToExport;
+            ScanHistory.ExportText(rows, path);
+            Status = $"Đã xuất {rows.Count} lần quét theo mẫu";
         }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); }
     }
@@ -857,17 +924,28 @@ public partial class AdminViewModel : ObservableObject
         Error = null; Status = null;
         try
         {
-            CsvExporter.Export(FilteredLogs, path);
-            Status = $"Đã xuất {FilteredLogs.Count} dòng log";
+            // The ticked lines, else every line the filters show.
+            var rows = LogTicks.TickedCount > 0 ? LogTicks.Ticked.Select(r => r.Entry).ToList() : FilteredLogs;
+            CsvExporter.Export(rows, path);
+            Status = $"Đã xuất {rows.Count} dòng log";
         }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); }
     }
 
     // ---------- Đơn vị: the official unit list (Catalog.Units) ----------
     public IReadOnlyList<string> AllUnits => _session.Catalog.Units ?? new List<string>();
-    public IReadOnlyList<UnitRow> UnitRows => AllUnits
+    public IReadOnlyList<UnitRow> UnitRows => UnitTicks.Rows;
+    public TickSet<UnitRow> UnitTicks { get; }
+    private void RefreshUnitRows() => UnitTicks.Show(AllUnits
         .Where(u => UnitSearch.Trim().Length == 0 || u.Contains(UnitSearch.Trim(), StringComparison.OrdinalIgnoreCase))
-        .Select((u, i) => new UnitRow(i + 1, u, _master.Count(m => string.Equals(m.Unit, u, StringComparison.OrdinalIgnoreCase)))).ToList();
+        .Select((u, i) => new UnitRow(i + 1, u, _master.Count(m => string.Equals(m.Unit, u, StringComparison.OrdinalIgnoreCase)))));
+    private void UnitsTicked()
+    {
+        OnPropertyChanged(nameof(ExportUnitsLabel)); OnPropertyChanged(nameof(DeleteUnitsLabel));
+        DeleteTickedUnitsCommand.NotifyCanExecuteChanged();
+    }
+    public string ExportUnitsLabel => UnitTicks.TickedCount > 0 ? $"Xuất {UnitTicks.TickedCount} đơn vị đã tích (CSV)…" : "Xuất danh sách (CSV)…";
+    public string DeleteUnitsLabel => UnitTicks.TickedCount > 0 ? $"Xóa {UnitTicks.TickedCount} đơn vị đã tích" : "Xóa đơn vị đã tích";
     public string UnitCountText
     {
         get
@@ -879,7 +957,8 @@ public partial class AdminViewModel : ObservableObject
         }
     }
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(UnitRows))] private string _unitSearch = "";
+    [ObservableProperty] private string _unitSearch = "";
+    partial void OnUnitSearchChanged(string value) => RefreshUnitRows();
     [ObservableProperty, NotifyPropertyChangedFor(nameof(NewUnitPreview))] private string _newUnit = "";
     public string NewUnitPreview => Installer.Core.Platform.ComputerName.NormalizeUnit(NewUnit) is { Length: > 0 } u ? "Sẽ lưu là: " + u : "";
 
@@ -900,7 +979,7 @@ public partial class AdminViewModel : ObservableObject
         Error = null; Status = null;
         try { Admin.UpdateUnits(units); Status = status; }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); }
-        OnPropertyChanged(nameof(AllUnits)); OnPropertyChanged(nameof(UnitRows));
+        OnPropertyChanged(nameof(AllUnits)); RefreshUnitRows();
         OnPropertyChanged(nameof(UnitCountText)); OnPropertyChanged(nameof(UnitsMissingText));
     }
 
@@ -932,7 +1011,8 @@ public partial class AdminViewModel : ObservableObject
         var path = _pickSaveAs("danh-sach-don-vi.csv");
         if (string.IsNullOrEmpty(path)) return;
         Error = null; Status = null;
-        try { UnitList.ExportCsv(path, AllUnits); Status = $"Đã xuất {AllUnits.Count} đơn vị"; }
+        var units = UnitTicks.TickedCount > 0 ? UnitTicks.Ticked.Select(r => r.Name).ToList() : AllUnits.ToList();
+        try { UnitList.ExportCsv(path, units); Status = $"Đã xuất {units.Count} đơn vị"; }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); }
     }
 
@@ -943,6 +1023,22 @@ public partial class AdminViewModel : ObservableObject
         if (!_confirm($"Xóa đơn vị {row.Name} khỏi danh sách?\nMáy và dữ liệu cũ của đơn vị này không bị xóa; lần đăng nhập sau máy thuộc đơn vị này sẽ phải chọn lại đơn vị.")) return;
         SaveUnits(AllUnits.Where(u => u != row.Name).ToList(), $"Đã xóa đơn vị {row.Name}");
     }
+
+    private bool CanDeleteTickedUnits() => UnitTicks.TickedCount > 0;
+    [RelayCommand(CanExecute = nameof(CanDeleteTickedUnits))]
+    private void DeleteTickedUnits()
+    {
+        if (!CanMutate()) return;
+        var names = UnitTicks.Ticked.Select(r => r.Name).ToList();
+        if (!_confirm($"Xóa {names.Count} đơn vị khỏi danh sách: {string.Join(", ", names)}?\nMáy và dữ liệu cũ của các đơn vị này không bị xóa; lần đăng nhập sau máy thuộc các đơn vị này sẽ phải chọn lại đơn vị.")) return;
+        SaveUnits(AllUnits.Except(names).ToList(), $"Đã xóa {names.Count} đơn vị");
+    }
 }
 
-public sealed record UnitRow(int Stt, string Name, int Count);
+public sealed partial class UnitRow(int stt, string name, int count) : ObservableObject, ITickRow
+{
+    public string Name => name;
+    public int Count => count;
+    [ObservableProperty] private int _stt = stt;
+    [ObservableProperty] private bool _isChecked;
+}

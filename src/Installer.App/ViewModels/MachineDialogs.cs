@@ -36,6 +36,40 @@ public interface ITickRow
     int Stt { get; set; }
 }
 
+/// <summary>The shown rows of a list: numbers them from 1, drives the select-all header box, and gives the rows to act on.
+/// Showing new rows (a filter or reload) clears the ticks.</summary>
+public sealed class TickSet<T> : ObservableObject where T : ObservableObject, ITickRow
+{
+    private readonly Action? _changed;
+    private bool _bulk;
+    public TickSet(Action? changed = null) => _changed = changed;
+    public List<T> Rows { get; private set; } = new();
+    public void Show(IEnumerable<T> rows)
+    {
+        foreach (var r in Rows) r.PropertyChanged -= OnRow;
+        Rows = rows.ToList();
+        var n = 0;
+        foreach (var r in Rows) { r.Stt = ++n; r.PropertyChanged += OnRow; }
+        OnPropertyChanged(nameof(Rows));
+        Changed();
+    }
+    public bool? AllChecked
+    {
+        get => Rows.Count == 0 || Rows.All(r => !r.IsChecked) ? false : Rows.All(r => r.IsChecked) ? true : null;
+        set { _bulk = true; foreach (var r in Rows) r.IsChecked = value == true; _bulk = false; Changed(); }
+    }
+    public int TickedCount => Rows.Count(r => r.IsChecked);
+    public List<T> Ticked => Rows.Where(r => r.IsChecked).ToList();
+    private void OnRow(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    { if (e.PropertyName == nameof(ITickRow.IsChecked)) Changed(); }
+    private void Changed()
+    {
+        if (_bulk) return;
+        OnPropertyChanged(nameof(AllChecked)); OnPropertyChanged(nameof(TickedCount));
+        _changed?.Invoke();
+    }
+}
+
 public sealed partial class RemovedRow : ObservableObject, ITickRow
 {
     [ObservableProperty] private int _stt;

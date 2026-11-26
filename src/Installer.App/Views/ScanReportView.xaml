@@ -160,6 +160,7 @@
                                 </Style>
                             </DataGrid.Style>
                             <DataGrid.Columns>
+                                <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="50"/>
                                 <DataGridTextColumn Header="Thiết bị" Binding="{Binding Name}" Width="*" MinWidth="200"/>
                                 <DataGridTextColumn Header="Serial" Binding="{Binding Serial}" Width="180"/>
                                 <DataGridTextColumn Header="Lần đầu" Binding="{Binding First}" Width="140"/>
@@ -183,6 +184,7 @@
                     <DataGrid Grid.Row="1" ItemsSource="{Binding NetworkRows}"
                               EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling">
                         <DataGrid.Columns>
+                            <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="50"/>
                             <DataGridTextColumn Header="Tên mạng" Binding="{Binding Name}" Width="*"/>
                             <DataGridTextColumn Header="Loại" Binding="{Binding Kind}" Width="100"/>
                             <DataGridTextColumn Header="Lần đầu" Binding="{Binding First}" Width="140"/>

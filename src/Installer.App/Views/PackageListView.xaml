@@ -169,7 +169,7 @@
                 <Border Grid.Row="1" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="0,0,0,1" Padding="3,9,12,9">
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="44"/>
+                            <ColumnDefinition Width="84"/>
                             <ColumnDefinition Width="64"/>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="230"/>
@@ -178,7 +178,8 @@
                             <ColumnDefinition Width="Auto" SharedSizeGroup="Docs"/>
                         </Grid.ColumnDefinitions>
                         <CheckBox Grid.Column="0" Style="{StaticResource RowCheck}" IsChecked="{Binding AllInstallableSelected, Mode=TwoWay}"
-                                  AutomationProperties.Name="Chọn tất cả phần mềm có thể cài"/>
+                                  HorizontalAlignment="Left" Margin="8,0,0,0" AutomationProperties.Name="Chọn tất cả phần mềm có thể cài"/>
+                        <TextBlock Grid.Column="0" Text="STT" Style="{StaticResource ColumnHeader}" Margin="46,0,0,0"/>
                         <TextBlock Grid.Column="2" Text="Phần mềm" Style="{StaticResource ColumnHeader}"/>
                         <TextBlock Grid.Column="3" Text="Trạng thái trên máy" Style="{StaticResource ColumnHeader}"/>
                     </Grid>
@@ -211,7 +212,7 @@
                         <DataTemplate DataType="{x:Type vm:PackageRowViewModel}">
                             <Grid Margin="0,8,12,8">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="44"/>
+                                    <ColumnDefinition Width="84"/>
                                     <ColumnDefinition Width="64"/>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="230"/>
@@ -220,7 +221,9 @@
                                     <ColumnDefinition Width="Auto" SharedSizeGroup="Docs"/>
                                 </Grid.ColumnDefinitions>
 
-                                <CheckBox Grid.Column="0"
+                                <TextBlock Grid.Column="0" Text="{Binding Stt}" Margin="46,0,0,0" VerticalAlignment="Center"
+                                           Foreground="{StaticResource MutedBrush}"/>
+                                <CheckBox Grid.Column="0" HorizontalAlignment="Left" Margin="8,0,0,0"
                                           IsChecked="{Binding IsSelected, Mode=TwoWay}" IsEnabled="{Binding Allowed}"
                                           AutomationProperties.Name="{Binding Name, StringFormat='Chọn {0}'}"
                                           ToolTip="{Binding ReasonsText}" ToolTipService.ShowOnDisabled="True">
