@@ -100,6 +100,26 @@ public class MasterStoreTests : IDisposable
     }
 
     [Fact]
+    public void Removed_rows_read_back_and_one_restores_over_the_row_that_replaced_it()
+    {
+        var log = Path.Combine(_dir, "danh-sach-bi-xoa.csv");
+        var old = new SystemMachine("KeToan", "PC-7", "S7 | AA-AA-AA-AA-AA-07 | D7", "Dell Vostro 3910");
+        var gone = new SystemMachine("HoaBinh", "PC-CU", "Z9 | |");
+        MasterStore.AppendRemoved(log, new[] { old, gone });
+
+        var rows = MasterStore.ReadRemoved(log);
+        Assert.Equal(new[] { old, gone }, rows.Select(r => r.Machine));
+        Assert.All(rows, r => Assert.True(DateTimeOffset.Now - r.At < TimeSpan.FromMinutes(1)));
+
+        var master = new List<SystemMachine> { old with { Unit = "VanThu" }, new("LamThao", "PC-1", "S1 | |") };
+        var displaced = MasterStore.Restore(master, old);                 // the approved move was a mistake
+        Assert.Equal(("KeToan", "VanThu"), (master[0].Unit, displaced!.Unit));
+        Assert.Null(MasterStore.Restore(master, gone));                   // no longer there: added back
+        Assert.Equal(3, master.Count);
+        Assert.Empty(MasterStore.ReadRemoved(Path.Combine(_dir, "khong-co.csv")));
+    }
+
+    [Fact]
     public void A_login_never_writes_the_master_but_queues_what_it_adds()
     {
         var pending = Path.Combine(_dir, MasterStore.PendingFileName);

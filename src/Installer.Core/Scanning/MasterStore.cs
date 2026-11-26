@@ -42,6 +42,38 @@ public static class MasterStore
         try { Csv.WriteAtomic(path, sb.ToString()); } catch { }
     }
 
+    /// <summary>The removed-rows log (danh-sach-bi-xoa.csv), oldest first; empty when missing.</summary>
+    public static List<(DateTimeOffset At, SystemMachine Machine)> ReadRemoved(string path)
+    {
+        var rows = Csv.Parse(path);
+        if (rows.Count == 0) return new();
+        var head = rows[0];
+        int at = Csv.Col(head, "Thời gian"), unit = Csv.Col(head, "Đơn vị"), host = Csv.Col(head, "Tên máy"),
+            ids = Csv.Col(head, "Thông tin"), maker = Csv.Col(head, "Hãng");
+        var list = new List<(DateTimeOffset, SystemMachine)>();
+        foreach (var r in rows.Skip(1))
+        {
+            // Rows appended before the file had a Hãng column still line up: Hãng is always last.
+            if (Csv.Cell(r, ids) is not { Length: > 0 } id) continue;
+            DateTimeOffset.TryParse(Csv.Cell(r, at), CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var t);
+            list.Add((t, new SystemMachine(Blank(Csv.Cell(r, unit)), Blank(Csv.Cell(r, host)), id, maker >= 0 ? Blank(Csv.Cell(r, maker)) : null)));
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// Puts a removed row back into Dữ liệu tổng: it replaces the row of the same machine (returned, for the removed log)
+    /// or is added again when that machine is no longer there (null).
+    /// </summary>
+    public static SystemMachine? Restore(List<SystemMachine> master, SystemMachine back)
+    {
+        var i = master.FindIndex(m => MachineSystemCompare.Compatible(m.Ids, back.Ids));
+        if (i < 0) { master.Add(back); return null; }
+        var displaced = master[i];
+        master[i] = back;
+        return displaced;
+    }
+
     public static void AppendRemoved(string path, IEnumerable<SystemMachine> removed)
     {
         var list = removed.ToList();
