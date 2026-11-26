@@ -320,6 +320,10 @@ public sealed class AppServices
     private void LogScan(VaultSession session, ScanReport r)
     {
         r = Named(r);
+        // The short line the machine screens read (sổ máy quét); the full report goes to the log below.
+        var line = new[] { ScanBookEntry.From(DateTimeOffset.Now, session.Username, r) };
+        if (!ScanBook.Append(Path.Combine(_root, "logs"), session.Store.Meta.VaultId, session.VaultKey, line))
+            ScanBook.Append(EncryptedLog.DefaultFallbackDir(), session.Store.Meta.VaultId, session.VaultKey, line);
         _repo?.WriteLog(new LogEntry(DateTimeOffset.Now, session.Username, r.Hardware.Hostname, r.Hardware.BiosSerial,
             "scan", null, null, "ok", null,
             $"Windows: {DisplayText.Of(r.Windows.Verdict)}; Office: {DisplayText.Of(r.Office.Verdict)}; File từ khóa: {r.Keywords.MatchedFiles.Count}",

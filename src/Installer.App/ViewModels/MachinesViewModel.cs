@@ -125,7 +125,10 @@ public sealed partial class MachinesViewModel : ObservableObject
     private bool _isLoaded;
     [ObservableProperty] private bool _isLoading;
 
-    /// <summary>Decrypts the logs (vault + fallback) on a worker thread and compares every scanned machine.</summary>
+    /// <summary>
+    /// Reads the sổ máy quét (one short line per scan, vault + fallback folders) on a worker thread and compares every
+    /// scanned machine. The first time, the scans logged before the book existed are copied in from the full logs.
+    /// </summary>
     [RelayCommand]
     private async Task LoadAsync()
     {
@@ -135,8 +138,20 @@ public sealed partial class MachinesViewModel : ObservableObject
         try
         {
             var id = _session.Store.Meta.VaultId; var vk = _session.VaultKey;
-            history = await Task.Run(() => ScanHistory.From(EncryptedLog.ReadAll(_logsDir, id, vk)
-                .Concat(EncryptedLog.ReadAll(_fallbackDir, id, vk)).OrderByDescending(e => e.Ts).ToList()));
+            history = await Task.Run(() =>
+            {
+                var book = ScanBook.ReadAll(_logsDir, id, vk).Concat(ScanBook.ReadAll(_fallbackDir, id, vk)).ToList();
+                if (!ScanBook.IsBuilt(_logsDir, id) && !ScanBook.IsBuilt(_fallbackDir, id))
+                {
+                    var old = ScanHistory.From(EncryptedLog.ReadAll(_logsDir, id, vk).Concat(EncryptedLog.ReadAll(_fallbackDir, id, vk)))
+                        .Select(h => ScanBookEntry.From(h.Ts, h.Username, h.Report)).ToList();
+                    var dir = ScanBook.Append(_logsDir, id, vk, old, "nhat-ky-cu") ? _logsDir
+                        : ScanBook.Append(_fallbackDir, id, vk, old, "nhat-ky-cu") ? _fallbackDir : null;
+                    if (dir != null) ScanBook.MarkBuilt(dir, id);
+                    book.AddRange(old);
+                }
+                return book.Select(e => e.ToItem()).OrderByDescending(h => h.Ts).ToList();
+            });
         }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); history = new(); }
         if (seq != _loadSeq) return;

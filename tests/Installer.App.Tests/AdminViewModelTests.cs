@@ -812,6 +812,8 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         var r = new Installer.Core.Scanning.ScanReport(DateTimeOffset.Now, hw, new(new(), true), lic, lic, new(new(), false, false), Unit: unit);
         log.Append(new Installer.Core.Logging.LogEntry(DateTimeOffset.Now, "admin", host, serial, "scan", null, null, "ok", null, null,
             System.Text.Json.JsonSerializer.Serialize(r, Installer.Core.Model.Json.Options)));
+        // Like AppServices.LogScan: the short line of the sổ máy quét too.
+        ScanBook.Append(_logs, s.Store.Meta.VaultId, s.VaultKey, new[] { ScanBookEntry.From(DateTimeOffset.Now, "admin", r) });
     }
 
     [Fact]
@@ -924,6 +926,23 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         Assert.Empty(vm.VisiblePending);
         vm.PendingStateFilter = "Máy mới";
         Assert.Equal("PTH-VT-02", Assert.Single(vm.VisiblePending).Hostname);
+    }
+
+    [Fact]
+    public async Task Scans_from_before_the_scan_book_are_copied_in_once_then_only_the_book_is_read()
+    {
+        var s = Login();
+        AppendScan(s, "PTH-KT-05", "KeToan", "S5", "AA:AA:AA:AA:AA:05", "D5");
+        foreach (var f in Directory.GetFiles(_logs, "scanbook-*")) File.Delete(f);   // as logged by an older version
+        var vm = Mv(s, Path.Combine(_tmp, "soft13"));
+
+        await vm.LoadCommand.ExecuteAsync(null);
+        Assert.Equal("PTH-KT-05", Assert.Single(vm.PendingImport).Hostname);
+        Assert.True(ScanBook.IsBuilt(_logs, s.Store.Meta.VaultId));
+        Assert.Single(ScanBook.ReadAll(_logs, s.Store.Meta.VaultId, s.VaultKey));
+
+        await vm.LoadCommand.ExecuteAsync(null);                              // from the book alone now
+        Assert.Single(vm.PendingImport);
     }
 
     [Fact]
