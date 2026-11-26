@@ -1,5 +1,6 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:ctl="clr-namespace:Installer.App.Controls">
 
     <!-- Palette: neutral slate + one blue accent; red reserved for crack warnings -->
     <Color x:Key="AccentColor">#1F5FBF</Color>
@@ -811,5 +812,61 @@
                 </Setter>
             </Style>
         </Style.Resources>
+    </Style>
+
+    <!-- Headings: Be Vietnam Pro (OFL, embedded so every Windows shows it), upper case.
+         ScreenHeading = the screen title (dark band, white); SectionBand = a part of a screen (light band, blue bar). -->
+    <FontFamily x:Key="HeadingFont">pack://application:,,,/Fonts/#Be Vietnam Pro</FontFamily>
+    <ctl:UpperConverter x:Key="Upper"/>
+    <Style x:Key="ScreenHeading" TargetType="ctl:Heading">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ctl:Heading">
+                    <StackPanel>
+                        <Border Background="{StaticResource AccentBrush}" CornerRadius="8" Padding="16,9" HorizontalAlignment="Left">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="Icon" Text="{TemplateBinding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="20" Foreground="White"
+                                           VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                <TextBlock Text="{Binding Text, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource Upper}}"
+                                           FontFamily="{StaticResource HeadingFont}" FontWeight="ExtraBold" FontSize="21" Foreground="White"
+                                           VerticalAlignment="Center" TextWrapping="NoWrap"/>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock x:Name="Sub" Text="{TemplateBinding Subtitle}" Style="{StaticResource Muted}" Margin="2,6,0,0"/>
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Glyph" Value="{x:Null}"><Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/></Trigger>
+                        <Trigger Property="Subtitle" Value="{x:Null}"><Setter TargetName="Sub" Property="Visibility" Value="Collapsed"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="SectionBand" TargetType="ctl:Heading">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ctl:Heading">
+                    <Border Background="{StaticResource AccentSoftBrush}" BorderBrush="{StaticResource AccentBrush}" BorderThickness="6,0,0,0"
+                            CornerRadius="6" Padding="14,8">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="Icon" Text="{TemplateBinding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="18"
+                                       Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Text, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource Upper}}"
+                                           FontFamily="{StaticResource HeadingFont}" FontWeight="ExtraBold" FontSize="17"
+                                           Foreground="{StaticResource AccentBrush}" TextWrapping="NoWrap"/>
+                                <TextBlock x:Name="Sub" Text="{TemplateBinding Subtitle}" Style="{StaticResource Muted}" Margin="0,2,0,0"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Glyph" Value="{x:Null}"><Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/></Trigger>
+                        <Trigger Property="Subtitle" Value="{x:Null}"><Setter TargetName="Sub" Property="Visibility" Value="Collapsed"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 </ResourceDictionary>

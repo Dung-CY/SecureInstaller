@@ -1,4 +1,4 @@
-<UserControl x:Class="Installer.App.Views.PackageListView"
+﻿<UserControl x:Class="Installer.App.Views.PackageListView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:Installer.App.ViewModels"
@@ -68,13 +68,39 @@
                         <TextBlock Text="Báo cáo quét" FontSize="12" Margin="0,6,0,0" HorizontalAlignment="Center"/>
                     </StackPanel>
                 </Button>
-                <Button Command="{Binding OpenRepairCommand}" Style="{StaticResource TileButton}" Margin="0,0,10,0"
+                <Button Command="{Binding OpenMachinesCommand}" Style="{StaticResource TileButton}" Width="Auto" MinWidth="96" Margin="0,0,10,0"
+                        AutomationProperties.Name="Danh sách máy" ToolTip="Dữ liệu tổng, các máy đã quét, xuất CSV"
+                        Visibility="{Binding CanOpenMachines, Converter={StaticResource BoolToVisibility}}">
+                    <Grid>
+                        <StackPanel>
+                            <TextBlock Text="&#xE7F4;" FontFamily="Segoe MDL2 Assets" FontSize="22" HorizontalAlignment="Center"
+                                       Foreground="{StaticResource AccentBrush}"/>
+                            <TextBlock Text="Danh sách máy" FontSize="12" Margin="0,6,0,0" HorizontalAlignment="Center" TextWrapping="NoWrap"/>
+                        </StackPanel>
+                    </Grid>
+                </Button>
+                <Button Command="{Binding OpenApprovalCommand}" Style="{StaticResource TileButton}" Width="Auto" MinWidth="96" Margin="0,0,10,0"
+                        AutomationProperties.Name="Duyệt máy" ToolTip="Máy mới, chuyển đơn vị, bổ sung thông tin chờ duyệt"
+                        Visibility="{Binding CanOpenMachines, Converter={StaticResource BoolToVisibility}}">
+                    <Grid>
+                        <StackPanel>
+                            <TextBlock Text="&#xE8FB;" FontFamily="Segoe MDL2 Assets" FontSize="22" HorizontalAlignment="Center"
+                                       Foreground="{StaticResource AccentBrush}"/>
+                            <TextBlock Text="Duyệt máy" FontSize="12" Margin="0,6,0,0" HorizontalAlignment="Center" TextWrapping="NoWrap"/>
+                        </StackPanel>
+                        <Border Background="{StaticResource PendingBrush}" CornerRadius="9" Padding="6,1" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                Margin="0,-8,-12,0" Visibility="{Binding PendingBadge, Converter={StaticResource NullToCollapsed}}">
+                            <TextBlock Text="{Binding PendingBadge}" Foreground="White" FontSize="11" FontWeight="SemiBold"/>
+                        </Border>
+                    </Grid>
+                </Button>
+                <Button Command="{Binding OpenRepairCommand}" Style="{StaticResource TileButton}" Width="Auto" MinWidth="96" Margin="0,0,10,0"
                         AutomationProperties.Name="Sổ sửa chữa máy" ToolTip="Tiếp nhận, theo dõi và tra cứu sửa chữa máy"
                         Visibility="{Binding CanOpenRepair, Converter={StaticResource BoolToVisibility}}">
                     <StackPanel>
                         <TextBlock Text="&#xE90F;" FontFamily="Segoe MDL2 Assets" FontSize="22" HorizontalAlignment="Center"
                                    Foreground="{StaticResource AccentBrush}"/>
-                        <TextBlock Text="Sửa chữa" FontSize="12" Margin="0,6,0,0" HorizontalAlignment="Center"/>
+                        <TextBlock Text="Sửa chữa, cài đặt" FontSize="12" Margin="0,6,0,0" HorizontalAlignment="Center" TextWrapping="NoWrap"/>
                     </StackPanel>
                 </Button>
                 <Button Command="{Binding OpenAdminCommand}" Style="{StaticResource TileButton}"

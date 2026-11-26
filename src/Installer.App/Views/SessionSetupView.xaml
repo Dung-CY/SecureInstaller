@@ -1,10 +1,11 @@
-<UserControl x:Class="Installer.App.Views.SessionSetupView"
+﻿<UserControl x:Class="Installer.App.Views.SessionSetupView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctl="clr-namespace:Installer.App.Controls">
     <Grid>
         <Border Style="{StaticResource Card}" Width="480" VerticalAlignment="Center" HorizontalAlignment="Center">
             <StackPanel>
-                <TextBlock Text="Thông tin máy cài đặt" Style="{StaticResource Title}"/>
+                <ctl:Heading Style="{StaticResource ScreenHeading}" Text="Thông tin máy cài đặt" Glyph="&#xE770;"/>
                 <TextBlock Text="Nhập đơn vị và xác nhận tên máy trước khi tiếp tục." Style="{StaticResource Muted}" Margin="0,4,0,20"/>
 
                 <TextBlock Text="Tên đơn vị" Style="{StaticResource FieldLabel}"/>

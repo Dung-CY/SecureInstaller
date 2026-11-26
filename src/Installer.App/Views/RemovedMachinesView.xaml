@@ -1,0 +1,63 @@
+<UserControl x:Class="Installer.App.Views.RemovedMachinesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctl="clr-namespace:Installer.App.Controls">
+    <UserControl.Resources>
+        <Style x:Key="Cell" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="4,4"/>
+        </Style>
+    </UserControl.Resources>
+    <DockPanel>
+        <ctl:Heading DockPanel.Dock="Top" Style="{StaticResource SectionBand}" Text="Máy đã xóa khỏi Dữ liệu tổng" Glyph="&#xE81C;"
+                     Subtitle="Dòng cũ bị thay khi duyệt (chuyển đơn vị, bổ sung thông tin) hoặc khi nhập file. Tích dòng cần lấy lại rồi bấm Khôi phục."
+                     Margin="0,0,0,12"/>
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" Margin="0,0,8,0"/>
+            <TextBox Style="{StaticResource SearchBox}" Tag="Tìm tên máy, seri, MAC…" Width="240" Height="32" Margin="0,0,10,0"
+                     Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tìm máy đã xóa"/>
+            <ComboBox Width="160" Margin="0,0,10,0" VerticalAlignment="Center" ItemsSource="{Binding UnitFilters}" SelectedItem="{Binding UnitFilter}"/>
+            <TextBlock Text="Từ" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <DatePicker SelectedDate="{Binding From}" Width="130" Margin="0,0,10,0" VerticalAlignment="Center"/>
+            <TextBlock Text="đến" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <DatePicker SelectedDate="{Binding To}" Width="130" VerticalAlignment="Center"/>
+        </WrapPanel>
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,0,0,8" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"/>
+            <TextBlock Text="{Binding Status}" Foreground="{StaticResource SuccessBrush}" Margin="0,0,0,8" Visibility="{Binding Status, Converter={StaticResource NullToCollapsed}}"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Command="{Binding ExportCommand}" Style="{StaticResource SecondaryButton}" Padding="12,7" Margin="0,0,8,0">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xEDE1;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}"/>
+                        <TextBlock Text="Xuất CSV…"/></StackPanel>
+                </Button>
+                <Button Command="{Binding CancelCommand}" Style="{StaticResource SecondaryButton}" Padding="12,7" Margin="0,0,8,0">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}"/>
+                        <TextBlock Text="Đóng"/></StackPanel>
+                </Button>
+                <Button Command="{Binding RestoreCommand}" Padding="12,7" ToolTip="{Binding AdminOnlyTip}" ToolTipService.ShowOnDisabled="True">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE777;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding RestoreLabel}"/></StackPanel>
+                </Button>
+            </StackPanel>
+        </StackPanel>
+        <DataGrid ItemsSource="{Binding Rows}" AutoGenerateColumns="False" CanUserAddRows="False" MinRowHeight="36" AutomationProperties.Name="Máy đã xóa">
+            <DataGrid.Columns>
+                <DataGridTemplateColumn Width="36">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <CheckBox IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                      AutomationProperties.Name="Chọn máy để khôi phục"/>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="Thời gian xóa" Binding="{Binding AtText}" Width="130" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
+                <DataGridTextColumn Header="Đơn vị" Binding="{Binding Machine.Unit, TargetNullValue='—'}" Width="100" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
+                <DataGridTextColumn Header="Tên máy" Binding="{Binding Machine.Hostname, TargetNullValue='—'}" Width="1*" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
+                <DataGridTextColumn Header="Hãng/Model" Binding="{Binding Machine.Maker, TargetNullValue='—'}" Width="1.2*" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
+                <DataGridTextColumn Header="Thông tin máy" Binding="{Binding Machine.Ids}" Width="2*" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
+                <DataGridTextColumn Header="Hiện trong Dữ liệu tổng" Binding="{Binding NowText}" Width="1.5*" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</UserControl>

@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -47,6 +47,8 @@ public sealed partial class MachinesViewModel : ObservableObject
     }
 
     public bool IsAdmin => _session.IsAdmin;
+    /// <summary>Which of the two screens shows this view model: "Duyệt máy" (true) or "Danh sách máy".</summary>
+    public bool IsApprovalPage { get; init; }
     /// <summary>Tooltip of the admin-only buttons for an ordinary account.</summary>
     public string? AdminOnlyTip => IsAdmin ? null : AdminOnly;
     public IReadOnlyList<string> AllUnits => _session.Catalog.Units ?? new List<string>();

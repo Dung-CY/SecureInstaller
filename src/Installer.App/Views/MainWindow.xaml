@@ -34,6 +34,25 @@
         <DataTemplate DataType="{x:Type vm:RepairViewModel}">
             <v:RepairView/>
         </DataTemplate>
+        <!-- One view model, two screens: "Danh sách máy" or "Duyệt máy" -->
+        <DataTemplate DataType="{x:Type vm:MachinesViewModel}">
+            <ContentControl Content="{Binding}" Focusable="False">
+                <ContentControl.Style>
+                    <Style TargetType="ContentControl">
+                        <Setter Property="ContentTemplate">
+                            <Setter.Value><DataTemplate><v:MachineListView/></DataTemplate></Setter.Value>
+                        </Setter>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsApprovalPage}" Value="True">
+                                <Setter Property="ContentTemplate">
+                                    <Setter.Value><DataTemplate><v:ApprovalView/></DataTemplate></Setter.Value>
+                                </Setter>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ContentControl.Style>
+            </ContentControl>
+        </DataTemplate>
         <DataTemplate DataType="{x:Type vm:ChangePasswordViewModel}">
             <v:ChangePasswordView/>
         </DataTemplate>

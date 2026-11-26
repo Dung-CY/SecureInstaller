@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Installer.Core;
@@ -32,8 +32,12 @@ public partial class PackageListViewModel : ObservableObject
         Func<string, bool> confirm, Action<string> openFile, Action<object> navigate,
         Func<PackageEntry, IReadOnlyList<InstalledApp>, IProgress<InstallProgress>, CancellationToken, Task<InstallOutcome>> uninstall,
         Func<PackageEntry, IReadOnlyList<InstalledApp>, bool> canUninstall,
-        Action? openAdmin = null, string? machineText = null, Action? rescan = null, Action? openRepair = null, string? username = null, Action? changePassword = null)
+        Action? openAdmin = null, string? machineText = null, Action? rescan = null, Action? openRepair = null, string? username = null, Action? changePassword = null,
+        Action? openMachines = null, Action? openApproval = null)
     {
+        CanOpenMachines = openMachines != null;
+        OpenMachinesCommand = new RelayCommand(() => openMachines?.Invoke());
+        OpenApprovalCommand = new RelayCommand(() => openApproval?.Invoke());
         MachineText = machineText;
         CanRescan = rescan != null;
         RescanCommand = new RelayCommand(() => rescan?.Invoke(), () => !IsInstalling);
@@ -140,6 +144,12 @@ public partial class PackageListViewModel : ObservableObject
     public bool CanChangePassword { get; }
     public IRelayCommand ChangePasswordCommand { get; }
     public IRelayCommand OpenRepairCommand { get; }
+    /// <summary>"Danh sách máy" and "Duyệt máy": any account except a guest.</summary>
+    public bool CanOpenMachines { get; }
+    public IRelayCommand OpenMachinesCommand { get; }
+    public IRelayCommand OpenApprovalCommand { get; }
+    /// <summary>Machines waiting for approval, on the "Duyệt máy" tile; null hides the badge (none, or not counted yet).</summary>
+    [ObservableProperty] private string? _pendingBadge;
 
     public List<PackageRowViewModel> Rows { get; } = new();
 

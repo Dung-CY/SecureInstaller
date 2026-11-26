@@ -198,7 +198,7 @@ public sealed class AppServices
             Unit = () => _info?.Unit,
         };
         var uninstallService = new UninstallService(_repo!, marker, new InstallerRunnerFactory().For, apps.KeyExists);
-        Main.NavigateTo(new PackageListViewModel(session.Catalog, report,
+        var list = new PackageListViewModel(session.Catalog, report,
             pkg => apps.FindForPackage(pkg),
             (pkg, progress, ct) => installService.InstallAsync(pkg, session.Username, report.Hardware, progress, ct),
             (pkg, doc, ct) => installService.ExtractDocAsync(pkg, doc, ct),
@@ -221,7 +221,38 @@ public sealed class AppServices
                     catch (AccountLockedException ex) { return string.Format(Strings.AccountLocked, ex.Until.ToLocalTime()); }
                     catch (Exception ex) { return Installer.Core.Errors.ErrorText.ForUser(ex); }
                 },
-                () => ShowPackages(session, report)))));
+                () => ShowPackages(session, report))),
+            session.IsGuest ? null : () => ShowMachines(session, report, false),
+            session.IsGuest ? null : () => ShowMachines(session, report, true));
+        Main.NavigateTo(list);
+        if (!session.IsGuest) _ = CountPendingAsync(session, list);
+    }
+
+    private int? _pendingCount;
+
+    /// <summary>The "Duyệt máy" badge: counted once per session in the background (the scan history must be decrypted),
+    /// then kept up to date by the machine screens.</summary>
+    private async Task CountPendingAsync(VaultSession session, PackageListViewModel list)
+    {
+        if (_pendingCount is null)
+        {
+            var vm = NewMachines(session, () => { });
+            try { await vm.LoadCommand.ExecuteAsync(null); _pendingCount = vm.PendingImport.Count; } catch (Exception) { return; }
+        }
+        list.PendingBadge = _pendingCount > 0 ? _pendingCount.ToString() : null;
+    }
+
+    private MachinesViewModel NewMachines(VaultSession session, Action onBack, bool approval = false) =>
+        new(session, _root, Path.Combine(_root, "logs"), EncryptedLog.DefaultFallbackDir(), PickFile, PickSaveAs, ConfirmYesNo, onBack,
+            Views.DialogWindow.Show) { IsApprovalPage = approval };
+
+    /// <summary>"Danh sách máy" (the list loads on demand) or "Duyệt máy" (loads at once).</summary>
+    private void ShowMachines(VaultSession session, ScanReport report, bool approval)
+    {
+        MachinesViewModel? vm = null;
+        vm = NewMachines(session, () => { if (vm!.IsLoaded) _pendingCount = vm.PendingImport.Count; ShowPackages(session, report); }, approval);
+        Main.NavigateTo(vm);
+        if (approval) _ = vm.LoadCommand.ExecuteAsync(null);
     }
 
     /// <summary>Sổ sửa chữa máy: files next to the exe (central when run from the server share); this machine is offered first.</summary>

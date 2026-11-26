@@ -1,6 +1,7 @@
-<UserControl x:Class="Installer.App.Views.QueueInstallView"
+﻿<UserControl x:Class="Installer.App.Views.QueueInstallView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctl="clr-namespace:Installer.App.Controls"
              xmlns:vm="clr-namespace:Installer.App.ViewModels">
     <UserControl.Resources>
         <!-- Status colour per queue item tone -->
@@ -48,7 +49,7 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="{Binding Title}" Style="{StaticResource Title}" TextWrapping="NoWrap"/>
+                        <ctl:Heading Style="{StaticResource ScreenHeading}" Text="{Binding Title}" Glyph="&#xE896;"/>
                         <Border Grid.Column="1" Style="{StaticResource CountBadge}" Padding="12,3">
                             <TextBlock Text="{Binding Header}" FontSize="13" FontWeight="SemiBold" TextWrapping="NoWrap"/>
                         </Border>

@@ -168,7 +168,26 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
       quyền truy cập. Nhật ký ghi người dùng là "Khách".
 - Lịch sử quét: xuất CSV (chia cột) hoặc "Xuất theo mẫu" (file .txt dùng dấu |):
     Người dùng | Đơn vị | Hãng máy | Số seri máy | MAC card vật lý | Seri ổ cứng
-- Danh sách máy: so sánh các máy đã quét với "Dữ liệu tổng" (danh sách máy chuẩn).
+- DANH SÁCH MÁY và DUYỆT MÁY: hai nút riêng ở MÀN HÌNH CHÍNH (không còn trong Quản trị),
+  mọi tài khoản trừ khách đều mở được. Tài khoản thường chỉ xem, tìm, lọc, xuất CSV và
+  "Chuyển sang sửa chữa"; các nút ghi vào Dữ liệu tổng (đưa vào, nhập file, khôi phục,
+  bỏ khỏi danh sách chờ, thêm đơn vị) chỉ quản trị bấm được. Nút Duyệt máy có số máy
+  đang chờ.
+    * Danh sách máy mở ngay, chưa tải gì: các ô số liệu, "Xuất Dữ liệu tổng (CSV)…"
+      (xuất thẳng, không cần tải). Bấm "Xem danh sách" mới tải các máy đã quét để so
+      sánh; ô tìm, lọc trạng thái, lọc đơn vị lọc NGAY trên bảng; "Xuất báo cáo so
+      sánh" xuất đúng các dòng đang thấy.
+    * "Máy đã xóa…": các dòng cũ bị thay khi duyệt hoặc nhập file. Cột "Hiện trong Dữ
+      liệu tổng" cho biết máy đó bây giờ thế nào. Tích rồi "Khôi phục" để lấy lại khi
+      duyệt nhầm (dòng đang có chuyển sang danh sách đã xóa, nên khôi phục ngược lại
+      được).
+    * Duyệt máy: cột Nguồn (Quét / Đăng nhập / Nhập file / Sổ sửa chữa) và cột Trạng
+      thái (Máy mới / Trùng seri máy với … / Chuyển đơn vị: A → B / Bổ sung: + MAC…).
+      Lọc theo nguồn, trạng thái, đơn vị. "Chuyển sang sửa chữa…": chọn đơn vị, tích
+      máy, mỗi máy một lý do, thông tin tiếp nhận chung -> vào Sửa chữa, cài đặt (máy
+      vẫn ở lại Chờ duyệt).
+    * Cột Hãng/Model gộp hãng và model, ví dụ "Dell OptiPlex 5080"; máy chỉ có "Dell"
+      thì lần quét sau hiện "Bổ sung: + Model".
     * Nhập hệ thống (CSV): điền file mẫu mau-day-du-lieu.xlsx (cột STT | Đơn vị |
       Hãng | Thông tin máy tính; Hãng không bắt buộc; thông tin máy = seri máy,
       MAC vật lý, seri ổ cứng gộp một ô, cách nhau bằng | , hoặc ;), lưu thành
@@ -255,10 +274,11 @@ phụ thuộc phiên bản chương trình.
 - Bit4id - Universal MW: trình điều khiển token, cài ngầm, không cần cấu hình.
 
 
-12. SỔ SỬA CHỮA MÁY (nút "Sửa chữa" ở màn hình chính)
+12. SỬA CHỮA, CÀI ĐẶT (nút "Sửa chữa, cài đặt" ở màn hình chính)
 ------------------------------------------------------------------------
 Mọi tài khoản dùng được, trừ khách. File so-sua-chua.csv cạnh SecureInstaller.exe
 (không mã hóa, mở được bằng Excel; chạy từ máy chủ thì mọi máy dùng chung).
+Bảng TỔNG QUÁT có thêm cột Hãng/Model và Thông tin máy.
 - TIẾP NHẬN (bên trái), một phiếu cho một đơn vị mang một hoặc nhiều máy đến:
     * Đơn vị: gõ để lọc, chọn trong danh sách (Enter lấy dòng đầu). Đơn vị
       không có trong danh sách đơn vị thì cảnh báo.
