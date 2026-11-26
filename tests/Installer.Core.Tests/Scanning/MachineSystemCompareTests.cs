@@ -10,7 +10,7 @@ public class MachineSystemCompareTests
 
     static ScanHistoryItem Scan(string host, string unit, string? serial, string? mac, string? disk, DateTimeOffset ts)
     {
-        var hw = new HardwareInfo(host, "Dell", "M", serial,
+        var hw = new HardwareInfo(host, "Dell", null, serial,
             disk is null ? new() : new() { new DiskInfo("SSD", disk, "SCSI") },
             mac is null ? new() : new() { new NicInfo("Eth", mac, @"PCI\VEN_1") }, new(), new());
         var r = new ScanReport(ts, hw, new NetworkHistory(new(), true), Lic, Lic, new KeywordScanResult(new(), false, false), Unit: unit);
@@ -104,6 +104,25 @@ public class MachineSystemCompareTests
         Assert.True(MachineSystemCompare.SameMachine(a.Ids, r.New[0].Machine.Ids));
         Assert.False(MachineSystemCompare.Compatible(a.Ids, r.New[0].Machine.Ids));
         Assert.True(MachineSystemCompare.Compatible("OEM123", a.Ids));     // a thinner row is the same machine
+    }
+
+    [Theory]
+    [InlineData("Dell Inc.", "OptiPlex 5080", "Dell OptiPlex 5080")]
+    [InlineData("HP", "HP ProDesk 400 G7 Small Form Factor PC", "HP ProDesk 400 G7 Small Form Factor PC")]   // no "HP HP"
+    [InlineData("Hewlett-Packard", "HP Compaq Elite 8300 SFF", "HP Compaq Elite 8300 SFF")]
+    [InlineData("ASUSTeK COMPUTER INC.", "System Product Name", "ASUS")]                                    // filler model dropped
+    [InlineData("To be filled by O.E.M.", "To be filled by O.E.M.", null)]
+    [InlineData(null, "Vostro 3910", "Vostro 3910")]
+    public void Maker_and_model_read_as_one_name(string? manufacturer, string? model, string? expected) =>
+        Assert.Equal(expected, MachineSystemCompare.Maker(manufacturer, model));
+
+    [Fact]
+    public void A_model_after_a_bare_brand_is_proposed_as_an_addition()
+    {
+        var row = new SystemMachine("KeToan", "PC-1", "S1 | AA-AA-AA-AA-AA-01 | D1", "Dell");
+        var (m, change) = MachineSystemCompare.Merge(row, row with { Maker = "Dell OptiPlex 5080" });
+        Assert.Equal(("+ Model", "Dell OptiPlex 5080"), (change, m.Maker));
+        Assert.Null(MachineSystemCompare.Merge(row with { Maker = "Dell OptiPlex 5080" }, row).Change);   // a reading with less keeps the row
     }
 
     [Fact]

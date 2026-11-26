@@ -161,7 +161,7 @@ public sealed class AppServices
             List<SystemMachine> master;
             try { master = MasterDb.For(session).Read(); } catch (Exception) { master = new(); }
             MasterStore.ProposeFromLogin(master, Path.Combine(_root, MasterStore.PendingFileName),
-                new SystemMachine(unit, Named(report).Hardware.Hostname, MachineSystemCompare.PositionalIds(report.Hardware), MachineSystemCompare.Maker(report.Hardware.Manufacturer)));
+                new SystemMachine(unit, Named(report).Hardware.Hostname, MachineSystemCompare.PositionalIds(report.Hardware), MachineSystemCompare.Maker(report.Hardware.Manufacturer, report.Hardware.Model)));
         }
         if (session.Catalog.SecureBoot is { Require: true } p && new SecureBootInfo().Enabled == true)
         {
@@ -228,7 +228,7 @@ public sealed class AppServices
     private void ShowRepair(VaultSession session, ScanReport report)
     {
         var hw = Named(report).Hardware;
-        var me = new SystemMachine(_info?.Unit ?? report.Unit, hw.Hostname, MachineSystemCompare.PositionalIds(hw), MachineSystemCompare.Maker(hw.Manufacturer));
+        var me = new SystemMachine(_info?.Unit ?? report.Unit, hw.Hostname, MachineSystemCompare.PositionalIds(hw), MachineSystemCompare.Maker(hw.Manufacturer, hw.Model));
         Main.NavigateTo(new RepairViewModel(Path.Combine(_root, MasterStore.FileName), Path.Combine(_root, RepairStore.FileName),
             session.Username, me, () => DateTime.Today, PickSaveAs, ConfirmYesNo, () => ShowPackages(session, report),
             session.Catalog.Units, MasterDb.For(session).Read));

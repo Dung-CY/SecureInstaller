@@ -86,6 +86,21 @@ public static class MachineSystemCompare
         return m;
     }
 
+    /// <summary>
+    /// Brand and model as one name, the way people say it: "Dell OptiPlex 5080". A model that already starts with the
+    /// brand is not doubled ("HP ProDesk…"); filler values ("System Product Name", "To be filled by O.E.M.") are dropped.
+    /// </summary>
+    public static string? Maker(string? manufacturer, string? model)
+    {
+        var brand = Maker(manufacturer);
+        var m = model?.Trim();
+        if (string.IsNullOrEmpty(m) || Filler.Any(f => m.StartsWith(f, StringComparison.OrdinalIgnoreCase))) return brand;
+        if (brand is null) return m;
+        return m.StartsWith(brand, StringComparison.OrdinalIgnoreCase) ? m : brand + " " + m;
+    }
+
+    static readonly string[] Filler = { "System Product Name", "To be filled", "Default string", "All Series", "Not Applicable", "System Name", "x.x" };
+
     static readonly (string, string)[] Brands =
     {
         ("Dell", "Dell"), ("Hewlett", "HP"), ("HP", "HP"), ("Lenovo", "Lenovo"), ("ASUS", "ASUS"), ("Acer", "Acer"),
@@ -162,6 +177,8 @@ public static class MachineSystemCompare
         var ids = MachineIds.Join(Slot(a.Serial, b.Serial, "seri máy"), Slot(a.Mac, b.Mac, "MAC"), Slot(a.Disk, b.Disk, "seri ổ"));
         var maker = row.Maker;
         if (string.IsNullOrWhiteSpace(maker) && !string.IsNullOrWhiteSpace(reading.Maker)) { maker = reading.Maker; parts.Add("+ Hãng"); }
+        else if (!string.IsNullOrWhiteSpace(maker) && reading.Maker is { } longer && longer.Length > maker.Length
+                 && longer.StartsWith(maker, StringComparison.OrdinalIgnoreCase)) { maker = longer; parts.Add("+ Model"); }
         var host = row.Hostname;
         if (!string.IsNullOrWhiteSpace(reading.Hostname) && !string.Equals(host, reading.Hostname, StringComparison.OrdinalIgnoreCase))
         { host = reading.Hostname; parts.Add(row.Hostname is null ? "+ tên máy" : "tên máy mới"); }
@@ -206,7 +223,7 @@ public static class MachineSystemCompare
                                 : match != null ? SystemStatus.OnSystem
                                 : SystemStatus.NotOnSystem;
 
-            var maker = Maker(hw.Manufacturer);
+            var maker = Maker(hw.Manufacturer, hw.Model);
             var entry = new SystemMachine(unit, h.Hostname, PositionalIds(hw), maker);
             if (match == null)
             {

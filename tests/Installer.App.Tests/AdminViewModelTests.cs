@@ -802,7 +802,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
     {
         var log = new Installer.Core.Logging.EncryptedLog(_root, s.Store.Meta.VaultId, s.VaultKey, false, _fallback);
         var lic = new Installer.Core.Licensing.LicenseInfo("Windows", "Pro", Installer.Core.Licensing.LicenseChannel.Retail, true, null, null, Installer.Core.Licensing.LicenseVerdict.Genuine, new());
-        var hw = new Installer.Core.Scanning.HardwareInfo(host, "Dell", "M", serial,
+        var hw = new Installer.Core.Scanning.HardwareInfo(host, "Dell", null, serial,
             new() { new Installer.Core.Scanning.DiskInfo("SSD", disk, "SCSI") },
             new() { new Installer.Core.Scanning.NicInfo("E", mac, @"PCI\1") }, new(), new());
         var r = new Installer.Core.Scanning.ScanReport(DateTimeOffset.Now, hw, new(new(), true), lic, lic, new(new(), false, false), Unit: unit);
