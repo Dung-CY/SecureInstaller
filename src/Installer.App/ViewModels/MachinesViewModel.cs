@@ -156,7 +156,19 @@ public sealed partial class MachinesViewModel : ObservableObject
 
     // ---------- Danh sách máy ----------
     public List<CompareRow> MachineRows { get; private set; } = new();
-    public List<CompareRow> VisibleMachines { get; private set; } = new();
+    private List<MachineRowItem> _machineItems = new();
+    /// <summary>The rows on screen after the filters, numbered from 1, each with a tick.</summary>
+    public List<MachineRowItem> VisibleMachines { get; private set; } = new();
+    private bool _bulkMachines;
+    /// <summary>Header box of Danh sách máy: ticks or clears every shown row (null = some ticked).</summary>
+    public bool? AllMachinesChecked
+    {
+        get => VisibleMachines.Count == 0 || VisibleMachines.All(r => !r.IsChecked) ? false : VisibleMachines.All(r => r.IsChecked) ? true : null;
+        set { _bulkMachines = true; foreach (var r in VisibleMachines) r.IsChecked = value == true; _bulkMachines = false; MachineTicked(); }
+    }
+    internal void MachineTicked() { if (!_bulkMachines) { OnPropertyChanged(nameof(AllMachinesChecked)); OnPropertyChanged(nameof(ExportReportLabel)); } }
+    public string ExportReportLabel => VisibleMachines.Any(r => r.IsChecked)
+        ? $"Xuất {VisibleMachines.Count(r => r.IsChecked)} máy đã tích (CSV)…" : "Xuất báo cáo so sánh (CSV)…";
     public IReadOnlyList<string> UnitFilters { get; private set; } = new[] { AllUnitsText };
     [ObservableProperty] private string _machineSearch = "";
     [ObservableProperty] private string _machineStatusFilter = StatusFilters[0];
@@ -181,10 +193,12 @@ public sealed partial class MachinesViewModel : ObservableObject
             1 => (SystemStatus?)SystemStatus.OnSystem, 2 => SystemStatus.IncompleteInfo, 3 => SystemStatus.NotOnSystem, _ => null,
         };
         var q = MachineSearch.Trim();
-        VisibleMachines = MachineRows.Where(r => (status is null || r.Status == status)
+        VisibleMachines = _machineItems.Where(i => i.Row is var r && (status is null || r.Status == status)
             && (MachineUnitFilter == AllUnitsText || string.Equals(r.Unit, MachineUnitFilter, StringComparison.OrdinalIgnoreCase))
             && (q.Length == 0 || Has(r.Hostname, q) || Has(r.Unit, q) || Has(r.Maker, q) || IdHas(r.ScannedIds, q))).ToList();
+        var n = 0; foreach (var i in VisibleMachines) i.Stt = ++n;
         OnPropertyChanged(nameof(VisibleMachines)); OnPropertyChanged(nameof(MachineCountText));
+        MachineTicked();
     }
 
     /// <summary>Re-reads Dữ liệu tổng and compares it with the loaded history; nothing is written here.</summary>
@@ -195,6 +209,7 @@ public sealed partial class MachinesViewModel : ObservableObject
         var ignored = MasterStore.ReadIgnored(IgnoredPath);
         _pendingScans = res.New.Where(n => !MasterStore.IsIgnored(ignored, n.Machine.Ids, n.Ts)).ToList();
         MachineRows = res.Report.ToList();
+        _machineItems = MachineRows.Select(r => new MachineRowItem(r, this)).ToList();
         UnitFilters = new[] { AllUnitsText }.Concat(MachineRows.Select(r => r.Unit).OfType<string>().Where(u => u.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(u => u)).ToList();
         OnPropertyChanged(nameof(MachineRows)); OnPropertyChanged(nameof(UnitFilters));
@@ -208,7 +223,10 @@ public sealed partial class MachinesViewModel : ObservableObject
     {
         if (_pickSaveAs("bao-cao-so-sanh.csv") is not { Length: > 0 } path) return;
         Error = null; Status = null;
-        try { CsvExporter.ExportMachineReport(VisibleMachines, path); Status = $"Đã xuất {VisibleMachines.Count} dòng"; }
+        // The ticked rows, else every shown row; numbered as on screen.
+        var rows = (VisibleMachines.Any(r => r.IsChecked) ? VisibleMachines.Where(r => r.IsChecked) : VisibleMachines)
+            .Select(i => i.Row with { Stt = i.Stt }).ToList();
+        try { CsvExporter.ExportMachineReport(rows, path); Status = $"Đã xuất {rows.Count} dòng"; }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); }
     }
 
@@ -496,4 +514,15 @@ public sealed partial class PendingMachineRow : ObservableObject
     public string CheckText => !IsOk ? (Installer.Core.Platform.ComputerName.NormalizeUnit(Unit).Length == 0 ? "⚠ trống" : "⚠ chưa có")
         : "✓ " + (UnitList.Match(_owner.AllUnits, Unit) ?? Installer.Core.Platform.ComputerName.NormalizeUnit(Unit));
     internal void Recheck() { OnPropertyChanged(nameof(IsOk)); OnPropertyChanged(nameof(CheckText)); }
+}
+
+/// <summary>One row of Danh sách máy: the comparison plus its number on screen and a tick.</summary>
+public sealed partial class MachineRowItem : ObservableObject
+{
+    private readonly MachinesViewModel _owner;
+    public MachineRowItem(CompareRow row, MachinesViewModel owner) { Row = row; _owner = owner; }
+    public CompareRow Row { get; }
+    [ObservableProperty] private int _stt;
+    [ObservableProperty] private bool _isChecked;
+    partial void OnIsCheckedChanged(bool value) => _owner.MachineTicked();
 }

@@ -923,10 +923,13 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         await vm.LoadCommand.ExecuteAsync(null);
         Assert.Equal(("2", "1", "Đang thấy 2 / 2 máy"), (vm.ScannedText, vm.NotOnSystemText, vm.MachineCountText));
         vm.MachineStatusFilter = "Chưa có trong hệ thống";
-        Assert.Equal("PTH-VT-02", Assert.Single(vm.VisibleMachines).Hostname);
+        Assert.Equal(("PTH-VT-02", 1), (Assert.Single(vm.VisibleMachines).Row.Hostname, vm.VisibleMachines[0].Stt));
         vm.MachineStatusFilter = MachinesViewModel.StatusFilters[0];
         vm.MachineSearch = "aa:aa";                                       // ids match with or without separators
-        Assert.Equal("PTH-KT-01", Assert.Single(vm.VisibleMachines).Hostname);
+        Assert.Equal("PTH-KT-01", Assert.Single(vm.VisibleMachines).Row.Hostname);
+        vm.AllMachinesChecked = true;
+        Assert.Equal("Xuất 1 máy đã tích (CSV)…", vm.ExportReportLabel);
+        vm.AllMachinesChecked = false;
         vm.MachineSearch = ""; vm.MachineUnitFilter = "VanThu";
         Assert.Equal("Đang thấy 1 / 2 máy", vm.MachineCountText);
 
