@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Installer.Core.Errors;
@@ -65,7 +65,8 @@ public sealed partial class RemovedMachinesViewModel : DialogViewModel
     {
         List<SystemMachine> master;
         try { master = _db.Read(); } catch (Exception ex) { Error = ErrorText.ForUser(ex); master = new(); }
-        string Now(SystemMachine m) => master.FirstOrDefault(x => MachineSystemCompare.Compatible(x.Ids, m.Ids)) is { } cur
+        var ix = new MachineIndex(master);
+        string Now(SystemMachine m) => ix.FindCompatible(m.Ids) is var i and >= 0 && master[i] is var cur
             ? (cur == m ? "Đang dùng đúng dòng này" : $"{cur.Unit} · {cur.Hostname ?? "(chưa có tên máy)"}")
             : "Không còn — khôi phục sẽ thêm lại máy";
         _all = MasterStore.ReadRemoved(_path).OrderByDescending(r => r.At).Select(r => new RemovedRow(r.At, r.Machine, Now(r.Machine))).ToList();

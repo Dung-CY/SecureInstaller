@@ -218,25 +218,28 @@ public sealed partial class MachinesViewModel : ObservableObject
             // The same machine twice in the file: keep the row with more identifiers, filling its blanks from the other.
             static int Filled(SystemMachine m) { var p = MachineIds.Parse(m.Ids); return new[] { p.Serial, p.Mac, p.Disk }.Count(x => x.Length > 0); }
             var imported = new List<SystemMachine>();
+            var importedIx = new MachineIndex(imported);
             var dupes = 0;
             foreach (var m in read)
             {
-                var i = imported.FindIndex(x => MachineSystemCompare.Compatible(x.Ids, m.Ids));
-                if (i < 0) { imported.Add(m); continue; }
+                var i = importedIx.FindCompatible(m.Ids);
+                if (i < 0) { importedIx.Add(m); continue; }
                 dupes++;
                 var (keep, other) = Filled(m) > Filled(imported[i]) ? (m, imported[i]) : (imported[i], m);
-                imported[i] = keep with { Unit = string.IsNullOrWhiteSpace(keep.Unit) ? other.Unit : keep.Unit, Hostname = keep.Hostname ?? other.Hostname };
+                importedIx.Replace(i, keep with { Unit = string.IsNullOrWhiteSpace(keep.Unit) ? other.Unit : keep.Unit, Hostname = keep.Hostname ?? other.Hostname });
             }
             var master = _db.Read();
             // A unit outside the list holds the machine back for review; the rest goes straight into Dữ liệu tổng.
             bool Held(SystemMachine m) => AllUnits.Count > 0 && !string.IsNullOrWhiteSpace(m.Unit) && UnitList.Match(AllUnits, m.Unit) is null;
             int added = 0, existing = 0;
             var held = new List<SystemMachine>();
+            var masterIx = new MachineIndex(master);
+            var heldIx = new MachineIndex(held);
             foreach (var im in imported)
             {
-                if (master.Any(m => MachineSystemCompare.Compatible(m.Ids, im.Ids))) { existing++; continue; }
-                if (Held(im)) { if (!held.Any(h => MachineSystemCompare.Compatible(h.Ids, im.Ids))) held.Add(im); continue; }
-                master.Add(im); added++;
+                if (masterIx.FindCompatible(im.Ids) >= 0) { existing++; continue; }
+                if (Held(im)) { if (heldIx.FindCompatible(im.Ids) < 0) heldIx.Add(im); continue; }
+                masterIx.Add(im); added++;
             }
             _db.Save(master);
             if (held.Count > 0) MasterStore.AddPending(PendingPath, held.Select(h => new PendingEntry(DateTimeOffset.Now, "Nhập file", h)));
@@ -309,10 +312,11 @@ public sealed partial class MachinesViewModel : ObservableObject
     private void RebuildPending()
     {
         var old = PendingImport.ToList();
+        var oldIx = new MachineIndex(old.Select(o => new SystemMachine(null, null, o.Ids)).ToList());
         PendingImport.Clear();
         void Add(SystemMachine m, string source, string state, DateTimeOffset? ts, bool fromScan)
         {
-            var prev = old.FirstOrDefault(o => MachineSystemCompare.Compatible(o.Ids, m.Ids));
+            var prev = oldIx.FindCompatible(m.Ids) is var pi and >= 0 ? old[pi] : null;
             var row = new PendingMachineRow(PendingImport.Count + 1, source, state, prev?.Unit ?? m.Unit ?? "", m.Hostname, m.Maker, m.Ids, ts, fromScan, this);
             if (prev != null) row.IsChecked = prev.IsChecked;
             PendingImport.Add(row);
@@ -321,11 +325,13 @@ public sealed partial class MachinesViewModel : ObservableObject
             Add(p.Machine, "Quét", StateOf(p.FromUnit, p.Change, p.Note, p.Machine.Unit), p.Ts, true);
         var queued = new List<PendingEntry>();
         try { queued = MasterStore.ReadPending(PendingPath); } catch (Exception) { }
+        var scanIx = new MachineIndex(_pendingScans.Select(p => p.Machine).ToList());
+        var masterIx = new MachineIndex(_master.ToList());
         foreach (var e in queued)
         {
-            if (_pendingScans.Any(p => MachineSystemCompare.Compatible(p.Machine.Ids, e.Machine.Ids))) continue;
+            if (scanIx.FindCompatible(e.Machine.Ids) >= 0) continue;
             // A machine already in Dữ liệu tổng stays only while it still adds something (e.g. a login's proposal).
-            var row = _master.FirstOrDefault(m => MachineSystemCompare.Compatible(m.Ids, e.Machine.Ids));
+            var row = masterIx.FindCompatible(e.Machine.Ids) is var mi and >= 0 ? _master[mi] : null;
             DateTimeOffset? at = e.At == default ? null : e.At;
             if (row is null) Add(e.Machine, e.Source, "Máy mới", at, false);
             else if (MachineSystemCompare.Merge(row, e.Machine).Change is { } change) Add(e.Machine, e.Source, "Bổ sung: " + change, at, false);
@@ -408,16 +414,17 @@ public sealed partial class MachinesViewModel : ObservableObject
         try { master = _db.Read(); } catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
         var removed = new List<SystemMachine>();
         int added = 0, moved = 0, updated = 0;
+        var ix = new MachineIndex(master);
         foreach (var r in ticked)
         {
             var unit = UnitList.Match(AllUnits, r.Unit) ?? Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit);
-            var i = master.FindIndex(m => MachineSystemCompare.Compatible(m.Ids, r.Ids));
-            if (i < 0) { master.Add(new SystemMachine(unit.Length > 0 ? unit : null, r.Hostname, r.Ids, r.Maker)); added++; continue; }
+            var i = ix.FindCompatible(r.Ids);
+            if (i < 0) { ix.Add(new SystemMachine(unit.Length > 0 ? unit : null, r.Hostname, r.Ids, r.Maker)); added++; continue; }
             var old = master[i];
             var now = new SystemMachine(unit.Length > 0 ? unit : old.Unit, r.Hostname ?? old.Hostname, r.Ids, r.Maker ?? old.Maker);
             if (now == old) continue;
             removed.Add(old);
-            master[i] = now;
+            ix.Replace(i, now);
             if (!string.Equals(old.Unit, now.Unit, StringComparison.OrdinalIgnoreCase)) moved++; else updated++;
         }
         try { _db.Save(master); } catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }

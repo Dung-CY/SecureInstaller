@@ -32,6 +32,9 @@ public static class MachineSystemCompare
     public static string Canon(string s) =>
         new string((s ?? "").Where(c => c is not (':' or '-') && !char.IsWhiteSpace(c)).ToArray()).ToUpperInvariant();
 
+    /// <summary>The canonical identifier tokens of an id string (what <see cref="MachineIndex"/> indexes).</summary>
+    public static IEnumerable<string> Tokens(string? ids) => IdTokens(ids);
+
     static IEnumerable<string> IdTokens(string? ids) =>
         (ids ?? "").Split(Sep, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(Canon).Where(t => t.Length > 0);
@@ -196,7 +199,9 @@ public static class MachineSystemCompare
         var removed = new List<SystemMachine>();
         var fresh = new List<PendingScan>();
         var report = new List<CompareRow>();
-        var seen = new List<string>();   // identifiers of machines already processed
+        var seenList = new List<SystemMachine>();   // identifiers of machines already processed
+        var seen = new MachineIndex(seenList);
+        var index = new MachineIndex(working);
         int stt = 0;
 
         foreach (var h in (history ?? new List<ScanHistoryItem>()).OrderByDescending(x => x.Ts))
@@ -204,14 +209,14 @@ public static class MachineSystemCompare
             var hw = h.Report.Hardware;
             var toks = ScanTokens(hw);
             var positional = PositionalIds(hw);
-            if (toks.Count > 0 && seen.Any(x => Compatible(x, positional))) continue;   // an older scan of a machine already seen
-            seen.Add(positional);
+            if (toks.Count > 0 && seen.FindCompatible(positional) >= 0) continue;   // an older scan of a machine already seen
+            seen.Add(new SystemMachine(null, null, positional));
 
             var unit = h.Report.Unit;
             var scannedIds = Display(hw);
             var complete = Complete(hw);
 
-            int mi = working.FindIndex(m => Compatible(m.Ids, positional));
+            int mi = index.FindCompatible(positional);
             var match = mi >= 0 ? working[mi] : null;
 
             // A machine scanned under another unit: the move waits for the admin's approval; the master keeps the old unit.
@@ -228,7 +233,7 @@ public static class MachineSystemCompare
             if (match == null)
             {
                 // Not in Dữ liệu tổng yet, complete or not: the admin approves it first. Say which machine it looks like.
-                var lookalike = working.FirstOrDefault(m => SameMachine(m.Ids, positional));
+                var lookalike = index.FindShared(positional) is var li and >= 0 ? working[li] : null;
                 var like = lookalike is null ? null
                     : $"Trùng {string.Join(", ", Shared(lookalike.Ids, positional))} với {lookalike.Unit} · {lookalike.Hostname ?? "(chưa có tên máy)"}";
                 fresh.Add(new PendingScan(entry, h.Ts, Note: like));
