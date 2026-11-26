@@ -131,7 +131,7 @@
                                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                     <StackPanel>
                                         <TextBlock Text="Ngày nhận" Style="{StaticResource Small}"/>
-                                        <DatePicker SelectedDate="{Binding ReceivedDate}" AutomationProperties.Name="Ngày nhận"/>
+                                        <DatePicker Style="{StaticResource AppDatePicker}" SelectedDate="{Binding ReceivedDate}" AutomationProperties.Name="Ngày nhận"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
                                         <TextBlock Text="Người tiếp nhận" Style="{StaticResource Small}"/>
@@ -391,7 +391,7 @@
                                          VerticalContentAlignment="Center" AutomationProperties.Name="Người nhận máy"
                                          ToolTip="Người đến nhận lại máy (người của đơn vị hoặc bất kỳ ai) — ghi cho mọi máy đang chọn"/>
                                 <TextBlock Text="Ngày trả" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <DatePicker SelectedDate="{Binding ReturnDate}" Width="125" Margin="0,0,8,0" AutomationProperties.Name="Ngày trả"/>
+                                <DatePicker Style="{StaticResource AppDatePicker}" SelectedDate="{Binding ReturnDate}" Width="125" Margin="0,0,8,0" AutomationProperties.Name="Ngày trả"/>
                                 <Button Content="Hoàn thành" Command="{Binding CompleteCommand}" Padding="10,4" Margin="0,0,6,0"/>
                                 <Button Content="Sửa" Command="{Binding EditRowCommand}" Style="{StaticResource SecondaryButton}" Padding="10,4" Margin="0,0,6,0"/>
                                 <Button Content="Xóa" Command="{Binding DeleteRowCommand}" Style="{StaticResource SecondaryButton}" Padding="10,4"/>
@@ -426,9 +426,9 @@
                         <TextBox Text="{Binding HistoryQuery, UpdateSourceTrigger=PropertyChanged}" Width="300" Padding="6,4" Margin="0,0,10,0"
                                  AutomationProperties.Name="Tra cứu lịch sử"/>
                         <TextBlock Text="Từ" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                        <DatePicker SelectedDate="{Binding HistoryFrom}" Width="125" Margin="0,0,8,0" AutomationProperties.Name="Từ ngày"/>
+                        <DatePicker Style="{StaticResource AppDatePicker}" SelectedDate="{Binding HistoryFrom}" Width="125" Margin="0,0,8,0" AutomationProperties.Name="Từ ngày"/>
                         <TextBlock Text="đến" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                        <DatePicker SelectedDate="{Binding HistoryTo}" Width="125" Margin="0,0,10,0" AutomationProperties.Name="Đến ngày"/>
+                        <DatePicker Style="{StaticResource AppDatePicker}" SelectedDate="{Binding HistoryTo}" Width="125" Margin="0,0,10,0" AutomationProperties.Name="Đến ngày"/>
                         <ComboBox Style="{StaticResource AppComboBox}" Width="130" Margin="0,0,8,0" ItemsSource="{Binding HistoryStatusOptions}"
                                   SelectedItem="{Binding HistoryStatus}" AutomationProperties.Name="Trạng thái"/>
                         <ComboBox Style="{StaticResource AppComboBox}" Width="140" ItemsSource="{Binding UnitOptions}"

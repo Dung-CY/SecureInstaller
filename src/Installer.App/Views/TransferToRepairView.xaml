@@ -27,7 +27,7 @@
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
                 <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-                <StackPanel Margin="0,0,10,8"><TextBlock Text="Ngày nhận" FontSize="12"/><DatePicker SelectedDate="{Binding ReceivedDate}"/></StackPanel>
+                <StackPanel Margin="0,0,10,8"><TextBlock Text="Ngày nhận" FontSize="12"/><DatePicker Style="{StaticResource AppDatePicker}" SelectedDate="{Binding ReceivedDate}"/></StackPanel>
                 <StackPanel Grid.Column="1" Margin="0,0,10,8"><TextBlock Text="Người sửa chữa" FontSize="12"/>
                     <TextBox Text="{Binding Repairer, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Người sửa chữa"/></StackPanel>
                 <StackPanel Grid.Column="2" Margin="0,0,0,8"><TextBlock Text="Số điện thoại" FontSize="12"/>

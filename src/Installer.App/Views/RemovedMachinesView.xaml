@@ -22,9 +22,9 @@
                      Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tìm máy đã xóa"/>
             <ComboBox Width="160" Margin="0,0,10,0" VerticalAlignment="Center" ItemsSource="{Binding UnitFilters}" SelectedItem="{Binding UnitFilter}"/>
             <TextBlock Text="Từ" VerticalAlignment="Center" Margin="0,0,6,0"/>
-            <DatePicker SelectedDate="{Binding From}" Width="130" Margin="0,0,10,0" VerticalAlignment="Center"/>
+            <DatePicker Style="{StaticResource AppDatePicker}" SelectedDate="{Binding From}" Width="130" Margin="0,0,10,0" VerticalAlignment="Center"/>
             <TextBlock Text="đến" VerticalAlignment="Center" Margin="0,0,6,0"/>
-            <DatePicker SelectedDate="{Binding To}" Width="130" VerticalAlignment="Center"/>
+            <DatePicker Style="{StaticResource AppDatePicker}" SelectedDate="{Binding To}" Width="130" VerticalAlignment="Center"/>
         </WrapPanel>
         <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
             <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,0,0,8" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"/>
