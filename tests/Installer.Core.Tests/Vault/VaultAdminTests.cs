@@ -382,4 +382,32 @@ public class VaultAdminTests : IDisposable
         if (ok) a.AddPackage(src);
         else Assert.Throws<InvalidDataException>(() => a.AddPackage(src));
     }
+
+    [Fact]
+    public void Role_changes_with_a_password_reset_and_the_admin_keeps_their_own_rights()
+    {
+        var (root, _, a) = NewVault();
+        a.AddUser("bob", "pw-b", UserRole.User);
+        a.SetPassword("bob", "pw-b2", UserRole.Admin);
+        Assert.True(VaultStore.Open(root).Unlock("bob", "pw-b2", T0).IsAdmin);
+        a.SetPassword("bob", "pw-b3", UserRole.User);
+        Assert.False(VaultStore.Open(root).Unlock("bob", "pw-b3", T0).IsAdmin);
+        Assert.Throws<Installer.Core.Errors.UserMessageException>(() => a.SetPassword("admin", "x", UserRole.User));
+    }
+
+    [Fact]
+    public void Any_account_changes_its_own_password_only_with_the_current_one()
+    {
+        var (root, _, a) = NewVault();
+        a.AddUser("bob", "pw-b", UserRole.User);
+        var bob = VaultStore.Open(root).Unlock("bob", "pw-b", T0);
+        Assert.Throws<BadCredentialsException>(() => bob.Store.ChangeOwnPassword(bob, "sai", "pw-new", T0));
+        bob.Store.ChangeOwnPassword(bob, "pw-b", "pw-new", T0);
+        Assert.Throws<BadCredentialsException>(() => VaultStore.Open(root).Unlock("bob", "pw-b", T0));
+        Assert.False(VaultStore.Open(root).Unlock("bob", "pw-new", T0).IsAdmin);
+
+        var admin = VaultStore.Open(root).Unlock("admin", "pw-1", T0);
+        admin.Store.ChangeOwnPassword(admin, "pw-1", "pw-admin-2", T0);
+        Assert.True(VaultStore.Open(root).Unlock("admin", "pw-admin-2", T0).IsAdmin);   // still holds the signing key
+    }
 }

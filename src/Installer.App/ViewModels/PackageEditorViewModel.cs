@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -122,7 +122,8 @@ public sealed partial class ScriptBox : ObservableObject
         var dir = Path.Combine(Path.GetTempPath(), "SI_script_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, BaseName + (Ext ?? (PackageEditorViewModel.LooksLikePowerShell(Text) ? ".ps1" : ".cmd")));
-        File.WriteAllText(path, Text);   // WPF multiline text already uses CRLF
+        // WPF multiline text already uses CRLF. Windows PowerShell 5.1 reads a BOM-less .ps1 as ANSI and garbles Vietnamese.
+        File.WriteAllText(path, Text, new System.Text.UTF8Encoding(path.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase)));
         return path;
     }
 }
@@ -157,9 +158,11 @@ public partial class PackageEditorViewModel : ObservableObject
     public PackageEditorViewModel(PackageEntry? existing, Func<string?> pickFile, Func<IReadOnlyList<string>> pickFiles,
         Func<PackageDraft, Task> save, Action onCancel,
         Func<string, (string?, string?, string?)>? readInfo = null, Func<string, InstallerKind>? detectKind = null,
-        Func<string?>? pickFolder = null)
+        Func<string?>? pickFolder = null, string? dataRoot = null, Action<string>? openFolder = null)
     {
         _pickFolder = pickFolder;
+        _dataRoot = dataRoot;
+        _openFolder = openFolder ?? (d => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(d) { UseShellExecute = true }));
         _pickFile = pickFile; _pickFiles = pickFiles; _save = save; _onCancel = onCancel;
         _readInfo = readInfo ?? (p => Installer.Core.Platform.InstallerInfoReader.Read(p));
         _detectKind = detectKind ?? InstallerKindDetector.Detect;
@@ -218,7 +221,9 @@ public partial class PackageEditorViewModel : ObservableObject
     /// <summary>Stored files are kept as they are unless a row is set to Thay or Bỏ.</summary>
     public string? EditHint => IsEdit ? "Các file hiện có được giữ nguyên; chọn Thay hoặc Bỏ để đổi." : null;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(DataFolderHint))] private string _id = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(DataFolderHint), nameof(DataFolderText), nameof(DataPreview))]
+    [NotifyCanExecuteChangedFor(nameof(PickDataFilesCommand), nameof(OpenDataFolderCommand))]
+    private string _id = "";
     [ObservableProperty] private string _name = "";
     [ObservableProperty] private string _version = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(InstallerFileName), nameof(InstallerSubtitle), nameof(TypeLabel), nameof(KeepOldEnabled), nameof(KeepOldHint))]
@@ -284,9 +289,83 @@ public partial class PackageEditorViewModel : ObservableObject
 
     /// <summary>Off: nothing is copied. On: the listed files of DuLieu\&lt;mã phần mềm&gt; go to DataTargetDir after a successful install.</summary>
     [ObservableProperty] private bool _dataEnabled;
-    [ObservableProperty] private string _dataTargetDir = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(DataPreview))] private string _dataTargetDir = "";
     /// <summary>One file per line: "tên trong DuLieu => tên khi chép" or just a name.</summary>
-    [ObservableProperty] private string _dataFilesText = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(DataPreview))] private string _dataFilesText = "";
+
+    private readonly string? _dataRoot;
+    private readonly Action<string> _openFolder;
+    /// <summary>DuLieu\&lt;id&gt; next to the exe; null without an id that is a plain folder name.</summary>
+    string? DataDir => _dataRoot is null || Id.Trim() is not { Length: > 0 } id || Path.GetFileName(id) != id
+        || id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ? null : Path.Combine(_dataRoot, id);
+    bool HasDataDir() => DataDir != null;
+    string[] DataDirFiles() => DataDir is { } d && Directory.Exists(d)
+        ? Directory.GetFiles(d).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToArray() : Array.Empty<string>();
+    public string DataFolderText => DataDir is null ? "Điền mã phần mềm trước"
+        : $"{Installer.Core.Install.DataCopier.FolderName}\\{Id.Trim()} · " + (DataDirFiles() is { Length: > 0 } f ? $"{f.Length} file" : "chưa có file");
+
+    /// <summary>The exact name each line writes, shown for the first unit file in the folder.</summary>
+    public string? DataPreview
+    {
+        get
+        {
+            var lines = DataFilesText.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+            if (lines.Count == 0 || string.IsNullOrWhiteSpace(DataTargetDir)) return null;
+            var files = DataDirFiles().Select(f => Path.GetFileName(f)!).ToList();
+            var sample = files.FirstOrDefault();
+            var unit = sample is null ? null : Path.GetFileNameWithoutExtension(sample);
+            var outLines = new List<string>();
+            foreach (var line in lines)
+            {
+                if (line == Installer.Core.Install.DataCopier.All)
+                {
+                    outLines.Add(files.Count == 0 ? "* (chưa có file trong DuLieu)"
+                        : $"Tất cả {files.Count} file, giữ nguyên tên → {DataTargetDir.Trim()}");
+                    continue;
+                }
+                var i = line.IndexOf("=>", StringComparison.Ordinal);
+                var from = i < 0 ? "{DonVi}" : line[..i].Trim();   // a bare line is the name after copying the unit's file
+                var to = (i < 0 ? line : line[(i + 2)..]).Trim();
+                var ext = Path.GetExtension(to);
+                var src = from.Contains("{DonVi}", StringComparison.OrdinalIgnoreCase)
+                    ? (unit is null ? "(chưa có file trong DuLieu)"
+                        : files.FirstOrDefault(f => string.Equals(f, unit + ext, StringComparison.OrdinalIgnoreCase)) ?? sample!)
+                    : files.Contains(from, StringComparer.OrdinalIgnoreCase) ? from : from + " (chưa có trong DuLieu)";
+                outLines.Add($"{src} → {Path.Combine(DataTargetDir.Trim(), to.Replace("{DonVi}", unit ?? "{DonVi}", StringComparison.OrdinalIgnoreCase))}");
+            }
+            return (unit is null ? "Xem trước (ghi đè nếu đã có):" : $"Xem trước với đơn vị {unit} (ghi đè nếu đã có):") + "\n" + string.Join("\n", outLines);
+        }
+    }
+
+    /// <summary>Copies the picked files into DuLieu\&lt;id&gt; (created when missing); a same-named file is always overwritten.</summary>
+    [RelayCommand(CanExecute = nameof(HasDataDir))]
+    private void PickDataFiles()
+    {
+        var picked = _pickFiles();
+        if (picked.Count == 0 || DataDir is not { } dir) return;
+        try
+        {
+            Directory.CreateDirectory(dir);
+            foreach (var f in picked)
+            {
+                var dest = Path.Combine(dir, Path.GetFileName(f));
+                if (File.Exists(dest)) File.SetAttributes(dest, File.GetAttributes(dest) & ~FileAttributes.ReadOnly);
+                File.Copy(f, dest, overwrite: true);
+            }
+            Error = null;
+        }
+        catch (Exception ex) { Error = "Không chép được file vào " + dir + ": " + Installer.Core.Errors.ErrorText.ForUser(ex); }
+        OnPropertyChanged(nameof(DataFolderText)); OnPropertyChanged(nameof(DataPreview));
+    }
+
+    [RelayCommand(CanExecute = nameof(HasDataDir))]
+    private void OpenDataFolder()
+    {
+        if (DataDir is not { } dir) return;
+        try { Directory.CreateDirectory(dir); _openFolder(dir); }
+        catch (Exception ex) { Error = Installer.Core.Errors.ErrorText.ForUser(ex); }
+        OnPropertyChanged(nameof(DataFolderText));
+    }
     public string DataFolderHint => $"Thư mục phần mềm tạo ra sau khi cài. File lấy từ DuLieu\\{(string.IsNullOrWhiteSpace(Id) ? "<mã phần mềm>" : Id.Trim())} bên cạnh SecureInstaller.exe (không mã hóa).";
     [ObservableProperty] private string _scriptTimeoutText = "300";
     /// <summary>Where this package goes when several are installed in one run.</summary>

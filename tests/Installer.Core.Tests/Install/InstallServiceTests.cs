@@ -514,6 +514,6 @@ public class InstallServiceTests : IDisposable
         var res = await svc.InstallAsync(pkg, "admin", Hw, new Progress<InstallProgress>(), CancellationToken.None);
 
         Assert.Equal(ok, File.Exists(Path.Combine(target, "config_LamThao.xml")));
-        if (ok) Assert.Equal("Cài đặt thành công. Đã chép 1 file dữ liệu. Không có file dữ liệu cho đơn vị LamThao: LamThao.ini", res.Message);
+        if (ok) Assert.Equal("Cài đặt thành công. Đã chép 1 file dữ liệu. Không có file dữ liệu cho đơn vị LamThao: LamThao", res.Message);
     }
 }

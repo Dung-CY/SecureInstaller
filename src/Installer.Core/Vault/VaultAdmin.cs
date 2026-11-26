@@ -215,19 +215,28 @@ public sealed class VaultAdmin
         _s.Store.UpdateMeta(meta with { Users = meta.Users.Where(u => u != target).ToList() });
     }
 
-    public void SetPassword(string username, string newPassword)
+    /// <summary>New password, and optionally a new role: making someone admin wraps the signing key with the new password,
+    /// which is why a role change always goes with a password reset. The last admin and the admin's own account keep admin.</summary>
+    public void SetPassword(string username, string newPassword, UserRole? role = null)
     {
+        if (string.IsNullOrEmpty(newPassword)) throw new Errors.UserMessageException("Mật khẩu mới không được để trống");
         var meta = _s.Store.Meta;
         var target = meta.Users.FirstOrDefault(u => Same(u.Username, username))
                      ?? throw new Errors.UserMessageException("Không tìm thấy người dùng");
+        var admin = role switch { UserRole.Admin => true, UserRole.User => false, _ => target.WrappedSigningKeyB64 != null };
+        if (!admin && target.WrappedSigningKeyB64 != null)
+        {
+            if (Same(target.Username, _s.Username)) throw new Errors.UserMessageException("Không thể bỏ quyền quản trị của chính mình");
+            if (meta.Users.Count(u => u.WrappedSigningKeyB64 != null) <= 1) throw new Errors.UserMessageException("Phải còn ít nhất một quản trị viên");
+        }
         var salt = KeyDerivation.NewSalt();
         var kek = KeyDerivation.DeriveKek(newPassword, salt);
         var updated = target with
         {
+            Role = admin ? UserRole.Admin : UserRole.User,
             SaltB64 = Convert.ToBase64String(salt),
             WrappedVkB64 = Convert.ToBase64String(KeyWrap.Wrap(_s.VaultKey, kek)),
-            WrappedSigningKeyB64 = target.WrappedSigningKeyB64 == null
-                ? null : Convert.ToBase64String(KeyWrap.Wrap(_s.SigningPrivateKey!, kek)),
+            WrappedSigningKeyB64 = admin ? Convert.ToBase64String(KeyWrap.Wrap(_s.SigningPrivateKey!, kek)) : null,
             FailedAttempts = 0,
             LockedUntil = null
         };

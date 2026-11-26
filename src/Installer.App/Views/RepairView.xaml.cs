@@ -36,6 +36,7 @@ public partial class RepairView : UserControl
     private void UnitBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
         Vm?.CloseDropCommand.Execute(null);
+        if (Vm != null) Vm.IsFilterDropOpen = false;
         Vm?.OpenUnitDropCommand.Execute(null);
     }
 
@@ -45,9 +46,30 @@ public partial class RepairView : UserControl
             if (d is ListBoxItem { DataContext: string unit }) { Vm?.PickUnitCommand.Execute(unit); return; }
     }
 
+    /// <summary>Overview unit filter: Enter takes the first match, Esc closes the list.</summary>
+    private void FilterUnitBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (Vm is not { } vm) return;
+        if (e.Key == Key.Enter) { vm.AcceptFilterUnitCommand.Execute(null); e.Handled = true; }
+        else if (e.Key == Key.Escape) { vm.IsFilterDropOpen = false; e.Handled = true; }
+    }
+
+    private void FilterUnitBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        Vm?.CloseDropCommand.Execute(null);
+        if (Vm != null) Vm.IsUnitDropOpen = false;
+        Vm?.OpenFilterDropCommand.Execute(null);
+    }
+
+    private void FilterUnitList_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        for (var d = e.OriginalSource as DependencyObject; d != null && d != FilterUnitList; d = VisualTreeHelper.GetParent(d))
+            if (d is ListBoxItem { DataContext: string unit }) { Vm?.PickFilterUnitCommand.Execute(unit); return; }
+    }
+
     private void SearchBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
-        if (Vm != null) Vm.IsUnitDropOpen = false;
+        if (Vm != null) { Vm.IsUnitDropOpen = false; Vm.IsFilterDropOpen = false; }
         Vm?.OpenDropCommand.Execute(null);
     }
 
@@ -55,7 +77,7 @@ public partial class RepairView : UserControl
     private void Form_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
         Vm?.CloseDropCommand.Execute(null);
-        if (Vm != null) Vm.IsUnitDropOpen = false;
+        if (Vm != null) { Vm.IsUnitDropOpen = false; Vm.IsFilterDropOpen = false; }
     }
 
     private void HitList_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)

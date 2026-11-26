@@ -27,6 +27,9 @@ Yêu cầu máy đích: Windows 10/11 64-bit. Không cần cài .NET.
   khác, màn đăng nhập báo tên máy đó. Đóng phần mềm ở máy kia là đăng nhập được
   ngay; nếu máy kia bị treo/mất điện, chờ tối đa 3 phút (hoặc nhờ admin "Gỡ khóa").
 - Nút "Vào chế độ khách" chỉ hiện khi admin bật chế độ khách (xem mục 8).
+- ĐỔI MẬT KHẨU CỦA CHÍNH MÌNH: mọi tài khoản (trừ khách) bấm "Đổi mật khẩu" cạnh
+  dòng "Tài khoản: ..." ở màn hình chính, nhập mật khẩu hiện tại và mật khẩu mới
+  (hai lần).
   Khách cài/gỡ như tài khoản thường nhưng không vào được Quản trị.
 
 Sau khi đăng nhập, màn "Thông tin máy cài đặt":
@@ -68,7 +71,7 @@ Sau khi đăng nhập, màn "Thông tin máy cài đặt":
 - Key nhập khi cài ngầm: ghi vào ô "Tham số cài ngầm"
   (ví dụ PIDKEY=..., /key=...).
 - File license của nhà phát hành: thêm vào "File đi kèm", hoặc chép theo
-  từng đơn vị (xem mục 6), ví dụ dòng:  {DonVi}.lic => license.lic
+  từng đơn vị (xem mục 6), ví dụ dòng:  license.lic
 - Công cụ kích hoạt chính thức: thêm vào "File đi kèm" và dùng "Script sau
   khi cài" để mở (xem mục 5).
 LƯU Ý: không đưa keygen/crack vào kho. App có phần quét phát hiện crack.
@@ -107,9 +110,17 @@ Ví dụ sửa shortcut trỏ sai file (PowerShell, ô Script sau khi cài):
 Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
   - Đặt file trong:  DuLieu\<mã phần mềm>\   (cạnh SecureInstaller.exe, KHÔNG mã hóa)
   - Trong form phần mềm, bật "Chép dữ liệu theo đơn vị sau khi cài", nhập
-    thư mục nhận và danh sách file. Mỗi dòng:
-        tên trong DuLieu => tên khi chép
-    Ví dụ:  {DonVi}.txt => config.txt   (máy đơn vị LamThao lấy LamThao.txt)
+    thư mục nhận và ô "Tên sau khi chép" (mỗi dòng một file, ghi cả đuôi).
+  - File trong DuLieu\<mã phần mềm> đặt TÊN THEO ĐƠN VỊ: AnNghia.ini, LamThao.ini…
+    Ví dụ dòng:  config.ini   -> máy đơn vị AnNghia lấy DuLieu\<mã>\AnNghia.ini,
+                                 chép vào thư mục nhận thành config.ini (ghi đè).
+    Mỗi đơn vị có nhiều file (AnNghia.ini, AnNghia.xml): mỗi dòng một tên, file
+    được chọn theo đuôi (config.ini lấy AnNghia.ini, danhmuc.xml lấy AnNghia.xml).
+    File chung cho mọi đơn vị:  huongdan.pdf => huongdan.pdf
+  - CHỈ CẦN CHÉP NGUYÊN FILE (không đổi tên, không theo đơn vị): bấm "+ Chọn file…"
+    chọn các file cần đưa vào, ô "Tên sau khi chép" ghi một dòng:  *
+    -> sau khi cài, mọi file trong DuLieu\<mã phần mềm> (cả thư mục con) được chép
+       vào thư mục nhận, giữ nguyên tên, ghi đè file trùng tên.
   - Chỉ file được liệt kê mới được chép; file của đơn vị khác không lọt sang.
 
 
@@ -119,10 +130,21 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
   và cần cập nhật xếp lên đầu.
 - Nút "Cài đặt" mờ khi máy đã có bản bằng hoặc mới hơn.
 - Tab "Bộ cài đặt": cài theo nhóm phần mềm.
+- Nhận ra phần mềm đã cài cả khi khác phiên bản: tên trên máy chứa đủ mọi chữ
+  của tên gói (gói "UltraViewer" nhận "UltraViewer version 6.6.112") rồi so
+  phiên bản -> Cần cập nhật / Đã cài. Đặt tên gói đủ cụ thể để không nhận nhầm.
+- GỠ: phần mềm cài vào Windows được gỡ bằng Bulk Crap Uninstaller (BCU, miễn
+  phí, mã nguồn mở) có sẵn trong tools\BCU: gỡ ngầm nếu có cách gỡ ngầm, rồi DỌN
+  file / registry còn sót ở mức an toàn nhất (VeryGood). Chỉ báo "Đã gỡ cài
+  đặt" khi phần mềm đã biến mất khỏi danh sách đã cài của Windows. Gói dạng
+  .zip vẫn xóa thư mục cài; gói script chạy "Script gỡ". Thiếu thư mục
+  tools\BCU -> báo "Thiếu công cụ gỡ Bulk Crap Uninstaller".
 
 
 8. QUẢN TRỊ
 ------------------------------------------------------------------------
+- Tab Phần mềm: ô "Tìm theo tên hoặc mã phần mềm…" (không phân biệt hoa thường,
+  có dấu hay không dấu); góc phải hiện số phần mềm đang thấy / tổng số.
 - Cột "Hiện": tắt để ẩn phần mềm khỏi danh sách cài của người dùng (vẫn ở trong kho).
 - Cấu hình quét: từ khóa, đường dẫn, dấu hiệu crack; các tùy chọn là nút gạt.
 - Bảo mật máy (áp dụng sau khi đăng nhập, báo kết quả ở màn nhập đơn vị):
@@ -133,6 +155,10 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
     * Bắt buộc tắt Secure Boot trước khi cài: máy còn bật Secure Boot sẽ bị chặn
       cho tới khi tắt trong BIOS và khởi động lại. Nội dung cảnh báo sửa được.
 - Người dùng:
+    * Bấm chọn một tài khoản: form bên phải tự điền tên và vai trò; chỉ cần gõ mật
+      khẩu mới hai lần rồi bấm "Đặt lại mật khẩu". Đổi vai trò (Người dùng <->
+      Quản trị) đi kèm đặt mật khẩu mới. Không tự bỏ quyền quản trị của chính mình
+      được, và luôn phải còn ít nhất một quản trị viên. "+ Thêm mới" để tạo tài khoản.
     * Cột "Đang mở trên máy" / "Từ lúc": tài khoản nào đang dùng ở máy nào.
       "Gỡ khóa" để mở ngay tài khoản bị kẹt (máy kia treo), không phải chờ 3 phút.
     * "Cho phép chế độ khách": bật thì màn đăng nhập có nút "Vào chế độ khách".
@@ -142,35 +168,77 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
       quyền truy cập. Nhật ký ghi người dùng là "Khách".
 - Lịch sử quét: xuất CSV (chia cột) hoặc "Xuất theo mẫu" (file .txt dùng dấu |):
     Người dùng | Đơn vị | Hãng máy | Số seri máy | MAC card vật lý | Seri ổ cứng
-- Danh sách máy: so sánh các máy đã quét với "Dữ liệu tổng" (danh sách máy chuẩn).
+- DANH SÁCH MÁY và DUYỆT MÁY: hai nút riêng ở MÀN HÌNH CHÍNH (không còn trong Quản trị),
+  mọi tài khoản trừ khách đều mở được. Tài khoản thường chỉ xem, tìm, lọc, xuất CSV và
+  "Chuyển sang sửa chữa"; các nút ghi vào Dữ liệu tổng (đưa vào, nhập file, khôi phục,
+  bỏ khỏi danh sách chờ, thêm đơn vị) chỉ quản trị bấm được. Nút Duyệt máy có số máy
+  đang chờ.
+    * Danh sách máy mở ngay, chưa tải gì: các ô số liệu và nút "Dữ liệu tổng…" (hộp
+      thoại các máy đã duyệt: tìm, lọc đơn vị, tích chọn, xuất CSV các máy đã tích
+      hoặc đang thấy — không cần tải gì). Bấm "Xem danh sách" mới tải các máy đã quét để so
+      sánh; ô tìm, lọc trạng thái, lọc đơn vị lọc NGAY trên bảng; "Xuất báo cáo so
+      sánh" xuất đúng các dòng đang thấy.
+    * "Máy đã xóa…": các dòng cũ bị thay khi duyệt hoặc nhập file. Cột "Hiện trong Dữ
+      liệu tổng" cho biết máy đó bây giờ thế nào. Tích rồi "Khôi phục" để lấy lại khi
+      duyệt nhầm (dòng đang có chuyển sang danh sách đã xóa, nên khôi phục ngược lại
+      được). Mọi hộp thoại đều có cột STT và ô chọn tất cả ở đầu bảng.
+    * Máy quét được ghi thêm vào "sổ máy quét" (logs\scanbook-*.enc, mã hóa, mỗi lần
+      quét một dòng ngắn) nên mở Danh sách máy / Duyệt máy nhanh dù nhật ký dài.
+    * Duyệt máy: cột Nguồn (Quét / Đăng nhập / Nhập file / Sổ sửa chữa) và cột Trạng
+      thái (Máy mới / Trùng seri máy với … / Chuyển đơn vị: A → B / Bổ sung: + MAC…).
+      Lọc theo nguồn, trạng thái, đơn vị. "Chuyển sang sửa chữa…": chọn đơn vị, tích
+      máy, mỗi máy một lý do, thông tin tiếp nhận chung -> vào Sửa chữa, cài đặt (máy
+      vẫn ở lại Chờ duyệt).
+    * Cột Hãng/Model gộp hãng và model, ví dụ "Dell OptiPlex 5080"; máy chỉ có "Dell"
+      thì lần quét sau hiện "Bổ sung: + Model".
     * Nhập hệ thống (CSV): điền file mẫu mau-day-du-lieu.xlsx (cột STT | Đơn vị |
-      Thông tin máy tính; thông tin máy = seri máy, MAC vật lý, seri ổ cứng gộp
-      một ô, cách nhau bằng | , hoặc ;), lưu thành .csv rồi nhập.
-      Đơn vị tự chuẩn hóa (lamthao -> LamThao, theo cách viết trong danh sách đơn vị).
-      Máy có đơn vị CHƯA CÓ trong danh sách đơn vị không vào Dữ liệu tổng ngay mà
-      hiện ở bảng "Chờ duyệt": sửa ô Đơn vị ngay trong bảng (cột Kiểm tra hiện
-      ✓ tên chuẩn / ⚠ chưa có), hoặc bấm "Thêm các đơn vị còn lạ vào danh sách"
-      nếu là đơn vị mới thật. Khi mọi dòng đều ✓ thì bấm "Đưa vào Dữ liệu tổng".
-      "Bỏ qua" để bỏ các máy đó. Thoát Quản trị khi chưa duyệt thì phải nhập lại.
+      Hãng | Thông tin máy tính; Hãng không bắt buộc; thông tin máy = seri máy,
+      MAC vật lý, seri ổ cứng gộp một ô, cách nhau bằng | , hoặc ;), lưu thành
+      .csv rồi nhập. Đơn vị tự chuẩn hóa (lamthao -> LamThao). Dòng trống thông tin
+      máy bị bỏ qua; một máy ghi 2 lần trong file thì giữ dòng đầy đủ hơn.
+    * CHỜ DUYỆT: MỌI thay đổi Dữ liệu tổng đều chờ quản trị duyệt:
+        - máy quét mới (Nguồn "Quét"; đơn vị lấy theo lúc đăng nhập),
+        - máy đã có nhưng lần quét / lần đăng nhập biết thêm thông tin (Nguồn
+          "Bổ sung từ quét: + MAC, + seri ổ, + Hãng, tên máy mới…" hoặc "Đăng nhập:
+          …"; duyệt thì thay bằng dòng đầy đủ, giữ đơn vị, dòng cũ lưu sang
+          danh-sach-bi-xoa.csv). Lần quét ít thông tin hơn thì bỏ qua (không mất),
+        - máy đã có nhưng lần quét mới ghi đơn vị khác (Nguồn "Chuyển từ <đơn vị
+          cũ>"; ô Đơn vị là đơn vị mới; duyệt thì đổi đơn vị, dòng cũ lưu sang
+          danh-sach-bi-xoa.csv),
+        - máy nhập từ file có đơn vị chưa có trong danh sách (Nguồn "Nhập file"),
+        - máy nhập bằng tay trong Sổ sửa chữa (Nguồn "Sổ sửa chữa").
+      Máy nhập file / Sổ sửa chữa được lưu trong may-cho-duyet.csv nên thoát
+      Quản trị vẫn còn. "Xuất danh sách chờ (CSV)…" để xuất cả danh sách.
+      Tích chọn máy, sửa ô Đơn vị nếu cần (cột Kiểm tra: ✓ tên chuẩn / ⚠ chưa có /
+      ⚠ trống), rồi bấm "Đưa ... máy đã tích vào Dữ liệu tổng" (chỉ bấm được khi
+      mọi máy đã tích đều ✓). "Thêm đơn vị mới vào danh sách" nếu là đơn vị mới
+      thật. "Bỏ khỏi danh sách chờ": máy quét bị bỏ sẽ hiện lại khi được quét lần
+      sau (lưu trong may-bo-qua.csv); máy nhập file / Sổ sửa chữa bị bỏ thì xóa
+      khỏi danh sách.
     * Máy được nhận ra theo 3 thông tin đó (trùng một là cùng máy). Trạng thái:
         Có trên hệ thống / Chưa đầy đủ thông tin (thiếu 1 trong 3) /
         Chưa có trong hệ thống.
     * MÁY CHUYỂN ĐƠN VỊ: máy có trên hệ thống nhưng lần quét mới nhất ghi đơn vị
-      khác -> Dữ liệu tổng tự đổi sang đơn vị mới, dòng cũ lưu sang
-      danh-sach-bi-xoa.csv, ghi chú "Chuyển đơn vị: cũ → mới".
-    * Dữ liệu tổng tự cập nhật: máy chưa có -> thêm; máy thiếu thông tin -> thay
-      bản cũ bằng bản quét mới (bản cũ lưu sang danh-sach-bi-xoa.csv).
-    * Dữ liệu tổng có ít thông tin hơn lần quét (ví dụ nhập từ file chỉ có seri)
-      -> lấy dữ liệu quét đầy đủ thay vào, ghi chú "Bổ sung thông tin từ lần quét".
-      Ngược lại, nhập file cho máy đã có trong Dữ liệu tổng -> giữ dữ liệu cũ.
-    * Xuất báo cáo (CSV): lọc theo trạng thái hoặc đơn vị.
-    * Các file du-lieu-tong.csv, danh-sach-bi-xoa.csv nằm cạnh SecureInstaller.exe
-      (chạy từ máy chủ thì nằm ở máy chủ, mọi máy trạm dùng chung).
+      khác -> ghi chú "Chờ duyệt chuyển đơn vị: cũ → mới" và vào Chờ duyệt;
+      Dữ liệu tổng giữ đơn vị cũ cho tới khi duyệt.
+    * Nhập file do quản trị làm nên ghi thẳng; máy đã có trong Dữ liệu tổng thì
+      giữ dữ liệu cũ.
+    * Xuất báo cáo (CSV): lọc theo trạng thái hoặc đơn vị (muốn xem bằng Excel thì
+      xuất ra).
+    * BẢO VỆ: Dữ liệu tổng lưu trong vault\du-lieu-tong.enc, MÃ HÓA và KÝ bằng khóa
+      quản trị: mọi tài khoản đọc được trong phần mềm, chỉ quản trị sửa được.
+      Ai sửa / chép đè file ngoài phần mềm -> báo "Dữ liệu tổng bị sửa ngoài phần
+      mềm" và không dùng; quản trị bấm "Khôi phục bản sao lưu" (mỗi lần lưu đều
+      giữ bản trước). Lần đầu vào tab này, file du-lieu-tong.csv cũ được chuyển
+      vào và đổi tên thành du-lieu-tong.csv.da-chuyen — kiểm tra xong thì xóa.
+    * Các file danh-sach-bi-xoa.csv, may-cho-duyet.csv, may-bo-qua.csv vẫn nằm cạnh
+      SecureInstaller.exe (chạy từ máy chủ thì mọi máy trạm dùng chung).
 - Đơn vị: danh sách đơn vị chuẩn (lưu trong kho, mã hóa).
     * Thêm: gõ tên, dòng "Sẽ lưu là:..." cho xem trước; trùng tên thì báo.
     * Nhập từ file mẫu: điền mau-don-vi.xlsx (cột STT | Đơn vị), lưu thành .csv
       rồi bấm "Nhập từ file mẫu (CSV)…". Tên trùng được bỏ qua.
     * Xuất danh sách (CSV); ô "Tìm đơn vị" để lọc.
+    * Cột "Số máy": số máy của đơn vị trong Dữ liệu tổng (máy chờ duyệt chưa tính).
     * "Xóa" phải xác nhận. Máy và dữ liệu cũ của đơn vị đó không bị xóa.
     * Dòng cảnh báo cuối bảng: đơn vị có trong Dữ liệu tổng mà chưa có trong
       danh sách.
@@ -182,8 +250,9 @@ Từ nay cập nhật chỉ cần GHI ĐÈ FILE CHƯƠNG TRÌNH:
   - Đóng app đang chạy.
   - Thường chỉ file  SecureInstaller.exe  thay đổi -> chép đè đúng file này.
     (Mỗi lần giao bản sẽ kèm mã SHA-256 để đối chiếu, và báo nếu cần chép thêm
-     file: các *_cor3.dll cạnh exe, hay tools\SecureInstaller.Packager.exe.)
-  - KHÔNG xóa/ghi đè: vault\, DuLieu\, logs\, du-lieu-tong.csv, danh-sach-bi-xoa.csv.
+     file: các *_cor3.dll cạnh exe, tools\SecureInstaller.Packager.exe, hay cả
+     thư mục tools\BCU — công cụ gỡ, khoảng 200 MB, chỉ cần chép một lần.)
+  - KHÔNG xóa/ghi đè: vault\, DuLieu\, logs\, các file .csv cạnh SecureInstaller.exe.
   - Kho, tài khoản, mật khẩu, phần mềm giữ nguyên, không phải cấu hình lại.
 Mang kho sang máy khác: chép thư mục vault\ (và DuLieu\ nếu có); kho không
 phụ thuộc phiên bản chương trình.
@@ -208,10 +277,11 @@ phụ thuộc phiên bản chương trình.
 - Bit4id - Universal MW: trình điều khiển token, cài ngầm, không cần cấu hình.
 
 
-12. SỔ SỬA CHỮA MÁY (nút "Sửa chữa" ở màn hình chính)
+12. SỬA CHỮA, CÀI ĐẶT (nút "Sửa chữa, cài đặt" ở màn hình chính)
 ------------------------------------------------------------------------
 Mọi tài khoản dùng được, trừ khách. File so-sua-chua.csv cạnh SecureInstaller.exe
 (không mã hóa, mở được bằng Excel; chạy từ máy chủ thì mọi máy dùng chung).
+Bảng TỔNG QUÁT có thêm cột Hãng/Model và Thông tin máy.
 - TIẾP NHẬN (bên trái), một phiếu cho một đơn vị mang một hoặc nhiều máy đến:
     * Đơn vị: gõ để lọc, chọn trong danh sách (Enter lấy dòng đầu). Đơn vị
       không có trong danh sách đơn vị thì cảnh báo.
@@ -219,9 +289,10 @@ Mọi tài khoản dùng được, trừ khách. File so-sua-chua.csv cạnh Sec
       đang đăng nhập), Người sửa chữa, Số điện thoại, Chú thích — dùng chung cho
       mọi máy trong phiếu.
     * Máy tiếp nhận: gõ đơn vị, tên máy, seri, MAC hoặc seri ổ cứng, bấm vào máy
-      ("＋ Thêm") để thêm vào phiếu; thêm lần lượt từng máy. Ô trống thì gợi ý
+      ("＋ Thêm") để thêm vào phiếu; thêm lần lượt từng máy. Đã chọn đơn vị thì
+      chỉ tìm thấy máy của đơn vị đó (không tiếp nhận máy của đơn vị khác). Ô trống thì gợi ý
       máy đang mở phần mềm. Không thấy máy -> "＋ Nhập bằng tay" (cần ít nhất 1
-      trong 3 thông số; máy được thêm vào Dữ liệu tổng).
+      trong 3 thông số; máy vào Chờ duyệt, quản trị duyệt mới vào Dữ liệu tổng).
     * Mỗi máy có ô "Lý do sửa chữa" riêng; nút ✕ bỏ máy khỏi phiếu.
     * "Lưu tiếp nhận (n máy)": mỗi máy thành một dòng trong sổ.
 - TỔNG QUÁT (bên phải): lọc trạng thái/đơn vị; máy sửa quá 3 ngày tô màu cam.

@@ -55,6 +55,16 @@ public class RepairStoreTests : IDisposable
             "Không lên nguồn, thay bộ nguồn", "Nguyễn Văn An", "0912 345 678", note, returned);
 
     [Fact]
+    public void Maker_round_trips_and_a_file_without_the_column_still_reads()
+    {
+        var path = Path.Combine(_dir, RepairStore.FileName);
+        RepairStore.Upsert(path, R("a", new DateTime(2026, 11, 13)) with { Maker = "Dell" });
+        Assert.Equal("Dell", Assert.Single(RepairStore.Read(path)).Maker);
+        File.WriteAllText(path, "Mã,Đơn vị,Tên máy,Thông tin máy tính,Ngày nhận\r\nb,KeToan,PC1,SER1,2026-11-13\r\n");
+        Assert.Null(Assert.Single(RepairStore.Read(path)).Maker);
+    }
+
+    [Fact]
     public void Round_trip_keeps_every_field_including_a_leading_dash()
     {
         var r = R("a", new DateTime(2026, 11, 13), new DateTime(2026, 11, 18), "- để lại sạc, 1 \"pin\"");
@@ -91,7 +101,7 @@ public class RepairStoreTests : IDisposable
         var path = Path.Combine(_dir, "xuat.csv");
         RepairStore.Export(path, new[] { R("a", new DateTime(2026, 11, 13)) }, new DateTime(2026, 11, 18));
         var lines = File.ReadAllLines(path);
-        Assert.StartsWith("STT,Đơn vị,Tên máy,Seri máy,MAC vật lý,Seri ổ cứng,", lines[0].TrimStart('﻿'));
-        Assert.Equal("1,KeToan,PTH-KT-01,ADF4122,FC-9D-05-25-A9-CB,ASDFKJ232KJ4,\"Không lên nguồn, thay bộ nguồn\",nv01,Nguyễn Văn An,0912 345 678,,13/11/2026,,,5,Đang sửa", lines[1]);
+        Assert.StartsWith("STT,Đơn vị,Tên máy,Hãng,Seri máy,MAC vật lý,Seri ổ cứng,", lines[0].TrimStart('﻿'));
+        Assert.Equal("1,KeToan,PTH-KT-01,,ADF4122,FC-9D-05-25-A9-CB,ASDFKJ232KJ4,\"Không lên nguồn, thay bộ nguồn\",nv01,Nguyễn Văn An,0912 345 678,,13/11/2026,,,5,Đang sửa", lines[1]);
     }
 }

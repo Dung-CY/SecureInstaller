@@ -1,0 +1,56 @@
+﻿SCRIPT MẪU — dùng trong Quản trị > sửa phần mềm > Icon và script
+==================================================================
+
+Cách gắn script vào một gói:
+  1. Quản trị > chọn phần mềm > Sửa.
+  2. Ở ô "Script sau khi cài" (hoặc "Script gỡ"): bấm "Chọn file..." rồi chọn file .ps1
+     dưới đây, HOẶC bấm "Sửa" rồi dán nội dung vào.
+  3. Sửa các dòng có ghi chú "# ..." ở đầu file cho đúng phần mềm (tên file, thư mục).
+  4. Lưu phần mềm. Cài thử trên một máy.
+  Script chạy với quyền quản trị ngay sau khi cài xong. Script lỗi -> báo "Script sau khi cài lỗi".
+  Cần nhiều việc trong một gói: ghép các đoạn vào cùng một ô, chỉ giữ một dòng "exit 0" ở cuối.
+
+1-chep-de-zip-sau-cai.ps1
+   Bung file .zip đi kèm và GHI ĐÈ vào thư mục phần mềm (thay cho file .exe tự bung).
+   Thêm file .zip vào "File đi kèm". Nên nén bằng 7-Zip/WinRAR định dạng ZIP
+   (nén bằng "Send to > Compressed folder" có thể hỏng tên file có dấu).
+
+2-chep-de-thu-muc-sau-cai.ps1
+   Như trên nhưng dùng "Thêm thư mục" (thư mục đã bung sẵn) thay cho file .zip.
+
+3-sua-shortcut-x64.ps1
+   Shortcut ngoài Desktop có Target trỏ tới "..._x64.exe" không tồn tại -> tự sửa thành
+   file .exe có thật (giống việc xóa "_x64" trong Properties). Không cần sửa gì.
+
+4-doi-ten-shortcut.ps1
+   Đổi tên hiển thị của shortcut ngoài Desktop. Tìm theo file .exe mà shortcut trỏ tới
+   (bỏ qua đuôi _x64), HOẶC theo tên shortcut hiện tại ($oldName). Không thấy shortcut nào
+   -> báo lỗi "Script sau khi cài lỗi" kèm danh sách thư mục đã tìm.
+
+kiem-tra-shortcut.ps1   (KHÔNG gắn vào gói — chạy tay để tìm lỗi)
+   Trên máy đã cài: chuột phải > Run with PowerShell. Liệt kê mọi shortcut ngoài Desktop
+   với Target thật, và ghi file C:\Users\Public\Desktop\kiem-tra-shortcut.txt — gửi file đó
+   để được sửa. Có thể ghi tên .exe vào dòng $exe để xem shortcut nào khớp.
+
+5-unikey-sau-cai.ps1 + 6-unikey-go-cai.ps1
+   UniKey (bản chạy trực tiếp): nén thư mục UniKey thành UniKey.zip, chọn làm file cài,
+   Thư mục cài = C:\Program Files\UniKey. Ô "Script sau khi cài" = file 5,
+   ô "Script gỡ" = file 6. UniKey tự chạy quyền quản trị mỗi khi đăng nhập.
+
+7-cai-kaspersky.cmd   (dùng làm FILE CÀI của gói, không phải ô script)
+   Cài Network Agent + KES + Endpoint Agent đúng như lệnh msiexec chạy tay.
+   Tạo gói: File cài = file này (sửa dòng SERVER=...). "Thêm thư mục" kes và kea,
+   "File đi kèm" = networkagent.msi — giữ cấu trúc như thư mục bộ cài gốc.
+   Bước nào lỗi thì dừng và báo mã: 1603 = lỗi cài, 1638 = máy đã có bản khác (gỡ trước).
+
+8-mo-exe-trong-khi-cai.ps1   (ô "Script trước khi cài")
+   Mở một file .exe đi kèm và để nó chạy SONG SONG trong lúc bộ cài chạy (chỉ thêm
+   vào "File đi kèm" thì file đó không tự chạy). Thêm file .exe vào "File đi kèm",
+   sửa dòng $ten. Muốn mở sau khi cài xong thì dán vào ô "Script sau khi cài".
+
+kiem-tra-tien-trinh-cai.ps1   (KHÔNG gắn vào gói — chạy tay để tìm lỗi)
+   Bộ cài chạy cmd thì ngầm nhưng qua SecureInstaller lại hiện giao diện: bấm cài, để nguyên
+   cửa sổ cài, chạy file này (Run with PowerShell). Nó ghi dòng lệnh thật của bộ cài và các
+   tiến trình con vào kiem-tra-tien-trinh-cai.txt ngoài Desktop chung.
+
+Lưu ý: KHÔNG đổi tên file chương trình (.exe) trong Program Files — chỉ đổi shortcut.

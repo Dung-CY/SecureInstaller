@@ -1,4 +1,4 @@
-namespace Installer.Core;
+﻿namespace Installer.Core;
 
 public static class Strings
 {
@@ -22,6 +22,7 @@ public static class Strings
     public const string UninstallTimeout = "Quá thời gian gỡ cài đặt";
     public const string UninstallIncomplete = "Gỡ chưa hoàn tất";
     public const string UninstallFolderFailed = "Không xóa được thư mục cài đặt";
+    public const string BcuMissing = "Thiếu công cụ gỡ Bulk Crap Uninstaller (thư mục tools\\BCU cạnh SecureInstaller.exe) — chép lại đủ thư mục tools";
     public const string NotInVault = "Không có trong kho";
     public const string PackageHidden = "Phần mềm đang ẩn";
     public const string ReasonWindowsCracked = "Windows có dấu hiệu crack";

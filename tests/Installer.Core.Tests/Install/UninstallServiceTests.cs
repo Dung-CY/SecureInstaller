@@ -1,4 +1,4 @@
-using Installer.Core.Install;
+﻿using Installer.Core.Install;
 using Installer.Core.Logging;
 using Installer.Core.Model;
 using Installer.Core.Repository;
@@ -15,7 +15,15 @@ public class UninstallServiceTests : IDisposable
     static readonly HardwareInfo Hw = new("HOST1", null, null, "BIOS1", new(), new(), new(), new());
     const string MarkerKey = @"SOFTWARE\SecureInstaller\Installed\p1";
 
-    public UninstallServiceTests() => Directory.CreateDirectory(_tmp);
+    readonly string _bcu;
+    static TempWorkspace Ws() => TempWorkspace.Create(Path.Combine(Path.GetTempPath(), "SItest_ws", "work"));
+    public UninstallServiceTests()
+    {
+        Directory.CreateDirectory(_tmp);
+        _bcu = Path.Combine(_tmp, "Dự án 1", "tools", "BCU", "BCU-console.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(_bcu)!);
+        File.WriteAllText(_bcu, "");
+    }
     public void Dispose() { try { Directory.Delete(_tmp, true); } catch { } }
 
     sealed class Repo : IRepositorySource
@@ -42,7 +50,7 @@ public class UninstallServiceTests : IDisposable
         reg.AddKey(RegistryHive.LocalMachine, RegistryView.Registry64, MarkerKey, new() { ["Version"] = "1.0" });
         var repo = new Repo();
         var runner = new FakeRunner();
-        return (new UninstallService(repo, new InstallMarker(reg, reg), _ => runner), repo, runner, reg);
+        return (new UninstallService(repo, new InstallMarker(reg, reg), _ => runner, workspaceFactory: Ws, bcuConsole: _bcu), repo, runner, reg);
     }
 
     static bool MarkerExists(FakeRegistry reg) =>
@@ -77,23 +85,6 @@ public class UninstallServiceTests : IDisposable
         Assert.Empty(runner.Requests);
         Assert.True(MarkerExists(reg));
     }
-
-    [Fact]
-    public async Task Hklm_quiet_uninstall_string_runs_through_runner()
-    {
-        var (svc, _, runner, reg) = Make();
-        var pkg = Pkg(InstallerType.Exe);
-        var installed = new List<InstalledApp> { App(true, "\"C:\\Evil\\u.exe\" /S"), App(false, "\"C:\\Program Files\\App\\un.exe\" /S /quiet") };
-        Assert.True(svc.CanUninstall(pkg, installed));
-        var o = await svc.UninstallAsync(pkg, installed, "u", Hw, NoProgress, CancellationToken.None);
-        Assert.Equal(InstallStatus.Success, o.Status);
-        var req = Assert.Single(runner.Requests);
-        Assert.Equal("C:\\Program Files\\App\\un.exe", req.InstallerPath);
-        Assert.Equal("/S /quiet", req.SilentArgs);
-        Assert.Equal(TimeSpan.FromSeconds(60), req.Timeout);
-        Assert.False(MarkerExists(reg));
-    }
-
     [Theory]
     [InlineData("un.exe")]
     [InlineData("\\\\server\\share\\un.exe")]
@@ -110,37 +101,6 @@ public class UninstallServiceTests : IDisposable
 
     static readonly List<InstalledApp> None = new();
     const string G = "{12345678-1234-1234-1234-123456789ABC}";
-
-    [Theory]
-    [InlineData("un.exe")]
-    [InlineData("\\\\server\\share\\un.exe")]
-    public void CanUninstall_false_for_invalid_manifest_command(string cmd)
-    {
-        var (svc, _, _, _) = Make();
-        Assert.False(svc.CanUninstall(Pkg(InstallerType.Exe, un: new UninstallSpec("command", cmd, "/S")), None));
-    }
-
-    [Theory]
-    [InlineData("MsiExec.exe /X" + G)]
-    [InlineData("\"C:\\Windows\\System32\\msiexec.exe\" /I" + G + " /qn")]
-    public void Msiexec_quiet_string_resolves_to_msi_plan(string line)
-    {
-        var (svc, _, runner, _) = Make();
-        Assert.True(svc.CanUninstall(Pkg(InstallerType.Exe), new List<InstalledApp> { App(false, line) }));
-        Assert.Empty(runner.Requests);
-    }
-
-    [Fact]
-    public async Task Msiexec_without_guid_cannot_uninstall()
-    {
-        var (svc, _, runner, _) = Make();
-        var inst = new List<InstalledApp> { App(false, "MsiExec.exe /quiet") };
-        Assert.False(svc.CanUninstall(Pkg(InstallerType.Exe), inst));
-        var o = await svc.UninstallAsync(Pkg(InstallerType.Exe), inst, "u", Hw, NoProgress, CancellationToken.None);
-        Assert.Equal(InstallStatus.Blocked, o.Status);
-        Assert.Empty(runner.Requests);
-    }
-
     [Fact]
     public void Zip_without_target_cannot_uninstall()
     {
@@ -195,7 +155,6 @@ public class UninstallServiceTests : IDisposable
         var (svc, _, _, _) = Make();
         var pkg = Pkg(InstallerType.Exe, un: new UninstallSpec("command", "C:\\a\0b\\un.exe", "/S"));
         Assert.False(svc.CanUninstall(pkg, None));
-        Assert.False(svc.CanUninstall(Pkg(InstallerType.Exe), new List<InstalledApp> { App(false, "C:\\a\0b\\un.exe /S") }));
     }
 
     [Fact]
@@ -246,80 +205,10 @@ public class UninstallServiceTests : IDisposable
     static InstalledApp Row(string uninstall, string key = "K") =>
         new("App", "1.0", key, true, false, uninstall);
 
-    static UninstallService Mk(FakeRunner runner, Func<InstalledApp, bool>? exists = null, Func<TimeSpan, CancellationToken, Task>? delay = null)
+    UninstallService Mk(FakeRunner runner, Func<InstalledApp, bool>? exists = null, Func<TimeSpan, CancellationToken, Task>? delay = null)
     {
         var reg = new FakeRegistry();
-        return new UninstallService(new Repo(), new InstallMarker(reg, reg), _ => runner, exists, delay);
-    }
-
-    [Theory]
-    [InlineData(InstallerKind.Inno, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART")]
-    [InlineData(InstallerKind.Nsis, "/S")]
-    [InlineData(InstallerKind.Burn, "/uninstall /quiet /norestart")]
-    public async Task Derives_silent_arguments_from_the_uninstall_string(InstallerKind kind, string expected)
-    {
-        var runner = new FakeRunner();
-        var rows = new List<InstalledApp> { Row("\"C:\\Program Files\\App\\u.exe\"") };
-        var svc = Mk(runner);
-        Assert.True(svc.CanUninstall(KPkg(kind), rows));
-        await svc.UninstallAsync(KPkg(kind), rows, "u", Hw, NoProgress, CancellationToken.None);
-        var req = Assert.Single(runner.Requests);
-        Assert.Equal(@"C:\Program Files\App\u.exe", req.InstallerPath);
-        Assert.Equal(expected, req.SilentArgs);
-    }
-
-    [Fact]
-    public async Task Burn_does_not_duplicate_uninstall_and_unins000_is_inno_whatever_the_kind()
-    {
-        var runner = new FakeRunner();
-        var svc = Mk(runner);
-        await svc.UninstallAsync(KPkg(InstallerKind.Burn), new List<InstalledApp> { Row("\"C:\\a\\b.exe\" /uninstall") }, "u", Hw, NoProgress, CancellationToken.None);
-        Assert.Equal("/uninstall /quiet /norestart", runner.Requests[0].SilentArgs);
-        await svc.UninstallAsync(KPkg(InstallerKind.Unknown), new List<InstalledApp> { Row("\"C:\\a\\unins000.exe\"") }, "u", Hw, NoProgress, CancellationToken.None);
-        Assert.Equal("/VERYSILENT /SUPPRESSMSGBOXES /NORESTART", runner.Requests[1].SilentArgs);
-    }
-
-    [Fact]
-    public void InstallShield_and_hkcu_have_no_plan_unknown_runs_as_is_msiexec_resolves()
-    {
-        var svc = Mk(new FakeRunner());
-        var row = new List<InstalledApp> { Row("\"C:\\a\\setup.exe\" -runfromtemp") };
-        Assert.False(svc.CanUninstall(KPkg(InstallerKind.InstallShield), row));   // InstallShield stays unsupported
-        Assert.True(svc.CanUninstall(KPkg(InstallerKind.Unknown), row));          // Unknown runs the UninstallString as is
-        Assert.False(svc.CanUninstall(KPkg(InstallerKind.Nsis), new List<InstalledApp> { row[0] with { PerUser = true } }));
-        Assert.True(svc.CanUninstall(KPkg(InstallerKind.Unknown), new List<InstalledApp> { Row("MsiExec.exe /X" + G) }));
-    }
-
-    [Fact]
-    public async Task Poll_times_out_when_the_key_stays_and_succeeds_when_it_disappears()
-    {
-        var rows = new List<InstalledApp> { Row("\"C:\\a\\u.exe\"") };
-        var slept = new List<TimeSpan>();
-        var stay = Mk(new FakeRunner(), _ => true, (t, _) => { slept.Add(t); return Task.CompletedTask; });
-        var o = await stay.UninstallAsync(KPkg(InstallerKind.Nsis), rows, "u", Hw, NoProgress, CancellationToken.None);
-        Assert.Equal(InstallStatus.Failed, o.Status);
-        Assert.Equal("Gỡ chưa hoàn tất", o.Message);
-        Assert.Equal(30, slept.Count); // 60 s budget, 2 s steps
-
-        var polls = 0;
-        var gone = Mk(new FakeRunner(), _ => ++polls < 3, (_, _) => Task.CompletedTask);
-        var ok = await gone.UninstallAsync(KPkg(InstallerKind.Nsis), rows, "u", Hw, NoProgress, CancellationToken.None);
-        Assert.Equal(InstallStatus.Success, ok.Status);
-    }
-
-    [Fact]
-    public async Task Burn_bundle_row_is_uninstalled_and_the_poll_waits_only_for_it()
-    {
-        var runner = new FakeRunner();
-        var bundle = new InstalledApp(".NET Desktop Runtime", "8.0.11", "{de6c}", false, false, null,
-            "\"C:\\ProgramData\\Package Cache\\{de6c}\\runtime.exe\" /uninstall /quiet");
-        var child = new InstalledApp(".NET Desktop Runtime", "8.0.11", "{5F1E}", true, false, "MsiExec.exe /X" + G, SystemComponent: true);
-        var svc = Mk(runner, a => a.KeyName == "{5F1E}", (_, _) => Task.CompletedTask); // the child stays, as in real life
-        var o = await svc.UninstallAsync(KPkg(InstallerKind.Burn), new List<InstalledApp> { child, bundle }, "u", Hw, NoProgress, CancellationToken.None);
-        Assert.Equal(InstallStatus.Success, o.Status);
-        var req = Assert.Single(runner.Requests);
-        Assert.Equal("/uninstall /quiet", req.SilentArgs);
-        Assert.EndsWith("runtime.exe", req.InstallerPath);
+        return new UninstallService(new Repo(), new InstallMarker(reg, reg), _ => runner, exists, delay, workspaceFactory: Ws, bcuConsole: _bcu);
     }
 
     [Fact]
@@ -331,6 +220,97 @@ public class UninstallServiceTests : IDisposable
         var pkg = Pkg(InstallerType.Exe) with { Name = "Bit4id Universal MW", Version = "1.4.10.839", Kind = InstallerKind.Nsis, Detect = new DetectRule(null, "^Bit4id Universal MW") };
         var rows = new InstalledAppsScanner(reg).FindForPackage(pkg);
         Assert.True(Mk(new FakeRunner()).CanUninstall(pkg, rows));
+    }
+
+    [Fact]
+    public async Task An_installed_app_is_removed_by_bcu_with_a_list_naming_only_its_entry()
+    {
+        var runner = new FakeRunner();
+        string? list = null, script = null;
+        var probe = new ProbeRunner(r => { script = File.ReadAllText(r.InstallerPath); list = File.ReadAllText(Path.Combine(Path.GetDirectoryName(r.InstallerPath)!, "go.bcul")); });
+        var reg = new FakeRegistry();
+        var svc = new UninstallService(new Repo(), new InstallMarker(reg, reg), t => { Assert.Equal(InstallerType.Script, t); return probe; },
+            _ => false, (_, _) => Task.CompletedTask, workspaceFactory: Ws, bcuConsole: _bcu);
+        var row = new InstalledApp("Foxit PDF Reader", "2024.1", "{ABCD-1}", true, false, "\"C:\\a\\un.exe\"");
+        var foxit = Pkg(InstallerType.Exe) with { Version = "2024.1" };
+        Assert.True(svc.CanUninstall(foxit, new List<InstalledApp> { row }));
+
+        var o = await svc.UninstallAsync(foxit, new List<InstalledApp> { row }, "u", Hw, NoProgress, CancellationToken.None);
+
+        Assert.Equal(InstallStatus.Success, o.Status);
+        Assert.Contains($"& '{_bcu}' uninstall '", script);
+        Assert.Contains("' /Q /U /J=VeryGood", script);
+        var doc = System.Xml.Linq.XDocument.Parse(list!);
+        var conds = doc.Descendants("FilterCondition").Select(c => (c.Element("TargetPropertyId")!.Value, c.Element("ComparisonMethod")!.Value, c.Element("FilterText")!.Value)).ToList();
+        Assert.Equal(new[] { ("RegistryKeyName", "Equals", "{ABCD-1}"), ("DisplayName", "Equals", "Foxit PDF Reader") }, conds);
+        Assert.Equal("false", doc.Root!.Element("Filters")!.Element("Filter")!.Element("Exclude")!.Value);
+    }
+
+    sealed class ProbeRunner(Action<InstallRequest> seen) : IInstallerRunner
+    {
+        public Task<InstallOutcome> RunAsync(InstallRequest req, IProgress<InstallProgress> progress, CancellationToken ct)
+        { seen(req); return Task.FromResult(new InstallOutcome(InstallStatus.Success, 0, "OK", "1 application(s) were matched")); }
+    }
+
+    [Fact]
+    public async Task Bcu_success_needs_the_entry_gone_and_a_missing_bcu_is_reported()
+    {
+        var rows = new List<InstalledApp> { Row("\"C:\\a\\u.exe\"") };
+        var slept = new List<TimeSpan>();
+        var stay = Mk(new FakeRunner(), _ => true, (t, _) => { slept.Add(t); return Task.CompletedTask; });
+        var o = await stay.UninstallAsync(KPkg(InstallerKind.Nsis), rows, "u", Hw, NoProgress, CancellationToken.None);
+        Assert.Equal(InstallStatus.Failed, o.Status);
+        Assert.Equal("Gỡ chưa hoàn tất", o.Message);
+        Assert.Equal(30, slept.Count); // 60 s budget, 2 s steps
+
+        var polls = 0;
+        var gone = Mk(new FakeRunner { Outcome = new InstallOutcome(InstallStatus.Failed, 1, "x") }, _ => ++polls < 3, (_, _) => Task.CompletedTask);
+        Assert.Equal(InstallStatus.Success, (await gone.UninstallAsync(KPkg(InstallerKind.Nsis), rows, "u", Hw, NoProgress, CancellationToken.None)).Status);
+
+        File.Delete(_bcu);
+        var runner = new FakeRunner();
+        var missing = await Mk(runner).UninstallAsync(KPkg(InstallerKind.Nsis), rows, "u", Hw, NoProgress, CancellationToken.None);
+        Assert.Equal((InstallStatus.Failed, Strings.BcuMissing), (missing.Status, missing.Message));
+        Assert.Empty(runner.Requests);
+    }
+
+    [Fact]
+    public async Task Two_versions_side_by_side_only_the_packages_own_version_is_removed()
+    {
+        // The name rule matches both "PN 3" and "PN 2": removing package 2.0 must never take 3.0 instead.
+        string? list = null;
+        var reg = new FakeRegistry();
+        var svc = new UninstallService(new Repo(), new InstallMarker(reg, reg),
+            _ => new ProbeRunner(r => list = File.ReadAllText(Path.Combine(Path.GetDirectoryName(r.InstallerPath)!, "go.bcul"))),
+            _ => false, (_, _) => Task.CompletedTask, workspaceFactory: Ws, bcuConsole: _bcu);
+        var pn3 = new InstalledApp("PN", "3.0.1", "{PN-3}", true, false, "\"C:\\pn3\\un.exe\"");
+        var pn2 = new InstalledApp("PN", "2.0.5", "{PN-2}", true, false, "\"C:\\pn2\\un.exe\"");
+        var both = new List<InstalledApp> { pn3, pn2 };
+
+        var o = await svc.UninstallAsync(Pkg(InstallerType.Exe) with { Version = "2.0.5" }, both, "u", Hw, NoProgress, CancellationToken.None);
+        Assert.Equal(InstallStatus.Success, o.Status);
+        Assert.Contains("<FilterText>{PN-2}</FilterText>", list);
+        Assert.DoesNotContain("{PN-3}", list);
+
+        // Neither installed entry is this package's version: nothing to remove rather than a guess.
+        Assert.False(svc.CanUninstall(Pkg(InstallerType.Exe) with { Version = "4.0" }, both));
+        // One entry only: that is the app, even when the package writes its version differently.
+        Assert.True(svc.CanUninstall(Pkg(InstallerType.Exe) with { Version = "2.0" }, new List<InstalledApp> { pn2 }));
+    }
+
+    [Fact]
+    public async Task A_bundle_is_targeted_by_its_visible_entry_not_a_hidden_child()
+    {
+        string? list = null;
+        var reg = new FakeRegistry();
+        var svc = new UninstallService(new Repo(), new InstallMarker(reg, reg),
+            _ => new ProbeRunner(r => list = File.ReadAllText(Path.Combine(Path.GetDirectoryName(r.InstallerPath)!, "go.bcul"))),
+            a => a.KeyName == "{5F1E}", (_, _) => Task.CompletedTask, workspaceFactory: Ws, bcuConsole: _bcu);   // the child stays, as in real life
+        var child = new InstalledApp(".NET Desktop Runtime", "8.0.11", "{5F1E}", true, false, "MsiExec.exe /X" + G, SystemComponent: true);
+        var bundle = new InstalledApp(".NET Desktop Runtime", "8.0.11", "{de6c}", false, false, null, "\"C:\\c\\runtime.exe\" /uninstall /quiet");
+        var o = await svc.UninstallAsync(KPkg(InstallerKind.Burn) with { Version = "8.0.11" }, new List<InstalledApp> { child, bundle }, "u", Hw, NoProgress, CancellationToken.None);
+        Assert.Equal(InstallStatus.Success, o.Status);
+        Assert.Contains("<FilterText>{de6c}</FilterText>", list);
     }
 
     sealed class BlobRepo(string root) : IRepositorySource
@@ -373,6 +353,33 @@ public class UninstallServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Zip_uninstall_runs_its_uninstall_script_first_then_deletes_the_folder()
+    {
+        var src = Path.Combine(_tmp, "src"); var vault = Path.Combine(_tmp, "vault-root"); var ran = Path.Combine(_tmp, "ran.txt");
+        var target = Path.Combine(_tmp, "Dự án 1", "UniKey");
+        Directory.CreateDirectory(Path.Combine(src, "installer")); Directory.CreateDirectory(Path.Combine(src, "scripts"));
+        using (var z = System.IO.Compression.ZipFile.Open(Path.Combine(src, "installer", "app.zip"), System.IO.Compression.ZipArchiveMode.Create))
+            using (var w = new StreamWriter(z.CreateEntry("UniKeyNT.exe").Open())) w.Write("x");
+        // The script still sees the folder: it runs before the delete.
+        File.WriteAllText(Path.Combine(src, "scripts", "un.cmd"), $"@if exist \"{target}\" echo done> \"{ran}\"" + "\r\n@exit /b 0");
+        File.WriteAllText(Path.Combine(src, "manifest.json"), System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string>
+            { ["id"] = "p1", ["name"] = "UniKey", ["version"] = "1.0", ["installer_type"] = "zip", ["installer_file"] = "app.zip",
+              ["target_dir"] = target, ["uninstall_script"] = "un.cmd" }));
+        var pkg = Installer.Core.Vault.PackageBuilder.Build(src, vault);
+        Directory.CreateDirectory(target);
+
+        var reg = new FakeRegistry();
+        reg.AddKey(RegistryHive.LocalMachine, RegistryView.Registry64, MarkerKey, new() { ["Version"] = "1.0" });
+        var svc = new UninstallService(new BlobRepo(vault), new InstallMarker(reg, reg), _ => new FakeRunner(),
+            workspaceFactory: () => TempWorkspace.Create(Path.Combine(Path.GetTempPath(), "SItest_ws", "work")));
+        var o = await svc.UninstallAsync(pkg, None, "u", Hw, NoProgress, CancellationToken.None);
+
+        Assert.Equal(InstallStatus.Success, o.Status);
+        Assert.True(File.Exists(ran));
+        Assert.False(Directory.Exists(target));
+    }
+
+    [Fact]
     public async Task Zip_uninstall_deletes_the_recorded_folder_not_an_edited_target_dir()
     {
         var (svc, _, _, reg) = Make();
@@ -385,34 +392,8 @@ public class UninstallServiceTests : IDisposable
         reg.SetString(RegistryHive.LocalMachine, RegistryView.Registry64, MarkerKey, "TargetDir", installed);
 
         var o = await svc.UninstallAsync(Pkg(InstallerType.Zip, parent), None, "u", Hw, NoProgress, CancellationToken.None);
-
         Assert.Equal(InstallStatus.Success, o.Status);
         Assert.False(Directory.Exists(installed));
         Assert.True(File.Exists(Path.Combine(other, "giu.txt")));
-    }
-
-    [Fact]
-    public async Task Unknown_kind_runs_the_registry_uninstall_string_as_is()
-    {
-        var (svc, _, runner, _) = Make();
-        var row = new InstalledApp("RustDesk", "1.5.3", "RustDesk", true, false,
-            @"""C:\Program Files\RustDesk\RustDesk.exe"" --uninstall", null);
-        var inst = new List<InstalledApp> { row };
-        Assert.True(svc.CanUninstall(Pkg(InstallerType.Exe), inst));   // was false before: Unknown kind gave no plan
-        await svc.UninstallAsync(Pkg(InstallerType.Exe), inst, "u", Hw, NoProgress, CancellationToken.None);
-        var req = Assert.Single(runner.Requests);
-        Assert.EndsWith("RustDesk.exe", req.InstallerPath);
-        Assert.Equal("--uninstall", req.SilentArgs.Trim());
-    }
-
-    [Fact]
-    public async Task Nonzero_exit_still_succeeds_when_the_key_disappears()
-    {
-        // RustDesk "--uninstall" returns exit 1 but actually uninstalls: trust the key going away.
-        var rows = new List<InstalledApp> { Row(@"""C:\Program Files\RustDesk\RustDesk.exe"" --uninstall") };
-        var runner = new FakeRunner { Outcome = new InstallOutcome(InstallStatus.Failed, 1, "x") };
-        var svc = Mk(runner, _ => false, (_, _) => Task.CompletedTask);   // key already gone
-        var o = await svc.UninstallAsync(KPkg(InstallerKind.Unknown), rows, "u", Hw, NoProgress, CancellationToken.None);
-        Assert.Equal(InstallStatus.Success, o.Status);
     }
 }

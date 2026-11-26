@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 
 namespace Installer.Core.Install;
 
@@ -77,7 +77,7 @@ public sealed class MsiInstaller : IInstallerRunner
         var outcome = await RunMsiAsync(() =>
         {
             if (log != null) MsiNative.MsiEnableLogW(MsiNative.INSTALLLOGMODE_VERBOSE_ALL, log, MsiNative.INSTALLLOGATTRIBUTES_FLUSHEACHLINE);
-            try { return InstallProduct(req.InstallerPath, ("ACTION=INSTALL REBOOT=ReallySuppress " + req.SilentArgs).Trim()); }
+            try { return InstallProduct(req.InstallerPath, ("ACTION=INSTALL REBOOT=ReallySuppress " + PropertiesOnly(req.SilentArgs)).Trim()); }
             finally { if (log != null) MsiNative.MsiEnableLogW(0, null, 0); }
         }, req.Timeout, progress, ct).ConfigureAwait(false);
 
@@ -86,7 +86,7 @@ public sealed class MsiInstaller : IInstallerRunner
         {
             progress.Report(new InstallProgress(null, "Thử lại bằng msiexec"));
             var msiexec = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "msiexec.exe");
-            var args = $"/i \"{req.InstallerPath}\" /qn /norestart REBOOT=ReallySuppress {req.SilentArgs}".Trim()
+            var args = $"/i \"{req.InstallerPath}\" /qn /norestart REBOOT=ReallySuppress {PropertiesOnly(req.SilentArgs)}".Trim()
                 + (log != null ? $" /L*v+ \"{log}\"" : "");
             outcome = await RunMsiexec(req with { InstallerPath = msiexec, SilentArgs = args }, progress, ct).ConfigureAwait(false);
         }
@@ -98,6 +98,30 @@ public sealed class MsiInstaller : IInstallerRunner
             return outcome;
         }
         return File.Exists(log) ? outcome with { Message = outcome.Message + ". Log chi tiết: " + log } : outcome;
+    }
+
+    private static readonly Regex Token = new(@"(?:""[^""]*""|[^\s""])+", RegexOptions.Compiled);
+
+    /// <summary>
+    /// PROPERTY=value pairs only: msiexec switches (/qn, /norestart, /L*v "file") pasted from a working command line are
+    /// dropped — the MSI API refuses them (1639) and the UI is already silent.
+    /// </summary>
+    internal static string PropertiesOnly(string? args)
+    {
+        var kept = new List<string>();
+        var skipNext = false;
+        foreach (Match m in Token.Matches(args ?? ""))
+        {
+            var t = m.Value;
+            if (skipNext) { skipNext = false; continue; }
+            if (t.StartsWith('/') || t.StartsWith('-'))
+            {
+                skipNext = Regex.IsMatch(t, @"^[/-](l|log)|^[/-]l[*a-z+!]*$", RegexOptions.IgnoreCase);   // log switch takes a file
+                continue;
+            }
+            kept.Add(t);
+        }
+        return string.Join(" ", kept);
     }
 
     /// <summary>Shared MSI machinery: global gate, silent UI, progress parsing, cancel via IDCANCEL, timeout.

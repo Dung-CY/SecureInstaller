@@ -56,18 +56,23 @@ public sealed class InstalledAppsScanner
     /// <summary>
     /// Last resort when neither the marker nor Detect finds the app: a visible HKLM row with the package version whose name
     /// shares two words (3+ letters) with the package name, or its only word. One common word such as "Microsoft" is not enough.
+    /// Failing that, a row of another version whose name holds every word of the package name (the version check then
+    /// reports it as older or newer).
     /// </summary>
     private InstalledApp? FallbackRow(PackageEntry pkg)
     {
         var words = Word.Matches(pkg.Name).Select(m => m.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (words.Count == 0) return null;
         var need = Math.Min(2, words.Count);
+        InstalledApp? otherVersion = null;
         foreach (var k in SnapshotMachineKeys())
-            if (FindByKey(k) is { SystemComponent: false, DisplayVersion: { } v } a
-                && VersionComparer.Compare(v, pkg.Version) == 0
-                && Word.Matches(a.DisplayName).Select(m => m.Value).Where(words.Contains).Distinct(StringComparer.OrdinalIgnoreCase).Count() >= need)
-                return a;
-        return null;
+        {
+            if (FindByKey(k) is not { SystemComponent: false, DisplayVersion: { } v } a) continue;
+            var shared = Word.Matches(a.DisplayName).Select(m => m.Value).Where(words.Contains).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+            if (VersionComparer.Compare(v, pkg.Version) == 0 && shared >= need) return a;
+            if (shared == words.Count) otherVersion ??= a;
+        }
+        return otherVersion;
     }
 
     private static string KeyOf(bool is64, string sub) => (is64 ? "64|" : "32|") + sub;

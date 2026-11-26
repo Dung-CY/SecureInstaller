@@ -43,3 +43,8 @@ public class CatalogCommitPendingException : Exception
     public CatalogCommitPendingException(Exception inner)
         : base("Catalog đã được ghi nhưng chưa ký xong; sẽ hoàn tất ở lần mở kho tiếp theo", inner) { }
 }
+
+public class MasterTamperedException : Exception
+{
+    public MasterTamperedException() : base("Dữ liệu tổng bị sửa ngoài phần mềm hoặc bị hỏng — đang không dùng. Quản trị khôi phục bản sao lưu ở tab Danh sách máy.") { }
+}

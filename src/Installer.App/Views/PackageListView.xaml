@@ -1,4 +1,4 @@
-<UserControl x:Class="Installer.App.Views.PackageListView"
+﻿<UserControl x:Class="Installer.App.Views.PackageListView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:Installer.App.ViewModels"
@@ -38,6 +38,13 @@
                         <TextBlock Text="{Binding MachineText}" FontSize="12" Margin="0,2,0,0" TextWrapping="NoWrap"
                                    TextTrimming="CharacterEllipsis" ToolTip="{Binding MachineText}"
                                    Visibility="{Binding MachineText, Converter={StaticResource NullToCollapsed}}"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0" Visibility="{Binding AccountText, Converter={StaticResource NullToCollapsed}}">
+                            <TextBlock Text="{Binding AccountText}" FontSize="12" VerticalAlignment="Center"/>
+                            <TextBlock FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center"
+                                       Visibility="{Binding CanChangePassword, Converter={StaticResource BoolToVisibility}}">
+                                <Hyperlink Command="{Binding ChangePasswordCommand}" Foreground="{StaticResource AccentBrush}">Đổi mật khẩu</Hyperlink>
+                            </TextBlock>
+                        </StackPanel>
                     </StackPanel>
                 </StackPanel>
                 <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,6,0,0"
@@ -61,13 +68,39 @@
                         <TextBlock Text="Báo cáo quét" FontSize="12" Margin="0,6,0,0" HorizontalAlignment="Center"/>
                     </StackPanel>
                 </Button>
-                <Button Command="{Binding OpenRepairCommand}" Style="{StaticResource TileButton}" Margin="0,0,10,0"
+                <Button Command="{Binding OpenMachinesCommand}" Style="{StaticResource TileButton}" Width="Auto" MinWidth="96" Margin="0,0,10,0"
+                        AutomationProperties.Name="Danh sách máy" ToolTip="Dữ liệu tổng, các máy đã quét, xuất CSV"
+                        Visibility="{Binding CanOpenMachines, Converter={StaticResource BoolToVisibility}}">
+                    <Grid>
+                        <StackPanel>
+                            <TextBlock Text="&#xE7F4;" FontFamily="Segoe MDL2 Assets" FontSize="22" HorizontalAlignment="Center"
+                                       Foreground="{StaticResource AccentBrush}"/>
+                            <TextBlock Text="Danh sách máy" FontSize="12" Margin="0,6,0,0" HorizontalAlignment="Center" TextWrapping="NoWrap"/>
+                        </StackPanel>
+                    </Grid>
+                </Button>
+                <Button Command="{Binding OpenApprovalCommand}" Style="{StaticResource TileButton}" Width="Auto" MinWidth="96" Margin="0,0,10,0"
+                        AutomationProperties.Name="Duyệt máy" ToolTip="Máy mới, chuyển đơn vị, bổ sung thông tin chờ duyệt"
+                        Visibility="{Binding CanOpenMachines, Converter={StaticResource BoolToVisibility}}">
+                    <Grid>
+                        <StackPanel>
+                            <TextBlock Text="&#xE8FB;" FontFamily="Segoe MDL2 Assets" FontSize="22" HorizontalAlignment="Center"
+                                       Foreground="{StaticResource AccentBrush}"/>
+                            <TextBlock Text="Duyệt máy" FontSize="12" Margin="0,6,0,0" HorizontalAlignment="Center" TextWrapping="NoWrap"/>
+                        </StackPanel>
+                        <Border Background="{StaticResource PendingBrush}" CornerRadius="9" Padding="6,1" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                Margin="0,-8,-12,0" Visibility="{Binding PendingBadge, Converter={StaticResource NullToCollapsed}}">
+                            <TextBlock Text="{Binding PendingBadge}" Foreground="White" FontSize="11" FontWeight="SemiBold"/>
+                        </Border>
+                    </Grid>
+                </Button>
+                <Button Command="{Binding OpenRepairCommand}" Style="{StaticResource TileButton}" Width="Auto" MinWidth="96" Margin="0,0,10,0"
                         AutomationProperties.Name="Sổ sửa chữa máy" ToolTip="Tiếp nhận, theo dõi và tra cứu sửa chữa máy"
                         Visibility="{Binding CanOpenRepair, Converter={StaticResource BoolToVisibility}}">
                     <StackPanel>
                         <TextBlock Text="&#xE90F;" FontFamily="Segoe MDL2 Assets" FontSize="22" HorizontalAlignment="Center"
                                    Foreground="{StaticResource AccentBrush}"/>
-                        <TextBlock Text="Sửa chữa" FontSize="12" Margin="0,6,0,0" HorizontalAlignment="Center"/>
+                        <TextBlock Text="Sửa chữa, cài đặt" FontSize="12" Margin="0,6,0,0" HorizontalAlignment="Center" TextWrapping="NoWrap"/>
                     </StackPanel>
                 </Button>
                 <Button Command="{Binding OpenAdminCommand}" Style="{StaticResource TileButton}"
@@ -94,6 +127,18 @@
 
                 <!-- Filter by state, with counts -->
                 <Border Grid.Row="0" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="0,0,0,1" Padding="16,10">
+                    <DockPanel>
+                    <!-- Name search, right of the state filter; case and Vietnamese marks do not matter -->
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                        <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"
+                                   Foreground="{StaticResource MutedBrush}" Margin="0,0,8,0"/>
+                        <TextBox Style="{StaticResource SearchBox}" Tag="Tìm theo tên…" Width="240" Height="32"
+                                 Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tìm phần mềm theo tên"/>
+                        <Button Style="{StaticResource SecondaryButton}" Padding="10,9" Margin="6,0,0,0" Command="{Binding ClearSearchCommand}"
+                                ToolTip="Xóa tìm kiếm" AutomationProperties.Name="Xóa tìm kiếm">
+                            <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11"/>
+                        </Button>
+                    </StackPanel>
                     <WrapPanel>
                         <TextBlock Text="Lọc:" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"/>
                         <ToggleButton Style="{StaticResource FilterPill}" IsChecked="{Binding FilterAll}"
@@ -117,13 +162,14 @@
                             <TextBlock TextWrapping="NoWrap"><Run Text="Đã cài"/>  <Run Text="{Binding CountInstalled, Mode=OneWay}" FontWeight="Bold"/></TextBlock>
                         </ToggleButton>
                     </WrapPanel>
+                    </DockPanel>
                 </Border>
 
                 <!-- Column headers (same widths as the row template) -->
                 <Border Grid.Row="1" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="0,0,0,1" Padding="3,9,12,9">
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="44"/>
+                            <ColumnDefinition Width="84"/>
                             <ColumnDefinition Width="64"/>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="230"/>
@@ -132,7 +178,8 @@
                             <ColumnDefinition Width="Auto" SharedSizeGroup="Docs"/>
                         </Grid.ColumnDefinitions>
                         <CheckBox Grid.Column="0" Style="{StaticResource RowCheck}" IsChecked="{Binding AllInstallableSelected, Mode=TwoWay}"
-                                  AutomationProperties.Name="Chọn tất cả phần mềm có thể cài"/>
+                                  HorizontalAlignment="Left" Margin="8,0,0,0" AutomationProperties.Name="Chọn tất cả phần mềm có thể cài"/>
+                        <TextBlock Grid.Column="0" Text="STT" Style="{StaticResource ColumnHeader}" Margin="46,0,0,0"/>
                         <TextBlock Grid.Column="2" Text="Phần mềm" Style="{StaticResource ColumnHeader}"/>
                         <TextBlock Grid.Column="3" Text="Trạng thái trên máy" Style="{StaticResource ColumnHeader}"/>
                     </Grid>
@@ -165,7 +212,7 @@
                         <DataTemplate DataType="{x:Type vm:PackageRowViewModel}">
                             <Grid Margin="0,8,12,8">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="44"/>
+                                    <ColumnDefinition Width="84"/>
                                     <ColumnDefinition Width="64"/>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="230"/>
@@ -174,7 +221,9 @@
                                     <ColumnDefinition Width="Auto" SharedSizeGroup="Docs"/>
                                 </Grid.ColumnDefinitions>
 
-                                <CheckBox Grid.Column="0"
+                                <TextBlock Grid.Column="0" Text="{Binding Stt}" Margin="46,0,0,0" VerticalAlignment="Center"
+                                           Foreground="{StaticResource MutedBrush}"/>
+                                <CheckBox Grid.Column="0" HorizontalAlignment="Left" Margin="8,0,0,0"
                                           IsChecked="{Binding IsSelected, Mode=TwoWay}" IsEnabled="{Binding Allowed}"
                                           AutomationProperties.Name="{Binding Name, StringFormat='Chọn {0}'}"
                                           ToolTip="{Binding ReasonsText}" ToolTipService.ShowOnDisabled="True">

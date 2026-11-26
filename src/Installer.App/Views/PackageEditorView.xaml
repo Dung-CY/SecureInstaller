@@ -1,6 +1,7 @@
-<UserControl x:Class="Installer.App.Views.PackageEditorView"
+﻿<UserControl x:Class="Installer.App.Views.PackageEditorView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctl="clr-namespace:Installer.App.Controls">
     <UserControl.Resources>
         <Style x:Key="Label" TargetType="TextBlock" BasedOn="{StaticResource FieldLabel}">
             <Setter Property="FontSize" Value="13"/>
@@ -106,7 +107,7 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <StackPanel Margin="0,0,16,0">
-                <TextBlock Text="{Binding Title}" Style="{StaticResource Title}"/>
+                <ctl:Heading Style="{StaticResource ScreenHeading}" Text="{Binding Title}" Glyph="&#xE70F;"/>
                 <TextBlock Text="Chọn file cài, kiểm tra thông tin rồi lưu vào kho. Không cần viết manifest."
                            Style="{StaticResource Muted}" FontSize="13" Margin="0,2,0,0"/>
                 <Border Background="{StaticResource WarnBgBrush}" Padding="10,6" Margin="0,8,0,0" CornerRadius="4"
@@ -114,8 +115,7 @@
                     <TextBlock Text="{Binding EditHint}" Foreground="{StaticResource WarnBrush}" FontSize="13"/>
                 </Border>
             </StackPanel>
-            <Button Grid.Column="1" Content="Quay lại" Command="{Binding CancelCommand}" Style="{StaticResource SecondaryButton}"
-                    VerticalAlignment="Top" Padding="14,8"/>
+            <Button Grid.Column="1" Command="{Binding CancelCommand}" Style="{StaticResource BackButton}"/>
         </Grid>
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -289,12 +289,30 @@
                                     <TextBlock Text="{Binding DataFolderHint}" Style="{StaticResource Hint}"/>
                                 </StackPanel>
                                 <StackPanel Style="{StaticResource Field}">
-                                    <TextBlock Text="Các file cần chép (mỗi dòng một file)" Style="{StaticResource Label}"/>
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding DataFolderText}" Style="{StaticResource Hint}" Margin="12,0,0,0"
+                                                   VerticalAlignment="Center"/>
+                                        <TextBlock Text="Dữ liệu các đơn vị" Style="{StaticResource Label}"/>
+                                    </DockPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                        <Button Content="+ Chọn file…" Command="{Binding PickDataFilesCommand}" Style="{StaticResource SecondaryButton}"
+                                                Padding="12,5" Margin="0,0,8,0" AutomationProperties.Name="Chọn file dữ liệu"/>
+                                        <Button Content="Mở thư mục" Command="{Binding OpenDataFolderCommand}" Style="{StaticResource SecondaryButton}"
+                                                Padding="12,5" AutomationProperties.Name="Mở thư mục dữ liệu"/>
+                                    </StackPanel>
+                                    <TextBlock Style="{StaticResource Hint}"
+                                               Text="Chọn file của các đơn vị (LamThao.cfg, ThanhBa.cfg…). Phần mềm tự tạo thư mục DuLieu\&lt;mã phần mềm&gt; và chép vào; file trùng tên được ghi đè."/>
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource Field}">
+                                    <TextBlock Text="Tên sau khi chép (mỗi dòng một file)" Style="{StaticResource Label}"/>
                                     <TextBox Text="{Binding DataFilesText, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas"
                                              AcceptsReturn="True" Height="64" VerticalScrollBarVisibility="Auto"
-                                             AutomationProperties.Name="Các file cần chép"/>
+                                             AutomationProperties.Name="Tên sau khi chép"/>
                                     <TextBlock Style="{StaticResource Hint}"
-                                               Text="Dạng: tên trong DuLieu => tên khi chép. Ví dụ {DonVi}.txt => config.txt lấy file LamThao.txt của đơn vị LamThao và chép thành config.txt. Dòng không có => thì giữ nguyên tên. Chỉ các file được ghi mới được chép."/>
+                                               Text="Ghi tên file sau khi chép, có cả đuôi (ví dụ config.ini). Khi cài ở đơn vị AnNghia, phần mềm lấy file AnNghia.* trong DuLieu\&lt;mã phần mềm&gt; rồi chép thành tên này; file đã có luôn bị ghi đè. Một file chung cho mọi đơn vị: huongdan.pdf =&gt; huongdan.pdf. Chỉ cần chép nguyên mọi file đã chọn vào thư mục nhận (không đổi tên, không theo đơn vị): ghi một dòng *."/>
+                                    <TextBlock Text="{Binding DataPreview}" FontFamily="Consolas" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap"
+                                               Foreground="{StaticResource SuccessBrush}"
+                                               Visibility="{Binding DataPreview, Converter={StaticResource NullToCollapsed}}"/>
                                 </StackPanel>
                             </StackPanel>
                                 </StackPanel>

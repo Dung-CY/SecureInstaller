@@ -34,14 +34,22 @@ public static class CsvExporter
     /// <summary>The comparison report: STT, Đơn vị, Tên máy, Thông tin máy (đang cài), Thông tin máy (trong kho), Trạng thái, Ghi chú.</summary>
     public static void ExportMachineReport(IEnumerable<Scanning.CompareRow> rows, string path)
     {
-        var sb = new StringBuilder("STT,Đơn vị,Tên máy,Thông tin máy (đang cài),Thông tin máy (trong kho),Trạng thái,Ghi chú\r\n");
+        var sb = new StringBuilder("STT,Đơn vị,Tên máy,Hãng,Thông tin máy (đang cài),Thông tin máy (trong kho),Trạng thái,Ghi chú\r\n");
         int n = 0;
         foreach (var r in rows)
             sb.Append(string.Join(",", new[]
             {
-                (++n).ToString(CultureInfo.InvariantCulture), S(r.Unit), S(r.Hostname), S(r.ScannedIds), S(r.SystemIds),
+                (++n).ToString(CultureInfo.InvariantCulture), S(r.Unit), S(r.Hostname), S(r.Maker), S(r.ScannedIds), S(r.SystemIds),
                 S(Scanning.MachineSystemCompare.StatusText(r.Status)), S(r.Note),
             })).Append("\r\n");
+        File.WriteAllText(path, sb.ToString(), new UTF8Encoding(true));
+    }
+
+    /// <summary>A plain table (header + rows) with the same escaping as the other exports.</summary>
+    public static void ExportTable(string path, string[] header, IEnumerable<string?[]> rows)
+    {
+        var sb = new StringBuilder(string.Join(",", header.Select(S))).Append("\r\n");
+        foreach (var r in rows) sb.Append(string.Join(",", r.Select(S))).Append("\r\n");
         File.WriteAllText(path, sb.ToString(), new UTF8Encoding(true));
     }
 

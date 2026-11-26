@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 using Installer.Core.Errors;
 using Installer.Core.Logging;
 using Installer.Core.Model;
@@ -11,10 +11,12 @@ namespace Installer.Core.Install;
 
 public sealed class UninstallService(IRepositorySource repo, InstallMarker marker, Func<InstallerType, IInstallerRunner> exeRunner,
     Func<InstalledApp, bool>? keyExists = null, Func<TimeSpan, CancellationToken, Task>? delay = null,
-    Func<TempWorkspace>? workspaceFactory = null)
+    Func<TempWorkspace>? workspaceFactory = null, string? bcuConsole = null)
 {
+    /// <summary>Where the app ships Bulk Crap Uninstaller (portable): tools\BCU\BCU-console.exe next to the exe.</summary>
+    public static string DefaultBcuConsole => Path.Combine(AppContext.BaseDirectory, "tools", "BCU", "BCU-console.exe");
+
     private static readonly TimeSpan PollEvery = TimeSpan.FromSeconds(2);
-    private static readonly Regex InnoUninstaller = new(@"^unins\d{3}\.exe\z", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private static readonly Regex GuidRx = new(@"^\{[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}\z", RegexOptions.Compiled);
 
@@ -23,17 +25,18 @@ public sealed class UninstallService(IRepositorySource repo, InstallMarker marke
     private sealed record MsiPlan(string ProductCode) : Plan;
     private sealed record CmdPlan(string Exe, string Args, InstalledApp? Row = null) : Plan;
     private sealed record ScriptPlan : Plan;
+    /// <summary>An app with a machine-wide (HKLM) Uninstall entry: Bulk Crap Uninstaller removes it and its leftovers.</summary>
+    private sealed record BcuPlan(InstalledApp Row) : Plan;
 
-    private static readonly Regex MsiexecGuid = new(@"(?:^|\s)[/-][XIxi]\s*(\{[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\})", RegexOptions.Compiled);
 
     /// <summary>True exactly when a valid plan exists (all validation happens in <see cref="Resolve"/>).</summary>
     public bool CanUninstall(PackageEntry pkg, IReadOnlyList<InstalledApp> installed) => Resolve(pkg, installed) != null;
 
     /// <summary>
     /// Picks and validates the first applicable strategy; null when none applies or validation fails.
-    /// Order: an explicit manifest <c>Uninstall.Type</c> (zip, msi, command) yields only its own plan or null (never falls through) and wins over strategies derived from
-    /// <c>InstallerType</c>; after that: zip (InstallerType), msi (InstallerType), then a machine-wide (HKLM)
-    /// QuietUninstallString. HKCU (PerUser) data and marker rows are never used.
+    /// Order: an explicit manifest <c>Uninstall.Type</c> (zip, msi, command) yields only its own plan or null (never falls through);
+    /// then a script package (its uninstall_script), a zip package (its folder), and otherwise the app's machine-wide (HKLM)
+    /// Uninstall entry, which Bulk Crap Uninstaller removes. HKCU (PerUser) data and marker rows are never used.
     /// </summary>
     private Plan? Resolve(PackageEntry pkg, IReadOnlyList<InstalledApp> installed)
     {
@@ -60,42 +63,55 @@ public sealed class UninstallService(IRepositorySource repo, InstallMarker marke
 
         if (pkg.InstallerType == InstallerType.Script) return new ScriptPlan(); // runs uninstall_script if any, then the marker goes
         if (pkg.InstallerType == InstallerType.Zip) return ZipFor(pkg);
-        if (pkg.InstallerType == InstallerType.Msi && MsiFor(pkg, installed) is { } m2) return m2;
 
-        var rows = installed.Where(a => !a.PerUser && !a.IsMarker).ToList();
-        var q = rows.FirstOrDefault(a => !string.IsNullOrWhiteSpace(a.QuietUninstallString));
-        if (q != null) return FromCommandLine(q.QuietUninstallString!, null) is CmdPlan qc ? qc with { Row = q } : FromCommandLine(q.QuietUninstallString!, null);
-        var u = rows.FirstOrDefault(a => !string.IsNullOrWhiteSpace(a.UninstallString));
-        return u == null ? null : FromCommandLine(u.UninstallString!, pkg.Kind) is CmdPlan uc ? uc with { Row = u } : FromCommandLine(u.UninstallString!, pkg.Kind);
+        // The visible entry (a bundle's hidden SystemComponent children go with it).
+        var rows = installed.Where(a => !a.PerUser && !a.IsMarker && !string.IsNullOrWhiteSpace(a.KeyName))
+            .OrderBy(a => a.SystemComponent).ToList();
+        // The name rule can match several versions installed side by side (PN 2 and PN 3): then only the entry of this
+        // package's version is removed, and none when no entry has it. A single entry is the app, whatever its version
+        // (package versions are often written differently from the Uninstall entry's).
+        var visible = rows.Where(a => !a.SystemComponent).ToList();
+        var row = visible.Count <= 1 ? rows.FirstOrDefault()
+            : visible.FirstOrDefault(a => VersionComparer.Check(new[] { a }, pkg.Version).Status == VersionStatus.Equal);
+        return row == null ? null : new BcuPlan(row);
     }
 
-    /// <summary>kind == null: use the command as is (QuietUninstallString); otherwise add the silent switches of that installer kind.</summary>
-    private static Plan? FromCommandLine(string commandLine, InstallerKind? kind)
+    /// <summary>
+    /// A Bulk Crap Uninstaller list (.bcul, its XmlSerializer format) selecting exactly this entry: registry key name AND
+    /// display name must both be equal.
+    /// </summary>
+    internal static string BcuList(InstalledApp row)
     {
-        try
+        var settings = new System.Xml.XmlWriterSettings { Indent = true, Encoding = new System.Text.UnicodeEncoding(false, true) };
+        var sb = new System.Text.StringBuilder();
+        using (var w = System.Xml.XmlWriter.Create(new StringWriter(sb), settings))
         {
-            var (exe, args) = CommandLineSplitter.Split(commandLine);
-            var name = Path.GetFileName(exe.Replace('/', '\\'));
-            if (name.Equals("msiexec", StringComparison.OrdinalIgnoreCase) || name.Equals("msiexec.exe", StringComparison.OrdinalIgnoreCase))
+            void Condition(string target, string text)
             {
-                var g = MsiexecGuid.Match(args);
-                return g.Success ? new MsiPlan(g.Groups[1].Value) : null; // never run msiexec by name / PATH
+                w.WriteStartElement("FilterCondition");
+                w.WriteElementString("InvertResults", "false");
+                w.WriteElementString("ComparisonMethod", "Equals");
+                w.WriteElementString("FilterText", text);
+                w.WriteElementString("TargetPropertyId", target);
+                w.WriteElementString("Enabled", "true");
+                w.WriteEndElement();
             }
-            if (kind is not { } k) return ValidExe(exe, args);
-            if (InnoUninstaller.IsMatch(name)) k = InstallerKind.Inno;
-            string? extra = k switch
-            {
-                InstallerKind.Inno => "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART",
-                InstallerKind.Nsis => "/S",
-                InstallerKind.Burn => (Regex.IsMatch(args, @"(?:^|\s)[/-]uninstall(?:\s|\z)", RegexOptions.IgnoreCase) ? "" : "/uninstall ") + "/quiet /norestart",
-                _ => null, // InstallShield, Unknown, etc.: no extra silent switches to add
-            };
-            if (extra != null) return ValidExe(exe, (args + " " + extra).Trim());
-            // Unknown kind: run the vendor's own uninstall command as is (e.g. RustDesk "...exe --uninstall").
-            // InstallShield stays unsupported (its UninstallString is usually interactive).
-            return k == InstallerKind.Unknown ? ValidExe(exe, args) : null;
+            w.WriteStartElement("UninstallList");
+            w.WriteStartElement("Filters");
+            w.WriteStartElement("Filter");
+            w.WriteElementString("Name", "SecureInstaller");
+            w.WriteElementString("Exclude", "false");
+            w.WriteStartElement("ComparisonEntries");
+            Condition("RegistryKeyName", row.KeyName);
+            Condition("DisplayName", row.DisplayName);
+            w.WriteEndElement();
+            w.WriteElementString("Enabled", "true");
+            w.WriteEndElement();
+            w.WriteEndElement();
+            w.WriteElementString("Enabled", "true");
+            w.WriteEndElement();
         }
-        catch (InvalidDataException) { return null; }
+        return sb.ToString();
     }
 
     private static Plan? ZipFor(PackageEntry pkg) =>
@@ -121,10 +137,10 @@ public sealed class UninstallService(IRepositorySource repo, InstallMarker marke
         return new CmdPlan(exe, args);
     }
 
-    private async Task<bool> WaitGoneAsync(CmdPlan plan, IReadOnlyList<InstalledApp> installed, TimeSpan budget, CancellationToken ct)
+    private async Task<bool> WaitGoneAsync(InstalledApp? target, IReadOnlyList<InstalledApp> installed, TimeSpan budget, CancellationToken ct)
     {
         // Only the row the plan targets: other matched rows (e.g. a bundle's children) may legitimately stay.
-        var rows = plan.Row != null ? new List<InstalledApp> { plan.Row } : installed.Where(a => !a.PerUser && !a.IsMarker).ToList();
+        var rows = target != null ? new List<InstalledApp> { target } : installed.Where(a => !a.PerUser && !a.IsMarker).ToList();
         for (var waited = TimeSpan.Zero; ; waited += PollEvery)
         {
             if (!rows.Any(keyExists!)) return true;
@@ -157,6 +173,31 @@ public sealed class UninstallService(IRepositorySource repo, InstallMarker marke
         }
     }
 
+    /// <summary>
+    /// Runs BCU-console on a one-entry list: quiet uninstaller where one exists (/Q), no prompts (/U), then leftover files
+    /// and registry entries at its safest confidence (/J=VeryGood). Through a PowerShell script so non-ASCII paths are
+    /// safe and BCU's output lands in the log. Success = the Uninstall entry is gone (BCU returns 0 even on failures).
+    /// </summary>
+    private async Task<InstallOutcome> RunBcuAsync(InstalledApp row, IReadOnlyList<InstalledApp> installed, TimeSpan timeout,
+        IProgress<InstallProgress> progress, CancellationToken ct)
+    {
+        var bcu = bcuConsole ?? DefaultBcuConsole;
+        if (!File.Exists(bcu)) return new InstallOutcome(InstallStatus.Failed, null, Strings.BcuMissing, bcu);
+        using var ws = (workspaceFactory ?? (() => TempWorkspace.Create()))();
+        var list = Path.Combine(ws.Path, "go.bcul");
+        File.WriteAllText(list, BcuList(row), new System.Text.UnicodeEncoding(false, true));
+        static string Q(string s) => "'" + s.Replace("'", "''") + "'";
+        var script = Path.Combine(ws.Path, "go-bcu.ps1");
+        File.WriteAllText(script, $"& {Q(bcu)} uninstall {Q(list)} /Q /U /J=VeryGood\r\nexit $LASTEXITCODE\r\n", new System.Text.UTF8Encoding(true));
+        progress.Report(new InstallProgress(null, "Đang gỡ bằng Bulk Crap Uninstaller"));
+        var o = await exeRunner(InstallerType.Script).RunAsync(new InstallRequest(InstallerType.Script, script, "", null, timeout), progress, ct)
+            .ConfigureAwait(false);
+        if (keyExists == null || o.Status == InstallStatus.Timeout) return o;
+        return await WaitGoneAsync(row, installed, TimeSpan.FromSeconds(Math.Min(timeout.TotalSeconds, 120)), ct).ConfigureAwait(false)
+            ? new InstallOutcome(InstallStatus.Success, o.ExitCode, Strings.Uninstalled, o.Detail)
+            : new InstallOutcome(InstallStatus.Failed, o.ExitCode, Strings.UninstallIncomplete, o.Detail);
+    }
+
     public async Task<InstallOutcome> UninstallAsync(PackageEntry pkg, IReadOnlyList<InstalledApp> installed, string username,
         HardwareInfo hw, IProgress<InstallProgress> progress, CancellationToken ct)
     {
@@ -173,6 +214,9 @@ public sealed class UninstallService(IRepositorySource repo, InstallMarker marke
                     break;
                 case ZipPlan z:
                     {
+                        // A zip package may need cleanup the folder delete cannot do (a startup task, a shortcut).
+                        (outcome, detail) = await RunUninstallScriptAsync(pkg, progress, ct).ConfigureAwait(false);
+                        if (outcome.Status != InstallStatus.Success) break;
                         var r = PostActionRunner.Run(new[] { new PostAction("delete", null, z.Dir) }, "")[0];
                         outcome = r.Ok ? new InstallOutcome(InstallStatus.Success, 0, Strings.Uninstalled)
                             : new InstallOutcome(InstallStatus.Failed, null, Strings.UninstallFolderFailed, r.Error);
@@ -194,12 +238,15 @@ public sealed class UninstallService(IRepositorySource repo, InstallMarker marke
                     // The Uninstall key disappearing is the real proof: some uninstallers (e.g. RustDesk --uninstall)
                     // return a nonzero exit code but still uninstall, and Inno/NSIS relaunch from %TEMP% and return at once.
                     if (keyExists != null && outcome.Status != InstallStatus.Timeout)
-                        outcome = await WaitGoneAsync(c, installed, TimeSpan.FromSeconds(Math.Min(pkg.TimeoutSec, 120)), ct).ConfigureAwait(false)
+                        outcome = await WaitGoneAsync(c.Row, installed, TimeSpan.FromSeconds(Math.Min(pkg.TimeoutSec, 120)), ct).ConfigureAwait(false)
                             ? new InstallOutcome(InstallStatus.Success, outcome.ExitCode, Strings.Uninstalled)
                             : new InstallOutcome(InstallStatus.Failed, outcome.ExitCode, Strings.UninstallIncomplete);
                     break;
                 case ScriptPlan:
                     (outcome, detail) = await RunUninstallScriptAsync(pkg, progress, ct).ConfigureAwait(false);
+                    break;
+                case BcuPlan b:
+                    outcome = await RunBcuAsync(b.Row, installed, timeout, progress, ct).ConfigureAwait(false);
                     break;
                 default:
                     throw new InvalidOperationException();

@@ -218,7 +218,8 @@ public class ScanReportViewModelTests
         } };
         var vm = ScanReportViewModel.ForReport(r, "t", () => { });
         Assert.Equal(new[] { "Newest", "OnlyFirst", "Old" }, vm.UsbRows.Select(x => x.Name));
-        Assert.Equal(new UsbRow("Newest", "S3", "—", "08/07/2026 09:10"), vm.UsbRows[0]);
+        Assert.Equal(new UsbRow(1, "Newest", "S3", "—", "08/07/2026 09:10"), vm.UsbRows[0]);
+        Assert.Equal(3, vm.UsbRows[2].Stt);
         Assert.Equal("02/01/2025 03:04", vm.UsbRows[2].First);
         Assert.False(vm.NoUsbHistory);
     }

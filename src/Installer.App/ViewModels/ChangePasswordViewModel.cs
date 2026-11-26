@@ -1,0 +1,37 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+namespace Installer.App.ViewModels;
+
+/// <summary>
+/// "Đổi mật khẩu" for the logged-in account (any account except a guest). The current password must be right;
+/// <paramref name="change"/> returns null on success or the message to show.
+/// </summary>
+public sealed partial class ChangePasswordViewModel(string username, Func<string, string, string?> change, Action onBack) : ObservableObject
+{
+    public string Username { get; } = username;
+    public string Title => "Đổi mật khẩu — " + Username;
+
+    // Set from the PasswordBoxes by the view (they cannot be bound).
+    public string Current { get; set; } = "";
+    public string Next { get; set; } = "";
+    public string Confirm { get; set; } = "";
+
+    [ObservableProperty] private string? _error;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Done))] private string? _status;
+    public bool Done => Status is not null;
+
+    [RelayCommand]
+    private void Save()
+    {
+        Error = null; Status = null;
+        if (Current.Length == 0) { Error = "Nhập mật khẩu hiện tại"; return; }
+        if (Next.Length == 0) { Error = "Nhập mật khẩu mới"; return; }
+        if (Next != Confirm) { Error = "Mật khẩu nhập lại không khớp"; return; }
+        if (Next == Current) { Error = "Mật khẩu mới phải khác mật khẩu hiện tại"; return; }
+        if (change(Current, Next) is { } err) { Error = err; return; }
+        Status = "Đã đổi mật khẩu. Lần đăng nhập sau dùng mật khẩu mới.";
+    }
+
+    [RelayCommand] private void Back() => onBack();
+}

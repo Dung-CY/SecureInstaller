@@ -31,6 +31,13 @@ public partial class AdminView : UserControl
     {
         if (a.PropertyName == nameof(AdminViewModel.NewPassword) && _vm is { NewPassword.Length: 0 } && PwBox.Password.Length != 0)
             PwBox.Clear();
+        if (a.PropertyName == nameof(AdminViewModel.NewPasswordConfirm) && _vm is { NewPasswordConfirm.Length: 0 } && PwBox2.Password.Length != 0)
+            PwBox2.Clear();
+    }
+
+    private void PwBox2_PasswordChanged(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is AdminViewModel vm) vm.NewPasswordConfirm = PwBox2.Password;
     }
 
     private void PwBox_PasswordChanged(object sender, RoutedEventArgs e)

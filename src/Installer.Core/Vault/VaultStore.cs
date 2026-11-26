@@ -181,6 +181,28 @@ public sealed class VaultStore
         SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("SecureInstaller.Guest.v1|" + vaultId.ToString("N")));
 
     /// <summary>Opens the vault without an account when an admin has turned guest mode on.</summary>
+    /// <summary>Any account (not a guest) changes its own password; the current one must be right. Re-wraps the vault key,
+    /// and the signing key for an admin, under the new password.</summary>
+    public void ChangeOwnPassword(VaultSession session, string current, string next, DateTimeOffset now)
+    {
+        if (session.IsGuest) throw new Errors.UserMessageException("Tài khoản khách không có mật khẩu");
+        if (string.IsNullOrEmpty(next)) throw new Errors.UserMessageException("Mật khẩu mới không được để trống");
+        Unlock(session.Username, current, now);              // throws BadCredentialsException when wrong, counts the attempt
+        var user = Meta.Users.First(u => string.Equals(u.Username, session.Username, StringComparison.OrdinalIgnoreCase));
+        var salt = KeyDerivation.NewSalt();
+        var kek = KeyDerivation.DeriveKek(next, salt);
+        var updated = user with
+        {
+            SaltB64 = Convert.ToBase64String(salt),
+            WrappedVkB64 = Convert.ToBase64String(KeyWrap.Wrap(session.VaultKey, kek)),
+            WrappedSigningKeyB64 = user.WrappedSigningKeyB64 != null && session.SigningPrivateKey != null
+                ? Convert.ToBase64String(KeyWrap.Wrap(session.SigningPrivateKey, kek)) : null,
+            FailedAttempts = 0,
+            LockedUntil = null,
+        };
+        UpdateMeta(Meta with { Users = Meta.Users.Select(u => u == user ? updated : u).ToList() });
+    }
+
     public VaultSession UnlockGuest()
     {
         if (Meta.GuestWrappedVkB64 is not { } wrapped) throw new GuestDisabledException();

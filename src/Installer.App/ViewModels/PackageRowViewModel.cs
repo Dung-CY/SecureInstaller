@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Installer.App.Converters;
 using Installer.Core;
@@ -36,6 +36,8 @@ public partial class PackageRowViewModel : ObservableObject
     public byte[]? Icon { get; }
 
     [ObservableProperty] private string _installedVersion = "—";
+    /// <summary>Row number on the main list after the filters.</summary>
+    [ObservableProperty] private int _stt;
     [ObservableProperty] private string _statusText = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(NeedsInstall)), NotifyCanExecuteChangedFor(nameof(InstallCommand))]
     private VersionStatus _status;

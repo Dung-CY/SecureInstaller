@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using Installer.App.ViewModels;
 using Installer.Core.Model;
 using Installer.Core.Vault;
@@ -19,6 +19,39 @@ public class PackageEditorViewModelTests
             d => _saveOverride?.Invoke(d) ?? Task.FromResult(_saved = d), () => _cancelled = true,
             readInfo ?? (_ => ("7-Zip 24.08 (x64 edition)", "24.08.00.0", "{23170F69-40C1-2702-2408-000001000000}")),
             detect ?? (_ => InstallerKind.Unknown));
+
+    [Fact]
+    public void Picked_data_files_go_into_DuLieu_under_the_package_id_overwriting_and_the_preview_shows_the_final_name()
+    {
+        var tmp = Path.Combine(Path.GetTempPath(), "SI_dl Dự án " + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var picked = Path.Combine(tmp, "chon"); Directory.CreateDirectory(picked);
+            File.WriteAllText(Path.Combine(picked, "LamThao.cfg"), "moi");
+            File.WriteAllText(Path.Combine(picked, "ThanhBa.cfg"), "tb");
+            var dataRoot = Path.Combine(tmp, "DuLieu");
+            var old = Path.Combine(dataRoot, "qlvbdh", "LamThao.cfg");
+            Directory.CreateDirectory(Path.GetDirectoryName(old)!); File.WriteAllText(old, "cu"); File.SetAttributes(old, FileAttributes.ReadOnly);
+
+            var vm = new PackageEditorViewModel(null, () => null, () => _nextFiles, _ => Task.CompletedTask, () => { }, dataRoot: dataRoot);
+            Assert.False(vm.PickDataFilesCommand.CanExecute(null));         // no id yet: no folder name
+            vm.Id = "qlvbdh";
+            Assert.True(vm.PickDataFilesCommand.CanExecute(null));
+            _nextFiles = new[] { Path.Combine(picked, "LamThao.cfg"), Path.Combine(picked, "ThanhBa.cfg") };
+            vm.PickDataFilesCommand.Execute(null);
+
+            Assert.Equal("moi", File.ReadAllText(old));                       // overwritten, even read-only
+            Assert.Equal(@"DuLieu\qlvbdh · 2 file", vm.DataFolderText);
+            vm.DataTargetDir = @"C:\Program Files\QLVBDH\config";
+            vm.DataFilesText = "config.ini";                                  // a bare line is the name after copying the unit's file
+            Assert.Equal("Xem trước với đơn vị LamThao (ghi đè nếu đã có):\nLamThao.cfg → " + @"C:\Program Files\QLVBDH\config\config.ini",
+                vm.DataPreview);
+            vm.DataFilesText = "{DonVi} => config.ini";
+            Assert.Equal("Xem trước với đơn vị LamThao (ghi đè nếu đã có):\nLamThao.cfg → " + @"C:\Program Files\QLVBDH\config\config.ini",
+                vm.DataPreview);
+        }
+        finally { try { foreach (var f in Directory.GetFiles(tmp, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal); Directory.Delete(tmp, true); } catch { } }
+    }
 
     [Fact]
     public void Picking_an_msi_prefills_empty_fields_and_product_code()
@@ -409,6 +442,19 @@ public class PackageEditorViewModelTests
         vm.PostScript.Text = text;
         vm.SaveCommand.Execute(null);
         Assert.EndsWith("sau-cai" + ext, _saved!.PostScriptPath);
+    }
+
+    [Fact]
+    public void A_powershell_script_is_written_with_a_bom_so_windows_powershell_reads_vietnamese()
+    {
+        var vm = Make();
+        _nextFile = @"D:\setup.exe"; vm.PickInstallerCommand.Execute(null);
+        vm.Name = "App"; vm.Id = "app"; vm.Version = "1.0"; vm.ScriptTimeoutText = "600";
+        vm.PostScript.Text = "$newName = \"Phần mềm Kế toán\"\r\nWrite-Output $newName";
+        vm.SaveCommand.Execute(null);
+        var bytes = File.ReadAllBytes(_saved!.PostScriptPath!);
+        Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, bytes[..3]);   // PowerShell 5.1 reads a BOM-less file as ANSI
+        Assert.Contains("Phần mềm Kế toán", File.ReadAllText(_saved.PostScriptPath!));
     }
 
     [Fact]

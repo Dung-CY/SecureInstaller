@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using Microsoft.Win32;
 using System.Windows;
@@ -105,7 +105,8 @@ public sealed class AppServices
                 if (cached == null) { Scan(session, cache); return; }
                 // Same machine already scanned: reuse it; only a different unit is worth a new history line.
                 var report = cached with { Unit = info.Unit };
-                if (cached.Unit != info.Unit) { LogScan(session, report); cache.Save(report); }
+                // A different unit or a rename just made is worth a new history line (the admin compares the newest scan).
+                if (cached.Unit != info.Unit || Named(report).Hardware.Hostname != report.Hardware.Hostname) { LogScan(session, report); cache.Save(report); }
                 EnterInstall(session, report);
             },
             bitLocker is { } b ? () => b : null,
@@ -154,10 +155,14 @@ public sealed class AppServices
     /// <summary>Secure Boot gate before the install list; passes straight through when the check is off or Secure Boot is off/legacy.</summary>
     private void EnterInstall(VaultSession session, ScanReport report)
     {
-        // Every account files this machine in Dữ liệu tổng as soon as its unit is known.
+        // Anything this login knows that the machine's Dữ liệu tổng row lacks waits in Chờ duyệt for the admin.
         if ((_info?.Unit ?? report.Unit) is { Length: > 0 } unit)
-            MasterStore.Ensure(Path.Combine(_root, MasterStore.FileName),
-                new SystemMachine(unit, report.Hardware.Hostname, MachineSystemCompare.PositionalIds(report.Hardware)));
+        {
+            List<SystemMachine> master;
+            try { master = MasterDb.For(session).Read(); } catch (Exception) { master = new(); }
+            MasterStore.ProposeFromLogin(master, Path.Combine(_root, MasterStore.PendingFileName),
+                new SystemMachine(unit, Named(report).Hardware.Hostname, MachineSystemCompare.PositionalIds(report.Hardware), MachineSystemCompare.Maker(report.Hardware.Manufacturer, report.Hardware.Model)));
+        }
         if (session.Catalog.SecureBoot is { Require: true } p && new SecureBootInfo().Enabled == true)
         {
             Main.NavigateTo(new SecureBootBlockViewModel(
@@ -192,8 +197,8 @@ public sealed class AppServices
             DataRoot = Path.Combine(_root, DataCopier.FolderName),
             Unit = () => _info?.Unit,
         };
-        var uninstallService = new UninstallService(_repo!, marker, _ => new ExeInstaller(), apps.KeyExists);
-        Main.NavigateTo(new PackageListViewModel(session.Catalog, report,
+        var uninstallService = new UninstallService(_repo!, marker, new InstallerRunnerFactory().For, apps.KeyExists);
+        var list = new PackageListViewModel(session.Catalog, report,
             pkg => apps.FindForPackage(pkg),
             (pkg, progress, ct) => installService.InstallAsync(pkg, session.Username, report.Hardware, progress, ct),
             (pkg, doc, ct) => installService.ExtractDocAsync(pkg, doc, ct),
@@ -206,17 +211,58 @@ public sealed class AppServices
             session.IsAdmin ? () => ShowAdmin(session, report) : null,
             MachineText(report),
             () => Scan(session, new LastScanCache(session.Store.Meta.VaultId, session.VaultKey)),
-            session.IsGuest ? null : () => ShowRepair(session, report)));
+            session.IsGuest ? null : () => ShowRepair(session, report),
+            session.IsGuest ? null : session.Username,
+            session.IsGuest ? null : () => Main.NavigateTo(new ChangePasswordViewModel(session.Username,
+                (current, next) =>
+                {
+                    try { session.Store.ChangeOwnPassword(session, current, next, DateTimeOffset.UtcNow); return null; }
+                    catch (BadCredentialsException) { return "Mật khẩu hiện tại không đúng"; }
+                    catch (AccountLockedException ex) { return string.Format(Strings.AccountLocked, ex.Until.ToLocalTime()); }
+                    catch (Exception ex) { return Installer.Core.Errors.ErrorText.ForUser(ex); }
+                },
+                () => ShowPackages(session, report))),
+            session.IsGuest ? null : () => ShowMachines(session, report, false),
+            session.IsGuest ? null : () => ShowMachines(session, report, true));
+        Main.NavigateTo(list);
+        if (!session.IsGuest) _ = CountPendingAsync(session, list);
+    }
+
+    private int? _pendingCount;
+
+    /// <summary>The "Duyệt máy" badge: counted once per session in the background (the scan history must be decrypted),
+    /// then kept up to date by the machine screens.</summary>
+    private async Task CountPendingAsync(VaultSession session, PackageListViewModel list)
+    {
+        if (_pendingCount is null)
+        {
+            var vm = NewMachines(session, () => { });
+            try { await vm.LoadCommand.ExecuteAsync(null); _pendingCount = vm.PendingImport.Count; } catch (Exception) { return; }
+        }
+        list.PendingBadge = _pendingCount > 0 ? _pendingCount.ToString() : null;
+    }
+
+    private MachinesViewModel NewMachines(VaultSession session, Action onBack, bool approval = false) =>
+        new(session, _root, Path.Combine(_root, "logs"), EncryptedLog.DefaultFallbackDir(), PickFile, PickSaveAs, ConfirmYesNo, onBack,
+            Views.DialogWindow.Show) { IsApprovalPage = approval };
+
+    /// <summary>"Danh sách máy" (the list loads on demand) or "Duyệt máy" (loads at once).</summary>
+    private void ShowMachines(VaultSession session, ScanReport report, bool approval)
+    {
+        MachinesViewModel? vm = null;
+        vm = NewMachines(session, () => { if (vm!.IsLoaded) _pendingCount = vm.PendingImport.Count; ShowPackages(session, report); }, approval);
+        Main.NavigateTo(vm);
+        if (approval) _ = vm.LoadCommand.ExecuteAsync(null);
     }
 
     /// <summary>Sổ sửa chữa máy: files next to the exe (central when run from the server share); this machine is offered first.</summary>
     private void ShowRepair(VaultSession session, ScanReport report)
     {
-        var hw = report.Hardware;
-        var me = new SystemMachine(_info?.Unit ?? report.Unit, hw.Hostname, MachineSystemCompare.PositionalIds(hw));
+        var hw = Named(report).Hardware;
+        var me = new SystemMachine(_info?.Unit ?? report.Unit, hw.Hostname, MachineSystemCompare.PositionalIds(hw), MachineSystemCompare.Maker(hw.Manufacturer, hw.Model));
         Main.NavigateTo(new RepairViewModel(Path.Combine(_root, MasterStore.FileName), Path.Combine(_root, RepairStore.FileName),
             session.Username, me, () => DateTime.Today, PickSaveAs, ConfirmYesNo, () => ShowPackages(session, report),
-            session.Catalog.Units));
+            session.Catalog.Units, MasterDb.For(session).Read));
     }
 
     private void ShowAdmin(VaultSession session, ScanReport report)
@@ -263,8 +309,21 @@ public sealed class AppServices
     private static bool ConfirmYesNo(string msg) =>
         MessageBox.Show(msg, "Xác nhận", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
 
+    /// <summary>
+    /// The report under the name the machine will have after the pending rename (done on the setup screen, effective
+    /// after a restart), else its current name: Dữ liệu tổng and the scan history keep the new name.
+    /// The scan cache keeps the real name (it is matched against the current name).
+    /// </summary>
+    private static ScanReport Named(ScanReport r) =>
+        ComputerName.PendingName() is { Length: > 0 } n ? r with { Hardware = r.Hardware with { Hostname = n } } : r;
+
     private void LogScan(VaultSession session, ScanReport r)
     {
+        r = Named(r);
+        // The short line the machine screens read (sổ máy quét); the full report goes to the log below.
+        var line = new[] { ScanBookEntry.From(DateTimeOffset.Now, session.Username, r) };
+        if (!ScanBook.Append(Path.Combine(_root, "logs"), session.Store.Meta.VaultId, session.VaultKey, line))
+            ScanBook.Append(EncryptedLog.DefaultFallbackDir(), session.Store.Meta.VaultId, session.VaultKey, line);
         _repo?.WriteLog(new LogEntry(DateTimeOffset.Now, session.Username, r.Hardware.Hostname, r.Hardware.BiosSerial,
             "scan", null, null, "ok", null,
             $"Windows: {DisplayText.Of(r.Windows.Verdict)}; Office: {DisplayText.Of(r.Office.Verdict)}; File từ khóa: {r.Keywords.MatchedFiles.Count}",

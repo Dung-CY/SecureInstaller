@@ -199,8 +199,8 @@ public class InstalledAppsScannerTests
         Assert.False(row.IsMarker);
         // the name/version guess is never written to the install marker
         Assert.Null(s.PickNewKey(s.SnapshotMachineKeys(), pkg.Detect));
-        // a different version does not match
-        Assert.Empty(s.FindForPackage(pkg with { Version = "2.0" }));
+        // a different version is found too when every word of the package name is in the display name
+        Assert.Equal("Bit4id - Universal MW (x)", Assert.Single(s.FindForPackage(pkg with { Version = "2.0" })).KeyName);
     }
 
     [Fact]
@@ -211,5 +211,17 @@ public class InstalledAppsScannerTests
         var s = new InstalledAppsScanner(reg);
         Assert.Empty(s.FindForPackage(Pk("foo", "Microsoft Foo Tools", "16.0.1", "^nothing")));
         Assert.Single(s.FindForPackage(Pk("bar", "Microsoft Bar", "16.0.1", "^nothing")));
+    }
+
+    [Fact]
+    public void Another_version_is_found_only_when_all_name_words_match()
+    {
+        var reg = new FakeRegistry();
+        reg.AddKey(RegistryHive.LocalMachine, RegistryView.Registry64, U + @"\Foxit", V("Foxit PDF Editor", "13.1"));
+        reg.AddKey(RegistryHive.LocalMachine, RegistryView.Registry64, U + @"\Ultra", V("UltraViewer version 6.6.112", "6.6.112"));
+        var s = new InstalledAppsScanner(reg);
+        Assert.Empty(s.FindForPackage(Pk("foxit", "Foxit PDF Reader", "2024.1", "^nothing")));      // Reader is not Editor
+        var row = Assert.Single(s.FindForPackage(Pk("ultra", "UltraViewer", "6.6.50", "^nothing")));
+        Assert.Equal("6.6.112", row.DisplayVersion);                                               // then compared: newer on the machine
     }
 }
