@@ -20,7 +20,7 @@ public class SessionSetupViewModelTests
         vm.NewName = "pth-kt-02";
         Assert.Null(vm.NameClash);
         vm.NewName = "pth-kt-01";
-        Assert.Equal("⚠ Tên PTH-KT-01 đã có trong Dữ liệu tổng (KeToan · Dell OptiPlex). Đặt trùng tên sẽ khó phân biệt máy và có thể xung đột trong mạng LAN.", vm.NameClash);
+        Assert.Equal("⚠ Tên PTH-KT-01 đã có trong Dữ liệu tổng (KeToan · Dell OptiPlex).", vm.NameClash);
         vm.ContinueCommand.Execute(null);                               // a warning only: the rename still goes ahead
         Assert.Equal(new[] { "PTH-KT-01" }, _renamed);
     }

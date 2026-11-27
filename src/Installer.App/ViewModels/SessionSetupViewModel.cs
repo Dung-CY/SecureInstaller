@@ -96,7 +96,7 @@ public sealed partial class SessionSetupViewModel : ObservableObject
             try { taken = _nameTakenBy(name); } catch { return null; }
             if (taken.Count == 0) return null;
             var who = string.Join("; ", taken.Take(3).Select(m => string.Join(" · ", new[] { m.Unit, m.Maker }.Where(x => !string.IsNullOrWhiteSpace(x))) is { Length: > 0 } d ? d : "chưa có đơn vị"));
-            return $"⚠ Tên {name} đã có trong Dữ liệu tổng ({who}{(taken.Count > 3 ? "; …" : "")}). Đặt trùng tên sẽ khó phân biệt máy và có thể xung đột trong mạng LAN.";
+            return $"⚠ Tên {name} đã có trong Dữ liệu tổng ({who}{(taken.Count > 3 ? "; …" : "")}).";
         }
     }
     public string NameLengthText => $"{ComputerName.Normalize(NewName).Length}/{ComputerName.NetBiosLength} ký tự";
