@@ -1,0 +1,56 @@
+<UserControl x:Class="Installer.App.Views.DuplicateMachinesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctl="clr-namespace:Installer.App.Controls"
+             xmlns:conv="clr-namespace:Installer.App.Converters">
+    <UserControl.Resources>
+        <!-- The select-all header binds through this: a column header is outside the grid's data context -->
+        <conv:BindingProxy x:Key="VmProxy" Data="{Binding}"/>
+        <Style x:Key="Cell" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="4,4"/>
+        </Style>
+    </UserControl.Resources>
+    <DockPanel>
+        <ctl:Heading DockPanel.Dock="Top" Style="{StaticResource SectionBand}" Text="Máy trùng" Glyph="&#xE8C8;"
+                     Subtitle="{Binding CountText}" Margin="0,0,0,12"/>
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,0,0,8" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"/>
+            <TextBlock Text="{Binding Status}" Foreground="{StaticResource SuccessBrush}" Margin="0,0,0,8" Visibility="{Binding Status, Converter={StaticResource NullToCollapsed}}"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Command="{Binding ExportCommand}" Style="{StaticResource SecondaryButton}" Padding="12,7" Margin="0,0,8,0">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xEDE1;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}"/>
+                        <TextBlock Text="{Binding ExportLabel}"/></StackPanel>
+                </Button>
+                <Button Command="{Binding CancelCommand}" IsCancel="True" IsDefault="True" Padding="12,7">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="Đóng"/></StackPanel>
+                </Button>
+            </StackPanel>
+        </StackPanel>
+        <DataGrid ItemsSource="{Binding Rows}" AutoGenerateColumns="False" CanUserAddRows="False" MinRowHeight="34" AutomationProperties.Name="Máy trùng"
+                  EnableRowVirtualization="True">
+            <DataGrid.Columns>
+                <DataGridTemplateColumn Width="36">
+                    <DataGridTemplateColumn.Header>
+                        <CheckBox IsThreeState="True" ToolTip="Chọn tất cả" AutomationProperties.Name="Chọn tất cả"
+                                  IsChecked="{Binding Data.AllChecked, Source={StaticResource VmProxy}}"/>
+                    </DataGridTemplateColumn.Header>
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <CheckBox IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                      AutomationProperties.Name="Chọn máy"/>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="44" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
+                <DataGridTextColumn Header="Đơn vị (file)" Binding="{Binding Machine.Unit, TargetNullValue='—'}" Width="110" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
+                <DataGridTextColumn Header="Tên máy" Binding="{Binding Machine.Hostname, TargetNullValue='—'}" Width="1*" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
+                <DataGridTextColumn Header="Hãng/Model" Binding="{Binding Machine.Maker, TargetNullValue='—'}" Width="1.1*" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
+                <DataGridTextColumn Header="Thông tin máy" Binding="{Binding Machine.Ids}" Width="2*" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
+                <DataGridTextColumn Header="Trùng với (Dữ liệu tổng)" Binding="{Binding InMaster}" Width="1.4*" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</UserControl>

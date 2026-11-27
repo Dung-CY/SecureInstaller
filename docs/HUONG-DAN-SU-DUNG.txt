@@ -197,9 +197,12 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
       thì lần quét sau hiện "Bổ sung: + Model".
     * Nhập hệ thống (CSV): điền file mẫu mau-day-du-lieu.xlsx (cột STT | Đơn vị |
       Hãng | Thông tin máy tính; Hãng không bắt buộc; thông tin máy = seri máy,
-      MAC vật lý, seri ổ cứng gộp một ô, cách nhau bằng | , hoặc ;), lưu thành
-      .csv rồi nhập. Đơn vị tự chuẩn hóa (lamthao -> LamThao). Dòng trống thông tin
-      máy bị bỏ qua; một máy ghi 2 lần trong file thì giữ dòng đầy đủ hơn.
+      MAC vật lý, seri ổ cứng gộp một ô, cách nhau bằng | , hoặc ;) rồi chọn thẳng
+      file .xlsx đó (hoặc file .csv). Đơn vị tự chuẩn hóa (lamthao -> LamThao). Dòng
+      trống thông tin máy bị bỏ qua; một máy ghi 2 lần trong file thì giữ dòng đầy
+      đủ hơn. Máy ĐÃ CÓ trong Dữ liệu tổng thì KHÔNG nhập và hiện hộp thoại "Máy
+      trùng" (có STT, chọn tất cả, xuất CSV); máy CHƯA CÓ vào Chờ duyệt (Nguồn
+      "Nhập file"), duyệt xong mới vào Dữ liệu tổng.
     * CHỜ DUYỆT: MỌI thay đổi Dữ liệu tổng đều chờ quản trị duyệt:
         - máy quét mới (Nguồn "Quét"; đơn vị lấy theo lúc đăng nhập),
         - máy đã có nhưng lần quét / lần đăng nhập biết thêm thông tin (Nguồn
@@ -209,7 +212,7 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
         - máy đã có nhưng lần quét mới ghi đơn vị khác (Nguồn "Chuyển từ <đơn vị
           cũ>"; ô Đơn vị là đơn vị mới; duyệt thì đổi đơn vị, dòng cũ lưu sang
           danh-sach-bi-xoa.csv),
-        - máy nhập từ file có đơn vị chưa có trong danh sách (Nguồn "Nhập file"),
+        - máy nhập từ file (Nguồn "Nhập file"),
         - máy nhập bằng tay trong Sổ sửa chữa (Nguồn "Sổ sửa chữa").
       Máy nhập file / Sổ sửa chữa được lưu trong may-cho-duyet.csv nên thoát
       Quản trị vẫn còn. "Xuất danh sách chờ (CSV)…" để xuất cả danh sách.
@@ -225,8 +228,9 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
     * MÁY CHUYỂN ĐƠN VỊ: máy có trên hệ thống nhưng lần quét mới nhất ghi đơn vị
       khác -> ghi chú "Chờ duyệt chuyển đơn vị: cũ → mới" và vào Chờ duyệt;
       Dữ liệu tổng giữ đơn vị cũ cho tới khi duyệt.
-    * Nhập file do quản trị làm nên ghi thẳng; máy đã có trong Dữ liệu tổng thì
-      giữ dữ liệu cũ.
+    * Hộp thoại "Dữ liệu tổng…": lọc "(Chưa có đơn vị)" để tìm dòng thiếu đơn vị;
+      quản trị tích máy rồi bấm "Xóa N máy đã tích" (có hỏi lại) — máy bị xóa chuyển
+      sang "Máy đã xóa…" và khôi phục được.
     * Xuất báo cáo (CSV): lọc theo trạng thái hoặc đơn vị (muốn xem bằng Excel thì
       xuất ra).
     * BẢO VỆ: Dữ liệu tổng lưu trong vault\du-lieu-tong.enc, MÃ HÓA và KÝ bằng khóa

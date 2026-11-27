@@ -1159,8 +1159,9 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         Assert.Contains("KeToan", File.ReadAllText(Path.Combine(masterDir, "danh-sach-bi-xoa.csv")));   // old row kept
         Assert.Empty(vm.PendingImport);
 
-        vm.ImportMachineListCommand.Execute(null);                      // imports a second, unseen machine
-        Assert.Contains(MasterDb.For(s).Read(), m => m.Ids.Contains("ZZ9981K2"));
+        vm.ImportMachineListCommand.Execute(null);                      // imports a second, unseen machine: it waits in Chờ duyệt
+        Assert.DoesNotContain(MasterDb.For(s).Read(), m => m.Ids.Contains("ZZ9981K2"));
+        Assert.Equal("Nhập file", Assert.Single(vm.PendingImport, r => r.Ids.Contains("ZZ9981K2")).Source);
     }
 
     [Fact]
@@ -1258,13 +1259,25 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
             "KeToan,",                                       // no identifiers: skipped
             "KeToan,OLD1",                                   // already in Dữ liệu tổng
             "KeToan,BBB2") + "\r\n", new UTF8Encoding(true));
-        var vm = Mv(s, masterDir, pickFile: () => csv);
+        DuplicateMachinesViewModel? shown = null;
+        var vm = Mv(s, masterDir, pickFile: () => csv, showDialog: d => { shown = (DuplicateMachinesViewModel)d; return true; });
         await vm.LoadCommand.ExecuteAsync(null);
         vm.ImportMachineListCommand.Execute(null);
 
-        Assert.Equal(new[] { "OLD1 | |", "AAA1 | 10-20-30-40-50-60 | D1", "BBB2" }, MasterDb.For(s).Read().Select(m => m.Ids));
-        Assert.Equal("Đọc 5 dòng: 2 máy mới vào Dữ liệu tổng; 1 máy đã có trong Dữ liệu tổng nên giữ dữ liệu cũ; "
+        Assert.Equal(new[] { "OLD1 | |" }, MasterDb.For(s).Read().Select(m => m.Ids));          // untouched
+        Assert.Equal(new[] { "AAA1 | 10-20-30-40-50-60 | D1", "BBB2" }, vm.PendingImport.Select(r => r.Ids).OrderBy(x => x));
+        Assert.All(vm.PendingImport, r => Assert.Equal("Nhập file", r.Source));
+        Assert.Equal("Đọc 5 dòng: 2 máy mới vào Chờ duyệt (Duyệt máy); 1 máy đã có trong Dữ liệu tổng nên không nhập; "
             + "1 dòng trùng máy trong file (giữ dòng đầy đủ hơn); 1 dòng trống Thông tin máy tính (bỏ qua)", vm.Status);
+        // The machine already in Dữ liệu tổng is listed in "Máy trùng", not imported.
+        var d = Assert.Single(shown!.Rows);
+        Assert.Equal(("OLD1", "KeToan · —", 1), (d.Machine.Ids, d.InMaster, d.Stt));
+        var saved = Path.Combine(_tmp, "trung.csv");
+        shown = new DuplicateMachinesViewModel(new[] { new DuplicateRow(d.Machine, d.InMaster) }, _ => saved);
+        shown.AllChecked = true;
+        Assert.Equal("Xuất 1 máy đã tích (CSV)…", shown.ExportLabel);
+        shown.ExportCommand.Execute(null);
+        Assert.Contains("OLD1", File.ReadAllText(saved));
     }
 
     [Fact]
@@ -1281,29 +1294,30 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         await vm.LoadCommand.ExecuteAsync(null);
         vm.ImportMachineListCommand.Execute(null);
 
-        Assert.Equal(new[] { "KeToan" }, MasterDb.For(s).Read().Select(m => m.Unit));   // listed unit (normalised) goes straight in
-        Assert.Equal("Đọc 3 dòng: 1 máy mới vào Dữ liệu tổng; 2 máy chờ duyệt đơn vị", vm.Status);
-        Assert.Equal(new[] { "⚠ chưa có", "⚠ chưa có" }, vm.PendingImport.Select(r => r.CheckText));
+        Assert.Empty(MasterDb.For(s).Read());                         // an import never writes Dữ liệu tổng: everything waits for approval
+        Assert.Equal("Đọc 3 dòng: 3 máy mới vào Chờ duyệt (Duyệt máy)", vm.Status);
+        PendingMachineRow P(string id) => vm.PendingImport.Single(r => r.Ids.StartsWith(id));
+        Assert.Equal(("✓ KeToan", "⚠ chưa có", "⚠ chưa có"), (P("AAA1").CheckText, P("BBB2").CheckText, P("CCC3").CheckText));
         Assert.False(vm.ApprovePendingCommand.CanExecute(null));
 
         Assert.True(vm.AllPendingChecked);                            // rows start ticked
         vm.AllPendingChecked = false;
         Assert.Equal(("Tích chọn máy cần duyệt", false), (vm.PendingRemainingText, vm.PendingImport.Any(r => r.IsChecked)));
-        vm.PendingImport[0].IsChecked = true;
+        P("AAA1").IsChecked = true;
         Assert.Null(vm.AllPendingChecked);                            // some ticked
         vm.AllPendingChecked = true;
         Assert.True(vm.PendingImport.All(r => r.IsChecked));
-        vm.PendingImport[1].Unit = "thanh ba";                        // fixed in place
-        Assert.Equal(("✓ ThanhBa", true), (vm.PendingImport[1].CheckText, vm.PendingImport[1].IsOk));
+        P("CCC3").Unit = "thanh ba";                                  // fixed in place
+        Assert.Equal(("✓ ThanhBa", true), (P("CCC3").CheckText, P("CCC3").IsOk));
         Assert.Equal("Còn 1 máy đã tích chưa có đơn vị hợp lệ: PhongMoi", vm.PendingRemainingText);
         vm.AddPendingUnitsCommand.Execute(null);                      // PhongMoi is a real new unit
         Assert.Equal(new[] { "KeToan", "PhongMoi", "ThanhBa" }, vm.AllUnits);
         Assert.True(vm.ApprovePendingCommand.CanExecute(null));
         vm.ApprovePendingCommand.Execute(null);
 
-        Assert.Equal(new[] { "KeToan", "PhongMoi", "ThanhBa" }, MasterDb.For(s).Read().Select(m => m.Unit));
+        Assert.Equal(new[] { "KeToan", "PhongMoi", "ThanhBa" }, MasterDb.For(s).Read().Select(m => m.Unit).OrderBy(u => u));
         Assert.False(vm.HasPending);
-        Assert.Equal("Đã đưa 2 máy vào Dữ liệu tổng", vm.Status);
+        Assert.Equal("Đã đưa 3 máy vào Dữ liệu tổng", vm.Status);
     }
 
     [Fact]

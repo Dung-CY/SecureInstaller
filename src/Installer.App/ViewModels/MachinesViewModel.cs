@@ -269,27 +269,25 @@ public sealed partial class MachinesViewModel : ObservableObject
                 var (keep, other) = Filled(m) > Filled(imported[i]) ? (m, imported[i]) : (imported[i], m);
                 importedIx.Replace(i, keep with { Unit = string.IsNullOrWhiteSpace(keep.Unit) ? other.Unit : keep.Unit, Hostname = keep.Hostname ?? other.Hostname });
             }
+            // Machines already in Dữ liệu tổng are not imported (listed in "Máy trùng"); every other machine waits in Chờ duyệt
+            // (source "Nhập file") until an admin approves it — an import never writes Dữ liệu tổng directly.
             var master = _db.Read();
-            // A unit outside the list holds the machine back for review; the rest goes straight into Dữ liệu tổng.
-            bool Held(SystemMachine m) => AllUnits.Count > 0 && !string.IsNullOrWhiteSpace(m.Unit) && UnitList.Match(AllUnits, m.Unit) is null;
-            int added = 0, existing = 0;
-            var held = new List<SystemMachine>();
             var masterIx = new MachineIndex(master);
-            var heldIx = new MachineIndex(held);
+            var dup = new List<DuplicateRow>();
+            var fresh = new List<SystemMachine>();
             foreach (var im in imported)
             {
-                if (masterIx.FindCompatible(im.Ids) >= 0) { existing++; continue; }
-                if (Held(im)) { if (heldIx.FindCompatible(im.Ids) < 0) heldIx.Add(im); continue; }
-                masterIx.Add(im); added++;
+                var i = masterIx.FindCompatible(im.Ids);
+                if (i >= 0) dup.Add(new DuplicateRow(im, $"{master[i].Unit ?? "—"} · {master[i].Hostname ?? "—"}"));
+                else fresh.Add(im);
             }
-            _db.Save(master);
-            if (held.Count > 0) MasterStore.AddPending(PendingPath, held.Select(h => new PendingEntry(DateTimeOffset.Now, "Nhập file", h)));
+            if (fresh.Count > 0) MasterStore.AddPending(PendingPath, fresh.Select(h => new PendingEntry(DateTimeOffset.Now, "Nhập file", h)));
             Rebuild();
-            Status = $"Đọc {read.Count + blank} dòng: {added} máy mới vào Dữ liệu tổng"
-                + (existing > 0 ? $"; {existing} máy đã có trong Dữ liệu tổng nên giữ dữ liệu cũ" : "")
-                + (held.Count > 0 ? $"; {held.Count} máy chờ duyệt đơn vị" : "")
+            Status = $"Đọc {read.Count + blank} dòng: {fresh.Count} máy mới vào Chờ duyệt (Duyệt máy)"
+                + (dup.Count > 0 ? $"; {dup.Count} máy đã có trong Dữ liệu tổng nên không nhập" : "")
                 + (dupes > 0 ? $"; {dupes} dòng trùng máy trong file (giữ dòng đầy đủ hơn)" : "")
                 + (blank > 0 ? $"; {blank} dòng trống Thông tin máy tính (bỏ qua)" : "");
+            if (dup.Count > 0) _showDialog(new DuplicateMachinesViewModel(dup, _pickSaveAs));
         }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); }
     }

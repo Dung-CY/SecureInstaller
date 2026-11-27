@@ -364,3 +364,51 @@ public sealed partial class MasterDataViewModel : DialogViewModel
         catch (Exception ex) { Error = ErrorText.ForUser(ex); }
     }
 }
+
+public sealed partial class DuplicateRow : ObservableObject, ITickRow
+{
+    public DuplicateRow(SystemMachine machine, string inMaster) { Machine = machine; InMaster = inMaster; }
+    /// <summary>The row as read from the imported file.</summary>
+    public SystemMachine Machine { get; }
+    /// <summary>The Dữ liệu tổng row it matches ("Đơn vị · Tên máy").</summary>
+    public string InMaster { get; }
+    [ObservableProperty] private int _stt;
+    [ObservableProperty] private bool _isChecked;
+    partial void OnIsCheckedChanged(bool value) => Changed?.Invoke();
+    internal Action? Changed { get; set; }
+}
+
+/// <summary>"Máy trùng": rows of an imported file that are already in Dữ liệu tổng, so they were not imported. View and export only.</summary>
+public sealed partial class DuplicateMachinesViewModel : DialogViewModel
+{
+    private readonly Func<string, string?> _pickSaveAs;
+
+    public DuplicateMachinesViewModel(IEnumerable<DuplicateRow> rows, Func<string, string?> pickSaveAs)
+    {
+        _pickSaveAs = pickSaveAs;
+        Rows = rows.ToList();
+        foreach (var r in Rows) r.Changed = Ticked;
+        Number(Rows);
+    }
+
+    public List<DuplicateRow> Rows { get; }
+    public string CountText => $"{Rows.Count:N0} máy đã có trong Dữ liệu tổng nên không nhập";
+    public string ExportLabel => Rows.Any(r => r.IsChecked) ? $"Xuất {Rows.Count(r => r.IsChecked)} máy đã tích (CSV)…" : $"Xuất {Rows.Count} máy (CSV)…";
+    protected override IEnumerable<ITickRow> Shown => Rows;
+    protected override void OnTicked() => OnPropertyChanged(nameof(ExportLabel));
+
+    [RelayCommand]
+    private void Export()
+    {
+        if (_pickSaveAs("may-trung.csv") is not { Length: > 0 } path) return;
+        Error = null; Status = null;
+        var rows = Rows.Any(r => r.IsChecked) ? Rows.Where(r => r.IsChecked).ToList() : Rows;
+        try
+        {
+            CsvExporter.ExportTable(path, new[] { "STT", "Đơn vị", "Tên máy", "Hãng/Model", "Thông tin máy", "Trùng với (Dữ liệu tổng)" },
+                rows.Select((r, i) => new string?[] { (i + 1).ToString(CultureInfo.InvariantCulture), r.Machine.Unit, r.Machine.Hostname, r.Machine.Maker, r.Machine.Ids, r.InMaster }));
+            Status = $"Đã xuất {rows.Count} máy trùng";
+        }
+        catch (Exception ex) { Error = ErrorText.ForUser(ex); }
+    }
+}
