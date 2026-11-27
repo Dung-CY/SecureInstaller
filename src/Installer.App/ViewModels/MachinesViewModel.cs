@@ -178,7 +178,7 @@ public sealed partial class MachinesViewModel : ObservableObject
     partial void OnMachineUnitFilterChanged(string value) => FilterMachines();
     public string? ScannedText => IsLoaded ? MachineRows.Count.ToString("N0", Vi) : "—";
     public string? NotOnSystemText => IsLoaded ? MachineRows.Count(r => r.Status == SystemStatus.NotOnSystem).ToString("N0", Vi) : "—";
-    public string MachineCountText => IsLoaded ? $"Đang thấy {VisibleMachines.Count:N0} / {MachineRows.Count:N0} máy" : "Bấm \"Xem danh sách\" để tải các máy đã quét";
+    public string MachineCountText => IsLoaded ? $"Đang thấy {VisibleMachines.Count:N0} / {MachineRows.Count:N0} máy" : "";
     static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
 
     /// <summary>Case and Vietnamese marks ignored ("lam thao" finds "LâmThao"); ids match with or without ":"/"-".</summary>

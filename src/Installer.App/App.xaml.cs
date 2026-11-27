@@ -48,5 +48,6 @@ public partial class App : Application
     {
         try { _services?.Shutdown(); } catch { }
         try { InstallService.CleanupDocs(); } catch { }
+        Installer.Core.Platform.ExitCleanup.Start();
     }
 }

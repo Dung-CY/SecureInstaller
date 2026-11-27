@@ -252,7 +252,7 @@ public sealed class AppServices
         MachinesViewModel? vm = null;
         vm = NewMachines(session, () => { if (vm!.IsLoaded) _pendingCount = vm.PendingImport.Count; ShowPackages(session, report); }, approval);
         Main.NavigateTo(vm);
-        if (approval) _ = vm.LoadCommand.ExecuteAsync(null);
+        _ = vm.LoadCommand.ExecuteAsync(null);   // both screens load at once (the scan book makes it quick)
     }
 
     /// <summary>Sổ sửa chữa máy: files next to the exe (central when run from the server share); this machine is offered first.</summary>

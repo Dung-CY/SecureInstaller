@@ -39,7 +39,7 @@
                 </DockPanel>
             </Border>
 
-            <!-- Counts: Dữ liệu tổng is known at once; the scanned figures come with "Xem danh sách". -->
+            <!-- Counts: Dữ liệu tổng is known at once; the scanned figures follow when the list has loaded (it starts on opening). -->
             <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
                 <Border Style="{StaticResource StatCard}"><StackPanel>
                     <TextBlock Text="{Binding MasterCount, StringFormat={}{0:N0}}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource AccentBrush}"/>
@@ -84,10 +84,6 @@
                          Text="{Binding MachineSearch, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tìm máy"/>
                 <ComboBox Width="200" Margin="0,0,10,0" VerticalAlignment="Center" ItemsSource="{Binding StatusFilterOptions}" SelectedItem="{Binding MachineStatusFilter}"/>
                 <ComboBox Width="160" Margin="0,0,10,0" VerticalAlignment="Center" ItemsSource="{Binding UnitFilters}" SelectedItem="{Binding MachineUnitFilter}"/>
-                <Button Command="{Binding LoadCommand}" Style="{StaticResource SecondaryButton}" Padding="12,7" Margin="0,0,10,0">
-                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8FD;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}"/>
-                        <TextBlock Text="Xem danh sách"/></StackPanel>
-                </Button>
                 <TextBlock Text="{Binding MachineCountText}" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
                 <TextBlock Text="Đang tải…" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="10,0,0,0"
                            Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}"/>

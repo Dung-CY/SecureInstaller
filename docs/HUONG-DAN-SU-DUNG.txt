@@ -1,4 +1,4 @@
-========================================================================
+﻿========================================================================
  SECUREINSTALLER - HƯỚNG DẪN SỬ DỤNG
  (Phát triển bởi DungCY)
 ========================================================================
@@ -173,11 +173,15 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
   "Chuyển sang sửa chữa"; các nút ghi vào Dữ liệu tổng (đưa vào, nhập file, khôi phục,
   bỏ khỏi danh sách chờ, thêm đơn vị) chỉ quản trị bấm được. Nút Duyệt máy có số máy
   đang chờ.
-    * Danh sách máy mở ngay, chưa tải gì: các ô số liệu và nút "Dữ liệu tổng…" (hộp
-      thoại các máy đã duyệt: tìm, lọc đơn vị, tích chọn, xuất CSV các máy đã tích
-      hoặc đang thấy — không cần tải gì). Bấm "Xem danh sách" mới tải các máy đã quét để so
-      sánh; ô tìm, lọc trạng thái, lọc đơn vị lọc NGAY trên bảng; "Xuất báo cáo so
-      sánh" xuất đúng các dòng đang thấy.
+    * Danh sách máy tự tải các máy đã quét ngay khi mở (hiện "Đang tải…" trong lúc tải).
+      Nút "Dữ liệu tổng…": hộp thoại các máy đã duyệt (tìm, lọc đơn vị, tích chọn, xuất
+      CSV các máy đã tích hoặc đang thấy). Ô tìm, lọc trạng thái, lọc đơn vị lọc NGAY
+      trên bảng; "Xuất báo cáo so sánh" xuất các dòng đã tích, không tích thì các dòng
+      đang thấy.
+    * Nhập Dữ liệu tổng: chọn thẳng file mẫu mau-day-du-lieu.xlsx (hoặc file CSV). File
+      khác (.xls cũ, ảnh, Word…) bị từ chối, không nhập dòng nào.
+    * Khi tắt phần mềm: tự xóa file tạm (%TEMP%), danh sách file mở gần đây (Recent) và
+      ngắt các kết nối mạng đã mở trong phiên chạy phần mềm (net use * /delete).
     * "Máy đã xóa…": các dòng cũ bị thay khi duyệt hoặc nhập file. Cột "Hiện trong Dữ
       liệu tổng" cho biết máy đó bây giờ thế nào. Tích rồi "Khôi phục" để lấy lại khi
       duyệt nhầm (dòng đang có chuyển sang danh sách đã xóa, nên khôi phục ngược lại
