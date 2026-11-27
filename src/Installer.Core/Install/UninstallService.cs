@@ -217,6 +217,8 @@ public sealed class UninstallService(IRepositorySource repo, InstallMarker marke
                         // A zip package may need cleanup the folder delete cannot do (a startup task, a shortcut).
                         (outcome, detail) = await RunUninstallScriptAsync(pkg, progress, ct).ConfigureAwait(false);
                         if (outcome.Status != InstallStatus.Success) break;
+                        // A program still running from the folder (UniKey in the tray) locks its exe: stop it first.
+                        FolderProcesses.Stop(Environment.ExpandEnvironmentVariables(z.Dir));
                         var r = PostActionRunner.Run(new[] { new PostAction("delete", null, z.Dir) }, "")[0];
                         outcome = r.Ok ? new InstallOutcome(InstallStatus.Success, 0, Strings.Uninstalled)
                             : new InstallOutcome(InstallStatus.Failed, null, Strings.UninstallFolderFailed, r.Error);

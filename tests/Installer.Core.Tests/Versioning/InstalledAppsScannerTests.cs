@@ -104,6 +104,22 @@ public class InstalledAppsScannerTests
     }
 
     [Fact]
+    public void A_zip_install_record_wins_over_an_old_setup_of_the_same_app()
+    {
+        // UniKey 4.2 was once installed by its own setup into the same folder; the 4.6.2 zip package then replaced the files.
+        var reg = new FakeRegistry();
+        reg.AddKey(RegistryHive.LocalMachine, RegistryView.Registry64, U + @"\{8DB5}_is1", V("UniKey version 4.2 RC4", "4.2 RC4"));
+        var marker = new Installer.Core.Install.InstallMarker(reg, reg);
+        var pkg = new PackageEntry("unikey", "UniKey", "4.6.2", InstallerType.Zip, "u.zip", "", @"%ProgramFiles%\UniKey", 60,
+            new DetectRule(null, null), new(), new(), new(), "b", "s", "k");
+        var s = new InstalledAppsScanner(reg, marker);
+        Assert.Equal("4.2 RC4", Assert.Single(s.FindForPackage(pkg)).DisplayVersion);   // before: the old setup is what is there
+        marker.Write("unikey", "4.6.2", DateTimeOffset.UtcNow);
+        var a = Assert.Single(s.FindForPackage(pkg));
+        Assert.Equal(("4.6.2", true), (a.DisplayVersion, a.IsMarker));
+    }
+
+    [Fact]
     public void FindForPackage_returns_marker_key_row_first_without_duplicates()
     {
         var reg = new FakeRegistry();

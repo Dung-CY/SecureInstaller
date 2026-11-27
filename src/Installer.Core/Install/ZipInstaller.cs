@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using Installer.Core.Errors;
 using Installer.Core.Platform;
 
@@ -6,14 +6,18 @@ namespace Installer.Core.Install;
 
 public sealed class ZipInstaller : IInstallerRunner
 {
+    /// <summary>Programs stopped because they ran from the target folder are started again afterwards (off in tests).</summary>
+    public bool RestartStopped { get; init; } = true;
+
     public Task<InstallOutcome> RunAsync(InstallRequest req, IProgress<InstallProgress> progress, CancellationToken ct)
         => Task.Run(() => Run(req, progress, ct));
 
-    private static InstallOutcome Run(InstallRequest req, IProgress<InstallProgress> progress, CancellationToken ct)
+    private InstallOutcome Run(InstallRequest req, IProgress<InstallProgress> progress, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.TargetDir))
             return new InstallOutcome(InstallStatus.Failed, null, "Thiếu thư mục đích");
         var created = new List<string>();   // files and folders this run created, removed again on failure or cancel
+        var stopped = new List<string>();
         bool ok = false;
         try
         {
@@ -21,6 +25,8 @@ public sealed class ZipInstaller : IInstallerRunner
             var target = Path.GetFullPath(Environment.ExpandEnvironmentVariables(req.TargetDir));
             SafePath.EnsureNoReparseAncestors(target);
             CreateDir(target, created);
+            // The old copy may be running (UniKey in the tray): its exe is locked and cannot be overwritten.
+            stopped = FolderProcesses.Stop(target);
             var prefix = Path.TrimEndingDirectorySeparator(target) + Path.DirectorySeparatorChar;
 
             using var za = ZipFile.OpenRead(req.InstallerPath);
@@ -69,6 +75,7 @@ public sealed class ZipInstaller : IInstallerRunner
         finally
         {
             if (!ok) Cleanup(created);
+            if (RestartStopped) FolderProcesses.Restart(stopped);
         }
     }
 

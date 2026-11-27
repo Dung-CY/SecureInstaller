@@ -40,7 +40,13 @@ public sealed class InstalledAppsScanner
         foreach (var a in Find(pkg.Detect))
             if (!result.Any(r => r.KeyName == a.KeyName && r.Is64Bit == a.Is64Bit)) result.Add(a);
         if (result.Count > 0) return result;
-        try { if (FallbackRow(pkg) is { } fb) { result.Add(fb); return result; } }
+        // A zip package writes no Uninstall entry: a name-alike row is another install (an old UniKey from its own setup,
+        // whose folder the zip has since replaced), so this app's own record of the zip install wins over the guess.
+        bool zipMarked = false;
+        try { zipMarked = pkg.InstallerType == InstallerType.Zip && _marker != null && _marker.ReadAll().ContainsKey(pkg.Id); }
+        catch (Exception) { }
+        if (!zipMarked)
+            try { if (FallbackRow(pkg) is { } fb) { result.Add(fb); return result; } }
         catch (Exception) { }
         try
         {
