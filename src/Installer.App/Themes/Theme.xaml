@@ -521,6 +521,10 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <!-- Secondary button for a destructive action (delete, cancel a run) -->
+    <Style x:Key="DangerOutline" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+        <Setter Property="Foreground" Value="{StaticResource DangerBrush}"/>
+    </Style>
 
     <!-- Square tile with an icon above a short label (main-screen shortcuts) -->
     <Style x:Key="TileButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">

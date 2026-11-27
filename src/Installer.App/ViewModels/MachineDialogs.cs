@@ -289,16 +289,40 @@ public sealed partial class MasterRow : ObservableObject, ITickRow
 /// </summary>
 public sealed partial class MasterDataViewModel : DialogViewModel
 {
+    public const string NoUnitText = "(Chưa có đơn vị)";
     private readonly Func<string, string?> _pickSaveAs;
+    private readonly Func<string, bool>? _confirm;
+    private readonly Func<List<SystemMachine>, string?>? _delete;
     private readonly List<MasterRow> _all;
 
-    public MasterDataViewModel(IEnumerable<SystemMachine> master, Func<string, string?> pickSaveAs)
+    /// <param name="delete">Admin only (null hides the button): removes the machines from Dữ liệu tổng, returns an error or null.</param>
+    public MasterDataViewModel(IEnumerable<SystemMachine> master, Func<string, string?> pickSaveAs,
+        Func<string, bool>? confirm = null, Func<List<SystemMachine>, string?>? delete = null)
     {
-        _pickSaveAs = pickSaveAs;
+        _pickSaveAs = pickSaveAs; _confirm = confirm; _delete = delete;
         _all = master.Select(m => new MasterRow(m, Ticked)).ToList();
-        UnitFilters = new[] { MachinesViewModel.AllUnitsText }.Concat(_all.Select(r => r.Machine.Unit).OfType<string>().Where(u => u.Length > 0)
-            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(u => u)).ToList();
+        var units = _all.Select(r => r.Machine.Unit).OfType<string>().Where(u => u.Trim().Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(u => u).ToList();
+        if (_all.Any(r => string.IsNullOrWhiteSpace(r.Machine.Unit))) units.Insert(0, NoUnitText);
+        UnitFilters = new[] { MachinesViewModel.AllUnitsText }.Concat(units).ToList();
         Filter();
+    }
+
+    public bool CanDelete => _delete != null;
+    public string DeleteLabel => Rows.Any(r => r.IsChecked) ? $"Xóa {Rows.Count(r => r.IsChecked)} máy đã tích" : "Xóa máy đã tích";
+
+    /// <summary>Admin: the ticked machines leave Dữ liệu tổng (kept in "Máy đã xóa…", restorable) after a confirm.</summary>
+    [RelayCommand]
+    private void Delete()
+    {
+        var ticked = Rows.Where(r => r.IsChecked).ToList();
+        if (_delete is null || ticked.Count == 0) return;
+        if (_confirm?.Invoke($"Xóa {ticked.Count} máy khỏi Dữ liệu tổng?\nCác máy này chuyển sang \"Máy đã xóa…\" và khôi phục lại được.") == false) return;
+        Error = null; Status = null;
+        if (_delete(ticked.Select(r => r.Machine).ToList()) is { } err) { Error = err; return; }
+        foreach (var r in ticked) _all.Remove(r);
+        Filter();
+        Status = $"Đã xóa {ticked.Count} máy khỏi Dữ liệu tổng";
     }
 
     public List<MasterRow> Rows { get; private set; } = new();
@@ -313,7 +337,8 @@ public sealed partial class MasterDataViewModel : DialogViewModel
     private void Filter()
     {
         var q = Search.Trim();
-        Rows = _all.Where(r => (UnitFilter == MachinesViewModel.AllUnitsText || string.Equals(r.Machine.Unit, UnitFilter, StringComparison.OrdinalIgnoreCase))
+        Rows = _all.Where(r => (UnitFilter == MachinesViewModel.AllUnitsText
+                || (UnitFilter == NoUnitText ? string.IsNullOrWhiteSpace(r.Machine.Unit) : string.Equals(r.Machine.Unit, UnitFilter, StringComparison.OrdinalIgnoreCase)))
             && (q.Length == 0 || MachinesViewModel.Has(r.Machine.Hostname, q) || MachinesViewModel.Has(r.Machine.Unit, q) || MachinesViewModel.Has(r.Machine.Maker, q)
                 || (MachineSystemCompare.Canon(q) is { Length: >= 2 } c && MachineSystemCompare.Canon(r.Machine.Ids).Contains(c, StringComparison.Ordinal)))).ToList();
         Number(Rows);
@@ -322,7 +347,7 @@ public sealed partial class MasterDataViewModel : DialogViewModel
     }
 
     protected override IEnumerable<ITickRow> Shown => Rows;
-    protected override void OnTicked() => OnPropertyChanged(nameof(ExportLabel));
+    protected override void OnTicked() { OnPropertyChanged(nameof(ExportLabel)); OnPropertyChanged(nameof(DeleteLabel)); }
 
     [RelayCommand]
     private void Export()

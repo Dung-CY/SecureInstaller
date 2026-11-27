@@ -32,6 +32,9 @@
                     <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}"/>
                         <TextBlock Text="Đóng"/></StackPanel>
                 </Button>
+                <Button Command="{Binding DeleteCommand}" Style="{StaticResource DangerOutline}" Padding="12,7" Margin="0,0,8,0"
+                        Content="{Binding DeleteLabel}" ToolTip="Xóa các máy đã tích khỏi Dữ liệu tổng (chuyển sang Máy đã xóa…, khôi phục được)"
+                        Visibility="{Binding CanDelete, Converter={StaticResource BoolToVisibility}}"/>
                 <Button Command="{Binding ExportCommand}" Padding="12,7">
                     <StackPanel Orientation="Horizontal"><TextBlock Text="&#xEDE1;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding ExportLabel}"/></StackPanel>

@@ -921,6 +921,33 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
     }
 
     [Fact]
+    public void Admin_clears_rows_without_a_unit_from_the_master_dialog()
+    {
+        // A bad import left rows with no unit (garbage read from an .xlsx as text): filter them, tick all, delete.
+        var s = Login();
+        var db = MasterDb.For(s);
+        db.Save(new[] { new SystemMachine("KeToan", "PTH-KT-01", "S1 | AA-AA-AA-AA-AA-01 | D1"),
+            new SystemMachine(null, null, "Zv�gyw�o�"), new SystemMachine("", null, "�xs�v") });
+        var dir = Path.Combine(_tmp, "soft10"); Directory.CreateDirectory(dir);
+        var vm = Mv(s, dir, showDialog: d =>
+        {
+            var m = (MasterDataViewModel)d;
+            Assert.True(m.CanDelete);
+            Assert.Equal(new[] { MachinesViewModel.AllUnitsText, MasterDataViewModel.NoUnitText, "KeToan" }, m.UnitFilters);
+            m.UnitFilter = MasterDataViewModel.NoUnitText;
+            Assert.Equal(2, m.Rows.Count);
+            m.AllChecked = true;
+            Assert.Equal("Xóa 2 máy đã tích", m.DeleteLabel);
+            m.DeleteCommand.Execute(null);
+            Assert.Equal(("Đã xóa 2 máy khỏi Dữ liệu tổng", 0), (m.Status, m.Rows.Count));
+            return true;
+        });
+        vm.OpenMasterCommand.Execute(null);
+        Assert.Equal("PTH-KT-01", Assert.Single(db.Read()).Hostname);
+        Assert.Equal(2, MasterStore.ReadRemoved(Path.Combine(dir, "danh-sach-bi-xoa.csv")).Count);   // restorable from Máy đã xóa…
+    }
+
+    [Fact]
     public async Task List_filters_apply_on_screen_and_the_master_exports_before_anything_loads()
     {
         var s = Login();

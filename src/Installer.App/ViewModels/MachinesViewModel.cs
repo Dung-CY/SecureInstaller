@@ -108,7 +108,22 @@ public sealed partial class MachinesViewModel : ObservableObject
     private void OpenMaster()
     {
         ReadMaster();
-        _showDialog(new MasterDataViewModel(_master, _pickSaveAs));
+        _showDialog(new MasterDataViewModel(_master, _pickSaveAs, _confirm, IsAdmin ? DeleteFromMaster : null));
+    }
+
+    /// <summary>Admin: removes these machines from Dữ liệu tổng; the rows go to danh-sach-bi-xoa.csv (Máy đã xóa…).</summary>
+    private string? DeleteFromMaster(List<SystemMachine> machines)
+    {
+        try
+        {
+            var master = _db.Read();
+            var removed = machines.Where(master.Remove).ToList();   // value equality: the first equal row each time
+            _db.Save(master);
+            MasterStore.AppendRemoved(RemovedPath, removed);
+        }
+        catch (Exception ex) { return ErrorText.ForUser(ex); }
+        Rebuild();
+        return null;
     }
 
     // ---------- Scan history (loaded on demand) ----------
