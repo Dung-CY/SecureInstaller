@@ -112,6 +112,7 @@
                                         <ColumnDefinition Width="76"/>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="44"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="{Binding Stt, StringFormat='{}{0}.'}" Foreground="{StaticResource MutedBrush}" Width="28"
                                                HorizontalAlignment="Left" VerticalAlignment="Center"/>
@@ -131,16 +132,70 @@
                                         <Ellipse Style="{StaticResource ToneDot}"/>
                                         <TextBlock Text="{Binding Status}" Style="{StaticResource ToneText}"/>
                                     </StackPanel>
+                                    <!-- ✕: drop a package that has not started yet -->
+                                    <Button Grid.Column="3" Content="✕" Padding="8,2" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                            ToolTip="Bỏ phần mềm này khỏi hàng đợi" AutomationProperties.Name="{Binding Name, StringFormat='Bỏ {0} khỏi hàng đợi'}"
+                                            Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource DangerOutline}">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Status}" Value="Đang chờ">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
                                 </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
                 </Border>
 
-                <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="24,14,24,18">
-                    <Button Content="Hủy" Command="{Binding CancelCommand}" Padding="18,8" Margin="0,0,8,0">
+                <DockPanel Grid.Row="2" Margin="24,14,24,18" LastChildFill="False">
+                    <Button DockPanel.Dock="Left" Command="{Binding AddMoreCommand}" Padding="14,8"
+                            ToolTip="Thêm phần mềm vào cuối hàng đợi trong lúc đang cài">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding CanAddMore}" Value="True"/>
+                                            <Condition Binding="{Binding IsDone}" Value="False"/>
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}"/>
+                            <TextBlock Text="Thêm phần mềm…"/></StackPanel>
+                    </Button>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Command="{Binding MinimizeCommand}" Padding="14,8" Margin="0,0,8,0"
+                            ToolTip="Thu nhỏ xuống góc dưới để làm việc khác; việc cài vẫn tiếp tục">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding CanMinimizeQueue}" Value="True"/>
+                                            <Condition Binding="{Binding IsDone}" Value="False"/>
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE73F;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}"/>
+                            <TextBlock Text="Thu nhỏ"/></StackPanel>
+                    </Button>
+                    <Button Content="Hủy" Command="{Binding CancelCommand}" Padding="18,8" Margin="0,0,8,0">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource DangerOutline}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsDone}" Value="True">
                                         <Setter Property="Visibility" Value="Collapsed"/>
@@ -150,7 +205,8 @@
                         </Button.Style>
                     </Button>
                     <Button Command="{Binding BackCommand}" Style="{StaticResource BackButton}" MinWidth="120" VerticalAlignment="Center"/>
-                </StackPanel>
+                    </StackPanel>
+                </DockPanel>
             </Grid>
         </Border>
     </Grid>

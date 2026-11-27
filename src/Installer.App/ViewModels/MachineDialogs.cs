@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Installer.Core.Errors;
 using Installer.Core.Logging;
+using Installer.Core.Model;
 using Installer.Core.Scanning;
 
 namespace Installer.App.ViewModels;
@@ -411,4 +412,51 @@ public sealed partial class DuplicateMachinesViewModel : DialogViewModel
         }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); }
     }
+}
+
+public sealed partial class AddToQueueRow : ObservableObject, ITickRow
+{
+    public AddToQueueRow(PackageEntry package, string state, bool inQueue) { Package = package; State = inQueue ? "Đã trong hàng đợi" : state; InQueue = inQueue; _isChecked = inQueue; }
+    public PackageEntry Package { get; }
+    public string State { get; }
+    /// <summary>Already waiting (or running) in the queue: shown ticked and locked.</summary>
+    public bool InQueue { get; }
+    public bool CanTick => !InQueue;
+    [ObservableProperty] private int _stt;
+    [ObservableProperty] private bool _isChecked;
+    partial void OnIsCheckedChanged(bool value) => Changed?.Invoke();
+    internal Action? Changed { get; set; }
+}
+
+/// <summary>"Thêm phần mềm vào hàng đợi": tick packages to append to the running install queue.</summary>
+public sealed partial class AddToQueueViewModel : DialogViewModel
+{
+    private readonly List<AddToQueueRow> _all;
+    public AddToQueueViewModel(IEnumerable<AddToQueueRow> rows)
+    {
+        _all = rows.ToList();
+        foreach (var r in _all) r.Changed = Ticked;
+        Filter();
+    }
+
+    public List<AddToQueueRow> Rows { get; private set; } = new();
+    [ObservableProperty] private string _search = "";
+    partial void OnSearchChanged(string value) => Filter();
+    private void Filter()
+    {
+        var q = Search.Trim();
+        Rows = _all.Where(r => q.Length == 0 || MachinesViewModel.Has(r.Package.Name, q)).ToList();
+        Number(Rows);
+        OnPropertyChanged(nameof(Rows));
+        Ticked();
+    }
+
+    public List<PackageEntry> Picked => _all.Where(r => r.IsChecked && !r.InQueue).Select(r => r.Package).ToList();
+    public string ConfirmLabel => Picked.Count > 0 ? $"Thêm {Picked.Count} phần mềm" : "Thêm phần mềm";
+    protected override IEnumerable<ITickRow> Shown => Rows.Where(r => !r.InQueue);
+    protected override void OnTicked() { OnPropertyChanged(nameof(ConfirmLabel)); ConfirmCommand.NotifyCanExecuteChanged(); }
+
+    private bool CanConfirm() => Picked.Count > 0;
+    [RelayCommand(CanExecute = nameof(CanConfirm))]
+    private void Confirm() => Close?.Invoke(true);
 }

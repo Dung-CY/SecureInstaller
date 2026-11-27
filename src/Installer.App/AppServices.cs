@@ -224,6 +224,8 @@ public sealed class AppServices
                 () => ShowPackages(session, report))),
             session.IsGuest ? null : () => ShowMachines(session, report, false),
             session.IsGuest ? null : () => ShowMachines(session, report, true));
+        list.ShowInBackground = q => Main.BackgroundQueue = q;   // "Thu nhỏ": the corner card
+        list.ShowDialog = Views.DialogWindow.Show;               // "Thêm phần mềm…" while installing
         Main.NavigateTo(list);
         if (!session.IsGuest) _ = CountPendingAsync(session, list);
     }

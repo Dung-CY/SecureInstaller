@@ -1,0 +1,55 @@
+﻿<UserControl x:Class="Installer.App.Views.AddToQueueView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctl="clr-namespace:Installer.App.Controls"
+             xmlns:conv="clr-namespace:Installer.App.Converters">
+    <UserControl.Resources>
+        <!-- The select-all header binds through this: a column header is outside the grid's data context -->
+        <conv:BindingProxy x:Key="VmProxy" Data="{Binding}"/>
+        <Style x:Key="Cell" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="4,4"/>
+        </Style>
+    </UserControl.Resources>
+    <DockPanel>
+        <ctl:Heading DockPanel.Dock="Top" Style="{StaticResource SectionBand}" Text="Thêm phần mềm vào hàng đợi" Glyph="&#xE710;"
+                     Subtitle="Tích phần mềm cần cài thêm; chúng được cài sau các phần mềm đang chờ." Margin="0,0,0,12"/>
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" Margin="0,0,8,0"/>
+            <TextBox Style="{StaticResource SearchBox}" Tag="Tìm theo tên…" Width="280" Height="32"
+                     Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tìm phần mềm"/>
+        </WrapPanel>
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Command="{Binding CancelCommand}" IsCancel="True" Style="{StaticResource SecondaryButton}" Padding="12,7" Margin="0,0,8,0">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}"/>
+                        <TextBlock Text="Đóng"/></StackPanel>
+                </Button>
+                <Button Command="{Binding ConfirmCommand}" IsDefault="True" Padding="12,7">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding ConfirmLabel}"/></StackPanel>
+                </Button>
+            </StackPanel>
+        </StackPanel>
+        <DataGrid ItemsSource="{Binding Rows}" AutoGenerateColumns="False" CanUserAddRows="False" MinRowHeight="34" AutomationProperties.Name="Phần mềm có thể thêm">
+            <DataGrid.Columns>
+                <DataGridTemplateColumn Width="36">
+                    <DataGridTemplateColumn.Header>
+                        <CheckBox IsThreeState="True" ToolTip="Chọn tất cả" AutomationProperties.Name="Chọn tất cả"
+                                  IsChecked="{Binding Data.AllChecked, Source={StaticResource VmProxy}}"/>
+                    </DataGridTemplateColumn.Header>
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <CheckBox IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanTick}"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.Name="Chọn phần mềm"/>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="44" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
+                <DataGridTextColumn Header="Phần mềm" Binding="{Binding Package.Name}" Width="2*" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
+                <DataGridTextColumn Header="Phiên bản" Binding="{Binding Package.Version}" Width="1*" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
+                <DataGridTextColumn Header="Trạng thái" Binding="{Binding State}" Width="1.2*" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</UserControl>

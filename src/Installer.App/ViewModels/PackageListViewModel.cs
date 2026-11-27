@@ -42,7 +42,7 @@ public partial class PackageListViewModel : ObservableObject
         CanRescan = rescan != null;
         RescanCommand = new RelayCommand(() => rescan?.Invoke(), () => !IsInstalling);
         CanOpenAdmin = openAdmin != null;
-        OpenAdminCommand = new RelayCommand(() => openAdmin?.Invoke());
+        OpenAdminCommand = new RelayCommand(() => openAdmin?.Invoke(), () => !IsInstalling);   // never edit packages mid-install
         CanOpenRepair = openRepair != null;
         AccountText = username is null ? null : "Tài khoản: " + username;
         CanChangePassword = changePassword != null;
@@ -186,6 +186,7 @@ public partial class PackageListViewModel : ObservableObject
     {
         ClearSelectionCommand.NotifyCanExecuteChanged();
         RescanCommand.NotifyCanExecuteChanged();
+        OpenAdminCommand.NotifyCanExecuteChanged();
         foreach (var r in Rows) r.NotifyInstallingChanged();
         foreach (var c in BundleCards) c.Refresh();
     }
@@ -333,12 +334,30 @@ public partial class PackageListViewModel : ObservableObject
             QueueInstallViewModel.UninstallRunningText);
     }
 
+    /// <summary>Set by the app: shows a minimised queue in the corner card.</summary>
+    public Action<QueueInstallViewModel>? ShowInBackground { get; set; }
+    /// <summary>Set by the app: opens a dialog (DialogWindow.Show), true = confirmed.</summary>
+    public Func<object, bool>? ShowDialog { get; set; }
+
+    /// <summary>"Thêm phần mềm…" in a running install queue: packages that can be installed and are not waiting already.</summary>
+    private IReadOnlyList<PackageEntry> PickMore(QueueInstallViewModel q)
+    {
+        if (ShowDialog is null) return Array.Empty<PackageEntry>();
+        var queued = q.Items.Where(i => i.Status == QueueItem.Waiting || i == q.CurrentItem).Select(i => i.Package.Id).ToHashSet();
+        // shortcut: downgrades are left out (they need the up-front confirm); install them from the list afterwards.
+        var rows = Rows.Where(r => r.Allowed && r.NeedsInstall && !r.NeedsDowngradeConfirm)
+            .Select(r => new AddToQueueRow(r.Package, r.StatusText, queued.Contains(r.Package.Id))).ToList();
+        var dlg = new AddToQueueViewModel(rows);
+        return ShowDialog(dlg) ? dlg.Picked : Array.Empty<PackageEntry>();
+    }
+
     private void RunQueue(string title, IReadOnlyList<PackageEntry> items,
         Func<PackageEntry, IProgress<InstallProgress>, CancellationToken, Task<InstallOutcome>> run, string runningText)
     {
         Error = null;
         IsInstalling = true;
-        var vm = CreateQueueVm(title, items, run, () =>
+        QueueInstallViewModel? vm = null;
+        vm = CreateQueueVm(title, items, run, () =>
         {
             foreach (var r in Rows) { r.IsSelected = false; r.Refresh(); }
             ApplyFilter(); // states changed: re-count and re-sort
@@ -346,8 +365,11 @@ public partial class PackageListViewModel : ObservableObject
             OnPropertyChanged(nameof(AllInstallableSelected));
             IsInstalling = false;
             Current = null;
-            _navigate(this);
+            // Closed from the corner card: the user stays on whatever screen they are on.
+            if (vm?.IsMinimized != true) _navigate(this);
         }, runningText);
+        if (ShowInBackground != null) vm.OnMinimize = () => { ShowInBackground(vm); _navigate(this); };
+        if (runningText == "Đang cài" && ShowDialog != null) vm.PickMore = () => PickMore(vm);
         Current = vm;
         _navigate(vm);
     }

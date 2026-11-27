@@ -130,6 +130,15 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
   và cần cập nhật xếp lên đầu.
 - Nút "Cài đặt" mờ khi máy đã có bản bằng hoặc mới hơn.
 - Tab "Bộ cài đặt": cài theo nhóm phần mềm.
+- TRONG LÚC CÀI: phần mềm đang chờ có nút ✕ để bỏ khỏi hàng đợi; "Thêm phần
+  mềm…" cài thêm vào cuối hàng đợi; "Thu nhỏ" đưa tiến trình xuống ô nhỏ ở góc
+  dưới phải để vào Danh sách máy, Duyệt máy, Sửa chữa… (vẫn cài tiếp; "Mở lại"
+  để xem, xong thì "Xem kết quả" / "Đóng"). Đang cài thì không vào Quản trị,
+  không Quét lại và không bắt đầu đợt cài khác.
+- Bộ cài không tự thoát (hiện hộp thoại, hoặc tự mở luôn phần mềm): khi phần
+  mềm đã có trên máy đúng phiên bản thì chờ thêm 60 giây rồi coi là xong, chạy
+  script sau cài và chép dữ liệu, để bộ cài mở nguyên. Gói UniKey/zip: phần mềm
+  đang chạy từ thư mục cài được tạm tắt để ghi đè rồi mở lại.
 - Nhận ra phần mềm đã cài cả khi khác phiên bản: tên trên máy chứa đủ mọi chữ
   của tên gói (gói "UltraViewer" nhận "UltraViewer version 6.6.112") rồi so
   phiên bản -> Cần cập nhật / Đã cài. Đặt tên gói đủ cụ thể để không nhận nhầm.
