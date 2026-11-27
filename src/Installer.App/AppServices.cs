@@ -111,7 +111,19 @@ public sealed class AppServices
             },
             bitLocker is { } b ? () => b : null,
             ipv6 is { } i ? () => i : null,
-            session.Catalog.Units, session.IsAdmin));
+            session.Catalog.Units, session.IsAdmin, NameCheck(session, cached)));
+    }
+
+    /// <summary>For the rename box: machines of Dữ liệu tổng already named so (this machine excluded); read once.</summary>
+    private static Func<string, IReadOnlyList<SystemMachine>> NameCheck(VaultSession session, ScanReport? cached)
+    {
+        List<SystemMachine>? master = null;
+        var self = cached is null ? null : MachineSystemCompare.PositionalIds(cached.Hardware);
+        return name =>
+        {
+            if (master is null) try { master = MasterDb.For(session).Read(); } catch (Exception) { master = new(); }
+            return MachineSystemCompare.NameTakenBy(master, name, self);
+        };
     }
 
     private SessionInfo? _info;

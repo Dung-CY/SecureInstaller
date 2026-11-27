@@ -58,6 +58,8 @@
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
+                    <TextBlock Text="{Binding NameClash}" Foreground="{StaticResource WarnBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"
+                               Visibility="{Binding NameClash, Converter={StaticResource NullToCollapsed}}"/>
                     <TextBlock Text="{Binding NameHint}" Style="{StaticResource Muted}" Margin="0,2,0,0"/>
                     <TextBlock Text="Tên mới có hiệu lực sau khi khởi động lại máy." Style="{StaticResource Muted}" Margin="0,2,0,0"/>
                 </StackPanel>
