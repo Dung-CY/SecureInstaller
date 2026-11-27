@@ -8,6 +8,46 @@ public class MasterStoreTests : IDisposable
     public MasterStoreTests() => Directory.CreateDirectory(_dir);
     public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
 
+    /// <summary>An .xlsx laid out the way Excel saves it: shared strings, the sheet found through the workbook's relationship,
+    /// a skipped cell (no Hãng) and a number cell.</summary>
+    string ExcelSaved(string name)
+    {
+        var path = Path.Combine(_dir, name);
+        using var zip = System.IO.Compression.ZipFile.Open(path, System.IO.Compression.ZipArchiveMode.Create);
+        void Put(string entry, string xml) { using var w = new StreamWriter(zip.CreateEntry(entry).Open()); w.Write(xml); }
+        const string m = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        Put("xl/workbook.xml", $"<workbook xmlns=\"{m}\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"Máy\" sheetId=\"1\" r:id=\"rId7\"/></sheets></workbook>");
+        Put("xl/_rels/workbook.xml.rels", "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId7\" Target=\"worksheets/data.xml\"/></Relationships>");
+        Put("xl/sharedStrings.xml", $"<sst xmlns=\"{m}\"><si><t>STT</t></si><si><t>Đơn vị</t></si><si><t>Hãng</t></si><si><t>Thông tin máy tính</t></si>"
+            + "<si><t>KeToan</t></si><si><r><t>ADF4122 | </t></r><r><t>FC-9D-05-25-A9-CB</t></r></si><si><t>Dell</t></si></sst>");
+        Put("xl/worksheets/data.xml", $"<worksheet xmlns=\"{m}\"><sheetData>"
+            + "<row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\" t=\"s\"><v>1</v></c><c r=\"C1\" t=\"s\"><v>2</v></c><c r=\"D1\" t=\"s\"><v>3</v></c></row>"
+            + "<row r=\"2\"><c r=\"A2\"><v>1</v></c><c r=\"B2\" t=\"s\"><v>4</v></c><c r=\"D2\" t=\"s\"><v>5</v></c></row>"
+            + "<row r=\"3\"><c r=\"A3\"><v>2</v></c><c r=\"C3\" t=\"s\"><v>6</v></c><c r=\"D3\" t=\"inlineStr\"><is><t>| | DISK9</t></is></c></row>"
+            + "</sheetData></worksheet>");
+        return path;
+    }
+
+    [Fact]
+    public void Import_reads_the_xlsx_template_as_excel_saves_it()
+    {
+        var back = MasterStore.ReadImport(ExcelSaved("mau-day-du-lieu.xlsx"), out var blank);
+        Assert.Equal(0, blank);
+        Assert.Equal(2, back.Count);
+        Assert.Equal(("KeToan", (string?)null, "ADF4122 | FC-9D-05-25-A9-CB"), (back[0].Unit, back[0].Maker, back[0].Ids));
+        Assert.Equal(("", "Dell", "| | DISK9"), (back[1].Unit, back[1].Maker, back[1].Ids));
+    }
+
+    [Fact]
+    public void Import_refuses_a_file_that_is_neither_csv_nor_xlsx()
+    {
+        var path = Path.Combine(_dir, "danh-sach.xls");
+        File.WriteAllBytes(path, new byte[] { 0xD0, 0xCF, 0x11, 0xE0, 0, 0, 1, 2, 3 });   // old binary Excel
+        var ex = Assert.Throws<Installer.Core.Errors.UserMessageException>(() => MasterStore.ReadImport(path, out _));
+        Assert.Contains("không phải file CSV hay Excel .xlsx", ex.Message);
+        Assert.Throws<Installer.Core.Errors.UserMessageException>(() => UnitList.ReadCsv(path));
+    }
+
     [Fact]
     public void Master_round_trips_with_stt_and_bom()
     {

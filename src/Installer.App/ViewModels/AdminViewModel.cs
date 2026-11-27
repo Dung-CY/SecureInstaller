@@ -936,9 +936,15 @@ public partial class AdminViewModel : ObservableObject
     public IReadOnlyList<string> AllUnits => _session.Catalog.Units ?? new List<string>();
     public IReadOnlyList<UnitRow> UnitRows => UnitTicks.Rows;
     public TickSet<UnitRow> UnitTicks { get; }
-    private void RefreshUnitRows() => UnitTicks.Show(AllUnits
-        .Where(u => UnitSearch.Trim().Length == 0 || u.Contains(UnitSearch.Trim(), StringComparison.OrdinalIgnoreCase))
-        .Select((u, i) => new UnitRow(i + 1, u, _master.Count(m => string.Equals(m.Unit, u, StringComparison.OrdinalIgnoreCase)))));
+    private void RefreshUnitRows()
+    {
+        var counts = _master.Where(m => !string.IsNullOrWhiteSpace(m.Unit)).GroupBy(m => m.Unit!.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+        UnitTicks.Show(AllUnits
+            .Where(u => UnitSearch.Trim().Length == 0 || u.Contains(UnitSearch.Trim(), StringComparison.OrdinalIgnoreCase))
+            .Select((u, i) => new UnitRow(i + 1, u, counts.GetValueOrDefault(u.Trim()))));
+        OnPropertyChanged(nameof(UnitRows));   // the grid binds UnitRows, not UnitTicks.Rows
+    }
     private void UnitsTicked()
     {
         OnPropertyChanged(nameof(ExportUnitsLabel)); OnPropertyChanged(nameof(DeleteUnitsLabel));

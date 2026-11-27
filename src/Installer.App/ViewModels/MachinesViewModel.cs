@@ -239,7 +239,7 @@ public sealed partial class MachinesViewModel : ObservableObject
         {
             MasterStore.RequireReadable(path);
             // Units follow the app's spelling and, when an official list exists, the list's spelling ("ketoan" -> "KeToan").
-            var read = MasterStore.Read(path, out var blank).Select(m => string.IsNullOrWhiteSpace(m.Unit) ? m
+            var read = MasterStore.ReadImport(path, out var blank).Select(m => string.IsNullOrWhiteSpace(m.Unit) ? m
                 : m with { Unit = UnitList.Match(AllUnits, m.Unit) ?? Installer.Core.Platform.ComputerName.NormalizeUnit(m.Unit) }).ToList();
             // The same machine twice in the file: keep the row with more identifiers, filling its blanks from the other.
             static int Filled(SystemMachine m) { var p = MachineIds.Parse(m.Ids); return new[] { p.Serial, p.Mac, p.Disk }.Count(x => x.Length > 0); }
