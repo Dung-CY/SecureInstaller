@@ -1,4 +1,4 @@
-using Installer.Core.Model;
+﻿using Installer.Core.Model;
 
 namespace Installer.Core.Install;
 
@@ -6,7 +6,10 @@ public enum InstallStatus { Success, RebootRequired, Failed, Timeout, Blocked }
 
 public record InstallProgress(int? Percent, string Step);
 
-public record InstallRequest(InstallerType Type, string InstallerPath, string SilentArgs, string? TargetDir, TimeSpan Timeout);
+/// <summary><paramref name="Installed"/>: true once the package shows on the machine (its Uninstall entry, right version);
+/// lets an installer that never exits (a dialog left open, the app launched in its place) count as done.</summary>
+public record InstallRequest(InstallerType Type, string InstallerPath, string SilentArgs, string? TargetDir, TimeSpan Timeout,
+    Func<bool>? Installed = null);
 
 public record InstallOutcome(InstallStatus Status, int? ExitCode, string Message, string? Detail = null);
 
