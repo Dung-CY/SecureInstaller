@@ -312,11 +312,18 @@
                         <Border Background="{StaticResource SubtleBrush}" CornerRadius="13" Padding="4" HorizontalAlignment="Left">
                             <TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1"/>
                         </Border>
-                        <Border Grid.Row="1" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1"
+                        <Border x:Name="Panel" Grid.Row="1" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1"
                                 CornerRadius="18" Margin="0,14,0,0">
-                            <ContentPresenter ContentSource="SelectedContent" Margin="20,16"/>
+                            <ContentPresenter x:Name="Body" ContentSource="SelectedContent" Margin="20,16"/>
                         </Border>
                     </Grid>
+                    <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding SelectedItem.Tag, RelativeSource={RelativeSource Self}}" Value="Bare">
+                            <Setter TargetName="Panel" Property="Background" Value="Transparent"/>
+                            <Setter TargetName="Panel" Property="BorderThickness" Value="0"/>
+                            <Setter TargetName="Body" Property="Margin" Value="0"/>
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

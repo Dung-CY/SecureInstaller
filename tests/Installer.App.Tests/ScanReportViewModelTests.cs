@@ -1,4 +1,4 @@
-using Installer.App.Converters;
+﻿using Installer.App.Converters;
 using Installer.App.ViewModels;
 using Installer.Core.Licensing;
 using Installer.Core.Scanning;
@@ -84,17 +84,18 @@ public class ScanReportViewModelTests
         : r;
 
     [Fact]
-    public async Task Overview_has_five_items_with_warnings()
+    public async Task Overview_has_six_cards_with_badges_and_details()
     {
         var vm = new ScanReportViewModel((_, _) => Task.FromResult(ReportWithDevices()), _ => { });
         await vm.ScanCommand.ExecuteAsync(null);
-        Assert.Equal(new[] { "Windows", "Office", "Internet", "File từ khóa", "Thiết bị" },
+        Assert.Equal(new[] { "Windows", "Office", "Internet", "Phần cứng", "Thiết bị USB", "File từ khóa" },
             vm.Overview.Select(o => o.Label));
-        Assert.Equal(new OverviewItem("Windows", "Nghi vấn", true), vm.Overview[0]);
-        Assert.Equal(new OverviewItem("Office", "Chính hãng", false), vm.Overview[1]);
-        Assert.Equal(new OverviewItem("Internet", "Có", false), vm.Overview[2]);
-        Assert.Equal(new OverviewItem("File từ khóa", "2", true), vm.Overview[3]);
-        Assert.Equal(new OverviewItem("Thiết bị", "5", false), vm.Overview[4]);
+        Assert.Equal(("Nghi vấn", true), (vm.Overview[0].Value, vm.Overview[0].IsWarning));
+        Assert.Equal(("Chính hãng", false, true), (vm.Overview[1].Value, vm.Overview[1].IsWarning, vm.Overview[1].IsGood));
+        Assert.Equal("Có", vm.Overview[2].Value);
+        Assert.Equal(("2 file", true), (vm.Overview[5].Value, vm.Overview[5].IsWarning));
+        Assert.All(vm.Overview, o => Assert.False(string.IsNullOrWhiteSpace(o.Detail)));
+        Assert.All(vm.Overview, o => Assert.False(string.IsNullOrWhiteSpace(o.Glyph)));
 
         var clean = Report(LicenseVerdict.CrackSuspected) with
         {
@@ -105,8 +106,9 @@ public class ScanReportViewModelTests
         await vm2.ScanCommand.ExecuteAsync(null);
         Assert.True(vm2.Overview[0].IsWarning);
         Assert.Equal("Có dấu hiệu crack", vm2.Overview[0].Value);
-        Assert.Equal("Không", vm2.Overview[2].Value);
-        Assert.Equal(new OverviewItem("File từ khóa", "0", false), vm2.Overview[3]);
+        Assert.Equal(("Không có", true), (vm2.Overview[2].Value, vm2.Overview[2].IsWarning));
+        Assert.Equal(("0 file", false), (vm2.Overview[5].Value, vm2.Overview[5].IsWarning));
+        Assert.Equal("0 lần cắm", vm2.Overview[4].Value);
     }
 
     [Fact]
@@ -162,7 +164,7 @@ public class ScanReportViewModelTests
         Assert.False(vm.IsScanning);
         Assert.Equal("Lịch sử quét — PC-01 — 10/11/2026 14:30", vm.Title);
         Assert.Equal("Quay lại", vm.ContinueText);
-        Assert.Equal(5, vm.Overview.Count);
+        Assert.Equal(6, vm.Overview.Count);
         Assert.Equal(4, vm.PeripheralGroups.Count);
         Assert.Contains(vm.HardwareRows, r => r.Label == "Serial BIOS" && r.Value == "SN1");
         Assert.True(vm.ContinueCommand.CanExecute(null));
@@ -190,8 +192,8 @@ public class ScanReportViewModelTests
         Assert.Equal("Không xác định", vm.Overview[0].Value);
         Assert.False(vm.Overview[0].IsWarning);
         Assert.Equal("Không xác định", vm.Overview[1].Value);
-        Assert.Equal("0", vm.Overview[3].Value);
-        Assert.Equal("2", vm.Overview[4].Value);
+        Assert.Equal("0 file", vm.Overview[5].Value);
+        Assert.Contains("2 thiết bị ngoại vi", vm.Overview[3].Detail);
         Assert.Contains("Không xác định", vm.WindowsLicenseText);
         Assert.Empty(vm.NetworkRows);
         Assert.Empty(vm.KeywordFiles);
@@ -202,9 +204,9 @@ public class ScanReportViewModelTests
         // Whole sections missing.
         var r2 = new ScanReport(DateTimeOffset.Now, null!, null!, null!, null!, null!);
         var vm2 = ScanReportViewModel.ForReport(r2, "t", () => { });
-        Assert.Equal(5, vm2.Overview.Count);
+        Assert.Equal(6, vm2.Overview.Count);
         Assert.Empty(vm2.PeripheralGroups);
-        Assert.Equal("Không", vm2.Overview[2].Value);
+        Assert.Equal("Không có", vm2.Overview[2].Value);
     }
 
     [Fact]

@@ -10,7 +10,8 @@ namespace Installer.App.ViewModels;
 
 public record HardwareRow(string Label, string Value);
 public record NetworkRow(int Stt, string Name, string Kind, string First, string Last, string Internet);
-public record OverviewItem(string Label, string Value, bool IsWarning);
+/// <summary>One "Tổng quan" card: icon tile, title, badge (Value) and a one-line detail.</summary>
+public record OverviewItem(string Label, string Value, bool IsWarning, string Detail = "", string Glyph = "", bool IsGood = false);
 public record UsbRow(int Stt, string Name, string Serial, string First, string Last);
 
 /// <summary>One peripheral category. Items holds the devices matching the current search.</summary>
@@ -212,13 +213,23 @@ public partial class ScanReportViewModel : ObservableObject
         ApplyDeviceSearch();
 
         Overview.Clear();
-        Overview.Add(new("Windows", DisplayText.Of(winVerdict), IsLicenseWarning(winVerdict)));
-        Overview.Add(new("Office", DisplayText.Of(officeVerdict), IsLicenseWarning(officeVerdict)));
-        Overview.Add(new("Internet", internet ? "Có" : "Không", false));
-        Overview.Add(new("File từ khóa", KeywordFiles.Count.ToString(), KeywordFiles.Count > 0));
-        Overview.Add(new("Thiết bị", peripherals.Count.ToString(), false));
+        Overview.Add(new("Windows", DisplayText.Of(winVerdict), IsLicenseWarning(winVerdict), Brief(r.Windows), "", winVerdict == LicenseVerdict.Genuine));
+        Overview.Add(new("Office", DisplayText.Of(officeVerdict), IsLicenseWarning(officeVerdict), Brief(r.Office), "", officeVerdict == LicenseVerdict.Genuine));
+        Overview.Add(new("Internet", internet ? "Có" : "Không có", !internet,
+            internet ? "Máy đang kết nối được Internet" : "Chỉ mạng nội bộ" + (NetworkRows.Count > 0 ? $", {NetworkRows.Count} mạng đã biết" : ""), "", internet));
+        Overview.Add(new("Phần cứng", string.IsNullOrWhiteSpace(h?.Manufacturer) ? "—" : h!.Manufacturer!, false,
+            string.Join(", ", new[] { h?.Model, disks.Count > 0 ? $"{disks.Count} ổ cứng" : null, $"{peripherals.Count} thiết bị ngoại vi" }
+                .Where(x => !string.IsNullOrWhiteSpace(x))), ""));
+        var lastUsb = UsbRows.FirstOrDefault();
+        Overview.Add(new("Thiết bị USB", $"{UsbRows.Count} lần cắm", false,
+            lastUsb is null ? "Chưa thấy USB nào được cắm" : $"Gần nhất: {lastUsb.Name}, {lastUsb.Last}", ""));
+        Overview.Add(new("File từ khóa", $"{KeywordFiles.Count} file", KeywordFiles.Count > 0,
+            KeywordFiles.Count > 0 ? "Có file chứa từ khóa, xem tab Tìm từ khóa" : "Không có file nào chứa từ khóa", "", KeywordFiles.Count == 0));
         Report = r;
     }
+
+    private static string Brief(LicenseInfo? l) => l is null ? "Không đọc được thông tin bản quyền"
+        : $"{l.Product}{(string.IsNullOrWhiteSpace(l.Edition) ? "" : " " + l.Edition)}, {(l.Activated switch { true => "đã kích hoạt", false => "chưa kích hoạt", _ => "chưa rõ kích hoạt" })}";
 
     private static bool IsLicenseWarning(LicenseVerdict v) =>
         v is LicenseVerdict.CrackSuspected or LicenseVerdict.Suspicious;

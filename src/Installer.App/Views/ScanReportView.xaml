@@ -26,31 +26,84 @@
                 <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,6,0,0"
                            Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"/>
             </StackPanel>
-            <Button Grid.Column="1" Content="{Binding ContinueText}" Command="{Binding ContinueCommand}"
-                    VerticalAlignment="Top" MinWidth="140"/>
+            <!-- first scan: "Tiếp tục" is the one primary action; re-viewing an old report: a secondary "Quay lại" -->
+            <Button Grid.Column="1" Content="{Binding ContinueText}" Command="{Binding ContinueCommand}" VerticalAlignment="Top" MinWidth="140">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsReadOnly}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
+            <Button Grid.Column="1" Command="{Binding ContinueCommand}" Style="{StaticResource BackButton}" VerticalAlignment="Top"
+                    Visibility="{Binding IsReadOnly, Converter={StaticResource BoolToVisibility}}"/>
         </Grid>
 
-        <!-- Overview strip -->
-        <ItemsControl Grid.Row="1" ItemsSource="{Binding Overview}" Margin="0,0,-10,16" Focusable="False">
-            <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-                <DataTemplate DataType="{x:Type vm:OverviewItem}">
-                    <Border Style="{StaticResource OverviewCard}">
-                        <StackPanel>
-                            <TextBlock Text="{Binding Label}" Style="{StaticResource OverviewLabel}"/>
-                            <TextBlock Text="{Binding Value}" Style="{StaticResource OverviewValue}" ToolTip="{Binding Value}"/>
-                        </StackPanel>
-                    </Border>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
+        <TabControl Grid.Row="1" Grid.RowSpan="2" Style="{StaticResource ReportTabs}">
 
-        <TabControl Grid.Row="2" Style="{StaticResource ReportTabs}">
+            <!-- Tổng quan: one card per finding (icon tile, title, badge, one-line detail) straight on the window -->
+            <TabItem Header="Tổng quan" Style="{StaticResource ReportTab}" Tag="Bare">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <ItemsControl ItemsSource="{Binding Overview}" Focusable="False" Margin="0,0,-16,0">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:OverviewItem}">
+                                    <ContentControl Style="{StaticResource Raised}" Margin="0,0,16,16" Padding="20,18">
+                                        <StackPanel>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Border x:Name="Tile" Width="40" Height="40" CornerRadius="12" Background="{StaticResource AccentSoftBrush}">
+                                                    <TextBlock x:Name="Glyph" Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="17"
+                                                               Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                                <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" Margin="12,0,10,0"
+                                                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                                                <Border x:Name="Badge" Grid.Column="2" CornerRadius="10" Padding="10,3" VerticalAlignment="Center" Background="{StaticResource SubtleBrush}">
+                                                    <TextBlock x:Name="BadgeText" Text="{Binding Value}" FontSize="12.5" FontWeight="SemiBold" TextWrapping="NoWrap"
+                                                               Foreground="{StaticResource MutedBrush}" ToolTip="{Binding Value}"/>
+                                                </Border>
+                                            </Grid>
+                                            <TextBlock Text="{Binding Detail}" Style="{StaticResource Muted}" FontSize="13.5" Margin="0,14,0,0" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                    </ContentControl>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding IsGood}" Value="True">
+                                            <Setter TargetName="Tile" Property="Background" Value="{StaticResource SuccessBgBrush}"/>
+                                            <Setter TargetName="Glyph" Property="Foreground" Value="{StaticResource SuccessBrush}"/>
+                                            <Setter TargetName="Badge" Property="Background" Value="{StaticResource SuccessBgBrush}"/>
+                                            <Setter TargetName="BadgeText" Property="Foreground" Value="{StaticResource SuccessBrush}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsWarning}" Value="True">
+                                            <Setter TargetName="Tile" Property="Background" Value="{StaticResource WarnBgBrush}"/>
+                                            <Setter TargetName="Glyph" Property="Foreground" Value="{StaticResource WarnBrush}"/>
+                                            <Setter TargetName="Badge" Property="Background" Value="{StaticResource WarnBgBrush}"/>
+                                            <Setter TargetName="BadgeText" Property="Foreground" Value="{StaticResource WarnBrush}"/>
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <!-- what the internet evidence says, in one sentence -->
+                        <Border Background="{StaticResource AccentSoftBrush}" CornerRadius="12" Padding="16,11">
+                            <DockPanel>
+                                <TextBlock Text="&#xE946;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                <TextBlock Text="{Binding InternetConclusion}" FontSize="14" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                            </DockPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
 
             <!-- Máy tính: compact identity of the machine -->
-            <TabItem Header="Máy tính" Style="{StaticResource ReportTab}">
+            <TabItem Header="Phần cứng" Style="{StaticResource ReportTab}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <ItemsControl ItemsSource="{Binding HardwareRows}" Focusable="False" MaxWidth="760" HorizontalAlignment="Left">
                         <ItemsControl.ItemTemplate>
@@ -144,32 +197,36 @@
                             </DataTemplate>
                         </TreeView.Resources>
                     </TreeView>
-                    <!-- USB storage history: devices Windows still remembers -->
-                    <Grid Grid.Row="3" Margin="0,14,0,0">
-                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                        <TextBlock Grid.Row="0" Text="Lịch sử thiết bị lưu trữ" Style="{StaticResource SectionHeading}" Margin="0,0,0,8"/>
-                        <DataGrid Grid.Row="1" ItemsSource="{Binding UsbRows}" MaxHeight="190"
-                                  AutomationProperties.Name="Lịch sử thiết bị lưu trữ">
-                            <DataGrid.Style>
-                                <Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding NoUsbHistory}" Value="True">
-                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </DataGrid.Style>
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="50"/>
-                                <DataGridTextColumn Header="Thiết bị" Binding="{Binding Name}" Width="*" MinWidth="200"/>
-                                <DataGridTextColumn Header="Serial" Binding="{Binding Serial}" Width="180"/>
-                                <DataGridTextColumn Header="Lần đầu" Binding="{Binding First}" Width="140"/>
-                                <DataGridTextColumn Header="Lần gần nhất" Binding="{Binding Last}" Width="140"/>
-                            </DataGrid.Columns>
-                        </DataGrid>
-                        <TextBlock Grid.Row="1" Text="Không tìm thấy dữ liệu" Style="{StaticResource Muted}" FontSize="14" Margin="8,0,0,0"
-                                   Visibility="{Binding NoUsbHistory, Converter={StaticResource BoolToVisibility}}"/>
-                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <!-- Lịch sử USB -->
+            <TabItem Header="Lịch sử USB" Style="{StaticResource ReportTab}">
+                <!-- USB storage history: devices Windows still remembers -->
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Text="Lịch sử thiết bị lưu trữ" Style="{StaticResource SectionHeading}" Margin="0,0,0,8"/>
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding UsbRows}"
+                              AutomationProperties.Name="Lịch sử thiết bị lưu trữ">
+                        <DataGrid.Style>
+                            <Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding NoUsbHistory}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGrid.Style>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="50"/>
+                            <DataGridTextColumn Header="Thiết bị" Binding="{Binding Name}" Width="*" MinWidth="200"/>
+                            <DataGridTextColumn Header="Serial" Binding="{Binding Serial}" Width="180"/>
+                            <DataGridTextColumn Header="Lần đầu" Binding="{Binding First}" Width="140"/>
+                            <DataGridTextColumn Header="Lần gần nhất" Binding="{Binding Last}" Width="140"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Grid.Row="1" Text="Không tìm thấy dữ liệu" Style="{StaticResource Muted}" FontSize="14" Margin="8,0,0,0"
+                               Visibility="{Binding NoUsbHistory, Converter={StaticResource BoolToVisibility}}"/>
                 </Grid>
             </TabItem>
 
@@ -243,7 +300,7 @@
             </TabItem>
 
             <!-- File từ khóa -->
-            <TabItem Header="File từ khóa" Style="{StaticResource ReportTab}">
+            <TabItem Header="Tìm từ khóa" Style="{StaticResource ReportTab}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
