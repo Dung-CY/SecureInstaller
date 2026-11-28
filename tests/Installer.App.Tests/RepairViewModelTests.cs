@@ -177,6 +177,23 @@ public class RepairViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Intake_folds_while_empty_and_opens_on_request_or_with_content()
+    {
+        var vm = Make();
+        Assert.False(vm.IsIntakeOpen);                              // nothing typed: just the bar
+        vm.OpenIntakeCommand.Execute(null);
+        Assert.True(vm.IsIntakeOpen);
+        vm.FoldIntakeIfEmpty();                                     // focus left while still empty
+        Assert.False(vm.IsIntakeOpen);
+
+        vm.Repairer = "Nguyễn Văn An";                              // anything typed keeps it open
+        vm.FoldIntakeIfEmpty();
+        Assert.True(vm.IsIntakeOpen);
+        vm.CancelEditCommand.Execute(null);                         // cleared: folds again
+        Assert.False(vm.IsIntakeOpen);
+    }
+
+    [Fact]
     public void Overview_highlights_repairs_over_three_days_and_complete_returns_the_machine()
     {
         RepairStore.Upsert(Repairs, Rec("late", Kt01, Today.AddDays(-5)));

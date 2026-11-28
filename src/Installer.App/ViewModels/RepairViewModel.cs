@@ -104,7 +104,25 @@ public partial class RepairViewModel : ObservableObject
         var t = Today;
         _receivedDate = t; _returnDate = t; _historyFrom = t.AddMonths(-3); _historyTo = t;
         Reload();
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(IntakeUnit) or nameof(SearchText) or nameof(Repairer) or nameof(Phone) or nameof(Note) or nameof(IsEditing))
+                OnPropertyChanged(nameof(IsIntakeOpen));
+        };
+        Cards.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsIntakeOpen));
     }
+
+    // ---------- Intake folding ----------
+    private bool _intakeRequested;
+
+    /// <summary>The intake card is open while it holds anything (or edits a record) or the user opened it; empty, it folds to a bar.</summary>
+    public bool IsIntakeOpen => _intakeRequested || IsEditing || Cards.Count > 0 || !string.IsNullOrWhiteSpace(IntakeUnit)
+        || !string.IsNullOrWhiteSpace(SearchText) || !string.IsNullOrWhiteSpace(Repairer) || !string.IsNullOrWhiteSpace(Phone) || !string.IsNullOrWhiteSpace(Note);
+
+    [RelayCommand] private void OpenIntake() { _intakeRequested = true; OnPropertyChanged(nameof(IsIntakeOpen)); }
+
+    /// <summary>Focus left the card: an empty one folds away again.</summary>
+    public void FoldIntakeIfEmpty() { _intakeRequested = false; OnPropertyChanged(nameof(IsIntakeOpen)); }
 
     private DateTime Today => _today().Date;
     public string Receiver { get; }
@@ -378,6 +396,7 @@ public partial class RepairViewModel : ObservableObject
         Editing = null; Repairer = ""; Phone = ""; Note = ""; ReceivedDate = Today; SetUnit(""); IsUnitDropOpen = false;
         Cards.Clear(); RaiseCards();
         IsDropOpen = false; SetSearch("");
+        FoldIntakeIfEmpty();
     }
 
     // ---------- Overview (right) ----------

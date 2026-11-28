@@ -16,6 +16,7 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Which side-panel item is lit: install, scan, machines, approval, repair, password or admin.</summary>
     public string ActivePage => Current switch
     {
+        DashboardViewModel => "dashboard",
         ScanReportViewModel => "scan",
         MachinesViewModel { IsApprovalPage: true } => "approval",
         MachinesViewModel => "machines",

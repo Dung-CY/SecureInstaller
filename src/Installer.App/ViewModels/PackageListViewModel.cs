@@ -134,6 +134,7 @@ public partial class PackageListViewModel : ObservableObject
         OnPropertyChanged(nameof(Greeting));
         OnPropertyChanged(nameof(HasUpdates));
         OnPropertyChanged(nameof(UpdateAllLabel));
+        OnPropertyChanged(nameof(DocsWidth));
         UpdateAllCommand.NotifyCanExecuteChanged();
     }
 
@@ -153,6 +154,9 @@ public partial class PackageListViewModel : ObservableObject
     // ---------- "Cập nhật tất cả": every allowed package that has a newer version in the vault ----------
     private IEnumerable<PackageRowViewModel> Updatable => Rows.Where(r => r.Allowed && r.Status == VersionStatus.Older);
     public bool HasUpdates => Updatable.Any();
+
+    /// <summary>The "Tài liệu" column only takes room when some package has a guide.</summary>
+    public System.Windows.GridLength DocsWidth => new(Rows.Any(r => r.HasDocs) ? 140 : 0);
     public string UpdateAllLabel => $"Cập nhật tất cả ({Updatable.Count()})";
     private bool CanUpdateAll() => HasUpdates && !IsInstalling;
     [RelayCommand(CanExecute = nameof(CanUpdateAll))]
@@ -183,6 +187,12 @@ public partial class PackageListViewModel : ObservableObject
 
     public bool CanOpenAdmin { get; }
     public IRelayCommand OpenAdminCommand { get; }
+
+    /// <summary>"Tổng quan" in the side panel (admins only); the app sets it before the panel shows.</summary>
+    public Action? OpenDashboard { get; set; }
+    public bool CanOpenDashboard => OpenDashboard != null;
+    private IRelayCommand? _openDashboard;
+    public IRelayCommand OpenDashboardCommand => _openDashboard ??= new RelayCommand(() => OpenDashboard?.Invoke());
     /// <summary>"Sửa chữa": any account except a guest.</summary>
     public bool CanOpenRepair { get; }
     public string? AccountText { get; }

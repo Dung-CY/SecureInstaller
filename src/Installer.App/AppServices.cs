@@ -237,11 +237,42 @@ public sealed class AppServices
             session.IsGuest ? null : () => ShowMachines(session, report, false),
             session.IsGuest ? null : () => ShowMachines(session, report, true));
         list.PendingName = _info?.PendingComputerName;
+        if (session.IsAdmin) list.OpenDashboard = () => ShowDashboard(session, list);
         Main.Home = list;                                        // the side panel follows this session's list
         list.ShowInBackground = q => Main.BackgroundQueue = q;   // "Thu nhỏ": the corner card
         list.ShowDialog = Views.DialogWindow.Show;               // "Thêm phần mềm…" while installing
         Main.NavigateTo(list);
+        // an admin opens on "Tổng quan" once per login; every later return lands on the software list
+        if (session.IsAdmin && !ReferenceEquals(_dashboardShownFor, session)) { _dashboardShownFor = session; ShowDashboard(session, list); }
         if (!session.IsGuest) _ = CountPendingAsync(session, list);
+    }
+
+    private VaultSession? _dashboardShownFor;
+    /// <summary>Figures of the last loaded machine list (pending sources, scanned machines by status) for "Tổng quan".</summary>
+    private (List<string> Sources, int On, int Incomplete, int Not)? _scanFigures;
+
+    private void Remember(MachinesViewModel vm)
+    {
+        if (!vm.IsLoaded) return;
+        _pendingCount = vm.PendingImport.Count;
+        _scanFigures = (vm.PendingImport.Select(r => r.Source).ToList(), vm.MachineRows.Count(r => r.Status == SystemStatus.OnSystem),
+            vm.MachineRows.Count(r => r.Status == SystemStatus.IncompleteInfo), vm.MachineRows.Count(r => r.Status == SystemStatus.NotOnSystem));
+        if (Main.Current is DashboardViewModel d) d.SetScan(_scanFigures.Value.Sources, _scanFigures.Value.On, _scanFigures.Value.Incomplete, _scanFigures.Value.Not);
+    }
+
+    /// <summary>"Tổng quan" (admins): Dữ liệu tổng, the repair book and the software list are read at once; the scan-book
+    /// figures come from the background count.</summary>
+    private void ShowDashboard(VaultSession session, PackageListViewModel list)
+    {
+        List<SystemMachine> master; try { master = MasterDb.For(session).Read(); } catch (Exception) { master = new(); }
+        List<RepairRecord> repairs; try { repairs = RepairStore.Read(Path.Combine(_root, RepairStore.FileName)); } catch (Exception) { repairs = new(); }
+        var d = new DashboardViewModel(master, repairs, DateTime.Today, list.Rows.Count, list.CountNotInstalled, list.CountOlder)
+        {
+            OpenMachinesCommand = list.OpenMachinesCommand, OpenApprovalCommand = list.OpenApprovalCommand, OpenRepairCommand = list.OpenRepairCommand,
+            OpenInstallCommand = Main.GoHomeCommand, OpenAdminCommand = list.OpenAdminCommand,
+        };
+        if (_scanFigures is { } s) d.SetScan(s.Sources, s.On, s.Incomplete, s.Not);
+        Main.NavigateTo(d);
     }
 
     private int? _pendingCount;
@@ -253,7 +284,7 @@ public sealed class AppServices
         if (_pendingCount is null)
         {
             var vm = NewMachines(session, () => { });
-            try { await vm.LoadCommand.ExecuteAsync(null); _pendingCount = vm.PendingImport.Count; } catch (Exception) { return; }
+            try { await vm.LoadCommand.ExecuteAsync(null); Remember(vm); } catch (Exception) { return; }
         }
         list.PendingBadge = _pendingCount > 0 ? _pendingCount.ToString() : null;
     }
@@ -266,7 +297,7 @@ public sealed class AppServices
     private void ShowMachines(VaultSession session, ScanReport report, bool approval)
     {
         MachinesViewModel? vm = null;
-        vm = NewMachines(session, () => { if (vm!.IsLoaded) _pendingCount = vm.PendingImport.Count; ShowPackages(session, report); }, approval);
+        vm = NewMachines(session, () => { Remember(vm!); ShowPackages(session, report); }, approval);
         Main.NavigateTo(vm);
         _ = vm.LoadCommand.ExecuteAsync(null);   // both screens load at once (the scan book makes it quick)
     }

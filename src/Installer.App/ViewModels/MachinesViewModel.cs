@@ -193,6 +193,9 @@ public sealed partial class MachinesViewModel : ObservableObject
     partial void OnMachineUnitFilterChanged(string value) => FilterMachines();
     public string? ScannedText => IsLoaded ? MachineRows.Count.ToString("N0", Vi) : "—";
     public string? NotOnSystemText => IsLoaded ? MachineRows.Count(r => r.Status == SystemStatus.NotOnSystem).ToString("N0", Vi) : "—";
+    /// <summary>Loaded and nothing to show: one line instead of an empty list.</summary>
+    public bool NoMachinesShown => IsLoaded && VisibleMachines.Count == 0;
+    public bool NoPendingShown => IsLoaded && VisiblePending.Count == 0;
     public string MachineCountText => IsLoaded ? $"Đang thấy {VisibleMachines.Count:N0} / {MachineRows.Count:N0} máy" : "";
     static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
 
@@ -212,7 +215,7 @@ public sealed partial class MachinesViewModel : ObservableObject
             && (MachineUnitFilter == AllUnitsText || string.Equals(r.Unit, MachineUnitFilter, StringComparison.OrdinalIgnoreCase))
             && (q.Length == 0 || Has(r.Hostname, q) || Has(r.Unit, q) || Has(r.Maker, q) || IdHas(r.ScannedIds, q))).ToList();
         var n = 0; foreach (var i in VisibleMachines) i.Stt = ++n;
-        OnPropertyChanged(nameof(VisibleMachines)); OnPropertyChanged(nameof(MachineCountText));
+        OnPropertyChanged(nameof(VisibleMachines)); OnPropertyChanged(nameof(MachineCountText)); OnPropertyChanged(nameof(NoMachinesShown));
         MachineTicked();
     }
 
@@ -398,7 +401,7 @@ public sealed partial class MachinesViewModel : ObservableObject
             && (state == PendingStates[0] || r.State.StartsWith(state, StringComparison.Ordinal))
             && (PendingUnitFilter == AllUnitsText || string.Equals(Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit), PendingUnitFilter, StringComparison.OrdinalIgnoreCase))
             && (q.Length == 0 || Has(r.Hostname, q) || Has(r.Unit, q) || Has(r.Maker, q) || Has(r.State, q) || IdHas(r.Ids, q))).ToList();
-        OnPropertyChanged(nameof(VisiblePending));
+        OnPropertyChanged(nameof(VisiblePending)); OnPropertyChanged(nameof(NoPendingShown));
         RefreshPending();
     }
 

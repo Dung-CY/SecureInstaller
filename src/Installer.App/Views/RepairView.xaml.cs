@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -11,6 +11,24 @@ public partial class RepairView : UserControl
     public RepairView() => InitializeComponent();
 
     private RepairViewModel? Vm => DataContext as RepairViewModel;
+
+    /// <summary>"Tiếp nhận máy" (or a click on the folded bar): open the card and start at Đơn vị.</summary>
+    private void OpenIntake_Click(object sender, RoutedEventArgs e)
+    {
+        Vm?.OpenIntakeCommand.Execute(null);
+        Dispatcher.BeginInvoke(() => UnitBox.Focus(), System.Windows.Threading.DispatcherPriority.Input);
+    }
+
+    private void IntakeHeader_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (Vm is { IsIntakeOpen: false }) OpenIntake_Click(sender, e);
+    }
+
+    /// <summary>Leaving the card while it is still empty folds it back to its bar.</summary>
+    private void IntakeCard_FocusWithinChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is false) Vm?.FoldIntakeIfEmpty();
+    }
 
     /// <summary>↑ ↓ move through the drop-down, Enter takes the machine (or searches), Esc closes the list.</summary>
     private void SearchBox_PreviewKeyDown(object sender, KeyEventArgs e)

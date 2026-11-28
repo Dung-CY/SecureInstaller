@@ -94,6 +94,10 @@ public partial class ScanReportViewModel : ObservableObject
     public ObservableCollection<NetworkRow> NetworkRows { get; } = new();
     public ObservableCollection<UsbRow> UsbRows { get; } = new();
     [ObservableProperty] private bool _noUsbHistory = true;
+    /// <summary>Tabs that found nothing: their names recede and they show one line instead of an empty table.</summary>
+    [ObservableProperty] private bool _noNetwork = true;
+    [ObservableProperty] private bool _noKeywords = true;
+    [ObservableProperty] private bool _noDevices = true;
     public ObservableCollection<string> KeywordFiles { get; } = new();
     public ObservableCollection<OverviewItem> Overview { get; } = new();
     public ObservableCollection<PeripheralGroup> PeripheralGroups { get; } = new();
@@ -189,6 +193,7 @@ public partial class ScanReportViewModel : ObservableObject
                      .OrderByDescending(u => u.LastConnected ?? u.FirstConnected ?? DateTime.MinValue))
             UsbRows.Add(new(UsbRows.Count + 1, u.FriendlyName ?? "—", u.Serial ?? "—", DisplayText.Of(u.FirstConnected), DisplayText.Of(u.LastConnected)));
         NoUsbHistory = UsbRows.Count == 0;
+        NoNetwork = NetworkRows.Count == 0;
         var internet = r.Network?.InternetNow ?? false;
         InternetConclusion = ConclusionOf(r.Internet);
 
@@ -206,11 +211,13 @@ public partial class ScanReportViewModel : ObservableObject
         if (r.Keywords?.TimedOut == true) warn.Add("Đã hết thời gian quét, kết quả có thể chưa đầy đủ");
         if (r.Keywords?.Truncated == true) warn.Add("Chỉ hiển thị 1000 file đầu tiên");
         KeywordWarning = warn.Count == 0 ? null : string.Join(Environment.NewLine, warn);
+        NoKeywords = KeywordFiles.Count == 0;
 
         PeripheralGroups.Clear();
         foreach (var g in peripherals.GroupBy(PeripheralCategorizer.Categorize).OrderBy(g => g.Key))
             PeripheralGroups.Add(new PeripheralGroup(g.Key, g.ToList()));
         ApplyDeviceSearch();
+        NoDevices = PeripheralGroups.Count == 0;
 
         Overview.Clear();
         Overview.Add(new("Windows", DisplayText.Of(winVerdict), IsLicenseWarning(winVerdict), Brief(r.Windows), "", winVerdict == LicenseVerdict.Genuine));

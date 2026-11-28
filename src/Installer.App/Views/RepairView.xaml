@@ -105,14 +105,21 @@
                 </StackPanel>
 
                 <!-- ===== Intake on top: the phiếu on the left, its machines on the right; Lưu at the top right ===== -->
-                <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,0,0,14" Panel.ZIndex="10">
+                <Border x:Name="IntakeCard" Grid.Row="2" Style="{StaticResource Card}" Margin="0,0,0,14" Panel.ZIndex="10"
+                        IsKeyboardFocusWithinChanged="IntakeCard_FocusWithinChanged">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
-                        <DockPanel Margin="0,0,0,2">
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <DockPanel Margin="0,0,0,2" Background="Transparent" MouseLeftButtonUp="IntakeHeader_Click">
+                            <!-- folded: one bar with its way in -->
+                            <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Padding="16,9" VerticalAlignment="Center" Click="OpenIntake_Click"
+                                    ctl:Reveal.IsOpen="{Binding IsIntakeOpen, Converter={StaticResource Not}}" AutomationProperties.Name="Tiếp nhận máy sửa">
+                                <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBlock Text="Tiếp nhận máy"/></StackPanel>
+                            </Button>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" ctl:Reveal.IsOpen="{Binding IsIntakeOpen}">
                                 <Button Content="Hủy sửa" Command="{Binding CancelEditCommand}" Style="{StaticResource SecondaryButton}" Padding="14,9"
                                         Margin="0,0,8,0" Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}"/>
                                 <Button Command="{Binding SaveIntakeCommand}" Padding="18,9">
@@ -120,10 +127,14 @@
                                         <TextBlock Text="{Binding SaveLabel}"/></StackPanel>
                                 </Button>
                             </StackPanel>
-                            <ctl:Heading Style="{StaticResource SectionBand}" Text="{Binding FormTitle}" Glyph="&#xE8A5;"/>
+                            <StackPanel Orientation="Horizontal">
+                                <ctl:Heading Style="{StaticResource SectionBand}" Text="{Binding FormTitle}" Glyph="&#xE8A5;"/>
+                                <TextBlock Text="Chưa có phiếu đang nhập — bấm để tiếp nhận máy sửa" Style="{StaticResource Muted}" FontSize="13"
+                                           VerticalAlignment="Center" Margin="16,0,0,0" ctl:Reveal.IsOpen="{Binding IsIntakeOpen, Converter={StaticResource Not}}"/>
+                            </StackPanel>
                         </DockPanel>
 
-                        <Grid Grid.Row="1">
+                        <Grid Grid.Row="1" ctl:Reveal.IsOpen="{Binding IsIntakeOpen}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="1.25*"/>
                                 <ColumnDefinition Width="24"/>

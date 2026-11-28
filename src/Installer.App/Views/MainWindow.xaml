@@ -31,6 +31,9 @@
         <DataTemplate DataType="{x:Type vm:PackageEditorViewModel}">
             <v:PackageEditorView/>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:DashboardViewModel}">
+            <v:DashboardView/>
+        </DataTemplate>
         <DataTemplate DataType="{x:Type vm:RepairViewModel}">
             <v:RepairView/>
         </DataTemplate>
@@ -90,8 +93,11 @@
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-            <v:SidePanel Margin="18,18,0,18" Visibility="{Binding ShowShell, Converter={StaticResource BoolToVisibility}}"/>
+            <!-- the rail's slot; the panel spans both columns so opening it covers the page instead of pushing it -->
+            <Border Width="94" Visibility="{Binding ShowShell, Converter={StaticResource BoolToVisibility}}"/>
             <ContentControl Grid.Column="1" Content="{Binding Current}" Focusable="False"/>
+            <v:SidePanel x:Name="Side" Grid.ColumnSpan="2" Margin="18,18,0,18" HorizontalAlignment="Left" Panel.ZIndex="50"
+                         Visibility="{Binding ShowShell, Converter={StaticResource BoolToVisibility}}"/>
         </Grid>
     </DockPanel>
     <!-- A minimised install queue: keeps running behind this card while the user works on other screens.

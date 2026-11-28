@@ -135,7 +135,7 @@
             </TabItem>
 
             <!-- Thiết bị ngoại vi: grouped, collapsed by default, searchable -->
-            <TabItem Header="Thiết bị ngoại vi" Style="{StaticResource ReportTab}">
+            <TabItem Header="Thiết bị ngoại vi" Style="{StaticResource ReportTab}" Tag="{Binding NoDevices}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -201,7 +201,7 @@
             </TabItem>
 
             <!-- Lịch sử USB -->
-            <TabItem Header="Lịch sử USB" Style="{StaticResource ReportTab}">
+            <TabItem Header="Lịch sử USB" Style="{StaticResource ReportTab}" Tag="{Binding NoUsbHistory}">
                 <!-- USB storage history: devices Windows still remembers -->
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
@@ -231,14 +231,16 @@
             </TabItem>
 
             <!-- Mạng -->
-            <TabItem Header="Mạng" Style="{StaticResource ReportTab}">
+            <TabItem Header="Mạng" Style="{StaticResource ReportTab}" Tag="{Binding NoNetwork}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
                     <TextBlock Grid.Row="0" Text="{Binding InternetConclusion}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                    <DataGrid Grid.Row="1" ItemsSource="{Binding NetworkRows}"
+                    <TextBlock Grid.Row="1" Text="Không có mạng nào được ghi nhận trên máy này." Style="{StaticResource Muted}" FontSize="14"
+                               ctl:Reveal.IsOpen="{Binding NoNetwork}"/>
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding NetworkRows}" ctl:Reveal.IsOpen="{Binding NoNetwork, Converter={StaticResource Not}}"
                               EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="50"/>
@@ -300,7 +302,7 @@
             </TabItem>
 
             <!-- File từ khóa -->
-            <TabItem Header="Tìm từ khóa" Style="{StaticResource ReportTab}">
+            <TabItem Header="Tìm từ khóa" Style="{StaticResource ReportTab}" Tag="{Binding NoKeywords}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
