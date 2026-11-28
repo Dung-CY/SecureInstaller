@@ -279,8 +279,7 @@
                     </TextBlock.Style>
                 </TextBlock>
 
-                <ListBox Grid.Row="1" ItemsSource="{Binding VisibleRows}" ItemContainerStyle="{StaticResource SoftRow}"
-                         BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                <ListBox Grid.Row="1" ItemsSource="{Binding VisibleRows}" ItemContainerStyle="{StaticResource SoftRow}" Style="{StaticResource SoftList}"
                          VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
                          KeyboardNavigation.TabNavigation="Continue" AutomationProperties.Name="Danh sách phần mềm">
                     <ListBox.ItemTemplate>

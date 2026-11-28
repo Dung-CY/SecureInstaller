@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -195,7 +195,7 @@ public static class PackageBuilder
         return !File.Exists(hidden) && File.Exists(legacy) ? legacy : hidden;
     }
 
-    const int MaxIconBytes = 24 * 1024;
+    internal const int MaxIconBytes = 24 * 1024;
 
     static string? ResolveIcon(string sourceFolder, PackageEntry entry, Func<string, byte[]?>? iconFromExe)
     {
@@ -208,7 +208,8 @@ public static class PackageBuilder
                 throw new InvalidDataException("icon.png phải là ảnh PNG ≤ 24 KB");
             return Convert.ToBase64String(bytes);
         }
-        if (entry.InstallerType == InstallerType.Exe && iconFromExe is not null)
+        // .exe, .msi (its product icon) and .zip (its main program) all carry an icon; the delegate knows how to read each.
+        if (entry.InstallerType is InstallerType.Exe or InstallerType.Msi or InstallerType.Zip && iconFromExe is not null)
         {
             byte[]? png = null;
             try { png = iconFromExe(Path.Combine(sourceFolder, "installer", entry.InstallerFile)); } catch { }

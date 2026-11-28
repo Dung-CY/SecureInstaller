@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 
@@ -29,6 +29,103 @@ public static class IconExtractor
     [DllImport("gdi32.dll", ExactSpelling = true)] static extern int GetObjectW(IntPtr h, int cb, out BITMAP bmp);
     [DllImport("gdi32.dll", ExactSpelling = true)]
     static extern int GetDIBits(IntPtr hdc, IntPtr hbm, uint start, uint lines, byte[]? bits, ref BITMAPINFOHEADER bmi, uint usage);
+
+    [DllImport("msi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)] static extern uint MsiOpenDatabaseW(string path, IntPtr persist, out IntPtr db);
+    [DllImport("msi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)] static extern uint MsiDatabaseOpenViewW(IntPtr db, string query, out IntPtr view);
+    [DllImport("msi.dll", ExactSpelling = true)] static extern uint MsiViewExecute(IntPtr view, IntPtr record);
+    [DllImport("msi.dll", ExactSpelling = true)] static extern uint MsiViewFetch(IntPtr view, out IntPtr record);
+    [DllImport("msi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)] static extern uint MsiRecordGetStringW(IntPtr record, uint field, char[]? buf, ref uint len);
+    [DllImport("msi.dll", ExactSpelling = true)] static extern uint MsiRecordReadStream(IntPtr record, uint field, byte[]? buf, ref uint len);
+    [DllImport("msi.dll", ExactSpelling = true)] static extern uint MsiCloseHandle(IntPtr h);
+
+    /// <summary>
+    /// The icon of an installer, whatever its kind: an .exe's own icon; an .msi's product icon (its Icon table, the row named
+    /// by ARPPRODUCTICON first); for a .zip the icon of its largest .exe. Null when there is none. Never throws, never runs the file.
+    /// </summary>
+    public static byte[]? FromInstaller(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return null;
+            return Path.GetExtension(path).ToLowerInvariant() switch
+            {
+                ".msi" => FromMsi(path),
+                ".zip" => FromZip(path),
+                _ => ExtractPng(path),
+            };
+        }
+        catch { return null; }
+    }
+
+    static byte[]? FromZip(string path)
+    {
+        using var za = ZipFile.OpenRead(path);
+        var exe = za.Entries.Where(e => e.FullName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)).OrderByDescending(e => e.Length).FirstOrDefault();
+        return exe is null ? null : FromBytes(exe, ".exe");
+    }
+
+    static byte[]? FromBytes(ZipArchiveEntry entry, string ext)
+    {
+        var tmp = Path.Combine(Path.GetTempPath(), "SI_ico_" + Guid.NewGuid().ToString("N") + ext);
+        try { entry.ExtractToFile(tmp); return ExtractPng(tmp); }
+        finally { try { File.Delete(tmp); } catch { } }
+    }
+
+    static byte[]? FromMsi(string path)
+    {
+        var db = IntPtr.Zero;
+        try
+        {
+            if (MsiOpenDatabaseW(path, IntPtr.Zero, out db) != 0) return null;          // 0 = MSIDBOPEN_READONLY
+            var wanted = Query(db, "SELECT `Value` FROM `Property` WHERE `Property` = 'ARPPRODUCTICON'", r => Str(r, 1)).FirstOrDefault();
+            var icons = Query(db, "SELECT `Name`, `Data` FROM `Icon`", r => (Name: Str(r, 1), Data: Stream(r, 2)));
+            var pick = icons.FirstOrDefault(i => wanted != null && string.Equals(i.Name, wanted, StringComparison.OrdinalIgnoreCase));
+            if (pick.Data is null) pick = icons.FirstOrDefault(i => i.Data is { Length: > 0 });
+            if (pick.Data is not { Length: > 0 } data) return null;
+            // An Icon row holds an .ico or an .exe/.dll carrying the icon; the shell reads either from a file.
+            var tmp = Path.Combine(Path.GetTempPath(), "SI_ico_" + Guid.NewGuid().ToString("N") + (data[0] == 'M' && data[1] == 'Z' ? ".exe" : ".ico"));
+            try { File.WriteAllBytes(tmp, data); return ExtractPng(tmp); }
+            finally { try { File.Delete(tmp); } catch { } }
+        }
+        finally { if (db != IntPtr.Zero) MsiCloseHandle(db); }
+    }
+
+    static List<T> Query<T>(IntPtr db, string sql, Func<IntPtr, T> read)
+    {
+        var list = new List<T>();
+        if (MsiDatabaseOpenViewW(db, sql, out var view) != 0) return list;              // e.g. no Icon table
+        try
+        {
+            if (MsiViewExecute(view, IntPtr.Zero) != 0) return list;
+            while (MsiViewFetch(view, out var rec) == 0)
+                try { list.Add(read(rec)); } finally { MsiCloseHandle(rec); }
+        }
+        finally { MsiCloseHandle(view); }
+        return list;
+    }
+
+    static string? Str(IntPtr rec, uint field)
+    {
+        uint len = 0;
+        MsiRecordGetStringW(rec, field, Array.Empty<char>(), ref len);
+        var buf = new char[++len];
+        return MsiRecordGetStringW(rec, field, buf, ref len) == 0 ? new string(buf, 0, (int)len) : null;
+    }
+
+    static byte[]? Stream(IntPtr rec, uint field)
+    {
+        using var ms = new MemoryStream();
+        var buf = new byte[64 * 1024];
+        while (true)
+        {
+            uint len = (uint)buf.Length;
+            if (MsiRecordReadStream(rec, field, buf, ref len) != 0) return null;
+            if (len == 0) break;
+            ms.Write(buf, 0, (int)len);
+            if (ms.Length > 4 * 1024 * 1024) return null;                               // an icon is never this big
+        }
+        return ms.ToArray();
+    }
 
     public static byte[]? ExtractPng(string filePath, int index = 0, int size = 48)
     {

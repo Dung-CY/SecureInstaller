@@ -319,6 +319,16 @@ public partial class AdminViewModel : ObservableObject
         RefreshPackages();
     }
 
+    /// <summary>"Lấy biểu tượng còn thiếu": reads the icon of every stored package that has none (older .msi / .zip packages).</summary>
+    [RelayCommand(CanExecute = nameof(CanMutate))]
+    private async Task FillIcons()
+    {
+        var n = 0;
+        if (await Run(() => n = Admin.FillMissingIcons(_workspaceFactory)))
+            Status = n > 0 ? $"Đã lấy biểu tượng cho {n} phần mềm" : "Không có phần mềm nào lấy thêm được biểu tượng";
+        RefreshPackages();
+    }
+
     /// <summary>The "Hiện" box: saves at once; the row is rebuilt from the catalog so a failed save shows the old state.</summary>
     [RelayCommand(CanExecute = nameof(CanMutate))]
     private async Task ToggleVisible(AdminPackageRow? row)

@@ -155,6 +155,8 @@
                                   Margin="0,0,16,0"/>
                         <Button Content="Xóa phần mềm" Command="{Binding RemovePackageCommand}" Style="{StaticResource DangerOutline}"
                                 Padding="14,7" Margin="0,0,16,0"/>
+                        <Button Content="Lấy biểu tượng còn thiếu" Command="{Binding FillIconsCommand}" Style="{StaticResource SecondaryButton}"
+                                Padding="14,7" Margin="0,0,8,0" ToolTip="Đọc biểu tượng từ bộ cài của các phần mềm chưa có biểu tượng (gói .msi, .zip thêm trước đây)"/>
                         <Button Content="{Binding HideTickedLabel}" Command="{Binding HideTickedCommand}" Style="{StaticResource SecondaryButton}"
                                 Padding="14,7" Margin="0,0,8,0" ToolTip="Ẩn các gói đã tích khỏi danh sách cài của người dùng (vẫn giữ trong kho)"/>
                         <Button Content="{Binding ShowTickedLabel}" Command="{Binding ShowTickedCommand}" Style="{StaticResource SecondaryButton}"
