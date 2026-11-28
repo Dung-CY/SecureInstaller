@@ -37,6 +37,11 @@ public static class IconExtractor
     [DllImport("msi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)] static extern uint MsiRecordGetStringW(IntPtr record, uint field, char[]? buf, ref uint len);
     [DllImport("msi.dll", ExactSpelling = true)] static extern uint MsiRecordReadStream(IntPtr record, uint field, byte[]? buf, ref uint len);
     [DllImport("msi.dll", ExactSpelling = true)] static extern uint MsiCloseHandle(IntPtr h);
+    [DllImport("msi.dll", ExactSpelling = true)] static extern int MsiRecordGetInteger(IntPtr record, uint field);
+
+    delegate uint CabCallback(IntPtr context, uint notification, IntPtr param1, IntPtr param2);
+    [DllImport("setupapi.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    static extern bool SetupIterateCabinetW(string cabinetFile, uint reserved, CabCallback handler, IntPtr context);
 
     /// <summary>
     /// The icon of an installer, whatever its kind: an .exe's own icon; an .msi's product icon (its Icon table, the row named
@@ -81,13 +86,100 @@ public static class IconExtractor
             var icons = Query(db, "SELECT `Name`, `Data` FROM `Icon`", r => (Name: Str(r, 1), Data: Stream(r, 2)));
             var pick = icons.FirstOrDefault(i => wanted != null && string.Equals(i.Name, wanted, StringComparison.OrdinalIgnoreCase));
             if (pick.Data is null) pick = icons.FirstOrDefault(i => i.Data is { Length: > 0 });
-            if (pick.Data is not { Length: > 0 } data) return null;
+            if (pick.Data is not { Length: > 0 } data) return FromMsiFiles(db);
             // An Icon row holds an .ico or an .exe/.dll carrying the icon; the shell reads either from a file.
             var tmp = Path.Combine(Path.GetTempPath(), "SI_ico_" + Guid.NewGuid().ToString("N") + (data[0] == 'M' && data[1] == 'Z' ? ".exe" : ".ico"));
             try { File.WriteAllBytes(tmp, data); return ExtractPng(tmp); }
             finally { try { File.Delete(tmp); } catch { } }
         }
         finally { if (db != IntPtr.Zero) MsiCloseHandle(db); }
+    }
+
+    /// <summary>An .msi without an Icon row (7-Zip): the icon of its main program, taken out of the embedded cabinet
+    /// (decompressed only, never run).</summary>
+    static byte[]? FromMsiFiles(IntPtr db)
+    {
+        var files = Query(db, "SELECT `File`, `FileName`, `FileSize` FROM `File`", r => (Key: Str(r, 1) ?? "", Name: Str(r, 2) ?? "", Size: (long)MsiRecordGetInteger(r, 3)));
+        var shortcutKeys = Query(db, "SELECT `Component`.`KeyPath` FROM `Shortcut`, `Component` WHERE `Shortcut`.`Component_` = `Component`.`Component`", r => Str(r, 1) ?? "");
+        if (PickMainExe(shortcutKeys, files) is not { } key) return null;
+        var cabinets = Query(db, "SELECT `Cabinet` FROM `Media`", r => Str(r, 1) ?? "").Where(c => c.StartsWith('#')).Select(c => c[1..]).ToList();
+        var work = Path.Combine(Path.GetTempPath(), "SI_ico_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        try
+        {
+            foreach (var cab in cabinets)
+            {
+                var cabPath = Path.Combine(work, "media.cab");
+                if (!SaveStream(db, cab, cabPath)) continue;
+                var exe = Path.Combine(work, "main.exe");
+                if (ExtractFromCab(cabPath, key, exe)) return ExtractPng(exe);
+            }
+            return null;
+        }
+        finally { try { Directory.Delete(work, true); } catch { } }
+    }
+
+    /// <summary>The program a shortcut opens (its component's key file), else the largest .exe. Null when the package has no .exe.</summary>
+    internal static string? PickMainExe(IEnumerable<string> shortcutKeys, IEnumerable<(string Key, string Name, long Size)> files)
+    {
+        static bool IsExe((string Key, string Name, long Size) f) =>
+            f.Name.Split('|')[^1].EndsWith(".exe", StringComparison.OrdinalIgnoreCase);   // FileName is "SHORT~1.EXE|Long name.exe"
+        var exes = files.Where(IsExe).ToList();
+        var keys = new HashSet<string>(shortcutKeys, StringComparer.OrdinalIgnoreCase);
+        return exes.FirstOrDefault(f => keys.Contains(f.Key)).Key ?? exes.OrderByDescending(f => f.Size).FirstOrDefault().Key;
+    }
+
+    /// <summary>Writes an embedded stream (an .msi's cabinet) to a file in chunks; false when missing or over 1 GB.</summary>
+    static bool SaveStream(IntPtr db, string name, string target)
+    {
+        if (MsiDatabaseOpenViewW(db, "SELECT `Data` FROM `_Streams` WHERE `Name` = '" + name.Replace("'", "''") + "'", out var view) != 0) return false;
+        try
+        {
+            if (MsiViewExecute(view, IntPtr.Zero) != 0 || MsiViewFetch(view, out var rec) != 0) return false;
+            try
+            {
+                using var fs = File.Create(target);
+                var buf = new byte[256 * 1024];
+                while (true)
+                {
+                    uint len = (uint)buf.Length;
+                    if (MsiRecordReadStream(rec, 1, buf, ref len) != 0) return false;
+                    if (len == 0) return fs.Length > 0;
+                    fs.Write(buf, 0, (int)len);
+                    if (fs.Length > 1L << 30) return false;
+                }
+            }
+            finally { MsiCloseHandle(rec); }
+        }
+        finally { MsiCloseHandle(view); }
+    }
+
+    /// <summary>Decompresses the one file named <paramref name="nameInCab"/> (an .msi stores files under their File key).</summary>
+    static bool ExtractFromCab(string cabPath, string nameInCab, string target)
+    {
+        const uint FileInCabinet = 0x11, NeedNewCabinet = 0x12, FileExtracted = 0x13, DoIt = 1, Skip = 2;
+        var found = false;
+        CabCallback handler = (_, note, p1, _) =>
+        {
+            switch (note)
+            {
+                case FileInCabinet:
+                    var name = Marshal.PtrToStringUni(Marshal.ReadIntPtr(p1));
+                    if (found || !string.Equals(name, nameInCab, StringComparison.OrdinalIgnoreCase)) return Skip;
+                    // FILE_IN_CABINET_INFO_W: NameInCabinet (pointer), FileSize, Win32Error (DWORD), DosDate, DosTime, DosAttribs (WORD), FullTargetName[260]
+                    var chars = (target + "\0").ToCharArray();
+                    if (chars.Length > 260) return Skip;
+                    Marshal.Copy(chars, 0, p1 + IntPtr.Size + 14, chars.Length);
+                    found = true;
+                    return DoIt;
+                case NeedNewCabinet: return 2;                                              // ERROR_FILE_NOT_FOUND: no spanning
+                case FileExtracted: return 0;
+                default: return 0;
+            }
+        };
+        var ok = SetupIterateCabinetW(cabPath, 0, handler, IntPtr.Zero);
+        GC.KeepAlive(handler);
+        return ok && found && File.Exists(target);
     }
 
     static List<T> Query<T>(IntPtr db, string sql, Func<IntPtr, T> read)

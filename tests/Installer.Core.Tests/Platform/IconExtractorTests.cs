@@ -204,4 +204,17 @@ public class IconExtractorTests : IDisposable
         VaultStore.Create(root, "admin", "pw-1");
         return new VaultAdmin(VaultStore.Open(root).Unlock("admin", "pw-1", T0), f);
     }
+
+    [Fact]
+    public void An_msi_without_an_icon_row_uses_the_program_its_shortcut_opens_else_the_largest_exe()
+    {
+        var files = new List<(string Key, string Name, long Size)>
+        {
+            ("fm", "7zFM.exe|7zFM.exe", 900_000), ("g", "7zG.exe|7zG.exe", 1_200_000), ("dll", "7z.dll|7z.dll", 1_800_000), ("txt", "README~1.TXT|readme.txt", 10),
+        };
+        Assert.Equal("fm", IconExtractor.PickMainExe(new[] { "FM" }, files));           // the shortcut's key file, case aside
+        Assert.Equal("g", IconExtractor.PickMainExe(new[] { "txt" }, files));           // a shortcut to a non-program: the largest .exe
+        Assert.Equal("g", IconExtractor.PickMainExe(Array.Empty<string>(), files));
+        Assert.Null(IconExtractor.PickMainExe(Array.Empty<string>(), files.Where(f => f.Key is "dll" or "txt")));
+    }
 }
