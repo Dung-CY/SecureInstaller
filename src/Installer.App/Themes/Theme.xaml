@@ -1026,6 +1026,35 @@
         <Setter Property="Padding" Value="0"/>
         <Setter Property="MinWidth" Value="140"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
+        <!-- the calendar button sits inside the rounded box, so a date field is as wide as the fields beside it -->
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="DatePicker">
+                    <Grid x:Name="PART_Root">
+                        <DatePickerTextBox x:Name="PART_TextBox" HorizontalAlignment="Stretch"/>
+                        <Button x:Name="PART_Button" HorizontalAlignment="Right" Width="36" Focusable="False" Cursor="Hand"
+                                ToolTip="Chọn ngày trên lịch" AutomationProperties.Name="Mở lịch">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border Background="Transparent">
+                                        <TextBlock x:Name="G" Text="&#xE787;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="{StaticResource MutedBrush}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="G" Property="Foreground" Value="{StaticResource AccentBrush}"/></Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                        <Popup x:Name="PART_Popup" AllowsTransparency="True" Placement="Bottom" StaysOpen="False"
+                               PlacementTarget="{Binding ElementName=PART_TextBox}"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="PART_Root" Property="Opacity" Value="0.55"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
         <Style.Resources>
             <Style TargetType="DatePickerTextBox">
                 <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
@@ -1039,7 +1068,7 @@
                     <Setter.Value>
                         <ControlTemplate TargetType="DatePickerTextBox">
                             <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                    BorderThickness="1.2" CornerRadius="12" Padding="10,0,8,0">
+                                    BorderThickness="1.2" CornerRadius="12" Padding="10,0,36,0">
                                 <Grid VerticalAlignment="Center">
                                     <TextBlock x:Name="Watermark" Text="Chọn ngày" Foreground="{StaticResource MutedBrush}"
                                                FontSize="14" TextWrapping="NoWrap" IsHitTestVisible="False" Visibility="Collapsed"

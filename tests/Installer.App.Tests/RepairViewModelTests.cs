@@ -214,8 +214,12 @@ public class RepairViewModelTests : IDisposable
         vm.Rows[2].IsChecked = false;
         Assert.Null(vm.AllChecked);                                 // some ticked
 
+        Assert.Equal("Hoàn thành 2 máy", vm.CompleteLabel);
+        vm.OpenCompleteCommand.Execute(null);                       // the small box asking who takes them back and when
+        Assert.True(vm.IsCompleteOpen);
         vm.PickedUpBy = "Lê Thị Hoa (KeToan)";                     // whoever comes to take them back
         vm.CompleteCommand.Execute(null);
+        Assert.False(vm.IsCompleteOpen);
         Assert.Equal("Đã trả 2 máy", vm.Status);
         Assert.Equal(2, RepairStore.Read(Repairs).Count(r => r.PickedUpBy == "Lê Thị Hoa (KeToan)"));
         Assert.Equal("", vm.PickedUpBy);

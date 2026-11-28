@@ -438,7 +438,7 @@ public partial class RepairViewModel : ObservableObject
 
     public string SelectedRowText => Targets switch
     {
-        { Count: 0 } => "Tích chọn máy (hoặc chọn một dòng) để hoàn thành, sửa hoặc xóa",
+        { Count: 0 } => "Tích chọn máy để hoàn thành, sửa hoặc xóa",
         [var one] => $"Đang chọn: {Or(one.Record.Hostname, one.Unit)}",
         var t => $"Đang chọn {t.Count} máy",
     };
@@ -460,8 +460,8 @@ public partial class RepairViewModel : ObservableObject
     private void RaiseTargets()
     {
         if (_bulk) return;
-        OnPropertyChanged(nameof(SelectedRowText)); OnPropertyChanged(nameof(AllChecked));
-        CompleteCommand.NotifyCanExecuteChanged(); EditRowCommand.NotifyCanExecuteChanged(); DeleteRowCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(SelectedRowText)); OnPropertyChanged(nameof(AllChecked)); OnPropertyChanged(nameof(CompleteLabel));
+        CompleteCommand.NotifyCanExecuteChanged(); OpenCompleteCommand.NotifyCanExecuteChanged(); EditRowCommand.NotifyCanExecuteChanged(); DeleteRowCommand.NotifyCanExecuteChanged();
     }
 
     private RepairRow Row(RepairRecord r, int index)
@@ -502,6 +502,16 @@ public partial class RepairViewModel : ObservableObject
     }
 
     private bool CanComplete() => Targets.Any(r => !r.Record.Done);
+
+    public string CompleteLabel => Targets.Count(r => !r.Record.Done) is var n and > 1 ? $"Hoàn thành {n} máy" : "Hoàn thành";
+
+    /// <summary>The small box over the overview asking who takes the machines back and on which day.</summary>
+    [ObservableProperty] private bool _isCompleteOpen;
+
+    [RelayCommand(CanExecute = nameof(CanComplete))]
+    private void OpenComplete() { Error = null; ReturnDate ??= Today; IsCompleteOpen = true; }
+
+    [RelayCommand] private void CancelComplete() => IsCompleteOpen = false;
     private bool OneRow() => Targets.Count == 1;
     private bool HasRow() => Targets.Count > 0;
 
@@ -523,7 +533,7 @@ public partial class RepairViewModel : ObservableObject
         try { foreach (var r in rows) RepairStore.Upsert(_repairPath, r.Record with { Returned = back.Date, PickedUpBy = Opt(PickedUpBy) }); }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); Reload(); return; }
         Status = rows.Count == 1 ? $"Đã trả máy {Or(rows[0].Record.Hostname, rows[0].Unit)}" : $"Đã trả {rows.Count} máy";
-        ReturnDate = Today; PickedUpBy = "";
+        ReturnDate = Today; PickedUpBy = ""; IsCompleteOpen = false;
         Reload();
     }
 
