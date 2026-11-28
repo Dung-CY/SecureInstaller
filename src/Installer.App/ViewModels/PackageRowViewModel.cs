@@ -31,6 +31,12 @@ public partial class PackageRowViewModel : ObservableObject
     public string PackageVersion => Package.Version;
     public IReadOnlyList<string> Docs => Package.Docs ?? new();
     public bool HasDocs => Docs.Count > 0;
+    /// <summary>"112 MB" (the encrypted package, close to the installer's size); empty when unknown.</summary>
+    public string SizeText => Package.BlobSize > 0 ? Size(Package.BlobSize) : "";
+    internal static string Size(long bytes) => bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.#} GB"
+        : bytes >= 1L << 20 ? $"{Math.Max(1, (int)Math.Round(bytes / (double)(1L << 20)))} MB" : $"{Math.Max(1, (int)Math.Round(bytes / 1024.0))} KB";
+    /// <summary>"Cập nhật" for an older version on the machine, else "Cài".</summary>
+    public string InstallText => Status == VersionStatus.Older ? "Cập nhật" : "Cài";
 
     /// <summary>The package's own icon (PNG bytes); null when missing or not valid base64 (the view shows the default icon).</summary>
     public byte[]? Icon { get; }
@@ -39,7 +45,7 @@ public partial class PackageRowViewModel : ObservableObject
     /// <summary>Row number on the main list after the filters.</summary>
     [ObservableProperty] private int _stt;
     [ObservableProperty] private string _statusText = "";
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(NeedsInstall)), NotifyCanExecuteChangedFor(nameof(InstallCommand))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(NeedsInstall), nameof(InstallText)), NotifyCanExecuteChangedFor(nameof(InstallCommand))]
     private VersionStatus _status;
 
     /// <summary>False once the machine has this version or a newer one: the install button stays visible but greyed out.</summary>

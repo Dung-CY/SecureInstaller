@@ -45,6 +45,7 @@ public partial class PackageListViewModel : ObservableObject
         OpenAdminCommand = new RelayCommand(() => openAdmin?.Invoke(), () => !IsInstalling);   // never edit packages mid-install
         CanOpenRepair = openRepair != null;
         AccountText = username is null ? null : "Tài khoản: " + username;
+        Username = username;
         CanChangePassword = changePassword != null;
         ChangePasswordCommand = new RelayCommand(() => changePassword?.Invoke());
         OpenRepairCommand = new RelayCommand(() => openRepair?.Invoke());
@@ -130,6 +131,38 @@ public partial class PackageListViewModel : ObservableObject
         OnPropertyChanged(nameof(CountOlder));
         OnPropertyChanged(nameof(CountInstalled));
         OnPropertyChanged(nameof(AllInstallableSelected));
+        OnPropertyChanged(nameof(Greeting));
+    }
+
+    // ---------- Side panel and header ----------
+    public string? Username { get; }
+    public string AccountName => Username ?? "Khách";
+    public string AccountInitial => AccountName[..1].ToUpperInvariant();
+    public string RoleText => Username is null ? "Chế độ khách" : CanOpenAdmin ? "Quản trị" : "Tài khoản thường";
+    public string HostName => _scan.Hardware.Hostname;
+    /// <summary>The name after a rename that waits for a restart, shown under the host name; set by the app.</summary>
+    public string? PendingName { get; set; }
+    public string UnitText => _scan.Unit is { Length: > 0 } u ? u : "Chưa chọn đơn vị";
+    public string MachineDetail => MachineSystemCompare.Maker(_scan.Hardware.Manufacturer, _scan.Hardware.Model) is { } m ? $"{UnitText}, {m}" : UnitText;
+    public string Greeting => (Username is null ? "Xin chào" : $"Chào {Username}") + (CountNotInstalled + CountOlder > 0
+        ? $", máy này còn thiếu {CountNotInstalled} phần mềm" + (CountOlder > 0 ? $" và {CountOlder} cần cập nhật" : "")
+        : ", máy này đã có đủ phần mềm");
+    /// <summary>Tab "Bộ cài đặt" (else "Tất cả phần mềm").</summary>
+    [ObservableProperty] private bool _showBundles;
+    [RelayCommand] private void ShowAllTab() => ShowBundles = false;
+    [RelayCommand] private void ShowBundlesTab() => ShowBundles = true;
+
+    /// <summary>"Đã chọn: A, B, C và 2 phần mềm khác, khoảng 222 MB" beside the install button.</summary>
+    public string SelectedSummary
+    {
+        get
+        {
+            var sel = Rows.Where(r => r.IsSelected).ToList();
+            if (sel.Count == 0) return "Tích chọn phần mềm cần cài";
+            var names = string.Join(", ", sel.Take(3).Select(r => r.Name)) + (sel.Count > 3 ? $" và {sel.Count - 3} phần mềm khác" : "");
+            var bytes = sel.Sum(r => r.Package.BlobSize);
+            return bytes > 0 ? $"{names}, khoảng {PackageRowViewModel.Size(bytes)}" : names;
+        }
     }
 
     /// <summary>"Đơn vị: … · Máy: … · Quét lúc …" under the title.</summary>
@@ -162,7 +195,7 @@ public partial class PackageListViewModel : ObservableObject
      NotifyCanExecuteChangedFor(nameof(InstallSelectedCommand))]
     private int _selectedCount;
 
-    public string InstallSelectedLabel => $"Cài các mục đã chọn ({SelectedCount})";
+    public string InstallSelectedLabel => SelectedCount > 0 ? $"Cài {SelectedCount} phần mềm đã chọn" : "Cài phần mềm đã chọn";
     public string SelectedCountText => $"Đã chọn {SelectedCount} phần mềm";
     /// <summary>The bottom action bar is shown only while at least one row is ticked.</summary>
     public bool HasSelection => SelectedCount > 0;
@@ -197,6 +230,7 @@ public partial class PackageListViewModel : ObservableObject
         if (!_applyingBundle) _bundleOrder = null;
         SelectedCount = Rows.Count(r => r.IsSelected);
         OnPropertyChanged(nameof(AllInstallableSelected));
+        OnPropertyChanged(nameof(SelectedSummary));
     }
 
     // ---------- Bundles ----------
@@ -374,7 +408,8 @@ public partial class PackageListViewModel : ObservableObject
         _navigate(vm);
     }
 
-    private bool CanViewScan() => !IsInstalling;
+    // The scan report is read-only, so it stays open to the user while a queue runs behind the corner card.
+    private bool CanViewScan() => true;
 
     /// <summary>Re-opens this session's scan read-only; Back returns to this same instance, so ticks are kept.</summary>
     [RelayCommand(CanExecute = nameof(CanViewScan))]

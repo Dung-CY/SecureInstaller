@@ -3,9 +3,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:Installer.App.ViewModels"
         xmlns:v="clr-namespace:Installer.App.Views"
-        Title="SecureInstaller" Width="960" Height="680" MinWidth="720" MinHeight="520"
+        Title="SecureInstaller" Width="1280" Height="800" MinWidth="960" MinHeight="600" Icon="pack://application:,,,/SecureInstaller;component/AppIcon.ico"
         WindowStartupLocation="CenterScreen" Background="{StaticResource WindowBrush}"
-        FontFamily="Segoe UI">
+        FontFamily="{StaticResource UiFont}">
     <Window.Resources>
         <DataTemplate DataType="{x:Type vm:LoginViewModel}">
             <v:LoginView/>
@@ -73,7 +73,8 @@
                 <Style TargetType="Border">
                     <Setter Property="Visibility" Value="Visible"/>
                     <Style.Triggers>
-                        <DataTrigger Binding="{Binding VaultInfo}" Value="{x:Null}">
+                        <!-- Only a read-only vault needs this bar; the vault line itself sits at the bottom of the side panel -->
+                        <DataTrigger Binding="{Binding ReadOnlyNotice}" Value="{x:Null}">
                             <Setter Property="Visibility" Value="Collapsed"/>
                         </DataTrigger>
                     </Style.Triggers>
@@ -84,7 +85,14 @@
                 <TextBlock Text="{Binding VaultInfo}" Style="{StaticResource Muted}"/>
             </DockPanel>
         </Border>
-        <ContentControl Content="{Binding Current}"/>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <v:SidePanel Margin="18,18,0,18" Visibility="{Binding ShowShell, Converter={StaticResource BoolToVisibility}}"/>
+            <ContentControl Grid.Column="1" Content="{Binding Current}" Focusable="False"/>
+        </Grid>
     </DockPanel>
     <!-- A minimised install queue: keeps running behind this card while the user works on other screens -->
     <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,18,18" Width="340" Padding="14,12"

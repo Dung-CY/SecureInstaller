@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using Installer.App.ViewModels;
 using Installer.Core.Install;
 using Installer.Core.Licensing;
@@ -113,13 +113,21 @@ public class PackageListViewModelTests
         Assert.False(foo.IsSelected);
         Assert.Equal(0, h.Vm.SelectedCount);
         Assert.False(h.Vm.InstallSelectedCommand.CanExecute(null));
-        Assert.Equal("Cài các mục đã chọn (0)", h.Vm.InstallSelectedLabel);
+        Assert.Equal(("Cài phần mềm đã chọn", "Tích chọn phần mềm cần cài"), (h.Vm.InstallSelectedLabel, h.Vm.SelectedSummary));
 
         bar.IsSelected = true;
         Assert.Equal(1, h.Vm.SelectedCount);
-        Assert.Equal("Cài các mục đã chọn (1)", h.Vm.InstallSelectedLabel);
+        Assert.Equal("Cài 1 phần mềm đã chọn", h.Vm.InstallSelectedLabel);
+        Assert.Equal("Bar", h.Vm.SelectedSummary);                 // names of the ticked rows (no size known here)
         Assert.True(h.Vm.InstallSelectedCommand.CanExecute(null));
     }
+
+    [Theory]
+    [InlineData(117_440_512L, "112 MB")]
+    [InlineData(1536L, "2 KB")]
+    [InlineData(1_610_612_736L, "1.5 GB")]
+    public void Package_sizes_read_like_people_say_them(long bytes, string text) =>
+        Assert.Equal(text, PackageRowViewModel.Size(bytes).Replace(',', '.'));
 
     [Fact]
     public async Task Install_selected_runs_in_display_order_then_back_refreshes_and_clears()

@@ -103,6 +103,22 @@ public class QueueInstallViewModelTests
     }
 
     [Fact]
+    public async Task Leaving_a_running_queue_from_the_side_panel_keeps_it_behind_the_corner_card()
+    {
+        var gate = new TaskCompletionSource<InstallOutcome>();
+        var vm = Make(new[] { Pkg("A") }, (p, pr, ct) => gate.Task);
+        vm.OnMinimize = () => { };
+        var main = new MainViewModel();
+        main.NavigateTo(vm);
+        Assert.Equal("install", main.ActivePage);
+        var other = new object();
+        main.NavigateTo(other);                                         // e.g. "Danh sách máy" in the side panel
+        Assert.Equal((true, (QueueInstallViewModel?)vm, other), (vm.IsMinimized, main.BackgroundQueue, main.Current!));
+        gate.SetResult(Out(InstallStatus.Success));
+        await vm.Completion;
+    }
+
+    [Fact]
     public async Task Header_progress_and_running_text_track_current_item()
     {
         var gate = new TaskCompletionSource<InstallOutcome>();

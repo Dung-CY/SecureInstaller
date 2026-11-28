@@ -2,20 +2,63 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:ctl="clr-namespace:Installer.App.Controls">
 
-    <!-- Palette: neutral slate + one blue accent; red reserved for crack warnings -->
-    <Color x:Key="AccentColor">#1F5FBF</Color>
-    <SolidColorBrush x:Key="AccentBrush" Color="#1F5FBF"/>
-    <SolidColorBrush x:Key="AccentHoverBrush" Color="#184C99"/>
-    <SolidColorBrush x:Key="WindowBrush" Color="#F4F6F9"/>
-    <SolidColorBrush x:Key="CardBrush" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="BorderBrushSoft" Color="#D9DEE6"/>
-    <SolidColorBrush x:Key="TextBrush" Color="#1B2430"/>
-    <SolidColorBrush x:Key="MutedBrush" Color="#667085"/>
-    <SolidColorBrush x:Key="DangerBrush" Color="#C42B1C"/>
-    <SolidColorBrush x:Key="DangerBgBrush" Color="#FDECEA"/>
-    <SolidColorBrush x:Key="SubtleBrush" Color="#EEF1F5"/>
+    <!-- Palette: Soft UI (approved mockup 37) - blue-grey base, soft surfaces, one blue accent with pastel fills -->
+    <Color x:Key="AccentColor">#3461C9</Color>
+    <Color x:Key="ShadowColor">#5A6E90</Color>
+    <SolidColorBrush x:Key="AccentBrush" Color="#3461C9"/>
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#2A50A8"/>
+    <SolidColorBrush x:Key="WindowBrush" Color="#E8EDF4"/>
+    <SolidColorBrush x:Key="CardBrush" Color="#F5F8FC"/>
+    <SolidColorBrush x:Key="RaisedBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="SideCardBrush" Color="#EAF0FA"/>
+    <SolidColorBrush x:Key="BorderBrushSoft" Color="#DCE3EE"/>
+    <SolidColorBrush x:Key="TextBrush" Color="#1F2A3D"/>
+    <SolidColorBrush x:Key="MutedBrush" Color="#5B6578"/>
+    <SolidColorBrush x:Key="HintBrush" Color="#8A93A3"/>
+    <SolidColorBrush x:Key="DangerBrush" Color="#B42318"/>
+    <SolidColorBrush x:Key="DangerBgBrush" Color="#FDE2E0"/>
+    <SolidColorBrush x:Key="SubtleBrush" Color="#E9EDF3"/>
 
-    <FontFamily x:Key="UiFont">Segoe UI</FontFamily>
+    <FontFamily x:Key="UiFont">pack://application:,,,/SecureInstaller;component/Fonts/#Be Vietnam Pro</FontFamily>
+
+    <!-- The app icon (C2 "Khiên cài") as vector art for in-app use; AppIcon.ico is the same drawing -->
+    <DrawingImage x:Key="AppLogo">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="#3461C9" Geometry="M24,4 H76 A20,20 0 0 1 96,24 V76 A20,20 0 0 1 76,96 H24 A20,20 0 0 1 4,76 V24 A20,20 0 0 1 24,4 Z"/>
+                <GeometryDrawing Brush="#FFFFFF" Geometry="M50,13 L80,23 V47 C80,68 67,81 50,89 C33,81 20,68 20,47 V23 Z"/>
+                <GeometryDrawing Brush="#DCE6FA" Geometry="M50,13 L80,23 V47 C80,68 67,81 50,89 Z"/>
+                <GeometryDrawing Brush="#3461C9" Geometry="M45,28 H55 V48 H64 L50,63 L36,48 H45 Z"/>
+                <GeometryDrawing Geometry="M34,70 H66">
+                    <GeometryDrawing.Pen><Pen Brush="#3461C9" Thickness="6" StartLineCap="Round" EndLineCap="Round"/></GeometryDrawing.Pen>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
+    <!-- A soft raised surface: the shadow is drawn on its own layer so text on top stays sharp. -->
+    <Style x:Key="Raised" TargetType="ContentControl">
+        <Setter Property="Background" Value="{StaticResource CardBrush}"/>
+        <Setter Property="Padding" Value="18"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContentControl">
+                    <Grid>
+                        <Border Background="{TemplateBinding Background}" CornerRadius="18">
+                            <Border.Effect><DropShadowEffect Color="{StaticResource ShadowColor}" BlurRadius="18" ShadowDepth="4" Opacity="0.10" Direction="270"/></Border.Effect>
+                        </Border>
+                        <Border Background="{TemplateBinding Background}" CornerRadius="18" Padding="{TemplateBinding Padding}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
 
     <Style TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
@@ -59,17 +102,18 @@
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="Foreground" Value="White"/>
         <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
-        <Setter Property="Padding" Value="20,9"/>
+        <Setter Property="Padding" Value="20,10"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4"
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="12"
                             Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center">
                             <ContentPresenter.Resources>
                                 <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
                                     <Setter Property="Foreground" Value="White"/>
+                                    <Setter Property="TextWrapping" Value="NoWrap"/>
                                 </Style>
                             </ContentPresenter.Resources>
                         </ContentPresenter>
@@ -91,7 +135,7 @@
         <Setter Property="Background" Value="{StaticResource CardBrush}"/>
         <Setter Property="BorderBrush" Value="{StaticResource BorderBrushSoft}"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="CornerRadius" Value="8"/>
+        <Setter Property="CornerRadius" Value="16"/>
         <Setter Property="Padding" Value="24"/>
     </Style>
 
@@ -385,8 +429,8 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TextBox">
-                    <Border x:Name="Bd" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrushSoft}"
-                            BorderThickness="1" CornerRadius="4" Padding="8,0">
+                    <Border x:Name="Bd" Background="{StaticResource RaisedBrush}" BorderBrush="{StaticResource BorderBrushSoft}"
+                            BorderThickness="1.2" CornerRadius="12" Padding="10,0">
                         <Grid>
                             <TextBlock x:Name="Hint" Text="{TemplateBinding Tag}" Foreground="{StaticResource MutedBrush}"
                                        FontSize="14" Margin="2,0,0,0" IsHitTestVisible="False" Visibility="Collapsed"
@@ -412,11 +456,11 @@
     <!-- ===== Package list & install queue ===== -->
 
     <!-- Status tones: green = done/up to date, amber = needs attention but not an error, red = blocked/failed -->
-    <SolidColorBrush x:Key="SuccessBrush" Color="#1E7A4C"/>
-    <SolidColorBrush x:Key="SuccessBgBrush" Color="#E6F4EC"/>
-    <SolidColorBrush x:Key="WarnBrush" Color="#9A5B00"/>
-    <SolidColorBrush x:Key="WarnBgBrush" Color="#FFF3DD"/>
-    <SolidColorBrush x:Key="AccentSoftBrush" Color="#EAF1FB"/>
+    <SolidColorBrush x:Key="SuccessBrush" Color="#1E7A45"/>
+    <SolidColorBrush x:Key="SuccessBgBrush" Color="#D4F0DF"/>
+    <SolidColorBrush x:Key="WarnBrush" Color="#8A5A00"/>
+    <SolidColorBrush x:Key="WarnBgBrush" Color="#FBE8C4"/>
+    <SolidColorBrush x:Key="AccentSoftBrush" Color="#DCE6FA"/>
     <!-- "Chưa cài": orange, distinct from the amber used for "Máy có bản mới hơn" -->
     <SolidColorBrush x:Key="PendingBrush" Color="#C2410C"/>
     <SolidColorBrush x:Key="PendingBgBrush" Color="#FFEDE3"/>
@@ -467,7 +511,7 @@
         </Style.Triggers>
     </Style>
     <!-- Stronger than AccentSoftBrush so the "Cần cập nhật" pill stays visible on a ticked (tinted) row -->
-    <SolidColorBrush x:Key="AccentPillBrush" Color="#D6E4F8"/>
+    <SolidColorBrush x:Key="AccentPillBrush" Color="#CDDBF7"/>
 
     <!-- Fallback package icon: a neutral parcel on a soft tile -->
     <DrawingImage x:Key="DefaultPackageIcon">
@@ -487,15 +531,15 @@
         <Setter Property="FontSize" Value="13"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
-        <Setter Property="Background" Value="{StaticResource CardBrush}"/>
+        <Setter Property="Background" Value="{StaticResource RaisedBrush}"/>
         <Setter Property="BorderBrush" Value="{StaticResource BorderBrushSoft}"/>
-        <Setter Property="Padding" Value="12,6"/>
+        <Setter Property="Padding" Value="14,8"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="1" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            BorderThickness="1.2" CornerRadius="12" Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center">
                             <ContentPresenter.Resources>
                                 <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
@@ -507,8 +551,8 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource WindowBrush}"/>
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="#B9C1CD"/>
+                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardBrush}"/>
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#B9C4D6"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
@@ -520,6 +564,13 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+    <!-- Soft action: pastel blue fill, blue text (row actions such as Cài / Cập nhật) -->
+    <Style x:Key="SoftButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+        <Setter Property="Background" Value="{StaticResource AccentSoftBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource AccentSoftBrush}"/>
+        <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+        <Setter Property="FontWeight" Value="Bold"/>
     </Style>
     <!-- Secondary button for a destructive action (delete, cancel a run) -->
     <Style x:Key="DangerOutline" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
@@ -585,8 +636,8 @@
             <Setter.Value>
                 <ControlTemplate TargetType="CheckBox">
                     <Grid Background="Transparent" Width="28" Height="28">
-                        <Border x:Name="Box" Width="18" Height="18" CornerRadius="4" BorderThickness="1.5"
-                                BorderBrush="#A3ACBA" Background="{StaticResource CardBrush}">
+                        <Border x:Name="Box" Width="19" Height="19" CornerRadius="6" BorderThickness="1.6"
+                                BorderBrush="#7D8799" Background="{StaticResource RaisedBrush}">
                             <Path x:Name="Tick" Data="M 3.5 8.5 L 7 12 L 13.5 4.5" Stroke="White" StrokeThickness="2"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed"/>
                         </Border>
@@ -621,8 +672,8 @@
     </Style>
 
     <Style x:Key="Pill" TargetType="Border">
-        <Setter Property="CornerRadius" Value="11"/>
-        <Setter Property="Padding" Value="10,2,10,3"/>
+        <Setter Property="CornerRadius" Value="10"/>
+        <Setter Property="Padding" Value="10,3,10,4"/>
         <Setter Property="HorizontalAlignment" Value="Left"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
         <Setter Property="Background" Value="{StaticResource SubtleBrush}"/>
@@ -820,7 +871,7 @@
 
     <!-- Headings: Be Vietnam Pro (OFL, embedded so every Windows shows it), upper case.
          ScreenHeading = the screen title (dark band, white); SectionBand = a part of a screen (light band, blue bar). -->
-    <FontFamily x:Key="HeadingFont">pack://application:,,,/Fonts/#Be Vietnam Pro</FontFamily>
+    <FontFamily x:Key="HeadingFont">pack://application:,,,/SecureInstaller;component/Fonts/#Be Vietnam Pro</FontFamily>
     <ctl:UpperConverter x:Key="Upper"/>
     <Style x:Key="ScreenHeading" TargetType="ctl:Heading">
         <Setter Property="Focusable" Value="False"/>

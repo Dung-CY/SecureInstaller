@@ -236,6 +236,8 @@ public sealed class AppServices
                 () => ShowPackages(session, report))),
             session.IsGuest ? null : () => ShowMachines(session, report, false),
             session.IsGuest ? null : () => ShowMachines(session, report, true));
+        list.PendingName = _info?.PendingComputerName;
+        Main.Home = list;                                        // the side panel follows this session's list
         list.ShowInBackground = q => Main.BackgroundQueue = q;   // "Thu nhỏ": the corner card
         list.ShowDialog = Views.DialogWindow.Show;               // "Thêm phần mềm…" while installing
         Main.NavigateTo(list);

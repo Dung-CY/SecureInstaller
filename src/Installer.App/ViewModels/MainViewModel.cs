@@ -7,6 +7,29 @@ namespace Installer.App.ViewModels;
 public partial class MainViewModel : ObservableObject
 {
     [ObservableProperty] private object? _current;
+    /// <summary>The main list of this session; it also drives the side panel (machine card, menu). Null before login.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowShell))] private PackageListViewModel? _home;
+
+    /// <summary>The side panel shows once the session has its main list, and not on the login / setup / Secure Boot screens.</summary>
+    public bool ShowShell => Home != null && Current is not (LoginViewModel or SessionSetupViewModel or SecureBootBlockViewModel);
+
+    /// <summary>Which side-panel item is lit: install, scan, machines, approval, repair, password or admin.</summary>
+    public string ActivePage => Current switch
+    {
+        ScanReportViewModel => "scan",
+        MachinesViewModel { IsApprovalPage: true } => "approval",
+        MachinesViewModel => "machines",
+        RepairViewModel => "repair",
+        ChangePasswordViewModel => "password",
+        AdminViewModel or PackageEditorViewModel => "admin",
+        _ => "install",
+    };
+
+    partial void OnCurrentChanged(object? value) { OnPropertyChanged(nameof(ShowShell)); OnPropertyChanged(nameof(ActivePage)); }
+
+    /// <summary>"Cài phần mềm" in the side panel.</summary>
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void GoHome() { if (Home != null) NavigateTo(Home); }
     /// <summary>An install/uninstall queue running behind the corner card (the user minimised it); null when none.</summary>
     [ObservableProperty] private QueueInstallViewModel? _backgroundQueue;
 
@@ -47,5 +70,14 @@ public partial class MainViewModel : ObservableObject
         _ => null
     };
 
-    public void NavigateTo(object vm) => Current = vm;
+    /// <summary>Leaving a running queue's screen by any route keeps it running behind the corner card.</summary>
+    public void NavigateTo(object vm)
+    {
+        if (Current is QueueInstallViewModel { IsDone: false, CanMinimizeQueue: true } q && !ReferenceEquals(vm, q) && !ReferenceEquals(BackgroundQueue, q))
+        {
+            BackgroundQueue = q;
+            q.IsMinimized = true;
+        }
+        Current = vm;
+    }
 }

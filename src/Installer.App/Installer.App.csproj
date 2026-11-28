@@ -5,6 +5,8 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>SecureInstaller</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- "Khiên cài" (C2): shield holding the install arrow, approved 2026-11-28 -->
+    <ApplicationIcon>AppIcon.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
@@ -12,8 +14,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Be Vietnam Pro (SIL OFL 1.1, licence beside the files) for headings. -->
+    <!-- Be Vietnam Pro (SIL OFL 1.1, licence beside the files): the app's only typeface. -->
     <Resource Include="Fonts\*.ttf" />
+    <Resource Include="AppIcon.ico" />
   </ItemGroup>
 
   <ItemGroup>
