@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Installer.Core.Errors;
 using Installer.Core;
@@ -24,6 +24,9 @@ public partial class LoginViewModel : ObservableObject
         try { EnsureStore(); }
         catch (Exception ex) { Error = Describe(ex); }
     }
+
+    /// <summary>"Mã kho …" under the login form, so a user can tell which vault this USB holds; null when it did not open.</summary>
+    public string? VaultLine => _store is null ? null : "Mã kho " + VaultStore.Fingerprint(_store.Meta.SigningPublicKeyB64);
 
     /// <summary>Shows "Vào chế độ khách" only when an admin turned guest mode on.</summary>
     public bool GuestAvailable => _store?.GuestEnabled == true;

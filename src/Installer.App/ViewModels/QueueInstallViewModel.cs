@@ -132,8 +132,10 @@ public partial class QueueInstallViewModel : ObservableObject
         ? $"Đã xong {Items.Count(x => x.Status is QueueItem.Succeeded or QueueItem.Reboot)}/{Items.Count}"
             + (Items.Count(x => x.Status == QueueItem.Failed) is var f and > 0 ? $" · {f} lỗi" : "")
         : $"{RunningText} {Math.Min(_index + 1, Items.Count)}/{Items.Count}: {CurrentItem?.Name} {CurrentItem?.Version}";
-    partial void OnHeaderChanged(string value) => OnPropertyChanged(nameof(MiniText));
-    partial void OnIsDoneChanged(bool value) { OnPropertyChanged(nameof(MiniText)); AddMoreCommand.NotifyCanExecuteChanged(); MinimizeCommand.NotifyCanExecuteChanged(); }
+    /// <summary>The screen title: "Đang cài phần mềm 2/5", then "Cài đặt: Hoàn tất".</summary>
+    public string TitleLine => IsDone ? $"{Title}: {Step}" : $"{RunningText} phần mềm {Math.Min(_index + 1, Items.Count)}/{Items.Count}";
+    partial void OnHeaderChanged(string value) { OnPropertyChanged(nameof(MiniText)); OnPropertyChanged(nameof(TitleLine)); }
+    partial void OnIsDoneChanged(bool value) { OnPropertyChanged(nameof(MiniText)); OnPropertyChanged(nameof(TitleLine)); AddMoreCommand.NotifyCanExecuteChanged(); MinimizeCommand.NotifyCanExecuteChanged(); }
     partial void OnCurrentItemChanged(QueueItem? value) => OnPropertyChanged(nameof(MiniText));
 
     private async Task RunAsync(Func<PackageEntry, IProgress<InstallProgress>, CancellationToken, Task<InstallOutcome>> run,

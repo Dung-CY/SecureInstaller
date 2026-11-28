@@ -1,83 +1,86 @@
 ﻿<UserControl x:Class="Installer.App.Views.SessionSetupView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:ctl="clr-namespace:Installer.App.Controls">
-    <Grid>
-        <Border Style="{StaticResource Card}" Width="480" VerticalAlignment="Center" HorizontalAlignment="Center">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Soft UI (mockup 41): one raised card - unit, optional rename, what the auto-fixes did -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Style="{StaticResource OverlayScroll}">
+        <ContentControl Style="{StaticResource Raised}" Padding="40,32" Width="580" Margin="0,24"
+                        HorizontalAlignment="Center" VerticalAlignment="Center">
             <StackPanel>
-                <ctl:Heading Style="{StaticResource ScreenHeading}" Text="Thông tin máy cài đặt" Glyph="&#xE770;"/>
-                <TextBlock Text="Nhập đơn vị và xác nhận tên máy trước khi tiếp tục." Style="{StaticResource Muted}" Margin="0,4,0,20"/>
+                <TextBlock Text="Thông tin máy cài đặt" FontSize="24" FontWeight="Bold"/>
+                <TextBlock Text="Lần đầu đăng nhập trên máy này. Lần sau sẽ dùng lại thông tin này." Style="{StaticResource Muted}" FontSize="13.5" Margin="0,4,0,20"/>
 
-                <TextBlock Text="Tên đơn vị" Style="{StaticResource FieldLabel}"/>
-                <TextBox x:Name="UnitBox" Text="{Binding Unit, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,2"/>
+                <TextBlock Text="Đơn vị" Style="{StaticResource FieldLabel}"/>
+                <TextBox x:Name="UnitBox" Text="{Binding Unit, UpdateSourceTrigger=PropertyChanged}" Margin="0,6,0,4" AutomationProperties.Name="Đơn vị"/>
                 <TextBlock Text="Viết liền không dấu, in hoa chữ cái đầu mỗi từ. Ví dụ: LamThao, HoaBinh" Style="{StaticResource Muted}"/>
-                <TextBlock Text="{Binding UnitPreview}" Foreground="{StaticResource AccentBrush}" FontSize="12" Margin="0,2,0,0"/>
-                <Border BorderBrush="{StaticResource WarnBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,8,0,0"
+                <TextBlock Text="{Binding UnitPreview}" Foreground="{StaticResource AccentBrush}" FontSize="13" Margin="0,2,0,0"/>
+                <Border Background="{StaticResource WarnBgBrush}" CornerRadius="12" Padding="14,10" Margin="0,10,0,0"
                         Visibility="{Binding UnitWarning, Converter={StaticResource NullToCollapsed}}">
                     <StackPanel>
-                        <TextBlock Text="{Binding UnitWarning}" TextWrapping="Wrap" Foreground="{StaticResource WarnBrush}" FontSize="12"/>
-                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0" Visibility="{Binding HasSuggestions, Converter={StaticResource BoolToVisibility}}">
-                            <TextBlock Text="Có phải là:" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBlock Text="{Binding UnitWarning}" TextWrapping="Wrap" Foreground="{StaticResource WarnBrush}" FontSize="13"/>
+                        <WrapPanel Margin="0,8,0,0" Visibility="{Binding HasSuggestions, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="Có phải là:" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <ItemsControl ItemsSource="{Binding UnitSuggestions}">
                                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Button Content="{Binding}" Style="{StaticResource SecondaryButton}" Padding="8,2" Margin="0,0,6,0"
+                                        <Button Content="{Binding}" Style="{StaticResource SoftButton}" Padding="12,4" Margin="0,0,8,0"
                                                 Command="{Binding DataContext.PickUnitCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                 CommandParameter="{Binding}"/>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                        </StackPanel>
+                        </WrapPanel>
                     </StackPanel>
                 </Border>
 
-                <Border BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="0,1,0,0" Margin="0,18,0,14"/>
+                <Rectangle Height="1" Fill="{StaticResource BorderBrushSoft}" Margin="0,20,0,16"/>
 
-                <TextBlock Style="{StaticResource FieldLabel}">
-                    <Run Text="Tên máy hiện tại:"/> <Run Text="{Binding CurrentName, Mode=OneWay}" FontWeight="SemiBold"/>
+                <TextBlock FontSize="14">
+                    <Run Text="Tên máy hiện tại:" Foreground="{StaticResource MutedBrush}"/> <Run Text="{Binding CurrentName, Mode=OneWay}" FontWeight="Bold"/>
                 </TextBlock>
                 <TextBlock Text="{Binding PendingName, StringFormat='Tên mới sau khi khởi động lại: {0}'}" Foreground="{StaticResource WarnBrush}"
-                           FontSize="12" Margin="0,2,0,0"
-                           Visibility="{Binding PendingName, Converter={StaticResource NullToCollapsed}}"/>
+                           FontSize="13" Margin="0,2,0,0" Visibility="{Binding PendingName, Converter={StaticResource NullToCollapsed}}"/>
                 <TextBlock Text="Máy đã tham gia domain: đổi tên cần tài khoản domain nên không làm được ở đây." Style="{StaticResource Muted}"
                            Margin="0,4,0,0" Visibility="{Binding DomainJoined, Converter={StaticResource BoolToVisibility}}"/>
 
-                <CheckBox Content="Đổi tên máy" IsChecked="{Binding WantRename}" IsEnabled="{Binding CanRename}" Margin="0,10,0,0"/>
-                <StackPanel Margin="24,8,0,0" Visibility="{Binding WantRename, Converter={StaticResource BoolToVisibility}}">
-                    <TextBox Text="{Binding NewName, UpdateSourceTrigger=PropertyChanged}" CharacterCasing="Upper"/>
-                    <TextBlock Margin="0,2,0,0" FontSize="12">
+                <CheckBox IsChecked="{Binding WantRename}" IsEnabled="{Binding CanRename}" Margin="0,12,0,0" Style="{StaticResource LabeledCheck}"
+                          Content="Đổi tên máy"/>
+                <StackPanel Margin="0,10,0,0" Visibility="{Binding WantRename, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="Tên mới" Style="{StaticResource FieldLabel}"/>
+                    <TextBox Text="{Binding NewName, UpdateSourceTrigger=PropertyChanged}" CharacterCasing="Upper" Margin="0,6,0,4" AutomationProperties.Name="Tên máy mới"/>
+                    <TextBlock Text="{Binding NameClash}" Foreground="{StaticResource WarnBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,2"
+                               Visibility="{Binding NameClash, Converter={StaticResource NullToCollapsed}}"/>
+                    <TextBlock FontSize="12.5">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
-                                <Setter Property="Text" Value="{Binding NameLengthText}"/>
+                                <Setter Property="Text" Value="{Binding NameLengthText, StringFormat='{}{0}. Tên mới có hiệu lực sau khi khởi động lại máy.'}"/>
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding NameTooLong}" Value="True">
-                                        <Setter Property="Foreground" Value="{StaticResource WarnBrush}"/>
-                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding NameTooLong}" Value="True"><Setter Property="Foreground" Value="{StaticResource WarnBrush}"/></DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
-                    <TextBlock Text="{Binding NameClash}" Foreground="{StaticResource WarnBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"
-                               Visibility="{Binding NameClash, Converter={StaticResource NullToCollapsed}}"/>
                     <TextBlock Text="{Binding NameHint}" Style="{StaticResource Muted}" Margin="0,2,0,0"/>
-                    <TextBlock Text="Tên mới có hiệu lực sau khi khởi động lại máy." Style="{StaticResource Muted}" Margin="0,2,0,0"/>
                 </StackPanel>
 
-                <Border Background="{StaticResource SubtleBrush}" CornerRadius="6" Padding="12,10" Margin="0,16,0,0"
+                <Border Background="{StaticResource SuccessBgBrush}" CornerRadius="12" Padding="14,10" Margin="0,18,0,0"
                         Visibility="{Binding BitLockerNotice, Converter={StaticResource NullToCollapsed}}">
-                    <TextBlock Text="{Binding BitLockerNotice}" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"/>
+                    <TextBlock Text="{Binding BitLockerNotice}" TextWrapping="Wrap" Foreground="{StaticResource SuccessBrush}" FontWeight="Medium" FontSize="13.5"/>
                 </Border>
-
-                <Border Background="{StaticResource SubtleBrush}" CornerRadius="6" Padding="12,10" Margin="0,8,0,0"
+                <Border Background="{StaticResource AccentSoftBrush}" CornerRadius="12" Padding="14,10" Margin="0,8,0,0"
                         Visibility="{Binding Ipv6Notice, Converter={StaticResource NullToCollapsed}}">
-                    <TextBlock Text="{Binding Ipv6Notice}" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"/>
+                    <TextBlock Text="{Binding Ipv6Notice}" TextWrapping="Wrap" Foreground="{StaticResource AccentBrush}" FontWeight="Medium" FontSize="13.5"/>
                 </Border>
 
                 <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,14,0,0"
                            Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"/>
-                <Button Content="Tiếp tục" Command="{Binding ContinueCommand}" IsDefault="True" Margin="0,18,0,0"/>
+                <Button Command="{Binding ContinueCommand}" IsDefault="True" Margin="0,20,0,0" HorizontalAlignment="Right" Padding="22,11">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE72A;" FontFamily="Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center" Margin="0,0,9,0"/>
+                        <TextBlock Text="Tiếp tục"/>
+                    </StackPanel>
+                </Button>
             </StackPanel>
-        </Border>
-    </Grid>
+        </ContentControl>
+    </ScrollViewer>
 </UserControl>
