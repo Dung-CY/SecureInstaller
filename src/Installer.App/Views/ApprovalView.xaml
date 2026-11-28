@@ -6,6 +6,13 @@
     <UserControl.Resources>
         <!-- The header box binds through this: a column header is outside the grid's data context -->
         <conv:BindingProxy x:Key="VmProxy" Data="{Binding}"/>
+        <Style x:Key="HostCell" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="TextWrapping" Value="NoWrap"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="Margin" Value="4,4"/>
+        </Style>
         <Style x:Key="Cell" TargetType="TextBlock">
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
@@ -13,9 +20,18 @@
         </Style>
     </UserControl.Resources>
 
-    <DockPanel Margin="24,18,24,20">
-        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
-            <Button DockPanel.Dock="Right" Command="{Binding BackCommand}" Style="{StaticResource BackButton}"/>
+    <DockPanel Margin="26,24,26,18">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Command="{Binding TransferToRepairCommand}" Style="{StaticResource SecondaryButton}" Padding="14,9" Margin="0,0,10,0">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE90F;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}"/>
+                        <TextBlock Text="Chuyển sang sửa chữa…"/></StackPanel>
+                </Button>
+                <Button Command="{Binding ApprovePendingCommand}" Padding="16,9" ToolTip="{Binding AdminOnlyTip}" ToolTipService.ShowOnDisabled="True">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8FB;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding ApprovePendingLabel}"/></StackPanel>
+                </Button>
+            </StackPanel>
             <ctl:Heading Style="{StaticResource ScreenHeading}" Text="Duyệt máy" Glyph="&#xE8FB;" Subtitle="{Binding PendingHeader}"/>
         </DockPanel>
 
@@ -47,8 +63,7 @@
 
         <!-- Actions under the grid; the admin-only ones stay greyed out for an ordinary account -->
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-            <TextBlock DockPanel.Dock="Top" Text="{Binding PendingRemainingText}" Style="{StaticResource Muted}" Margin="0,0,0,8"/>
-            <WrapPanel>
+            <WrapPanel DockPanel.Dock="Right">
                 <Button Command="{Binding AddPendingUnitsCommand}" Style="{StaticResource SecondaryButton}" Padding="12,7" Margin="0,0,8,0"
                         ToolTip="{Binding AdminOnlyTip}" ToolTipService.ShowOnDisabled="True">
                     <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}"/>
@@ -63,17 +78,11 @@
                     <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}"/>
                         <TextBlock Text="Bỏ khỏi danh sách chờ"/></StackPanel>
                 </Button>
-                <Button Command="{Binding TransferToRepairCommand}" Style="{StaticResource SecondaryButton}" Padding="12,7" Margin="0,0,8,0">
-                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE90F;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}"/>
-                        <TextBlock Text="Chuyển sang sửa chữa…"/></StackPanel>
-                </Button>
-                <Button Command="{Binding ApprovePendingCommand}" Padding="12,7" ToolTip="{Binding AdminOnlyTip}" ToolTipService.ShowOnDisabled="True">
-                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8FB;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Text="{Binding ApprovePendingLabel}"/></StackPanel>
-                </Button>
             </WrapPanel>
+            <TextBlock Text="{Binding PendingRemainingText}" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0"/>
         </DockPanel>
 
+        <ContentControl Style="{StaticResource Raised}" Padding="10,6">
         <DataGrid ItemsSource="{Binding VisiblePending}" MinRowHeight="40" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
                   AutomationProperties.Name="Máy chờ duyệt">
             <DataGrid.Columns>
@@ -90,9 +99,9 @@
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
                 <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="44" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
-                <DataGridTextColumn Header="Nguồn" Binding="{Binding Source}" Width="95" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
+                <DataGridTextColumn Header="Nguồn" Binding="{Binding Source}" Width="80" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
                 <DataGridTextColumn Header="Trạng thái" Binding="{Binding State}" Width="1.6*" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
-                <DataGridTemplateColumn Header="Đơn vị (sửa được)" Width="150">
+                <DataGridTemplateColumn Header="Đơn vị (sửa được)" Width="130">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <TextBox Text="{Binding Unit, UpdateSourceTrigger=PropertyChanged}" Margin="2,4" Padding="6,0" VerticalContentAlignment="Center"
@@ -100,7 +109,7 @@
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-                <DataGridTemplateColumn Header="Kiểm tra" Width="120">
+                <DataGridTemplateColumn Header="Kiểm tra" Width="105">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <TextBlock Text="{Binding CheckText}" VerticalAlignment="Center" FontWeight="SemiBold" Margin="4,0">
@@ -118,11 +127,12 @@
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-                <DataGridTextColumn Header="Tên máy" Binding="{Binding Hostname, TargetNullValue='—'}" Width="1*" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
-                <DataGridTextColumn Header="Hãng/Model" Binding="{Binding Maker, TargetNullValue='—'}" Width="1.3*" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
+                <DataGridTextColumn Header="Tên máy" Binding="{Binding Hostname, TargetNullValue='—'}" Width="1.1*" MinWidth="118" IsReadOnly="True" ElementStyle="{StaticResource HostCell}"/>
+                <DataGridTextColumn Header="Hãng/Model" Binding="{Binding Maker, TargetNullValue='—'}" Width="1.5*" MinWidth="110" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
                 <DataGridTextColumn Header="Thông tin máy" Binding="{Binding Ids}" Width="2*" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
                 <DataGridTextColumn Header="Thời gian" Binding="{Binding ScannedText}" Width="90" IsReadOnly="True" ElementStyle="{StaticResource Cell}"/>
             </DataGrid.Columns>
         </DataGrid>
+        </ContentControl>
     </DockPanel>
 </UserControl>

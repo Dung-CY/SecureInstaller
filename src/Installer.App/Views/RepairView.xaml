@@ -23,12 +23,12 @@
         </Style>
         <!-- Repairs taking more than 3 days stand out -->
         <Style x:Key="RepairRowStyle" TargetType="DataGridRow">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="{StaticResource SubtleBrush}"/>
+            <Setter Property="BorderThickness" Value="0,0,0,1"/>
             <Style.Triggers>
-                <DataTrigger Binding="{Binding Over}" Value="True">
-                    <Setter Property="Background" Value="{StaticResource PendingBgBrush}"/>
-                    <Setter Property="Foreground" Value="{StaticResource PendingBrush}"/>
-                    <Setter Property="FontWeight" Value="SemiBold"/>
-                </DataTrigger>
+                <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#EEF2F8"/></Trigger>
+                <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{StaticResource RaisedBrush}"/></Trigger>
             </Style.Triggers>
         </Style>
         <DataTemplate x:Key="IdCellTemplate">
@@ -52,7 +52,7 @@
         </DataTemplate>
     </UserControl.Resources>
 
-    <Grid Margin="24,20">
+    <Grid Margin="26,24,26,18">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -60,10 +60,12 @@
         </Grid.RowDefinitions>
 
         <!-- Header: "Lịch sử sửa chữa" sits next to "Quay lại" -->
-        <DockPanel Margin="0,0,0,10">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
-                <Button Content="Lịch sử sửa chữa" Tag="&#xE81C;" Command="{Binding OpenHistoryCommand}" Style="{StaticResource IconButton}" Margin="0,0,8,0"/>
-                <Button Command="{Binding BackCommand}" Style="{StaticResource BackButton}"/>
+        <DockPanel Margin="0,0,0,16">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Command="{Binding OpenHistoryCommand}" Style="{StaticResource SoftButton}" Padding="16,9">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE81C;" FontFamily="Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBlock Text="Lịch sử sửa chữa"/></StackPanel>
+                </Button>
             </StackPanel>
             <ctl:Heading Style="{StaticResource ScreenHeading}" Text="Sửa chữa, cài đặt" Glyph="&#xE90F;" Subtitle="{Binding ReceiverText}"/>
         </DockPanel>
@@ -77,7 +79,7 @@
 
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="460"/>
+                <ColumnDefinition Width="370"/>
                 <ColumnDefinition Width="16"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
@@ -370,34 +372,92 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="40" ElementStyle="{StaticResource WrapCell}"/>
-                            <DataGridTextColumn Header="Đơn vị" Binding="{Binding Unit}" Width="85" ElementStyle="{StaticResource WrapCell}"/>
-                            <DataGridTextColumn Header="Tên máy" Binding="{Binding Host}" Width="105" ElementStyle="{StaticResource WrapCell}"/>
-                            <DataGridTextColumn Header="Hãng/Model" Binding="{Binding Record.Maker, TargetNullValue='—'}" Width="115" ElementStyle="{StaticResource WrapCell}"/>
-                            <DataGridTextColumn Header="Thông tin máy" Binding="{Binding IdsText}" Width="1.3*" MinWidth="170" ElementStyle="{StaticResource WrapCell}"/>
-                            <DataGridTextColumn Header="Lý do" Binding="{Binding Reason}" Width="*" MinWidth="130" ElementStyle="{StaticResource WrapCell}"/>
-                            <DataGridTextColumn Header="Người tiếp nhận" Binding="{Binding Receiver}" Width="90" ElementStyle="{StaticResource WrapCell}"/>
-                            <DataGridTextColumn Header="Người sửa" Binding="{Binding Repairer}" Width="100" ElementStyle="{StaticResource WrapCell}"/>
-                            <DataGridTextColumn Header="Ngày nhận" Binding="{Binding In}" Width="88" ElementStyle="{StaticResource WrapCell}"/>
-                            <DataGridTextColumn Header="Thời gian" Binding="{Binding DaysText}" Width="130" ElementStyle="{StaticResource WrapCell}"/>
-                            <DataGridTextColumn Header="Người nhận máy" Binding="{Binding PickedUpBy}" Width="95" ElementStyle="{StaticResource WrapCell}"/>
+                            <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="50" ElementStyle="{StaticResource WrapCell}"/>
+                            <DataGridTemplateColumn Header="Máy" Width="1*" MinWidth="130">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="2,5" ToolTip="{Binding IdsText}">
+                                            <TextBlock Text="{Binding Host}" FontWeight="Bold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap">
+                                                <Run Text="{Binding Unit, Mode=OneWay}"/><Run Text="{Binding Record.Maker, Mode=OneWay, StringFormat=', {0}', TargetNullValue=''}"/>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Lý do" Width="1*" MinWidth="130">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="2,5">
+                                            <TextBlock Text="{Binding Reason}" TextWrapping="Wrap"/>
+                                            <TextBlock FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap">
+                                                <Run Text="Tiếp nhận: "/><Run Text="{Binding Receiver, Mode=OneWay}"/><Run Text="{Binding Repairer, Mode=OneWay, StringFormat=', sửa: {0}', TargetNullValue=''}"/>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Thời gian" Width="178">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="2,5">
+                                            <Border HorizontalAlignment="Left">
+                                                <Border.Style>
+                                                    <Style TargetType="Border" BasedOn="{StaticResource Pill}">
+                                                        <Setter Property="Background" Value="{StaticResource AccentSoftBrush}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Over}" Value="True"><Setter Property="Background" Value="{StaticResource WarnBgBrush}"/></DataTrigger>
+                                                            <DataTrigger Binding="{Binding Record.Done}" Value="True"><Setter Property="Background" Value="{StaticResource SuccessBgBrush}"/></DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <TextBlock Text="{Binding DaysText}" FontSize="12.5" FontWeight="SemiBold" TextWrapping="NoWrap">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                            <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Over}" Value="True"><Setter Property="Foreground" Value="{StaticResource WarnBrush}"/></DataTrigger>
+                                                                <DataTrigger Binding="{Binding Record.Done}" Value="True"><Setter Property="Foreground" Value="{StaticResource SuccessBrush}"/></DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Border>
+                                            <TextBlock FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,3,0,0">
+                                                <Run Text="Nhận "/><Run Text="{Binding In, Mode=OneWay}"/>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
-                    <Border Grid.Row="4" Background="{StaticResource WindowBrush}" CornerRadius="6" Padding="10,8" Margin="0,10,0,0">
-                        <DockPanel>
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                <TextBlock Text="Người nhận máy" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <TextBox Text="{Binding PickedUpBy, UpdateSourceTrigger=PropertyChanged}" Width="140" Margin="0,0,10,0"
-                                         VerticalContentAlignment="Center" AutomationProperties.Name="Người nhận máy"
-                                         ToolTip="Người đến nhận lại máy (người của đơn vị hoặc bất kỳ ai) — ghi cho mọi máy đang chọn"/>
-                                <TextBlock Text="Ngày trả" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <DatePicker Style="{StaticResource AppDatePicker}" SelectedDate="{Binding ReturnDate}" Width="125" Margin="0,0,8,0" AutomationProperties.Name="Ngày trả"/>
-                                <Button Content="Hoàn thành" Command="{Binding CompleteCommand}" Padding="10,4" Margin="0,0,6,0"/>
-                                <Button Content="Sửa" Command="{Binding EditRowCommand}" Style="{StaticResource SecondaryButton}" Padding="10,4" Margin="0,0,6,0"/>
-                                <Button Content="Xóa" Command="{Binding DeleteRowCommand}" Style="{StaticResource SecondaryButton}" Padding="10,4"/>
-                            </StackPanel>
-                            <TextBlock Text="{Binding SelectedRowText}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap"/>
-                        </DockPanel>
+                    <!-- Finishing the ticked repairs: two tidy rows (who took the machines back + return date, then the actions) -->
+                    <Border Grid.Row="4" Background="{StaticResource SubtleBrush}" CornerRadius="14" Padding="14,12" Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{Binding SelectedRowText}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="12"/>
+                                    <ColumnDefinition Width="150"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="Người nhận máy" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox Text="{Binding PickedUpBy, UpdateSourceTrigger=PropertyChanged}" Margin="0,6,0,0" AutomationProperties.Name="Người nhận máy"
+                                             ToolTip="Người đến nhận lại máy (người của đơn vị hoặc bất kỳ ai) — ghi cho mọi máy đang chọn"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Ngày trả" Style="{StaticResource FieldLabel}"/>
+                                    <DatePicker Style="{StaticResource AppDatePicker}" SelectedDate="{Binding ReturnDate}" Margin="0,6,0,0" AutomationProperties.Name="Ngày trả"/>
+                                </StackPanel>
+                            </Grid>
+                            <UniformGrid Rows="1" Columns="3" Margin="0,12,0,0">
+                                <Button Content="Hoàn thành" Command="{Binding CompleteCommand}" Padding="10,8" Margin="0,0,8,0"/>
+                                <Button Content="Sửa" Command="{Binding EditRowCommand}" Style="{StaticResource SecondaryButton}" Padding="10,8" Margin="0,0,8,0"/>
+                                <Button Content="Xóa" Command="{Binding DeleteRowCommand}" Style="{StaticResource DangerOutline}" Padding="10,8"/>
+                            </UniformGrid>
+                        </StackPanel>
                     </Border>
                 </Grid>
             </Border>

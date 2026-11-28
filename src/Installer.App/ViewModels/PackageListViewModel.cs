@@ -132,6 +132,9 @@ public partial class PackageListViewModel : ObservableObject
         OnPropertyChanged(nameof(CountInstalled));
         OnPropertyChanged(nameof(AllInstallableSelected));
         OnPropertyChanged(nameof(Greeting));
+        OnPropertyChanged(nameof(HasUpdates));
+        OnPropertyChanged(nameof(UpdateAllLabel));
+        UpdateAllCommand.NotifyCanExecuteChanged();
     }
 
     // ---------- Side panel and header ----------
@@ -147,6 +150,14 @@ public partial class PackageListViewModel : ObservableObject
     public string Greeting => (Username is null ? "Xin chào" : $"Chào {Username}") + (CountNotInstalled + CountOlder > 0
         ? $", máy này còn thiếu {CountNotInstalled} phần mềm" + (CountOlder > 0 ? $" và {CountOlder} cần cập nhật" : "")
         : ", máy này đã có đủ phần mềm");
+    // ---------- "Cập nhật tất cả": every allowed package that has a newer version in the vault ----------
+    private IEnumerable<PackageRowViewModel> Updatable => Rows.Where(r => r.Allowed && r.Status == VersionStatus.Older);
+    public bool HasUpdates => Updatable.Any();
+    public string UpdateAllLabel => $"Cập nhật tất cả ({Updatable.Count()})";
+    private bool CanUpdateAll() => HasUpdates && !IsInstalling;
+    [RelayCommand(CanExecute = nameof(CanUpdateAll))]
+    private void UpdateAll() => StartInstall(Updatable.ToList());
+
     /// <summary>Tab "Bộ cài đặt" (else "Tất cả phần mềm").</summary>
     [ObservableProperty] private bool _showBundles;
     [RelayCommand] private void ShowAllTab() => ShowBundles = false;
@@ -220,6 +231,7 @@ public partial class PackageListViewModel : ObservableObject
         ClearSelectionCommand.NotifyCanExecuteChanged();
         RescanCommand.NotifyCanExecuteChanged();
         OpenAdminCommand.NotifyCanExecuteChanged();
+        UpdateAllCommand.NotifyCanExecuteChanged();
         foreach (var r in Rows) r.NotifyInstallingChanged();
         foreach (var c in BundleCards) c.Refresh();
     }

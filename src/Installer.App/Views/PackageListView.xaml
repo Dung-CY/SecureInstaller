@@ -208,6 +208,26 @@
                     </TextBox>
                 </DockPanel>
             </Border>
+            <!-- One click updates every package that has a newer version (UniGetUI style) -->
+            <Button DockPanel.Dock="Right" Command="{Binding UpdateAllCommand}" Padding="16,9" Margin="0,0,12,0"
+                    ToolTip="Cập nhật lần lượt mọi phần mềm đang có bản mới hơn trong kho">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource SoftButton}">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding HasUpdates}" Value="True"/>
+                                    <Condition Binding="{Binding ShowBundles}" Value="False"/>
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="Visibility" Value="Visible"/>
+                            </MultiDataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+                <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE895;" FontFamily="Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock Text="{Binding UpdateAllLabel}"/></StackPanel>
+            </Button>
             <Border Background="{StaticResource SubtleBrush}" CornerRadius="13" Padding="4" HorizontalAlignment="Left">
                 <StackPanel Orientation="Horizontal">
                     <Button Content="Tất cả phần mềm" Command="{Binding ShowAllTabCommand}">

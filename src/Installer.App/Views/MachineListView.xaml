@@ -6,6 +6,13 @@
     <UserControl.Resources>
         <!-- The select-all header binds through this: a column header is outside the grid's data context -->
         <conv:BindingProxy x:Key="VmProxy" Data="{Binding}"/>
+        <Style x:Key="HostCell" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="TextWrapping" Value="NoWrap"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="Margin" Value="4,4"/>
+        </Style>
         <Style x:Key="Cell" TargetType="TextBlock">
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
@@ -18,10 +25,9 @@
         </Style>
     </UserControl.Resources>
 
-    <DockPanel Margin="24,18,24,20">
+    <DockPanel Margin="26,24,26,18">
         <!-- Header: screen title on the left, Back on the right -->
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
-            <Button DockPanel.Dock="Right" Command="{Binding BackCommand}" Style="{StaticResource BackButton}"/>
             <ctl:Heading Style="{StaticResource ScreenHeading}" Text="Danh sách máy" Glyph="&#xE7F4;" Subtitle="Dữ liệu tổng và các máy đã quét"/>
         </DockPanel>
 
@@ -92,7 +98,8 @@
             <TextBlock Text="{Binding Status}" Foreground="{StaticResource SuccessBrush}" Margin="0,0,0,8" Visibility="{Binding Status, Converter={StaticResource NullToCollapsed}}"/>
         </StackPanel>
 
-        <DataGrid ItemsSource="{Binding VisibleMachines}" AutoGenerateColumns="False" IsReadOnly="True" MinRowHeight="36" CanUserAddRows="False"
+        <ContentControl Style="{StaticResource Raised}" Padding="10,6">
+        <DataGrid ItemsSource="{Binding VisibleMachines}" AutoGenerateColumns="False" IsReadOnly="True" MinRowHeight="40" CanUserAddRows="False"
                   AutomationProperties.Name="Danh sách máy">
             <DataGrid.Columns>
                 <DataGridTemplateColumn Width="36">
@@ -109,7 +116,7 @@
                 </DataGridTemplateColumn>
                 <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="44" ElementStyle="{StaticResource Cell}"/>
                 <DataGridTextColumn Header="Đơn vị" Binding="{Binding Row.Unit, TargetNullValue='—'}" Width="1*" ElementStyle="{StaticResource Cell}"/>
-                <DataGridTextColumn Header="Tên máy" Binding="{Binding Row.Hostname, TargetNullValue='—'}" Width="1.1*" ElementStyle="{StaticResource Cell}"/>
+                <DataGridTextColumn Header="Tên máy" Binding="{Binding Row.Hostname, TargetNullValue='—'}" Width="1.1*" MinWidth="118" ElementStyle="{StaticResource HostCell}"/>
                 <DataGridTextColumn Header="Hãng/Model" Binding="{Binding Row.Maker, TargetNullValue='—'}" Width="1.4*" ElementStyle="{StaticResource Cell}"/>
                 <DataGridTextColumn Header="Thông tin máy" Binding="{Binding Row.ScannedIds}" Width="2.3*" ElementStyle="{StaticResource Cell}"/>
                 <DataGridTemplateColumn Header="Trạng thái" Width="200">
@@ -139,5 +146,6 @@
                 <DataGridTextColumn Header="Ghi chú" Binding="{Binding Row.Note}" Width="1.6*" ElementStyle="{StaticResource Cell}"/>
             </DataGrid.Columns>
         </DataGrid>
+        </ContentControl>
     </DockPanel>
 </UserControl>

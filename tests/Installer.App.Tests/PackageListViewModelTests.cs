@@ -155,6 +155,20 @@ public class PackageListViewModelTests
     }
 
     [Fact]
+    public async Task Update_all_installs_every_package_with_a_newer_version_and_nothing_else()
+    {
+        // A and C are on the machine in an older version, B is missing, D is up to date.
+        var h = Harness.Create(Cat(Pkg("A", "2.0"), Pkg("B", "1.0"), Pkg("C", "5.0"), Pkg("D", "1.0")), Report(),
+            x => x.Installed = p => p.Name switch { "A" => "1.0", "C" => "4.0", "D" => "1.0", _ => null });
+        Assert.Equal((true, "Cập nhật tất cả (2)"), (h.Vm.HasUpdates, h.Vm.UpdateAllLabel));
+        h.Vm.UpdateAllCommand.Execute(null);
+        var q = Assert.IsType<QueueInstallViewModel>(Assert.Single(h.Nav));
+        await q.Completion;
+        Assert.Equal(new[] { "A", "C" }, h.Installs);
+        Assert.False(h.Vm.UpdateAllCommand.CanExecute(null));      // the queue is still open (installing)
+    }
+
+    [Fact]
     public void Downgrade_requires_confirm_and_cancel_skips_install()
     {
         var p = Pkg("Foo", "1.0");
