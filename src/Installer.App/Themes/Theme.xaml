@@ -1062,7 +1062,7 @@
                 <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
                 <Setter Property="Background" Value="{StaticResource CardBrush}"/>
                 <Setter Property="BorderBrush" Value="{StaticResource BorderBrushSoft}"/>
-                <Setter Property="MinHeight" Value="34"/>
+                <Setter Property="MinHeight" Value="38"/>
                 <Setter Property="VerticalContentAlignment" Value="Center"/>
                 <Setter Property="Template">
                     <Setter.Value>
