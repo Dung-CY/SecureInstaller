@@ -1,5 +1,6 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using Installer.App.Controls;
 
@@ -29,13 +30,16 @@ public partial class SidePanel : UserControl
         _timer.Tick += (_, _) => { _timer.Stop(); Apply(_want); };
         // a short wait before opening so passing over the rail does not flash it open
         MouseEnter += (_, _) => Schedule(true, 120);
-        MouseLeave += (_, _) => { if (!IsKeyboardFocusWithin) Schedule(false, 300); };
+        // a clicked menu item keeps keyboard focus, so focus alone must not hold the panel open: only focus reached by keyboard (Tab) does
+        MouseLeave += (_, _) => { if (!(IsKeyboardFocusWithin && ByKeyboard)) Schedule(false, 250); };
         IsKeyboardFocusWithinChanged += (_, e) =>
         {
-            if ((bool)e.NewValue) Schedule(true, 0);
-            else if (!IsMouseOver) Schedule(false, 300);
+            if ((bool)e.NewValue) { if (ByKeyboard) Schedule(true, 0); }
+            else if (!IsMouseOver) Schedule(false, 250);
         };
     }
+
+    private static bool ByKeyboard => InputManager.Current.MostRecentInputDevice is KeyboardDevice;
 
     private void Schedule(bool open, int delayMs)
     {
