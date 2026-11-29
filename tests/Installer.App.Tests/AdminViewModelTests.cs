@@ -815,6 +815,18 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
     }
 
     [Fact]
+    public void A_failed_log_line_gets_a_plain_label_and_how_to_fix_it()
+    {
+        var row = new LogRow(new Installer.Core.Logging.LogEntry(DateTimeOffset.Now, "nv01", "PC", null, "install", "unikey", "4.6.2", "Failed", null,
+            Installer.Core.Strings.IoError + "; System.IO.IOException: The process cannot access the file 'C:\\Program Files\\UniKey\\UniKeyNT.exe' because it is being used by another process."));
+        Assert.Equal("✕ File đang mở", row.StatusText);
+        Assert.StartsWith("1. Tắt unikey đang chạy", row.FixText);
+        Assert.Contains("góc dưới cùng bên tay phải (mũi tên ^ lên)", row.FixText);
+        Assert.Null(new LogRow(new Installer.Core.Logging.LogEntry(DateTimeOffset.Now, "nv01", "PC", null, "install", "x", "1", "Success", 0, null)).FixText);
+        Assert.Null(new LogRow(new Installer.Core.Logging.LogEntry(DateTimeOffset.Now, "nv01", "PC", null, "scan", null, null, "ok", null, null)).FixText);
+    }
+
+    [Fact]
     public async Task Add_to_bundle_dialog_lists_the_software_not_in_the_bundle_with_its_details()
     {
         var s = Login();

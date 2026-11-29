@@ -89,9 +89,25 @@ public sealed partial class LogRow(LogEntry entry) : ObservableObject, ITickRow
         "RebootRequired" => "Cần khởi động lại",
         "Blocked" => "Bị chặn",
         "Timeout" => "✕ Quá thời gian",
+        "Failed" when Help is { Label: not "Lỗi" } h => "✕ " + h.Label,
         "Failed" => entry.ExitCode is { } c ? $"✕ Lỗi {c}" : "✕ Lỗi",
         var s => s,
     };
+    /// <summary>How to fix a failed install/uninstall, from the same table as the queue's box (null otherwise).</summary>
+    public Installer.Core.Errors.ErrorHelp? Help { get; } = HelpOf(entry);
+    /// <summary>The detail column: the plain explanation of a failure (the full text stays in the tooltip).</summary>
+    public string? DetailText => Help?.Explain ?? entry.Detail;
+    /// <summary>The blue "Cách khắc phục" line under a failed row.</summary>
+    public string? FixText => Help is { } h ? string.Join("  ", h.Steps.Select((s, i) => $"{i + 1}. {s}")) : null;
+
+    private static Installer.Core.Errors.ErrorHelp? HelpOf(LogEntry e)
+    {
+        if (e.Action is not ("install" or "uninstall") || !Enum.TryParse<Installer.Core.Install.InstallStatus>(e.Status, out var s)) return null;
+        // the log keeps "message; details…": the message first, the details (exception text) searched for causes
+        var d = e.Detail ?? "";
+        var msg = d.Split("; ")[0];
+        return Installer.Core.Errors.ErrorHelp.For(new(s, e.ExitCode, msg, d), e.PackageId ?? "phần mềm", e.Action == "uninstall");
+    }
     [ObservableProperty] private int _stt;
     [ObservableProperty] private bool _isChecked;
 }

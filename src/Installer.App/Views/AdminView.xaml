@@ -702,7 +702,7 @@
                         <TextBlock Style="{StaticResource LoadingHint}"/>
                     </WrapPanel>
                     <Grid DockPanel.Dock="Top" Margin="14,0,14,6">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="44"/><ColumnDefinition Width="110"/><ColumnDefinition Width="110"/><ColumnDefinition Width="120"/><ColumnDefinition Width="100"/><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="150"/><ColumnDefinition Width="1.4*"/></Grid.ColumnDefinitions>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="44"/><ColumnDefinition Width="110"/><ColumnDefinition Width="110"/><ColumnDefinition Width="120"/><ColumnDefinition Width="100"/><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="180"/><ColumnDefinition Width="1.4*"/></Grid.ColumnDefinitions>
                         <CheckBox Style="{StaticResource RowCheck}" HorizontalAlignment="Left" IsThreeState="True" IsChecked="{Binding LogTicks.AllChecked}" ToolTip="Chọn tất cả" AutomationProperties.Name="Chọn tất cả dòng"/>
                         <TextBlock Grid.Column="1" Text="STT" Style="{StaticResource ColumnHeader}"/>
                         <TextBlock Grid.Column="2" Text="Thời gian" Style="{StaticResource ColumnHeader}"/>
@@ -720,7 +720,7 @@
                         <ListBox.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:LogRow}">
                                 <Grid ToolTip="{Binding Entry.Detail}">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="44"/><ColumnDefinition Width="110"/><ColumnDefinition Width="110"/><ColumnDefinition Width="120"/><ColumnDefinition Width="100"/><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="150"/><ColumnDefinition Width="1.4*"/></Grid.ColumnDefinitions>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="44"/><ColumnDefinition Width="110"/><ColumnDefinition Width="110"/><ColumnDefinition Width="120"/><ColumnDefinition Width="100"/><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="180"/><ColumnDefinition Width="1.4*"/></Grid.ColumnDefinitions>
                                     <CheckBox Style="{StaticResource RowCheck}" HorizontalAlignment="Left" VerticalAlignment="Center" IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Chọn dòng"/>
                                     <TextBlock Grid.Column="1" Text="{Binding Stt}" FontSize="13" FontWeight="Medium" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
                                     <TextBlock Grid.Column="2" Text="{Binding TimeText}" VerticalAlignment="Center" ToolTip="{Binding Entry.Ts}"/>
@@ -733,7 +733,17 @@
                                     <ContentControl Grid.Column="7" Focusable="False"><Border CornerRadius="10" Padding="10,3" HorizontalAlignment="Left" VerticalAlignment="Center" x:Name="Res" Background="{StaticResource SubtleBrush}">
                                             <TextBlock Text="{Binding StatusText}" x:Name="ResT" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                                         </Border></ContentControl>
-                                    <TextBlock Grid.Column="8" Text="{Binding Entry.Detail}" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap" MaxHeight="38" TextTrimming="CharacterEllipsis"/>
+                                    <StackPanel Grid.Column="8" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding DetailText}" Style="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap" MaxHeight="38" TextTrimming="CharacterEllipsis"/>
+                                        <!-- failed install/uninstall: what to do, from the same table as the queue's box -->
+                                        <Border Background="{StaticResource AccentSoftBrush}" CornerRadius="10" Padding="10,7" Margin="0,6,0,0"
+                                                Visibility="{Binding FixText, Converter={StaticResource NullToCollapsed}}">
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Left" Text="&#xE82F;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{StaticResource AccentBrush}" Margin="0,2,8,0" VerticalAlignment="Top"/>
+                                                <TextBlock TextWrapping="Wrap" FontSize="13"><Run Text="Cách khắc phục: " FontWeight="Bold" Foreground="{StaticResource AccentBrush}"/><Run Text="{Binding FixText, Mode=OneWay}"/></TextBlock>
+                                            </DockPanel>
+                                        </Border>
+                                    </StackPanel>
                                 </Grid>
                                 <DataTemplate.Triggers>
                                     <DataTrigger Binding="{Binding Entry.Action}" Value="install">

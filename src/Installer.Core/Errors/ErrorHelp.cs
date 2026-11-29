@@ -37,7 +37,7 @@ public sealed record ErrorHelp(string Label, string Explain, IReadOnlyList<strin
         {
             case 1603:
                 return new("Lỗi 1603", "Bộ cài MSI báo lỗi chung (đã thử lại 1 lần).",
-                    new[] { restart, $"Nếu máy có bản {name} cũ: gỡ bản cũ trước.",
+                    new[] { $"Khởi động lại máy rồi {act} lại {name}.", $"Nếu máy có bản {name} cũ: gỡ bản cũ trước.",
                             "Chi tiết lỗi ở file log MSI trong %ProgramData%\\SecureInstaller\\logs\\msi." });
             case 1618:
                 return new("Đang có bộ cài khác", "Mã thoát 1618: Windows đang chạy một bộ cài khác (thường là Windows Update).",
