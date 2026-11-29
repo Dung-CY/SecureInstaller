@@ -1390,3 +1390,9 @@ real screenshots; the user approved the whole release on 2026-11-29. Behaviour i
   sang sửa chữa, Thêm vào hàng đợi, Thêm phần mềm vào bộ) as soft lists.
 - 10h Rules: any dialog, Yes/No question, file picker or error box dims the window behind it (`Views/Dim.While`); Esc
   closes the open dialog (or the repair Hoàn thành / history box) and never changes screen.
+- 10i Cách khắc phục (approved shots 122/123, 2026-11-29): a failed queue item (not reboot, not a user cancel) opens a
+  box over the current screen — never switches screen, also while the queue is minimised — with the plain label and
+  explanation, numbered steps, "Còn N phần mềm trong hàng đợi — đóng hộp này để cài tiếp", "Chép chi tiết lỗi" and
+  "Đã hiểu, cài tiếp"; the queue waits until it is closed. The failed row shows the label in its pill ("✕ File đang
+  mở"), the explanation in red and "Xem cách khắc phục" to reopen the box. Labels and steps come from Core `ErrorHelp`;
+  the tray is written "góc dưới cùng bên tay phải (mũi tên ^ lên)".
