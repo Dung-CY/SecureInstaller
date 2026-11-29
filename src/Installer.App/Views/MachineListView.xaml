@@ -3,37 +3,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ctl="clr-namespace:Installer.App.Controls"
              xmlns:conv="clr-namespace:Installer.App.Converters">
-    <UserControl.Resources>
-        <!-- One machine per soft row; a ticked row is lifted onto white like the software list -->
-        <Style x:Key="MachineRow" TargetType="ListBoxItem">
-            <Setter Property="Focusable" Value="False"/>
-            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-            <Setter Property="Margin" Value="0,2"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ListBoxItem">
-                        <Grid>
-                            <Border x:Name="Shadow" CornerRadius="12" Background="{StaticResource RaisedBrush}" Visibility="Collapsed">
-                                <Border.Effect><DropShadowEffect Color="{StaticResource ShadowColor}" BlurRadius="8" ShadowDepth="1" Opacity="0.09" Direction="270"/></Border.Effect>
-                            </Border>
-                            <Border x:Name="Bd" CornerRadius="12" Background="Transparent" Padding="14,9">
-                                <ContentPresenter/>
-                            </Border>
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#EEF2F8"/>
-                            </Trigger>
-                            <DataTrigger Binding="{Binding IsChecked}" Value="True">
-                                <Setter TargetName="Shadow" Property="Visibility" Value="Visible"/>
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource RaisedBrush}"/>
-                            </DataTrigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-    </UserControl.Resources>
 
     <DockPanel Margin="26,24,26,18">
         <!-- Header: title + subtitle on the left, the two dialogs on the right -->
@@ -159,7 +128,7 @@
                     <TextBlock Grid.Column="6" Text="Ghi chú" Style="{StaticResource ColumnHeader}"/>
                 </Grid>
 
-                <ListBox Grid.Row="1" ItemsSource="{Binding VisibleMachines}" ItemContainerStyle="{StaticResource MachineRow}" Style="{StaticResource SoftList}"
+                <ListBox Grid.Row="1" ItemsSource="{Binding VisibleMachines}" ItemContainerStyle="{StaticResource TickRow}" Style="{StaticResource SoftList}"
                          VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
                          KeyboardNavigation.TabNavigation="Continue" AutomationProperties.Name="Danh sách máy">
                     <ListBox.ItemTemplate>
