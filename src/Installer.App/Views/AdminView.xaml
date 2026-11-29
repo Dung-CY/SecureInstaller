@@ -48,6 +48,10 @@
                            Visibility="{Binding Status, Converter={StaticResource NullToCollapsed}}"/>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                <Button Command="{Binding AddPackageCommand}" Style="{StaticResource SecondaryButton}" Padding="14,9" Margin="0,0,10,0"
+                        Visibility="{Binding SelectedTabIndex, Converter={StaticResource TabIs}, ConverterParameter=0}" ToolTip="Nâng cao: thư mục có sẵn manifest.json">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource AccentBrush}"/><TextBlock Text="Thêm từ thư mục"/></StackPanel>
+                </Button>
                 <Button Command="{Binding NewPackageCommand}" Padding="16,9" Visibility="{Binding SelectedTabIndex, Converter={StaticResource TabIs}, ConverterParameter=0}">
                     <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="Thêm phần mềm"/></StackPanel>
                 </Button>
@@ -81,17 +85,11 @@
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                             <TextBlock Text="{Binding PackageCountText}" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
-                            <Button Style="{StaticResource SecondaryButton}" Padding="14,9" Margin="12,0,0,0" Click="OnMenuButton" AutomationProperties.Name="Nâng cao">
-                                <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE712;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="Nâng cao ▾"/></StackPanel>
-                                <Button.ContextMenu>
-                                    <ContextMenu>
-                                        <MenuItem Header="Thêm từ thư mục…" Command="{Binding AddPackageCommand}" ToolTip="Thư mục có sẵn manifest.json"/>
-                                        <MenuItem Header="Cập nhật phần mềm đang chọn từ thư mục…" Command="{Binding UpdatePackageCommand}" ToolTip="Chọn một dòng trước; thư mục có sẵn manifest.json"/>
-                                        <MenuItem Header="Giữ phiên bản cũ khi cập nhật" IsCheckable="True" IsChecked="{Binding KeepOld}"/>
-                                        <Separator/>
-                                        <MenuItem Header="Lấy biểu tượng còn thiếu" Command="{Binding FillIconsCommand}" ToolTip="Đọc biểu tượng từ bộ cài của các phần mềm chưa có biểu tượng"/>
-                                    </ContextMenu>
-                                </Button.ContextMenu>
+                            <!-- appears only while some stored package has no icon -->
+                            <Button Command="{Binding FillIconsCommand}" Style="{StaticResource SoftButton}" Padding="14,9" Margin="12,0,0,0"
+                                    Visibility="{Binding HasMissingIcons, Converter={StaticResource BoolToVisibility}}"
+                                    ToolTip="Đọc biểu tượng từ bộ cài của các phần mềm chưa có biểu tượng">
+                                <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE91B;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="{Binding FillIconsLabel}"/></StackPanel>
                             </Button>
                         </StackPanel>
                         <TextBox Style="{StaticResource SearchBox}" Tag="Tìm theo tên hoặc mã phần mềm…" Width="300" HorizontalAlignment="Left"
@@ -125,18 +123,27 @@
                             ctl:Reveal.IsOpen="{Binding HasTickedPackages}">
                         <DockPanel>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <StackPanel Orientation="Horizontal" Visibility="{Binding OneTickedPackage, Converter={StaticResource BoolToVisibility}}">
+                                    <CheckBox Style="{StaticResource ToggleSwitch}" Content="Giữ bản cũ" IsChecked="{Binding KeepOld}" VerticalAlignment="Center" Margin="0,0,10,0"
+                                              ToolTip="Khi cập nhật, giữ lại phiên bản đang có trong kho"/>
+                                    <Button Command="{Binding UpdatePackageCommand}" Style="{StaticResource SecondaryButton}" Padding="14,8" ToolTip="Nâng cao: thư mục có sẵn manifest.json">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE895;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="Cập nhật từ thư mục…"/></StackPanel>
+                                    </Button>
+                                </StackPanel>
                                 <Button Command="{Binding HideTickedCommand}" Style="{StaticResource SecondaryButton}" Padding="14,8" Margin="10,0,0,0"
                                         ToolTip="Ẩn khỏi danh sách cài của người dùng (vẫn giữ trong kho)">
-                                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xED1A;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="{Binding HideTickedLabel}"/></StackPanel>
+                                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xED1A;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="Ẩn"/></StackPanel>
                                 </Button>
-                                <Button Command="{Binding ShowTickedCommand}" Style="{StaticResource SecondaryButton}" Padding="14,8" Margin="10,0,0,0">
-                                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7B3;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="{Binding ShowTickedLabel}"/></StackPanel>
+                                <Button Command="{Binding ShowTickedCommand}" Style="{StaticResource SecondaryButton}" Padding="14,8" Margin="10,0,0,0"
+                                        ToolTip="Hiện lại trong danh sách cài của người dùng">
+                                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7B3;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="Hiện"/></StackPanel>
                                 </Button>
                                 <Button Command="{Binding RemoveTickedCommand}" Style="{StaticResource DangerOutline}" Padding="14,8" Margin="10,0,0,0">
                                     <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="{Binding RemoveTickedLabel}"/></StackPanel>
                                 </Button>
                             </StackPanel>
-                            <TextBlock Text="{Binding TickedPackagesText}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+                            <TextBlock Text="{Binding TickedPackagesText}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                       Margin="0,0,16,0" ToolTip="{Binding TickedPackagesText}"/>
                         </DockPanel>
                     </Border>
                     <ListBox ItemsSource="{Binding Packages}" SelectedItem="{Binding SelectedPackage}" Style="{StaticResource SoftList}"

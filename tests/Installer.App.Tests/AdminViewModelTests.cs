@@ -866,7 +866,10 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         Assert.Equal("1 phần mềm · 1 đang ẩn", vm.PackageCountText);
         Assert.EndsWith("đang ẩn khỏi danh sách cài", vm.Packages[0].Subtitle);
 
+        Assert.Equal((true, "Lấy biểu tượng cho 1 phần mềm"), (vm.HasMissingIcons, vm.FillIconsLabel));   // shown only while some lack one
+        Assert.False(vm.UpdatePackageCommand.CanExecute(null));
         vm.Packages[0].IsChecked = true;
+        Assert.Equal((true, true), (vm.OneTickedPackage, vm.UpdatePackageCommand.CanExecute(null)));   // update from folder: exactly one ticked
         Assert.Equal((true, "Đã chọn 1 phần mềm: Demo demo", "Xóa 1 gói"), (vm.HasTickedPackages, vm.TickedPackagesText, vm.RemoveTickedLabel));
         await vm.RemoveTickedCommand.ExecuteAsync(null);
         Assert.Empty(s.Catalog.Packages);

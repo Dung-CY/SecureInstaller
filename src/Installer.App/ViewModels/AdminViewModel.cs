@@ -255,10 +255,20 @@ public partial class AdminViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(HideTickedLabel)); OnPropertyChanged(nameof(ShowTickedLabel));
         OnPropertyChanged(nameof(HasTickedPackages)); OnPropertyChanged(nameof(TickedPackagesText)); OnPropertyChanged(nameof(RemoveTickedLabel));
+        OnPropertyChanged(nameof(OneTickedPackage));
         HideTickedCommand.NotifyCanExecuteChanged(); ShowTickedCommand.NotifyCanExecuteChanged(); RemoveTickedCommand.NotifyCanExecuteChanged();
+        UpdatePackageCommand.NotifyCanExecuteChanged();
     }
     /// <summary>The bar under the list that appears once packages are ticked.</summary>
     public bool HasTickedPackages => PackageTicks.TickedCount > 0;
+    /// <summary>"Cập nhật từ thư mục" works on one package: shown in the ticked bar when exactly one is ticked.</summary>
+    public bool OneTickedPackage => PackageTicks.TickedCount == 1;
+    private AdminPackageRow? UpdateTarget => SelectedPackage ?? (PackageTicks.TickedCount == 1 ? PackageTicks.Ticked[0] : null);
+    private bool CanUpdatePackage() => CanMutate() && UpdateTarget != null;
+    /// <summary>"Lấy biểu tượng…" only while some stored package has no icon.</summary>
+    public int MissingIconCount => _session.Catalog.Packages.Count(p => p.IconPngB64 is null && p.InstallerType is InstallerType.Exe or InstallerType.Msi or InstallerType.Zip);
+    public bool HasMissingIcons => MissingIconCount > 0;
+    public string FillIconsLabel => $"Lấy biểu tượng cho {MissingIconCount} phần mềm";
     public string TickedPackagesText => $"Đã chọn {PackageTicks.TickedCount} phần mềm: {string.Join(", ", PackageTicks.Ticked.Select(r => r.Name))}";
     public string RemoveTickedLabel => $"Xóa {PackageTicks.TickedCount} gói";
 
@@ -320,6 +330,7 @@ public partial class AdminViewModel : ObservableObject
             .ToList();
         FilterPackages();
         LoadPick(PickedItems());
+        OnPropertyChanged(nameof(HasMissingIcons)); OnPropertyChanged(nameof(FillIconsLabel));
     }
 
     private void FilterPackages()
@@ -345,10 +356,10 @@ public partial class AdminViewModel : ObservableObject
         RefreshPackages();
     }
 
-    [RelayCommand(CanExecute = nameof(CanMutatePackage))]
+    [RelayCommand(CanExecute = nameof(CanUpdatePackage))]
     private async Task UpdatePackage()
     {
-        if (SelectedPackage is not { } sel) return;
+        if (UpdateTarget is not { } sel) return;
         var folder = _pickFolder();
         if (string.IsNullOrEmpty(folder)) return;
         PackageEntry? updated = null;
