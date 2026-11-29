@@ -815,6 +815,33 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
     }
 
     [Fact]
+    public async Task Add_to_bundle_dialog_lists_the_software_not_in_the_bundle_with_its_details()
+    {
+        var s = Login();
+        var src = MakePackage(_tmp);
+        var vm = Make(s, () => src);
+        await vm.AddPackageCommand.ExecuteAsync(null);
+        vm.NewBundleCommand.Execute(null);
+
+        AddToBundleViewModel? seen = null;
+        vm.ShowDialog = d =>
+        {
+            seen = (AddToBundleViewModel)d;
+            Assert.Equal(("Demo demo", "demo", "1.0", "EXE"), (seen.Rows[0].Name, seen.Rows[0].Id, seen.Rows[0].Version, seen.Rows[0].TypeText));
+            Assert.Equal(("Thêm phần mềm", false), (seen.ConfirmLabel, seen.ConfirmCommand.CanExecute(null)));
+            seen.Rows[0].IsChecked = true;
+            Assert.Equal("Thêm 1 phần mềm", seen.ConfirmLabel);
+            return true;
+        };
+        vm.OpenAddToBundleCommand.Execute(null);
+        Assert.NotNull(seen);
+        Assert.Equal(new[] { "demo" }, vm.InBundle.Select(r => r.PackageId));
+
+        vm.ShowDialog = d => { Assert.Empty(((AddToBundleViewModel)d).Rows); return false; };   // nothing left to add
+        vm.OpenAddToBundleCommand.Execute(null);
+    }
+
+    [Fact]
     public void Side_menu_install_from_admin_goes_back_through_admin_so_the_list_is_rebuilt()
     {
         var called = false;

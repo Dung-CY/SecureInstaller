@@ -445,6 +445,26 @@ public partial class AdminViewModel : ObservableObject
     public List<BundlePickRow> InBundle => PickRows.Where(r => r.IsSelected).ToList();
     public List<BundlePickRow> NotInBundle => PickRows.Where(r => !r.IsSelected).ToList();
     [RelayCommand(CanExecute = nameof(CanMutate))] private void AddToBundle(BundlePickRow? row) { if (row != null) row.IsSelected = true; }
+
+    /// <summary>Shows a dialog view model; true when confirmed (the app passes DialogWindow.Show).</summary>
+    public Func<object, bool>? ShowDialog { get; set; }
+
+    /// <summary>"+ Thêm phần mềm vào bộ": a dialog of the software not yet in the bundle, with icon, version, kind and size.</summary>
+    [RelayCommand(CanExecute = nameof(CanMutate))]
+    private void OpenAddToBundle()
+    {
+        if (ShowDialog is null) return;
+        var rows = NotInBundle.Select(pick =>
+        {
+            var latest = _session.Catalog.Packages.Where(p => string.Equals(p.Id, pick.PackageId, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(p => p.Version, Comparer<string>.Create((x, y) => VersionComparer.Compare(x, y) ?? string.CompareOrdinal(x, y))).FirstOrDefault();
+            return new AddToBundleRow(pick, PackageRowViewModel.DecodeIcon(latest?.IconPngB64), latest?.Version ?? "—",
+                latest?.InstallerType.ToString().ToUpperInvariant() ?? "—", latest is { BlobSize: > 0 } ? PackageRowViewModel.Size(latest.BlobSize) : "—", latest?.Hidden == true);
+        }).ToList();
+        var dlg = new AddToBundleViewModel(EditName, rows);
+        if (!ShowDialog(dlg)) return;
+        foreach (var r in dlg.Picked) r.Pick.IsSelected = true;
+    }
     [RelayCommand(CanExecute = nameof(CanMutate))] private void DropFromBundle(BundlePickRow? row) { if (row != null) row.IsSelected = false; }
     [RelayCommand(CanExecute = nameof(CanMutate))] private void MoveRowUp(BundlePickRow? row) => MoveRow(row, -1);
     [RelayCommand(CanExecute = nameof(CanMutate))] private void MoveRowDown(BundlePickRow? row) => MoveRow(row, 1);

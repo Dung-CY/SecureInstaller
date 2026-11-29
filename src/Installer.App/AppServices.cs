@@ -318,7 +318,7 @@ public sealed class AppServices
         Main.NavigateTo(new AdminViewModel(session, Path.Combine(_root, "logs"), EncryptedLog.DefaultFallbackDir(),
             PickFolder, PickSavePath, ConfirmYesNo, () => ShowPackages(session, report),
             p => Installer.Core.Platform.IconExtractor.FromInstaller(p), Main.NavigateTo, PickFile, PickFiles, pickSaveAs: PickSaveAs,
-            masterDir: _root));
+            masterDir: _root) { ShowDialog = Views.DialogWindow.Show });
     }
 
     private static string? PickFile()

@@ -460,3 +460,58 @@ public sealed partial class AddToQueueViewModel : DialogViewModel
     [RelayCommand(CanExecute = nameof(CanConfirm))]
     private void Confirm() => Close?.Invoke(true);
 }
+
+/// <summary>One package that can join the bundle: what the admin needs to pick it (icon, id, newest version, kind, size).</summary>
+public sealed partial class AddToBundleRow(BundlePickRow pick, byte[]? icon, string version, string typeText, string sizeText, bool hidden) : ObservableObject, ITickRow
+{
+    public BundlePickRow Pick => pick;
+    public byte[]? Icon => icon;
+    public string Name => pick.Name;
+    public string Id => pick.PackageId;
+    public string Version => version;
+    public string TypeText => typeText;
+    public string SizeText => sizeText;
+    public string VersionsText => pick.Versions.Count > 2 ? $"{pick.Versions.Count - 1} phiên bản trong kho" : "";
+    public string? Note => hidden ? "Đang ẩn khỏi danh sách cài" : null;
+    [ObservableProperty] private int _stt;
+    [ObservableProperty] private bool _isChecked;
+    internal Action? Changed { get; set; }
+    partial void OnIsCheckedChanged(bool value) => Changed?.Invoke();
+}
+
+/// <summary>"+ Thêm phần mềm vào bộ": tick the software to append to the bundle, in list order.</summary>
+public sealed partial class AddToBundleViewModel : DialogViewModel
+{
+    private readonly List<AddToBundleRow> _all;
+    public AddToBundleViewModel(string bundleName, IEnumerable<AddToBundleRow> rows)
+    {
+        Title = string.IsNullOrWhiteSpace(bundleName) ? "Thêm phần mềm vào bộ" : $"Thêm phần mềm vào bộ {bundleName}";
+        _all = rows.ToList();
+        foreach (var r in _all) r.Changed = Ticked;
+        Filter();
+    }
+
+    public string Title { get; }
+    public List<AddToBundleRow> Rows { get; private set; } = new();
+    [ObservableProperty] private string _search = "";
+    partial void OnSearchChanged(string value) => Filter();
+    private void Filter()
+    {
+        var q = Search.Trim();
+        Rows = _all.Where(r => q.Length == 0 || MachinesViewModel.Has(r.Name, q) || MachinesViewModel.Has(r.Id, q)).ToList();
+        Number(Rows);
+        OnPropertyChanged(nameof(Rows)); OnPropertyChanged(nameof(IsEmpty));
+        Ticked();
+    }
+    public bool IsEmpty => Rows.Count == 0;
+
+    public List<AddToBundleRow> Picked => _all.Where(r => r.IsChecked).ToList();
+    public string ConfirmLabel => Picked.Count > 0 ? $"Thêm {Picked.Count} phần mềm" : "Thêm phần mềm";
+    public string PickedText => Picked.Count > 0 ? "Đã chọn: " + string.Join(", ", Picked.Select(r => r.Name)) : "Tích phần mềm cần thêm; chúng được cài sau các phần mềm đã có trong bộ.";
+    protected override IEnumerable<ITickRow> Shown => Rows;
+    protected override void OnTicked() { OnPropertyChanged(nameof(ConfirmLabel)); OnPropertyChanged(nameof(PickedText)); ConfirmCommand.NotifyCanExecuteChanged(); }
+
+    private bool CanConfirm() => Picked.Count > 0;
+    [RelayCommand(CanExecute = nameof(CanConfirm))]
+    private void Confirm() => Close?.Invoke(true);
+}

@@ -301,19 +301,8 @@
                             <TextBlock Text="Mô tả" Style="{StaticResource FieldLabel}" Margin="0,0,0,6"/>
                             <TextBox Text="{Binding EditDescription, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,14" AutomationProperties.Name="Mô tả bộ cài đặt"/>
                             <DockPanel Margin="0,0,0,8">
-                                <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Padding="12,6" Click="OnMenuButton" AutomationProperties.Name="Thêm phần mềm vào bộ">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Padding="12,6" Command="{Binding OpenAddToBundleCommand}" AutomationProperties.Name="Thêm phần mềm vào bộ">
                                     <TextBlock Text="+ Thêm phần mềm vào bộ"/>
-                                    <Button.ContextMenu>
-                                        <ContextMenu ItemsSource="{Binding NotInBundle}">
-                                            <ContextMenu.ItemContainerStyle>
-                                                <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
-                                                    <Setter Property="Header" Value="{Binding Name}"/>
-                                                    <Setter Property="Command" Value="{Binding DataContext.AddToBundleCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                                                    <Setter Property="CommandParameter" Value="{Binding}"/>
-                                                </Style>
-                                            </ContextMenu.ItemContainerStyle>
-                                        </ContextMenu>
-                                    </Button.ContextMenu>
                                 </Button>
                                 <TextBlock Text="Phần mềm trong bộ, theo thứ tự cài" Style="{StaticResource FieldLabel}" VerticalAlignment="Center"/>
                             </DockPanel>
