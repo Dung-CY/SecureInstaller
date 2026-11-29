@@ -7,19 +7,31 @@ namespace Installer.Core.Platform;
 public static class FolderProcesses
 {
     /// <summary>Stops every process whose exe lies under <paramref name="dir"/>; returns their exe paths (distinct).
-    /// Processes whose path cannot be read (other sessions, protected) are skipped. Never throws.</summary>
+    /// A process whose path cannot be read is matched by exe name, in this session only (never another user's). Never throws.</summary>
     public static List<string> Stop(string dir)
     {
         var stopped = new List<string>();
         string prefix;
         try { prefix = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir)) + Path.DirectorySeparatorChar; }
         catch { return stopped; }
+        // a process whose path cannot be read is matched by the names of the exes in the folder instead
+        var byName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            var opts = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+            if (Directory.Exists(prefix))
+                foreach (var f in Directory.EnumerateFiles(prefix, "*.exe", opts)) byName.TryAdd(Path.GetFileNameWithoutExtension(f), f);
+        }
+        catch { }
+        int session; using (var me = Process.GetCurrentProcess()) session = me.SessionId;
         foreach (var p in Process.GetProcesses())
             using (p)
             {
                 try
                 {
-                    var exe = p.MainModule?.FileName;
+                    string? exe;
+                    try { exe = p.MainModule?.FileName; }
+                    catch { exe = p.SessionId == session ? byName.GetValueOrDefault(p.ProcessName) : null; }
                     if (exe is null || !exe.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
                     p.Kill();
                     p.WaitForExit(10_000);

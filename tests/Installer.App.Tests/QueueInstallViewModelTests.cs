@@ -43,7 +43,7 @@ public class QueueInstallViewModelTests
         await vm.Completion;
         Assert.Equal(new[] { "A", "B", "C" }, order);
         Assert.Equal(new[] { "Thành công", "Cần khởi động lại", "Lỗi" }, vm.Items.Select(i => i.Status));
-        Assert.Equal("Quá thời gian", vm.Items[2].Message);
+        Assert.StartsWith("Quá thời gian", vm.Items[2].Message);
         Assert.True(vm.IsDone);
         Assert.Contains(QueueInstallViewModel.RebootLine, vm.Result);
         Assert.True(vm.BackCommand.CanExecute(null));
@@ -155,7 +155,7 @@ public class QueueInstallViewModelTests
         await vm.Completion;
         Assert.Equal(new[] { "A", "B", "C" }, ran);
         Assert.Equal(new[] { "Lỗi", "Lỗi", "Thành công" }, vm.Items.Select(i => i.Status));
-        Assert.Equal("Cài đặt thất bại", vm.Items[0].Message);
+        Assert.StartsWith("Bộ cài MSI báo lỗi chung", vm.Items[0].Message);
         Assert.Equal(Installer.Core.Strings.Unexpected, vm.Items[1].Message);
     }
 
@@ -262,5 +262,53 @@ public class QueueInstallViewModelTests
         await vm.Completion;
         vm.BackCommand.Execute(null);
         Assert.Equal(1, backs);
+    }
+
+    [Fact]
+    public async Task A_failed_item_shows_how_to_fix_it_brings_a_minimised_queue_back_then_carries_on()
+    {
+        var gate = new TaskCompletionSource<InstallOutcome>();
+        var ran = new List<string>();
+        var vm = Make(new[] { Pkg("A"), Pkg("B"), Pkg("C") }, (p, pr, ct) =>
+        {
+            ran.Add(p.Name);
+            return p.Name == "A" ? gate.Task : Task.FromResult(Out(p.Name == "B" ? InstallStatus.Failed : InstallStatus.Success, "Lỗi cài đặt (mã 5)"));
+        });
+        var events = new List<string>();
+        vm.OnMinimize = () => { };
+        vm.MinimizeCommand.Execute(null);
+        vm.BringToFront = () => { events.Add("front"); vm.IsMinimized = false; };
+        vm.ShowDialog = d =>
+        {
+            var h = Assert.IsType<FixHelpViewModel>(d);
+            events.Add($"help {h.Title} | {h.Remaining} | ran {ran.Count}");
+            return true;
+        };
+        gate.SetResult(Out(InstallStatus.Success));
+        await vm.Completion;
+
+        Assert.Equal(new[] { "front", "help Cài B 1.0 không thành công | Còn 1 phần mềm trong hàng đợi — đóng hộp này để cài tiếp. | ran 2" }, events);
+        Assert.Equal(new[] { "A", "B", "C" }, ran);
+        Assert.Equal("✕ Lỗi", vm.Items[1].PillText);
+        Assert.Equal("Thành công", vm.Items[0].PillText);
+        Assert.True(vm.Items[1].HasHelp);
+        Assert.False(vm.Items[0].HasHelp);
+
+        // "Xem cách khắc phục" opens it again, without a queue line
+        events.Clear();
+        vm.ShowHelpCommand.Execute(vm.Items[1]);
+        Assert.Equal(new[] { "help Cài B 1.0 không thành công |  | ran 3" }, events);
+    }
+
+    [Fact]
+    public async Task Cancelled_items_and_reboots_show_no_help()
+    {
+        var shown = 0;
+        var gate = new TaskCompletionSource<InstallOutcome>();
+        var vm = Make(new[] { Pkg("A"), Pkg("B") }, (p, pr, ct) => p.Name == "A" ? gate.Task : Task.FromResult(Out(InstallStatus.RebootRequired)));
+        vm.ShowDialog = _ => { shown++; return true; };
+        gate.SetResult(new InstallOutcome(InstallStatus.Failed, null, ErrorText.Cancelled));
+        await vm.Completion;
+        Assert.Equal(0, shown);
     }
 }

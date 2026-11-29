@@ -60,6 +60,20 @@ public class PostActionRunnerTests : IDisposable
     }
 
     [Fact]
+    public void Delete_removes_a_folder_holding_read_only_files()
+    {
+        var d = Path.Combine(_root, "UniKey"); Directory.CreateDirectory(Path.Combine(d, "sub"));
+        foreach (var f in new[] { Path.Combine(d, "UniKeyNT.exe"), Path.Combine(d, "sub", "a.txt") })
+        {
+            File.WriteAllText(f, "1");
+            File.SetAttributes(f, FileAttributes.ReadOnly);
+        }
+        var r = PostActionRunner.Run(new[] { new PostAction("delete", null, d) }, Extras);
+        Assert.True(r[0].Ok, r[0].Error);
+        Assert.False(Directory.Exists(d));
+    }
+
+    [Fact]
     public void Delete_refuses_protected_roots()
     {
         // Refusal must happen before any IO, so these are safe.

@@ -57,9 +57,24 @@ public static class PostActionRunner
         var norm = Normalize(dst);
         if (IsProtectedPath(norm)) return ErrSys;
         SafePath.EnsureNoReparseAncestors(Path.GetDirectoryName(norm)!);
-        if (Directory.Exists(norm)) Directory.Delete(norm, true);
+        if (Directory.Exists(norm))
+            // a read-only file refuses Directory.Delete, and a program just stopped may hold its exe for a moment
+            for (var attempt = 1; ; attempt++)
+                try { ClearReadOnly(norm); Directory.Delete(norm, true); break; }
+                catch (Exception e) when (attempt < 3 && e is IOException or UnauthorizedAccessException) { Thread.Sleep(1000); }
         else if (File.Exists(norm)) File.Delete(norm);
         return null;
+    }
+
+    private static void ClearReadOnly(string dir)
+    {
+        // never through a junction: only files really inside the folder
+        var opts = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+        foreach (var f in Directory.EnumerateFiles(dir, "*", opts))
+        {
+            var at = File.GetAttributes(f);
+            if (at.HasFlag(FileAttributes.ReadOnly)) File.SetAttributes(f, at & ~FileAttributes.ReadOnly);
+        }
     }
 
     private static string? ExpandDst(string? dst)

@@ -34,6 +34,15 @@ public partial class QueueItem : ObservableObject
     [ObservableProperty] private string? _message;
     /// <summary>Drives the row colour in the view: "ok", "warn", "error", "muted", "active" or "waiting".</summary>
     [ObservableProperty] private string _tone = "waiting";
+
+    /// <summary>How to fix a failure (null when nothing to fix); "Xem cách khắc phục" reopens it.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasHelp)), NotifyPropertyChangedFor(nameof(PillText))] private ErrorHelp? _help;
+    public bool HasHelp => Help != null;
+    /// <summary>The status pill: a failure shows its plain label ("✕ File đang mở").</summary>
+    public string PillText => Help is { } h ? "✕ " + h.Label : Status;
+    partial void OnStatusChanged(string value) => OnPropertyChanged(nameof(PillText));
+    /// <summary>Everything known about the failure, for "Chép chi tiết lỗi".</summary>
+    public string? Detail { get; set; }
 }
 
 /// <summary>Runs packages one after another (install or uninstall); a failed item never stops the queue.</summary>
@@ -95,6 +104,17 @@ public partial class QueueInstallViewModel : ObservableObject
     [ObservableProperty] private bool _isMinimized;
     public bool CanAddMore => PickMore != null;
     public bool CanMinimizeQueue => OnMinimize != null;
+    /// <summary>Set by the main list: shows a modal dialog (the fix-help box pauses the queue until closed).</summary>
+    public Func<object, bool>? ShowDialog { get; set; }
+    /// <summary>Set by the main list: brings a minimised queue back on screen before its fix-help box opens.</summary>
+    public Action? BringToFront { get; set; }
+
+    /// <summary>"Xem cách khắc phục" on a failed row.</summary>
+    [RelayCommand]
+    private void ShowHelp(QueueItem? item)
+    {
+        if (item?.Help != null) ShowDialog?.Invoke(new FixHelpViewModel(this, item, null));
+    }
 
     private void UpdateHeader() => Header = $"Phần mềm {Math.Min(_index + 1, Items.Count)}/{Items.Count}";
     private bool Running() => !IsDone && !_cts.IsCancellationRequested;
@@ -193,7 +213,19 @@ public partial class QueueInstallViewModel : ObservableObject
                 default:
                     // An item that did not finish while Cancel was pressed was stopped by it.
                     if (_cts.IsCancellationRequested) Set(item, QueueItem.Cancelled, "muted");
-                    else { Set(item, QueueItem.Failed, "error"); item.Message = outcome.Message; }
+                    else
+                    {
+                        Set(item, QueueItem.Failed, "error");
+                        item.Detail = outcome.Message + (outcome.ExitCode is { } c ? $"\nMã thoát: {c}" : "") + (outcome.Detail is { } d ? "\n" + d : "");
+                        item.Help = ErrorHelp.For(outcome, item.Name, IsUninstall);
+                        item.Message = item.Help?.Explain ?? outcome.Message; // the plain words, not "cannot read/write"
+                        if (item.Help != null && ShowDialog != null)
+                        {
+                            if (IsMinimized) BringToFront?.Invoke();
+                            var left = Items.Skip(i + 1).Count(x => x.Status == QueueItem.Waiting);
+                            ShowDialog(new FixHelpViewModel(this, item, left)); // modal: the queue waits here
+                        }
+                    }
                     break;
             }
         }

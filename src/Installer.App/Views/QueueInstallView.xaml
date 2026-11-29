@@ -208,12 +208,27 @@
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="{Binding Name}" FontSize="14.5" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                                         <TextBlock Text="{Binding Version}" Style="{StaticResource Muted}" TextWrapping="NoWrap"/>
-                                        <TextBlock Text="{Binding Message}" Foreground="{StaticResource DangerBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"
-                                                   Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}"/>
+                                        <WrapPanel Margin="0,2,0,0" Visibility="{Binding Message, Converter={StaticResource NullToCollapsed}}">
+                                            <TextBlock Text="{Binding Message}" Foreground="{StaticResource DangerBrush}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                            <!-- reopens the fix-help box of this failure -->
+                                            <Button Cursor="Hand" Command="{Binding DataContext.ShowHelpCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}"
+                                                    Visibility="{Binding HasHelp, Converter={StaticResource BoolToVisibility}}" Focusable="True" AutomationProperties.Name="Xem cách khắc phục">
+                                                <Button.Template>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Border CornerRadius="10" Padding="10,3" Background="{StaticResource AccentSoftBrush}">
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <TextBlock Text="&#xE82F;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="{StaticResource AccentBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                                                <TextBlock Text="Xem cách khắc phục" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/>
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </ControlTemplate>
+                                                </Button.Template>
+                                            </Button>
+                                        </WrapPanel>
                                     </StackPanel>
                                 </DockPanel>
                                 <Border Grid.Column="2" Style="{StaticResource TonePill}">
-                                    <TextBlock Text="{Binding Status}" Style="{StaticResource ToneText}"/>
+                                    <TextBlock Text="{Binding PillText}" Style="{StaticResource ToneText}"/>
                                 </Border>
                                 <!-- ✕: drop a package that has not started yet -->
                                 <Button Grid.Column="3" Content="✕" Padding="0,6" HorizontalAlignment="Stretch" VerticalAlignment="Center"

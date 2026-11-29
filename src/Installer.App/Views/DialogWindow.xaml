@@ -21,6 +21,9 @@
         <DataTemplate DataType="{x:Type vm:AddToBundleViewModel}">
             <v:AddToBundleView/>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:FixHelpViewModel}">
+            <v:FixHelpView/>
+        </DataTemplate>
         <DataTemplate DataType="{x:Type vm:AddToQueueViewModel}">
             <v:AddToQueueView/>
         </DataTemplate>

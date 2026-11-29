@@ -240,6 +240,7 @@ public sealed class AppServices
         if (session.IsAdmin) list.OpenDashboard = () => ShowDashboard(session, list);
         Main.Home = list;                                        // the side panel follows this session's list
         list.ShowInBackground = q => Main.BackgroundQueue = q;   // "Thu nhỏ": the corner card
+        list.ShowInForeground = q => { if (Main.BackgroundQueue == q) Main.OpenQueueCommand.Execute(null); };
         list.ShowDialog = Views.DialogWindow.Show;               // "Thêm phần mềm…" while installing
         Main.NavigateTo(list);
         // an admin opens on "Tổng quan" once per login; every later return lands on the software list
