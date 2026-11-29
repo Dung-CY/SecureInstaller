@@ -59,8 +59,7 @@ public static class AuthEndpoints
         g.MapPost("/logout", (HttpContext ctx, Sessions sessions) => { sessions.End(ctx.CurrentSession()); return Results.NoContent(); });
         g.MapPost("/heartbeat", (HttpContext ctx, Sessions sessions, TimeProvider clock) =>
         {
-            sessions.Beat(ctx.CurrentSession(), clock.GetUtcNow());
-            return Results.NoContent();
+            return sessions.Beat(ctx.CurrentSession(), clock.GetUtcNow()) ? Results.NoContent() : Results.Unauthorized();
         });
         g.MapPost("/password", (ChangePasswordRequest r, HttpContext ctx, Accounts accounts) =>
             ctx.CurrentSession().Role != AccountRole.Guest && accounts.ChangePassword(ctx.CurrentSession().Username, r.Current, r.Next)

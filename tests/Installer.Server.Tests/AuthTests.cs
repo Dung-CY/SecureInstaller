@@ -134,6 +134,24 @@ public class AuthTests : IDisposable
     }
 
     [Fact]
+    public async Task Machine_that_lost_the_lock_loses_its_token()
+    {
+        var a = await Token("LamThao", "mat-khau-1", "M-A");
+        _clock.Advance(TimeSpan.FromMinutes(3));
+        Assert.Equal(HttpStatusCode.OK, (await Login("LamThao", "mat-khau-1", "M-B")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _http.SendAsync(Post("/api/heartbeat", a))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _http.SendAsync(Post("/api/password", a, new ChangePasswordRequest("x", "y")))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Parallel_wrong_passwords_still_count_every_attempt()
+    {
+        var all = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => Login("LamThao", "sai", "M-B")));
+        Assert.All(all, r => Assert.True(r.StatusCode is HttpStatusCode.Unauthorized or (HttpStatusCode)423));
+        Assert.Equal((HttpStatusCode)423, (await Login("LamThao", "mat-khau-1", "M-B")).StatusCode);
+    }
+
+    [Fact]
     public async Task Password_change_needs_the_current_password_and_clears_must_change()
     {
         var t = await Token("LamThao", "mat-khau-1", "M-A");

@@ -48,6 +48,13 @@ public sealed class Sessions(ServerDb db)
             w.Parameters.AddWithValue("$s", since);
             w.Parameters.AddWithValue("$b", Ts(now));
             w.ExecuteNonQuery();
+            // Whoever held a stale lock on another machine loses its token with it.
+            using var x = c.CreateCommand();
+            x.Transaction = tx;
+            x.CommandText = "DELETE FROM sessions WHERE username=$u AND machine_id<>$i";
+            x.Parameters.AddWithValue("$u", username);
+            x.Parameters.AddWithValue("$i", machineId);
+            x.ExecuteNonQuery();
         }
         var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         using var i = c.CreateCommand();
@@ -94,16 +101,17 @@ public sealed class Sessions(ServerDb db)
         return row;
     }
 
-    /// <summary>Refreshes the account's lock, only while this machine still holds it.</summary>
-    public void Beat(SessionRow s, DateTimeOffset now)
+    /// <summary>Refreshes the account's lock; false when this machine no longer holds it. Guests hold none.</summary>
+    public bool Beat(SessionRow s, DateTimeOffset now)
     {
+        if (s.Role == AccountRole.Guest) return true;
         using var c = db.Open();
         using var w = c.CreateCommand();
         w.CommandText = "UPDATE session_locks SET beat=$b WHERE username=$u AND machine_id=$m";
         w.Parameters.AddWithValue("$b", Ts(now));
         w.Parameters.AddWithValue("$u", s.Username);
         w.Parameters.AddWithValue("$m", s.MachineId);
-        w.ExecuteNonQuery();
+        return w.ExecuteNonQuery() > 0;
     }
 
     /// <summary>Ends the session and frees the lock of its machine (another machine's lock stays).</summary>

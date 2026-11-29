@@ -42,7 +42,7 @@ public sealed class Accounts(ServerDb db)
     public AccountRow Verify(string username, string password, string machineId, DateTimeOffset now)
     {
         using var c = db.Open();
-        int failed = 0;
+        var expired = false;
         using (var q = c.CreateCommand())
         {
             q.CommandText = "SELECT failed, locked_until FROM lockouts WHERE username=$u AND machine_id=$m";
@@ -51,15 +51,23 @@ public sealed class Accounts(ServerDb db)
             using var r = q.ExecuteReader();
             if (r.Read())
             {
-                failed = r.GetInt32(0);
                 if (!r.IsDBNull(1))
                 {
                     var until = ParseTs(r.GetString(1));
                     if (until > now)
                         throw new LoginException(new("locked", string.Format(Strings.AccountLocked, until.ToLocalTime()), until));
-                    failed = 0;   // an expired lock starts a fresh count
+                    expired = true;   // an expired lock starts a fresh count
                 }
             }
+        }
+
+        if (expired)
+        {
+            using var d = c.CreateCommand();
+            d.CommandText = "DELETE FROM lockouts WHERE username=$u AND machine_id=$m";
+            d.Parameters.AddWithValue("$u", username);
+            d.Parameters.AddWithValue("$m", machineId);
+            d.ExecuteNonQuery();
         }
 
         AccountRow? row = null; byte[]? salt = null, hash = null;
@@ -87,14 +95,21 @@ public sealed class Accounts(ServerDb db)
             w.ExecuteNonQuery();
             return row!;
         }
-        failed++;
-        DateTimeOffset? lockedUntil = failed >= MaxFailures ? now + LockFor : null;
-        w.CommandText = "INSERT OR REPLACE INTO lockouts(username, machine_id, failed, locked_until) VALUES($u,$m,$f,$l)";
+        // One atomic statement: parallel wrong guesses cannot all write the same count.
+        w.CommandText = "INSERT INTO lockouts(username, machine_id, failed, locked_until) VALUES($u,$m,1,NULL) ON CONFLICT(username, machine_id) DO UPDATE SET failed = failed + 1 RETURNING failed";
         w.Parameters.AddWithValue("$u", username);
         w.Parameters.AddWithValue("$m", machineId);
-        w.Parameters.AddWithValue("$f", failed);
-        w.Parameters.AddWithValue("$l", lockedUntil is { } l ? Ts(l) : DBNull.Value);
-        w.ExecuteNonQuery();
+        var failed = Convert.ToInt32(w.ExecuteScalar());
+        DateTimeOffset? lockedUntil = failed >= MaxFailures ? now + LockFor : null;
+        if (lockedUntil is { } l)
+        {
+            using var lk = c.CreateCommand();
+            lk.CommandText = "UPDATE lockouts SET locked_until=$l WHERE username=$u AND machine_id=$m";
+            lk.Parameters.AddWithValue("$l", Ts(l));
+            lk.Parameters.AddWithValue("$u", username);
+            lk.Parameters.AddWithValue("$m", machineId);
+            lk.ExecuteNonQuery();
+        }
         if (lockedUntil is { } lu)
             throw new LoginException(new("locked", string.Format(Strings.AccountLocked, lu.ToLocalTime()), lu));
         throw new LoginException(new("bad", Strings.BadCredentials, null));
