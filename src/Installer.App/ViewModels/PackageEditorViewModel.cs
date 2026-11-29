@@ -77,8 +77,12 @@ public sealed partial class ScriptBox : ObservableObject
     /// <summary>Extension of a loaded .ps1/.cmd/.bat, so the script keeps running the way it was written.</summary>
     public string? Ext { get; private set; }
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowPlaceholder))] private string _text;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsEditing), nameof(ShowPlaceholder), nameof(ShowBox))] private bool _isLocked;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowPlaceholder), nameof(IsFolded), nameof(ShowBox))] private string _text;
+    /// <summary>An empty script folds to one line ("Viết…"); writing, loading a file or this flag opens its box.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsFolded), nameof(ShowBox))] private bool _expanded;
+    public bool IsFolded => !Expanded && Text.Length == 0 && !ShowPlaceholder;
+    [RelayCommand] private void Open() => Expanded = true;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsEditing), nameof(ShowPlaceholder), nameof(ShowBox), nameof(IsFolded))] private bool _isLocked;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsEditing))] private bool _unlocked;
     private bool _removed;
 
@@ -87,7 +91,7 @@ public sealed partial class ScriptBox : ObservableObject
     bool HasStoredFileOnly => OldFile is not null && Original is null && !_removed;
     /// <summary>An older package's script whose content was never stored: a note instead of an empty box.</summary>
     public bool ShowPlaceholder => IsLocked && Text.Length == 0 && HasStoredFileOnly;
-    public bool ShowBox => !ShowPlaceholder;
+    public bool ShowBox => !ShowPlaceholder && !IsFolded;
     public string PlaceholderText => $"Script {OldFile} có sẵn trong gói từ trước khi có tính năng này — không xem được nội dung. Để nguyên thì vẫn giữ; bấm Sửa để viết lại.";
 
     void Lock() { IsLocked = Text.Length > 0 || HasStoredFileOnly; Unlocked = false; OnPropertyChanged(nameof(ShowPlaceholder)); OnPropertyChanged(nameof(ShowBox)); }

@@ -93,7 +93,7 @@
         </Style>
     </UserControl.Resources>
 
-    <Grid Margin="24,18,24,0">
+    <Grid Margin="26,22,26,0">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -109,26 +109,37 @@
             <StackPanel Margin="0,0,16,0">
                 <ctl:Heading Style="{StaticResource ScreenHeading}" Text="{Binding Title}" Glyph="&#xE70F;"/>
                 <TextBlock Text="Chọn file cài, kiểm tra thông tin rồi lưu vào kho. Không cần viết manifest."
-                           Style="{StaticResource Muted}" FontSize="13" Margin="0,2,0,0"/>
-                <Border Background="{StaticResource WarnBgBrush}" Padding="10,6" Margin="0,8,0,0" CornerRadius="4"
+                           Style="{StaticResource Muted}" FontSize="13.5" Margin="0,2,0,0"/>
+                <!-- save errors and progress sit right under the title, next to "Lưu vào kho" -->
+                <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" FontSize="13" Margin="0,6,0,0" TextWrapping="Wrap"
+                           Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"/>
+                <TextBlock Text="{Binding BusyMessage}" Style="{StaticResource Muted}" FontSize="13" Margin="0,6,0,0"
+                           Visibility="{Binding BusyMessage, Converter={StaticResource NullToCollapsed}}"/>
+                <CheckBox Style="{StaticResource ToggleSwitch}" Content="Giữ phiên bản cũ khi lưu bản mới" IsChecked="{Binding KeepOld}" Margin="0,8,0,0" IsEnabled="{Binding KeepOldEnabled}"
+                          ToolTip="{Binding KeepOldHint}" Visibility="{Binding IsEdit, Converter={StaticResource BoolToVisibility}}" HorizontalAlignment="Left"/>
+                <Border Background="{StaticResource WarnBgBrush}" Padding="12,7" Margin="0,8,0,0" CornerRadius="10"
                         HorizontalAlignment="Left" Visibility="{Binding EditHint, Converter={StaticResource NullToCollapsed}}">
                     <TextBlock Text="{Binding EditHint}" Foreground="{StaticResource WarnBrush}" FontSize="13"/>
                 </Border>
             </StackPanel>
-            <Button Grid.Column="1" Command="{Binding CancelCommand}" Style="{StaticResource BackButton}"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                <Button Command="{Binding CancelCommand}" Style="{StaticResource SecondaryButton}" Padding="14,9">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="Hủy"/></StackPanel>
+                </Button>
+                <Button Command="{Binding SaveCommand}" Padding="16,9" Margin="10,0,0,0">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE74E;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="Lưu vào kho"/></StackPanel>
+                </Button>
+            </StackPanel>
         </Grid>
 
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer Grid.Row="1" Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="0,0,4,16" IsEnabled="{Binding IsIdle}">
 
                 <!-- The installer: the one thing the form is about, so it leads -->
                 <Grid Margin="0,0,0,16" MinHeight="84">
-                    <Rectangle RadiusX="8" RadiusY="8" Fill="{StaticResource AccentSoftBrush}" Stroke="#9DB8E0"
-                               StrokeThickness="1.5" StrokeDashArray="5 3" SnapsToDevicePixels="True"/>
+                    <Border CornerRadius="16" Background="{StaticResource AccentSoftBrush}"/>
                     <DockPanel Margin="18,14">
-                        <Border DockPanel.Dock="Left" Width="56" Height="56" CornerRadius="8" Margin="0,0,16,0"
-                                Background="{StaticResource CardBrush}" BorderBrush="{StaticResource AccentPillBrush}"
-                                BorderThickness="1">
+                        <Border DockPanel.Dock="Left" Width="56" Height="56" CornerRadius="14" Margin="0,0,16,0" Background="White">
                             <Grid>
                                 <TextBlock Text="{Binding TypeLabel}" FontSize="15" FontWeight="Bold"
                                            Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center"
@@ -204,9 +215,9 @@
                     </Grid.ColumnDefinitions>
 
                     <!-- Left: what goes into the catalog -->
-                    <Border Grid.Column="0" Style="{StaticResource FormCard}" VerticalAlignment="Top">
+                    <ContentControl Grid.Column="0" Style="{StaticResource Raised}" Padding="22,18" VerticalAlignment="Top">
                         <StackPanel>
-                            <TextBlock Text="Thông tin phần mềm" Style="{StaticResource CardHeading}"/>
+                            <ctl:Heading Style="{StaticResource SectionBand}" Text="Thông tin phần mềm" Glyph="&#xE8EC;" Margin="0,0,0,14"/>
                             <StackPanel Style="{StaticResource Field}">
                                 <TextBlock Text="Tên phần mềm" Style="{StaticResource Label}"/>
                                 <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
@@ -318,42 +329,13 @@
                                 </StackPanel>
                             </Expander>
                         </StackPanel>
-                    </Border>
+                    </ContentControl>
 
-                    <!-- Right: files that travel with the installer -->
-                    <Border Grid.Column="2" Style="{StaticResource FormCard}" VerticalAlignment="Top">
-                        <StackPanel>
-                            <StackPanel Visibility="{Binding IsEdit, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,16">
-                                <TextBlock Text="File hiện có" Style="{StaticResource SectionHeading}" Margin="0,0,0,4"/>
-                                <ItemsControl ItemsSource="{Binding ExistingFiles}" ItemTemplate="{StaticResource ExistingRow}"
-                                              AutomationProperties.Name="File hiện có"/>
-                            </StackPanel>
-                            <DockPanel Margin="0,0,0,4">
-                                <Button DockPanel.Dock="Right" Content="Thêm file…" Command="{Binding AddExtraFilesCommand}"
-                                        Style="{StaticResource SmallButton}"/>
-                                <Button DockPanel.Dock="Right" Content="Thêm thư mục" Command="{Binding AddExtraFolderCommand}"
-                                        Style="{StaticResource SmallButton}" Margin="0,0,6,0"/>
-                                <TextBlock Text="File đi kèm" Style="{StaticResource SectionHeading}" VerticalAlignment="Center"/>
-                            </DockPanel>
-                            <TextBlock Text="Được đặt cùng thư mục với file cài trước khi chạy." Style="{StaticResource Muted}"
-                                       Margin="0,0,0,4"/>
-                            <ItemsControl ItemsSource="{Binding ExtraFiles}" ItemTemplate="{StaticResource FileRow}"
-                                          Tag="{Binding RemoveExtraFileCommand}" Margin="0,0,0,16"
-                                          AutomationProperties.Name="File đi kèm"/>
-                            <ItemsControl ItemsSource="{Binding ExtraFolders}" ItemTemplate="{StaticResource FileRow}"
-                                          Tag="{Binding RemoveExtraFolderCommand}" Margin="0,-12,0,16"
-                                          AutomationProperties.Name="Thư mục đi kèm"/>
-
-                            <DockPanel Margin="0,0,0,4">
-                                <Button DockPanel.Dock="Right" Content="Thêm tài liệu…" Command="{Binding AddDocsCommand}"
-                                        Style="{StaticResource SmallButton}"/>
-                                <TextBlock Text="Tài liệu hướng dẫn" Style="{StaticResource SectionHeading}" VerticalAlignment="Center"/>
-                            </DockPanel>
-                            <ItemsControl ItemsSource="{Binding DocFiles}" ItemTemplate="{StaticResource FileRow}"
-                                          Tag="{Binding RemoveDocCommand}" Margin="0,0,0,16"
-                                          AutomationProperties.Name="Tài liệu hướng dẫn"/>
-
-                            <TextBlock Text="Icon và script" Style="{StaticResource SectionHeading}" Margin="0,0,0,8"/>
+                    <!-- Right: icon and scripts, the files that travel with the installer, the install rules -->
+                    <StackPanel Grid.Column="2">
+                        <ContentControl Style="{StaticResource Raised}" Padding="22,18" Margin="0,0,0,16">
+                            <StackPanel>
+                                <ctl:Heading Style="{StaticResource SectionBand}" Text="Icon và script" Glyph="&#xE8A5;" Margin="0,0,0,12"/>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto"/>
@@ -380,6 +362,10 @@
                                         <StackPanel Margin="0,0,0,12">
                                             <DockPanel Margin="0,0,0,4">
                                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                    <!-- an empty script is one line: write it here or load it from a file -->
+                                                    <Button Content="Viết…" Command="{Binding OpenCommand}" Style="{StaticResource SoftButton}" Padding="12,4" FontSize="12" Margin="6,0,0,0"
+                                                            Visibility="{Binding IsFolded, Converter={StaticResource BoolToVisibility}}"
+                                                            AutomationProperties.Name="{Binding Title, StringFormat=Viết — {0}}"/>
                                                     <Button Content="Chọn file…" Command="{Binding PickFileCommand}" Margin="6,0,0,0"
                                                             AutomationProperties.Name="{Binding Title, StringFormat=Chọn file — {0}}">
                                                         <Button.Style>
@@ -441,44 +427,59 @@
                                 <TextBox Text="{Binding ScriptTimeoutText, UpdateSourceTrigger=PropertyChanged}" Width="80"
                                          AutomationProperties.Name="Thời gian chờ script (giây)"/>
                             </StackPanel>
-                        </StackPanel>
-                    </Border>
-                </Grid>
+                            </StackPanel>
+                        </ContentControl>
+                        <ContentControl Style="{StaticResource Raised}" Padding="22,18" Margin="0,0,0,16">
+                            <StackPanel>
+                                <ctl:Heading Style="{StaticResource SectionBand}" Text="Tài liệu và file đi kèm" Glyph="&#xE8B7;" Margin="0,0,0,12"/>
+                            <StackPanel Visibility="{Binding IsEdit, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,16">
+                                <TextBlock Text="File hiện có" Style="{StaticResource SectionHeading}" Margin="0,0,0,4"/>
+                                <ItemsControl ItemsSource="{Binding ExistingFiles}" ItemTemplate="{StaticResource ExistingRow}"
+                                              AutomationProperties.Name="File hiện có"/>
+                            </StackPanel>
+                            <DockPanel Margin="0,0,0,4">
+                                <Button DockPanel.Dock="Right" Content="Thêm file…" Command="{Binding AddExtraFilesCommand}"
+                                        Style="{StaticResource SmallButton}"/>
+                                <Button DockPanel.Dock="Right" Content="Thêm thư mục" Command="{Binding AddExtraFolderCommand}"
+                                        Style="{StaticResource SmallButton}" Margin="0,0,6,0"/>
+                                <TextBlock Text="File đi kèm" Style="{StaticResource SectionHeading}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <TextBlock Text="Được đặt cùng thư mục với file cài trước khi chạy." Style="{StaticResource Muted}"
+                                       Margin="0,0,0,4"/>
+                            <ItemsControl ItemsSource="{Binding ExtraFiles}" ItemTemplate="{StaticResource FileRow}"
+                                          Tag="{Binding RemoveExtraFileCommand}" Margin="0,0,0,16"
+                                          AutomationProperties.Name="File đi kèm"/>
+                            <ItemsControl ItemsSource="{Binding ExtraFolders}" ItemTemplate="{StaticResource FileRow}"
+                                          Tag="{Binding RemoveExtraFolderCommand}" Margin="0,-12,0,16"
+                                          AutomationProperties.Name="Thư mục đi kèm"/>
 
-                <!-- Rules -->
-                <Border Style="{StaticResource FormCard}" Margin="0,16,0,0">
-                    <Grid>
-                        <StackPanel>
-                            <TextBlock Text="Không cho cài khi" Style="{StaticResource CardHeading}"/>
-                            <WrapPanel>
+                            <DockPanel Margin="0,0,0,4">
+                                <Button DockPanel.Dock="Right" Content="Thêm tài liệu…" Command="{Binding AddDocsCommand}"
+                                        Style="{StaticResource SmallButton}"/>
+                                <TextBlock Text="Tài liệu hướng dẫn" Style="{StaticResource SectionHeading}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <ItemsControl ItemsSource="{Binding DocFiles}" ItemTemplate="{StaticResource FileRow}"
+                                          Tag="{Binding RemoveDocCommand}" Margin="0,0,0,16"
+                                          AutomationProperties.Name="Tài liệu hướng dẫn"/>
+                            </StackPanel>
+                        </ContentControl>
+                        <ContentControl Style="{StaticResource Raised}" Padding="22,18" Margin="0,0,0,16">
+                            <StackPanel>
+                                <ctl:Heading Style="{StaticResource SectionBand}" Text="Không cho cài khi" Glyph="&#xE72E;" Margin="0,0,0,10"/>
+                            <StackPanel>
                                 <CheckBox Style="{StaticResource ToggleSwitch}" Content="Windows nghi bị crack" IsChecked="{Binding BlockIfWindowsCracked}"/>
                                 <CheckBox Style="{StaticResource ToggleSwitch}" Content="Office nghi bị crack" IsChecked="{Binding BlockIfOfficeCracked}"/>
                                 <CheckBox Style="{StaticResource ToggleSwitch}" Content="Máy đã có bản bằng hoặc mới hơn" IsChecked="{Binding BlockIfInstalledVersionGte}"/>
                                 <CheckBox Style="{StaticResource ToggleSwitch}" Content="Tìm thấy file từ khóa" IsChecked="{Binding BlockIfKeywordFile}"/>
                                 <CheckBox Style="{StaticResource ToggleSwitch}" Content="Máy không có internet" IsChecked="{Binding RequireInternet}"/>
-                            </WrapPanel>
-                        </StackPanel>
-                    </Grid>
-                </Border>
+                            </StackPanel>
+                            </StackPanel>
+                        </ContentControl>
+                    </StackPanel>
+                </Grid>
+
             </StackPanel>
         </ScrollViewer>
 
-        <!-- Footer: errors sit next to the button that caused them -->
-        <Border Grid.Row="2" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="0,1,0,0" Padding="0,12,0,16"
-                Margin="-24,0">
-            <DockPanel Margin="24,0">
-                <Button DockPanel.Dock="Right" Content="Lưu phần mềm" Command="{Binding SaveCommand}" Padding="18,8"/>
-                <Button DockPanel.Dock="Right" Content="Hủy" Command="{Binding CancelCommand}" Style="{StaticResource SecondaryButton}"
-                        Padding="14,8" Margin="0,0,8,0"/>
-                <CheckBox Style="{StaticResource ToggleSwitch}" DockPanel.Dock="Left" Content="Giữ phiên bản cũ" IsChecked="{Binding KeepOld}" Margin="0,0,16,0" IsEnabled="{Binding KeepOldEnabled}" ToolTip="{Binding KeepOldHint}"
-                          Visibility="{Binding IsEdit, Converter={StaticResource BoolToVisibility}}"/>
-                <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" FontSize="13"
-                               Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"/>
-                    <TextBlock Text="{Binding BusyMessage}" Style="{StaticResource Muted}" FontSize="13"
-                               Visibility="{Binding BusyMessage, Converter={StaticResource NullToCollapsed}}"/>
-                </StackPanel>
-            </DockPanel>
-        </Border>
     </Grid>
 </UserControl>

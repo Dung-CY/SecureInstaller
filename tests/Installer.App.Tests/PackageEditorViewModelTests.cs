@@ -622,4 +622,16 @@ public class PackageEditorViewModelTests
         await vm.SaveCommand.ExecuteAsync(null);
         Assert.Equal(InstallOrder.Last, _saved!.Order);
     }
+
+    [Fact]
+    public void An_empty_script_folds_to_one_line_until_opened_or_filled()
+    {
+        var empty = new ScriptBox("Script trước khi cài", "pre", () => null, _ => { });
+        Assert.Equal((true, false), (empty.IsFolded, empty.ShowBox));
+        empty.OpenCommand.Execute(null);                            // "Viết…"
+        Assert.Equal((false, true), (empty.IsFolded, empty.ShowBox));
+
+        var stored = new ScriptBox("Script sau khi cài", "post", () => null, _ => { }, original: "Write-Host ok");
+        Assert.Equal((false, true), (stored.IsFolded, stored.ShowBox)); // content always shows
+    }
 }
