@@ -53,54 +53,14 @@
             <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="Margin" Value="0,2,0,12"/>
         </Style>
+        <!-- Second series of the paired weekly columns (returned): a neutral beside the accent -->
+        <SolidColorBrush x:Key="DoneSeries" Color="#9AA3B2"/>
         <Style x:Key="MoreLink" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
             <Setter Property="Padding" Value="12,6"/>
             <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="VerticalAlignment" Value="Top"/>
         </Style>
 
-        <!-- Horizontal bar: label | bar (share of the longest) | value, every column aligned across rows -->
-        <DataTemplate x:Key="HBar" DataType="{x:Type vm:BarItem}">
-            <Grid Margin="0,4" Background="Transparent" ToolTip="{Binding Tip}">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="150"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="48"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock Text="{Binding Label}" FontSize="13" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"/>
-                <Grid Grid.Column="1" VerticalAlignment="Center">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="{Binding Fill}"/>
-                        <ColumnDefinition Width="{Binding Rest}"/>
-                    </Grid.ColumnDefinitions>
-                    <Border Height="12" CornerRadius="0,4,4,0" Background="{StaticResource AccentBrush}"/>
-                </Grid>
-                <TextBlock Grid.Column="2" Text="{Binding Value, StringFormat={}{0:N0}}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-            </Grid>
-        </DataTemplate>
-        <!-- Scanned machines by state: the reserved status colours, always with their label -->
-        <DataTemplate x:Key="StatusBar" DataType="{x:Type vm:BarItem}">
-            <Grid Margin="0,4" Background="Transparent" ToolTip="{Binding Tip}">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="170"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="48"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock Text="{Binding Label}" FontSize="13" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"/>
-                <Grid Grid.Column="1" VerticalAlignment="Center">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="{Binding Fill}"/>
-                        <ColumnDefinition Width="{Binding Rest}"/>
-                    </Grid.ColumnDefinitions>
-                    <Border x:Name="Bar" Height="12" CornerRadius="0,4,4,0" Background="{StaticResource DangerBrush}"/>
-                </Grid>
-                <TextBlock Grid.Column="2" Text="{Binding Value, StringFormat={}{0:N0}}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-            </Grid>
-            <DataTemplate.Triggers>
-                <DataTrigger Binding="{Binding Label}" Value="Có trên hệ thống"><Setter TargetName="Bar" Property="Background" Value="{StaticResource SuccessBrush}"/></DataTrigger>
-                <DataTrigger Binding="{Binding Label}" Value="Chưa đầy đủ thông tin"><Setter TargetName="Bar" Property="Background" Value="{StaticResource WarnBrush}"/></DataTrigger>
-            </DataTemplate.Triggers>
-        </DataTemplate>
     </UserControl.Resources>
 
     <ScrollViewer Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
@@ -156,7 +116,33 @@
                                 <TextBlock Text="Số máy trong Dữ liệu tổng của từng đơn vị" Style="{StaticResource ChartNote}"/>
                             </StackPanel>
                         </DockPanel>
-                        <ItemsControl ItemsSource="{Binding UnitBars}" ItemTemplate="{StaticResource HBar}" Focusable="False"/>
+                        <ItemsControl ItemsSource="{Binding UnitBars}" Focusable="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:BarItem}">
+                                    <Grid Background="Transparent" ToolTip="{Binding Tip}" Margin="3,0">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="150"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Text="{Binding Value, StringFormat={}{0:N0}}" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,0,0,4"/>
+                                        <Grid Grid.Row="1">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="{Binding Rest}"/>
+                                                <RowDefinition Height="{Binding Fill}"/>
+                                            </Grid.RowDefinitions>
+                                            <Border Grid.Row="1" Width="26" CornerRadius="4,4,0,0" Background="{StaticResource AccentBrush}"/>
+                                        </Grid>
+                                        <Border Grid.Row="1" Height="1" VerticalAlignment="Bottom" Background="{StaticResource BorderBrushSoft}"/>
+                                        <TextBlock Grid.Row="2" Text="{Binding Label}" Style="{StaticResource Muted}" FontSize="11.5" HorizontalAlignment="Center"
+                                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,6,0,0"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                         <TextBlock Text="Dữ liệu tổng chưa có máy nào." Style="{StaticResource Muted}" Margin="0,6,0,0"
                                    ctl:Reveal.IsOpen="{Binding UnitBars.Count, Converter={StaticResource ZeroToTrue}}"/>
                     </StackPanel>
@@ -173,11 +159,57 @@
                         <TextBlock Text="Đang đếm các máy đã quét…" Style="{StaticResource Muted}"
                                    ctl:Reveal.IsOpen="{Binding ScanLoaded, Converter={StaticResource Not}}"/>
                         <StackPanel ctl:Reveal.IsOpen="{Binding ScanLoaded}">
-                            <ItemsControl ItemsSource="{Binding StatusBars}" ItemTemplate="{StaticResource StatusBar}" Focusable="False"/>
-                            <TextBlock Text="Chờ duyệt theo nguồn" Style="{StaticResource ChartTitle}" FontSize="14" Margin="0,16,0,8"/>
-                            <ItemsControl ItemsSource="{Binding PendingBars}" ItemTemplate="{StaticResource HBar}" Focusable="False"/>
-                            <TextBlock Text="Không có máy chờ duyệt." Style="{StaticResource Muted}"
-                                       ctl:Reveal.IsOpen="{Binding HasPending, Converter={StaticResource Not}}"/>
+                            <TextBlock Text="Chưa có máy nào được quét." Style="{StaticResource Muted}"
+                                       ctl:Reveal.IsOpen="{Binding HasScans, Converter={StaticResource Not}}"/>
+                            <Grid ctl:Reveal.IsOpen="{Binding HasScans}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="190"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid Width="170" Height="170" HorizontalAlignment="Left">
+                                    <ItemsControl ItemsSource="{Binding StatusSlices}" Focusable="False">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><Grid/></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type vm:DonutSlice}">
+                                                <Path x:Name="Arc" Data="{Binding Arc}" StrokeThickness="22" Stroke="{StaticResource DangerBrush}" ToolTip="{Binding Tip}"/>
+                                                <DataTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding Label}" Value="Có trên hệ thống"><Setter TargetName="Arc" Property="Stroke" Value="{StaticResource SuccessBrush}"/></DataTrigger>
+                                                    <DataTrigger Binding="{Binding Label}" Value="Chưa đầy đủ thông tin"><Setter TargetName="Arc" Property="Stroke" Value="{StaticResource WarnBrush}"/></DataTrigger>
+                                                </DataTemplate.Triggers>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
+                                        <TextBlock Text="{Binding ScannedText}" FontSize="30" FontWeight="ExtraBold" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="máy đã quét" Style="{StaticResource Muted}" FontSize="12.5" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Grid>
+                                <ItemsControl Grid.Column="1" ItemsSource="{Binding StatusSlices}" VerticalAlignment="Center" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:DonutSlice}">
+                                            <Grid Margin="0,6" Background="Transparent" ToolTip="{Binding Tip}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="18"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="44"/>
+                                                    <ColumnDefinition Width="48"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Border x:Name="Key" Width="10" Height="10" CornerRadius="3" HorizontalAlignment="Left" Background="{StaticResource DangerBrush}"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="13" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding Value, StringFormat={}{0:N0}}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                                                <TextBlock Grid.Column="3" Text="{Binding Percent}" Style="{StaticResource Muted}" FontSize="12.5" HorizontalAlignment="Right"/>
+                                            </Grid>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding Label}" Value="Có trên hệ thống"><Setter TargetName="Key" Property="Background" Value="{StaticResource SuccessBrush}"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding Label}" Value="Chưa đầy đủ thông tin"><Setter TargetName="Key" Property="Background" Value="{StaticResource WarnBrush}"/></DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Grid>
+                            <TextBlock Text="{Binding PendingLine}" Style="{StaticResource Muted}" FontSize="12.5" Margin="0,12,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
                     </StackPanel>
                 </ContentControl>
@@ -195,30 +227,45 @@
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="Sổ sửa chữa" Command="{Binding OpenRepairCommand}" Style="{StaticResource MoreLink}"/>
                             <StackPanel>
-                                <TextBlock Text="Máy nhận sửa theo tuần" Style="{StaticResource ChartTitle}"/>
+                                <TextBlock Text="Máy nhận và trả theo tuần" Style="{StaticResource ChartTitle}"/>
                                 <TextBlock Text="8 tuần gần nhất, tính từ thứ Hai" Style="{StaticResource ChartNote}"/>
                             </StackPanel>
                         </DockPanel>
-                        <ItemsControl ItemsSource="{Binding WeekBars}" Focusable="False">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,-4,0,6">
+                            <Border Width="10" Height="10" CornerRadius="3" Background="{StaticResource AccentBrush}"/>
+                            <TextBlock Text="Nhận" FontSize="12.5" Margin="6,0,14,0"/>
+                            <Border Width="10" Height="10" CornerRadius="3" Background="{StaticResource DoneSeries}"/>
+                            <TextBlock Text="Trả" FontSize="12.5" Margin="6,0,0,0"/>
+                        </StackPanel>
+                        <ItemsControl ItemsSource="{Binding Weeks}" Focusable="False">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate DataType="{x:Type vm:BarItem}">
+                                <DataTemplate DataType="{x:Type vm:WeekPair}">
                                     <Grid Background="Transparent" ToolTip="{Binding Tip}">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="112"/>
                                             <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
-                                        <TextBlock Text="{Binding Value}" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,0,0,4"/>
-                                        <Grid Grid.Row="1">
-                                            <Grid.RowDefinitions>
-                                                <RowDefinition Height="{Binding Rest}"/>
-                                                <RowDefinition Height="{Binding Fill}"/>
-                                            </Grid.RowDefinitions>
-                                            <Border Grid.Row="1" Width="22" CornerRadius="4,4,0,0" Background="{StaticResource AccentBrush}"/>
-                                        </Grid>
+                                        <TextBlock Text="{Binding Received}" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,0,0,4"/>
+                                        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center">
+                                            <Grid Width="14">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="{Binding ReceivedRest}"/>
+                                                    <RowDefinition Height="{Binding ReceivedFill}"/>
+                                                </Grid.RowDefinitions>
+                                                <Border Grid.Row="1" CornerRadius="4,4,0,0" Background="{StaticResource AccentBrush}"/>
+                                            </Grid>
+                                            <Grid Width="14" Margin="2,0,0,0">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="{Binding DoneRest}"/>
+                                                    <RowDefinition Height="{Binding DoneFill}"/>
+                                                </Grid.RowDefinitions>
+                                                <Border Grid.Row="1" CornerRadius="4,4,0,0" Background="{StaticResource DoneSeries}"/>
+                                            </Grid>
+                                        </StackPanel>
                                         <Border Grid.Row="1" Height="1" VerticalAlignment="Bottom" Background="{StaticResource BorderBrushSoft}"/>
                                         <TextBlock Grid.Row="2" Text="{Binding Label}" Style="{StaticResource Muted}" FontSize="12" HorizontalAlignment="Center" Margin="0,6,0,0"/>
                                     </Grid>

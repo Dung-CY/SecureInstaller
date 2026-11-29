@@ -45,11 +45,12 @@ public class DashboardViewModelTests
         });
 
         Assert.Equal((2, 1), (vm.Ongoing, vm.Over));
-        Assert.Equal(8, vm.WeekBars.Count);
-        Assert.Equal("23/11", vm.WeekBars[^1].Label);                  // this week starts on Monday 23/11
-        Assert.Equal(2, vm.WeekBars[^1].Value);                       // b and c received this week
-        Assert.Equal(1, vm.WeekBars[^2].Value);                       // a, received Friday 20/11
-        Assert.Equal(3, vm.WeekBars.Sum(b => b.Value));
+        Assert.Equal(8, vm.Weeks.Count);
+        Assert.Equal("23/11", vm.Weeks[^1].Label);                     // this week starts on Monday 23/11
+        Assert.Equal((2, 1), (vm.Weeks[^1].Received, vm.Weeks[^1].Done)); // b and c received, c returned this week
+        Assert.Equal(1, vm.Weeks[^2].Received);                       // a, received Friday 20/11
+        Assert.Equal((3, 1), (vm.Weeks.Sum(w => w.Received), vm.Weeks.Sum(w => w.Done)));
+        Assert.Equal(1.0, vm.Weeks[^1].ReceivedRatio);                 // both series share one scale
         Assert.Equal(new[] { "PC-A", "PC-B" }, vm.LongRepairs.Select(r => r.Host));
         Assert.True(vm.LongRepairs[0].Over);
     }
@@ -65,9 +66,15 @@ public class DashboardViewModelTests
 
         Assert.True(vm.ScanLoaded);
         Assert.Equal("4", vm.PendingText);
-        Assert.Equal(new[] { ("Quét", 2), ("Đăng nhập", 1), ("Sổ sửa chữa", 1) }, vm.PendingBars.Select(b => (b.Label, b.Value)));
-        Assert.Equal(new[] { 6, 1, 3 }, vm.StatusBars.Select(b => b.Value));
-        Assert.Equal(0.6, vm.StatusBars[0].Ratio, 3);
+        Assert.Equal("Chờ duyệt: Quét 2 · Đăng nhập 1 · Sổ sửa chữa 1", vm.PendingLine);
+        Assert.Equal("10", vm.ScannedText);
+        Assert.Equal(new[] { (6, "60%"), (1, "10%"), (3, "30%") }, vm.StatusSlices.Select(s => (s.Value, s.Percent)));
+        Assert.All(vm.StatusSlices, s => Assert.NotNull(s.Arc));
+
+        vm.SetScan(Array.Empty<string>(), onSystem: 5, incomplete: 0, notOnSystem: 0);   // one state only: a full ring, nothing waiting
+        Assert.Equal("Không có máy chờ duyệt", vm.PendingLine);
+        Assert.NotNull(vm.StatusSlices[0].Arc);
+        Assert.Null(vm.StatusSlices[1].Arc);                           // an empty state draws nothing but stays in the legend
     }
 
     [Fact]
