@@ -206,25 +206,18 @@
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                     <TextBlock Grid.Row="0" Text="Lịch sử thiết bị lưu trữ" Style="{StaticResource SectionHeading}" Margin="0,0,0,8"/>
-                    <DataGrid Grid.Row="1" ItemsSource="{Binding UsbRows}"
-                              AutomationProperties.Name="Lịch sử thiết bị lưu trữ">
-                        <DataGrid.Style>
-                            <Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding NoUsbHistory}" Value="True">
-                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </DataGrid.Style>
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="50"/>
-                            <DataGridTextColumn Header="Thiết bị" Binding="{Binding Name}" Width="*" MinWidth="200"/>
-                            <DataGridTextColumn Header="Serial" Binding="{Binding Serial}" Width="180"/>
-                            <DataGridTextColumn Header="Lần đầu" Binding="{Binding First}" Width="140"/>
-                            <DataGridTextColumn Header="Lần gần nhất" Binding="{Binding Last}" Width="140"/>
-                        </DataGrid.Columns>
-                    </DataGrid>
+                    <DockPanel Grid.Row="1" ctl:Reveal.IsOpen="{Binding NoUsbHistory, Converter={StaticResource Not}}">
+                        <!-- read-only list: column headers over soft rows -->
+                        <Grid DockPanel.Dock="Top" Margin="14,0,14,6"><Grid.ColumnDefinitions><ColumnDefinition Width="50"/><ColumnDefinition Width="*"/><ColumnDefinition Width="200"/><ColumnDefinition Width="150"/><ColumnDefinition Width="150"/></Grid.ColumnDefinitions><TextBlock Grid.Column="0" Text="STT" Style="{StaticResource ColumnHeader}"/><TextBlock Grid.Column="1" Text="Thiết bị" Style="{StaticResource ColumnHeader}"/><TextBlock Grid.Column="2" Text="Serial" Style="{StaticResource ColumnHeader}"/><TextBlock Grid.Column="3" Text="Lần đầu" Style="{StaticResource ColumnHeader}"/><TextBlock Grid.Column="4" Text="Lần gần nhất" Style="{StaticResource ColumnHeader}"/></Grid>
+                        <ListBox ItemsSource="{Binding UsbRows}" ItemContainerStyle="{StaticResource TickRow}" Style="{StaticResource SoftList}"
+                                 VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Lịch sử thiết bị lưu trữ">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="50"/><ColumnDefinition Width="*"/><ColumnDefinition Width="200"/><ColumnDefinition Width="150"/><ColumnDefinition Width="150"/></Grid.ColumnDefinitions><TextBlock Text="{Binding Stt}" FontSize="13" FontWeight="Medium" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,0,10,0" ToolTip="{Binding Name}" FontWeight="SemiBold"/><TextBlock Grid.Column="2" Text="{Binding Serial}" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,0,10,0" ToolTip="{Binding Serial}"/><TextBlock Grid.Column="3" Text="{Binding First}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,0,10,0" ToolTip="{Binding First}"/><TextBlock Grid.Column="4" Text="{Binding Last}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,0,10,0" ToolTip="{Binding Last}"/></Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
                     <TextBlock Grid.Row="1" Text="Không tìm thấy dữ liệu" Style="{StaticResource Muted}" FontSize="14" Margin="8,0,0,0"
                                Visibility="{Binding NoUsbHistory, Converter={StaticResource BoolToVisibility}}"/>
                 </Grid>
@@ -240,17 +233,25 @@
                     <TextBlock Grid.Row="0" Text="{Binding InternetConclusion}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <TextBlock Grid.Row="1" Text="Không có mạng nào được ghi nhận trên máy này." Style="{StaticResource Muted}" FontSize="14"
                                ctl:Reveal.IsOpen="{Binding NoNetwork}"/>
-                    <DataGrid Grid.Row="1" ItemsSource="{Binding NetworkRows}" ctl:Reveal.IsOpen="{Binding NoNetwork, Converter={StaticResource Not}}"
-                              EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="50"/>
-                            <DataGridTextColumn Header="Tên mạng" Binding="{Binding Name}" Width="*"/>
-                            <DataGridTextColumn Header="Loại" Binding="{Binding Kind}" Width="100"/>
-                            <DataGridTextColumn Header="Lần đầu" Binding="{Binding First}" Width="140"/>
-                            <DataGridTextColumn Header="Lần cuối" Binding="{Binding Last}" Width="140"/>
-                            <DataGridTextColumn Header="Internet" Binding="{Binding Internet}" Width="100"/>
-                        </DataGrid.Columns>
-                    </DataGrid>
+                    <DockPanel Grid.Row="1" ctl:Reveal.IsOpen="{Binding NoNetwork, Converter={StaticResource Not}}">
+                        <!-- read-only list: column headers over soft rows -->
+                        <Grid DockPanel.Dock="Top" Margin="14,0,14,6"><Grid.ColumnDefinitions><ColumnDefinition Width="50"/><ColumnDefinition Width="*"/><ColumnDefinition Width="110"/><ColumnDefinition Width="150"/><ColumnDefinition Width="150"/><ColumnDefinition Width="120"/></Grid.ColumnDefinitions><TextBlock Grid.Column="0" Text="STT" Style="{StaticResource ColumnHeader}"/><TextBlock Grid.Column="1" Text="Tên mạng" Style="{StaticResource ColumnHeader}"/><TextBlock Grid.Column="2" Text="Loại" Style="{StaticResource ColumnHeader}"/><TextBlock Grid.Column="3" Text="Lần đầu" Style="{StaticResource ColumnHeader}"/><TextBlock Grid.Column="4" Text="Lần cuối" Style="{StaticResource ColumnHeader}"/><TextBlock Grid.Column="5" Text="Internet" Style="{StaticResource ColumnHeader}"/></Grid>
+                        <ListBox ItemsSource="{Binding NetworkRows}" ItemContainerStyle="{StaticResource TickRow}" Style="{StaticResource SoftList}"
+                                 VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Mạng đã kết nối">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="50"/><ColumnDefinition Width="*"/><ColumnDefinition Width="110"/><ColumnDefinition Width="150"/><ColumnDefinition Width="150"/><ColumnDefinition Width="120"/></Grid.ColumnDefinitions><TextBlock Text="{Binding Stt}" FontSize="13" FontWeight="Medium" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,0,10,0" ToolTip="{Binding Name}" FontWeight="SemiBold"/><TextBlock Grid.Column="2" Text="{Binding Kind}" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,0,10,0" ToolTip="{Binding Kind}"/><TextBlock Grid.Column="3" Text="{Binding First}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,0,10,0" ToolTip="{Binding First}"/><TextBlock Grid.Column="4" Text="{Binding Last}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,0,10,0" ToolTip="{Binding Last}"/><Border Grid.Column="5" HorizontalAlignment="Left" VerticalAlignment="Center" CornerRadius="10" Padding="10,3">
+                                            <Border.Style><Style TargetType="Border"><Setter Property="Background" Value="{StaticResource SubtleBrush}"/>
+                                                <Style.Triggers><DataTrigger Binding="{Binding Internet}" Value="Có"><Setter Property="Background" Value="{StaticResource SuccessBgBrush}"/></DataTrigger></Style.Triggers></Style></Border.Style>
+                                            <TextBlock Text="{Binding Internet}" FontSize="12.5" FontWeight="SemiBold">
+                                                <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"><Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+                                                    <Style.Triggers><DataTrigger Binding="{Binding Internet}" Value="Có"><Setter Property="Foreground" Value="{StaticResource SuccessBrush}"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                                            </TextBlock>
+                                        </Border></Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
                 </Grid>
             </TabItem>
 
