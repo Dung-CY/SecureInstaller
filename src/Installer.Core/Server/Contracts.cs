@@ -6,3 +6,5 @@ public sealed record LoginResponse(string Token, AccountRole Role, string? Unit,
 /// <summary>Code is "bad", "locked" or "busy".</summary>
 public sealed record LoginRefusal(string Code, string Message, DateTimeOffset? Until);
 public sealed record ChangePasswordRequest(string Current, string Next);
+public sealed record CatalogPush(string HeaderJson, string HeaderSigB64, string SigningPublicKeyB64, Installer.Core.Model.Catalog Full);
+public sealed record AccountPush(string Username, AccountRole Role, string? Unit, string Password, bool MustChange);

@@ -38,6 +38,22 @@ public sealed class Accounts(ServerDb db)
         cmd.ExecuteNonQuery();
     }
 
+    /// <summary>Creates the account, or updates its role, unit, password and must_change when the name exists.</summary>
+    public void Upsert(string username, AccountRole role, string? unit, string password, bool mustChange)
+    {
+        var salt = KeyDerivation.NewSalt();
+        using var c = db.Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "INSERT INTO accounts(username, role, unit, pw_salt, pw_hash, must_change) VALUES($u,$r,$n,$s,$h,$m) ON CONFLICT(username) DO UPDATE SET role=$r, unit=$n, pw_salt=$s, pw_hash=$h, must_change=$m";
+        cmd.Parameters.AddWithValue("$u", username);
+        cmd.Parameters.AddWithValue("$r", (int)role);
+        cmd.Parameters.AddWithValue("$n", (object?)unit ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$s", salt);
+        cmd.Parameters.AddWithValue("$h", KeyDerivation.DeriveKek(password, salt));
+        cmd.Parameters.AddWithValue("$m", mustChange ? 1 : 0);
+        cmd.ExecuteNonQuery();
+    }
+
     /// <summary>Checks the password for this (user, machine) pair; throws <see cref="LoginException"/> when bad or locked.</summary>
     public AccountRow Verify(string username, string password, string machineId, DateTimeOffset now)
     {

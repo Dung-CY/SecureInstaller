@@ -1,7 +1,9 @@
 using System.Security.Cryptography.X509Certificates;
+using Installer.Core.Platform;
 using Installer.Server;
 using Installer.Server.Auth;
 using Installer.Server.Data;
+using Installer.Server.Vault;
 
 if (args.Length > 0 && args[0] == "setup") return SetupCommand.Run(args);
 
@@ -10,7 +12,9 @@ builder.Host.UseWindowsService();
 
 var options = builder.Configuration.GetSection("SecureInstaller").Get<ServerOptions>() ?? new ServerOptions();
 builder.Services.AddSingleton(options);
+SecureDirectory.CreateProtected(options.DataDir, SecureDirectory.IsElevated());
 builder.Services.AddSingleton(new ServerDb(options.DataDir));
+builder.Services.AddSingleton(new ServerVault(options.DataDir));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<Accounts>();
 builder.Services.AddSingleton<Sessions>();
@@ -34,6 +38,7 @@ app.Services.GetRequiredService<ServerDb>().EnsureSchema();
 
 app.MapGet("/api/ping", () => Results.Ok(new { ok = true }));
 app.MapAuth();
+app.MapAdminUploads();
 
 app.Run();
 return 0;

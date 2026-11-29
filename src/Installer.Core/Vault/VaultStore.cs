@@ -242,7 +242,7 @@ public sealed class VaultStore
         return catalog;
     }
 
-    internal static bool IsSafeFileName(string? name) =>
+    public static bool IsSafeFileName(string? name) =>
         !string.IsNullOrEmpty(name) && name == Path.GetFileName(name) && name is not ("." or "..");
 
     internal void VerifyBlobs(Catalog catalog)
