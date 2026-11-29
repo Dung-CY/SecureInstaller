@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using Installer.Core.Logging;
 using Installer.Core.Model;
 using Installer.Core.Vault;
@@ -202,7 +202,7 @@ public static class Program
     private static string? Opt(ParsedArgs p, string name) =>
         p.Options.TryGetValue(name, out var v) ? v : null;
 
-    private static VaultAdmin OpenAdmin(ParsedArgs p, string root) => new VaultAdmin(OpenSession(p, root), path => Installer.Core.Platform.IconExtractor.ExtractPng(path));
+    private static VaultAdmin OpenAdmin(ParsedArgs p, string root) => new VaultAdmin(OpenSession(p, root), path => Installer.Core.Platform.IconExtractor.FromInstaller(path));
 
     private static VaultSession OpenSession(ParsedArgs p, string root)
     {

@@ -24,7 +24,8 @@ public partial class QueueItem : ObservableObject
     }
 
     public PackageEntry Package { get; }
-    public int Stt { get; init; }
+    /// <summary>Position in the queue, renumbered when a waiting item is removed.</summary>
+    [ObservableProperty] private int _stt;
     public string Name => Package.Name;
     public string Version => Package.Version;
     public byte[]? Icon { get; }
@@ -84,6 +85,59 @@ public partial class QueueInstallViewModel : ObservableObject
 
     public bool IsIndeterminate => Percent is null;
 
+    // ---------- While it runs: add, remove, minimise ----------
+    private int _index;
+    /// <summary>Set by the main list for an install queue: lets the user pick more packages (null = not offered).</summary>
+    public Func<IReadOnlyList<PackageEntry>>? PickMore { get; set; }
+    /// <summary>Set by the main list: shows the small corner card and goes back to the main screen.</summary>
+    public Action? OnMinimize { get; set; }
+    /// <summary>True while the queue runs (or waits to be closed) behind the corner card.</summary>
+    [ObservableProperty] private bool _isMinimized;
+    public bool CanAddMore => PickMore != null;
+    public bool CanMinimizeQueue => OnMinimize != null;
+
+    private void UpdateHeader() => Header = $"Phần mềm {Math.Min(_index + 1, Items.Count)}/{Items.Count}";
+    private bool Running() => !IsDone && !_cts.IsCancellationRequested;
+
+    [RelayCommand(CanExecute = nameof(Running))]
+    private void AddMore()
+    {
+        if (PickMore is null || !Running()) return;
+        foreach (var p in PickMore())
+            if (!Items.Any(i => i.Status == QueueItem.Waiting && i.Package.Id == p.Id && i.Package.Version == p.Version))
+                Items.Add(new QueueItem(p) { Stt = Items.Count + 1 });
+        UpdateHeader();
+    }
+
+    /// <summary>The ✕ of a waiting item: drops it before its turn.</summary>
+    [RelayCommand]
+    private void Remove(QueueItem? item)
+    {
+        if (item is null || IsDone || item.Status != QueueItem.Waiting || item == CurrentItem) return;
+        Items.Remove(item);
+        for (int i = 0; i < Items.Count; i++) Items[i].Stt = i + 1;
+        UpdateHeader();
+    }
+
+    [RelayCommand(CanExecute = nameof(Running))]
+    private void Minimize()
+    {
+        if (OnMinimize is null) return;
+        IsMinimized = true;
+        OnMinimize();
+    }
+
+    /// <summary>One line for the corner card.</summary>
+    public string MiniText => IsDone
+        ? $"Đã xong {Items.Count(x => x.Status is QueueItem.Succeeded or QueueItem.Reboot)}/{Items.Count}"
+            + (Items.Count(x => x.Status == QueueItem.Failed) is var f and > 0 ? $" · {f} lỗi" : "")
+        : $"{RunningText} {Math.Min(_index + 1, Items.Count)}/{Items.Count}: {CurrentItem?.Name} {CurrentItem?.Version}";
+    /// <summary>The screen title: "Đang cài phần mềm 2/5", then "Cài đặt: Hoàn tất".</summary>
+    public string TitleLine => IsDone ? $"{Title}: {Step}" : $"{RunningText} phần mềm {Math.Min(_index + 1, Items.Count)}/{Items.Count}";
+    partial void OnHeaderChanged(string value) { OnPropertyChanged(nameof(MiniText)); OnPropertyChanged(nameof(TitleLine)); }
+    partial void OnIsDoneChanged(bool value) { OnPropertyChanged(nameof(MiniText)); OnPropertyChanged(nameof(TitleLine)); AddMoreCommand.NotifyCanExecuteChanged(); MinimizeCommand.NotifyCanExecuteChanged(); }
+    partial void OnCurrentItemChanged(QueueItem? value) => OnPropertyChanged(nameof(MiniText));
+
     private async Task RunAsync(Func<PackageEntry, IProgress<InstallProgress>, CancellationToken, Task<InstallOutcome>> run,
         Func<Action<InstallProgress>, IProgress<InstallProgress>> progressFactory)
     {
@@ -97,8 +151,9 @@ public partial class QueueInstallViewModel : ObservableObject
                 continue;
             }
 
+            _index = i;
             CurrentItem = item;
-            Header = $"Phần mềm {i + 1}/{Items.Count}";
+            UpdateHeader();
             Percent = null;
             Step = "Đang chuẩn bị";
             Set(item, RunningText, "active");
@@ -168,6 +223,8 @@ public partial class QueueInstallViewModel : ObservableObject
         _cts.Cancel();
         Step = CancellingText;
         CancelCommand.NotifyCanExecuteChanged();
+        AddMoreCommand.NotifyCanExecuteChanged();
+        MinimizeCommand.NotifyCanExecuteChanged();
     }
 
     private bool CanBack() => IsDone;

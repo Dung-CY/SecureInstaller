@@ -1,0 +1,37 @@
+﻿<UserControl x:Class="Installer.App.Views.DuplicateMachinesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctl="clr-namespace:Installer.App.Controls">
+    <DockPanel>
+        <ctl:Heading DockPanel.Dock="Top" Style="{StaticResource SectionBand}" Text="Máy trùng" Glyph="&#xE8C8;"
+                     Subtitle="{Binding CountText}" Margin="0,0,0,12"/>
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,0,0,8" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"/>
+            <TextBlock Text="{Binding Status}" Foreground="{StaticResource SuccessBrush}" Margin="0,0,0,8" Visibility="{Binding Status, Converter={StaticResource NullToCollapsed}}"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Command="{Binding ExportCommand}" Style="{StaticResource SecondaryButton}" Padding="16,9" Margin="0,0,8,0">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xEDE1;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}"/>
+                        <TextBlock Text="{Binding ExportLabel}"/></StackPanel>
+                </Button>
+                <Button Command="{Binding CancelCommand}" IsCancel="True" IsDefault="True" Padding="16,9">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="Đóng"/></StackPanel>
+                </Button>
+            </StackPanel>
+        </StackPanel>
+        <ContentControl Style="{StaticResource Raised}" Padding="10,8">
+            <DockPanel>
+                <!-- column headers: same widths as the rows, offset by the row padding -->
+                <Grid DockPanel.Dock="Top" Margin="14,4,14,6"><Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="44"/><ColumnDefinition Width="120"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1.7*"/><ColumnDefinition Width="1.4*"/></Grid.ColumnDefinitions><CheckBox Style="{StaticResource RowCheck}" HorizontalAlignment="Left" IsThreeState="True" IsChecked="{Binding AllChecked}" ToolTip="Chọn tất cả" AutomationProperties.Name="Chọn tất cả"/><TextBlock Grid.Column="1" Text="STT" Style="{StaticResource ColumnHeader}"/><TextBlock Grid.Column="2" Text="Đơn vị (file)" Style="{StaticResource ColumnHeader}"/><TextBlock Grid.Column="3" Text="Máy" Style="{StaticResource ColumnHeader}"/><TextBlock Grid.Column="4" Text="Thông tin máy" Style="{StaticResource ColumnHeader}"/><TextBlock Grid.Column="5" Text="Trùng với (Dữ liệu tổng)" Style="{StaticResource ColumnHeader}"/></Grid>
+                <ListBox ItemsSource="{Binding Rows}" ItemContainerStyle="{StaticResource TickRow}" Style="{StaticResource SoftList}"
+                         VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Máy trùng">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="44"/><ColumnDefinition Width="120"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1.7*"/><ColumnDefinition Width="1.4*"/></Grid.ColumnDefinitions><CheckBox Style="{StaticResource RowCheck}" HorizontalAlignment="Left" VerticalAlignment="Center" IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Chọn máy"/><TextBlock Grid.Column="1" Text="{Binding Stt}" FontSize="13" FontWeight="Medium" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/><TextBlock Grid.Column="2" Text="{Binding Machine.Unit, TargetNullValue='—'}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,0,10,0"/><StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="0,0,12,0"><TextBlock Text="{Binding Machine.Hostname, TargetNullValue='—'}" FontSize="14.5" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding Machine.Maker, TargetNullValue='—'}" Style="{StaticResource Muted}" FontSize="12.5" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/></StackPanel><TextBlock Grid.Column="4" Text="{Binding Machine.Ids}" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap" MaxHeight="38" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" ToolTip="{Binding Machine.Ids}"/><TextBlock Grid.Column="5" Text="{Binding InMaster}" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap" MaxHeight="38" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" ToolTip="{Binding InMaster}"/></Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </ContentControl>
+    </DockPanel>
+</UserControl>

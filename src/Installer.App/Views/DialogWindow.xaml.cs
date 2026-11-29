@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using Installer.App.ViewModels;
 
 namespace Installer.App.Views;
@@ -10,10 +10,18 @@ public partial class DialogWindow : Window
     {
         InitializeComponent();
         DataContext = vm;
-        vm.Close = ok => { DialogResult = ok; };
+        var closed = false;   // Esc reaches both an IsCancel button and the handler below: close once
+        vm.Close = ok => { if (closed) return; closed = true; DialogResult = ok; };
+        // Esc closes the dialog (as Hủy / Đóng) unless a control used it first, e.g. an open drop-down
+        AddHandler(KeyDownEvent, new System.Windows.Input.KeyEventHandler((_, e) =>
+        {
+            if (e.Key != System.Windows.Input.Key.Escape || e.Handled) return;
+            vm.Close?.Invoke(false);
+            e.Handled = true;
+        }));
     }
 
     /// <summary>Shows <paramref name="vm"/> over the main window; true when the dialog was confirmed.</summary>
     public static bool Show(object vm) =>
-        vm is DialogViewModel d && new DialogWindow(d) { Owner = Application.Current.MainWindow }.ShowDialog() == true;
+        vm is DialogViewModel d && Dim.While(() => new DialogWindow(d) { Owner = Application.Current.MainWindow }.ShowDialog() == true);
 }

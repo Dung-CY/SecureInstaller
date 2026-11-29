@@ -1,36 +1,54 @@
-<UserControl x:Class="Installer.App.Views.LoginView"
+﻿<UserControl x:Class="Installer.App.Views.LoginView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Soft UI (mockup 40): the app's mark on a blue panel, the sign-in card on the right -->
     <Grid>
-        <Border Style="{StaticResource Card}" Width="380" VerticalAlignment="Center" HorizontalAlignment="Center">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <Border Margin="24" CornerRadius="24" Background="{StaticResource AccentBrush}">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                <Border Background="White" CornerRadius="36" Padding="14" HorizontalAlignment="Center">
+                    <Image Source="{StaticResource AppLogo}" Width="132" Height="132"/>
+                </Border>
+                <TextBlock Text="SecureInstaller" FontSize="38" FontWeight="ExtraBold" Foreground="White" Margin="0,24,0,0"
+                           HorizontalAlignment="Center" TextWrapping="NoWrap"/>
+                <!-- copyright notice in a soft pill, one colour, small enough to fit the 960 px minimum window -->
+                <Border HorizontalAlignment="Center" Margin="0,14,0,0" CornerRadius="14" Padding="14,5" Background="#26FFFFFF" BorderBrush="#59FFFFFF" BorderThickness="1">
+                    <TextBlock Text="Copyright © 2026 DungCY@phutho.bca. All rights reserved." FontSize="12" Foreground="White" TextWrapping="NoWrap"/>
+                </Border>
+            </StackPanel>
+        </Border>
+
+        <ContentControl Grid.Column="1" Style="{StaticResource Raised}" Padding="40,36" Width="460"
+                        HorizontalAlignment="Center" VerticalAlignment="Center">
             <StackPanel>
-                <TextBlock Text="SecureInstaller" Style="{StaticResource Title}"/>
-                <TextBlock Text="Đăng nhập để tiếp tục" Style="{StaticResource Muted}" Margin="0,4,0,24"/>
+                <TextBlock Text="Đăng nhập" FontSize="26" FontWeight="Bold"/>
+                <TextBlock Text="Dùng tài khoản quản trị cấp cho bạn." Style="{StaticResource Muted}" FontSize="13.5" Margin="0,4,0,22"/>
 
-                <TextBlock Text="Tên đăng nhập" Margin="0,0,0,4"/>
-                <TextBox Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,16"/>
+                <TextBlock Text="Tên đăng nhập" Style="{StaticResource FieldLabel}"/>
+                <TextBox Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}" Margin="0,6,0,14" AutomationProperties.Name="Tên đăng nhập"/>
 
-                <TextBlock Text="Mật khẩu" Margin="0,0,0,4"/>
-                <PasswordBox x:Name="PwBox" PasswordChanged="PwBox_PasswordChanged" Margin="0,0,0,16"/>
+                <TextBlock Text="Mật khẩu" Style="{StaticResource FieldLabel}"/>
+                <PasswordBox x:Name="PwBox" PasswordChanged="PwBox_PasswordChanged" Margin="0,6,0,14" AutomationProperties.Name="Mật khẩu"/>
 
                 <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,0,0,12" TextWrapping="Wrap"
                            Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"/>
 
-                <Button Content="Đăng nhập" Command="{Binding LoginCommand}" IsDefault="True"/>
+                <Button Content="Đăng nhập" Command="{Binding LoginCommand}" IsDefault="True" Margin="0,6,0,0"/>
 
                 <!-- Guest mode: only when an admin turned it on -->
-                <StackPanel Visibility="{Binding GuestAvailable, Converter={StaticResource BoolToVisibility}}">
-                    <Grid Margin="0,18,0,18">
-                        <Separator VerticalAlignment="Center"/>
-                        <Border Background="{StaticResource CardBrush}" HorizontalAlignment="Center" Padding="10,0">
-                            <TextBlock Text="hoặc" Style="{StaticResource Muted}"/>
-                        </Border>
-                    </Grid>
+                <StackPanel Visibility="{Binding GuestAvailable, Converter={StaticResource BoolToVisibility}}" Margin="0,14,0,0">
                     <Button Content="Vào chế độ khách" Command="{Binding GuestLoginCommand}" Style="{StaticResource SecondaryButton}"/>
-                    <TextBlock Style="{StaticResource Muted}" Margin="0,10,0,0" TextWrapping="Wrap" FontSize="12"
+                    <TextBlock Style="{StaticResource Muted}" Margin="0,8,0,0" TextWrapping="Wrap" FontSize="12" TextAlignment="Center"
                                Text="Khách cài và gỡ phần mềm như tài khoản thường, nhưng không vào được Quản trị."/>
                 </StackPanel>
+
+                <TextBlock Text="{Binding VaultLine}" Style="{StaticResource Muted}" FontSize="12" Margin="0,26,0,0" HorizontalAlignment="Center"
+                           Visibility="{Binding VaultLine, Converter={StaticResource NullToCollapsed}}"/>
             </StackPanel>
-        </Border>
+        </ContentControl>
     </Grid>
 </UserControl>

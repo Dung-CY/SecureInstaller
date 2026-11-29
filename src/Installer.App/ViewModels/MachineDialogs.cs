@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Installer.Core.Errors;
 using Installer.Core.Logging;
+using Installer.Core.Model;
 using Installer.Core.Scanning;
 
 namespace Installer.App.ViewModels;
@@ -289,16 +290,40 @@ public sealed partial class MasterRow : ObservableObject, ITickRow
 /// </summary>
 public sealed partial class MasterDataViewModel : DialogViewModel
 {
+    public const string NoUnitText = "(Chưa có đơn vị)";
     private readonly Func<string, string?> _pickSaveAs;
+    private readonly Func<string, bool>? _confirm;
+    private readonly Func<List<SystemMachine>, string?>? _delete;
     private readonly List<MasterRow> _all;
 
-    public MasterDataViewModel(IEnumerable<SystemMachine> master, Func<string, string?> pickSaveAs)
+    /// <param name="delete">Admin only (null hides the button): removes the machines from Dữ liệu tổng, returns an error or null.</param>
+    public MasterDataViewModel(IEnumerable<SystemMachine> master, Func<string, string?> pickSaveAs,
+        Func<string, bool>? confirm = null, Func<List<SystemMachine>, string?>? delete = null)
     {
-        _pickSaveAs = pickSaveAs;
+        _pickSaveAs = pickSaveAs; _confirm = confirm; _delete = delete;
         _all = master.Select(m => new MasterRow(m, Ticked)).ToList();
-        UnitFilters = new[] { MachinesViewModel.AllUnitsText }.Concat(_all.Select(r => r.Machine.Unit).OfType<string>().Where(u => u.Length > 0)
-            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(u => u)).ToList();
+        var units = _all.Select(r => r.Machine.Unit).OfType<string>().Where(u => u.Trim().Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(u => u).ToList();
+        if (_all.Any(r => string.IsNullOrWhiteSpace(r.Machine.Unit))) units.Insert(0, NoUnitText);
+        UnitFilters = new[] { MachinesViewModel.AllUnitsText }.Concat(units).ToList();
         Filter();
+    }
+
+    public bool CanDelete => _delete != null;
+    public string DeleteLabel => Rows.Any(r => r.IsChecked) ? $"Xóa {Rows.Count(r => r.IsChecked)} máy đã tích" : "Xóa máy đã tích";
+
+    /// <summary>Admin: the ticked machines leave Dữ liệu tổng (kept in "Máy đã xóa…", restorable) after a confirm.</summary>
+    [RelayCommand]
+    private void Delete()
+    {
+        var ticked = Rows.Where(r => r.IsChecked).ToList();
+        if (_delete is null || ticked.Count == 0) return;
+        if (_confirm?.Invoke($"Xóa {ticked.Count} máy khỏi Dữ liệu tổng?\nCác máy này chuyển sang \"Máy đã xóa…\" và khôi phục lại được.") == false) return;
+        Error = null; Status = null;
+        if (_delete(ticked.Select(r => r.Machine).ToList()) is { } err) { Error = err; return; }
+        foreach (var r in ticked) _all.Remove(r);
+        Filter();
+        Status = $"Đã xóa {ticked.Count} máy khỏi Dữ liệu tổng";
     }
 
     public List<MasterRow> Rows { get; private set; } = new();
@@ -313,7 +338,8 @@ public sealed partial class MasterDataViewModel : DialogViewModel
     private void Filter()
     {
         var q = Search.Trim();
-        Rows = _all.Where(r => (UnitFilter == MachinesViewModel.AllUnitsText || string.Equals(r.Machine.Unit, UnitFilter, StringComparison.OrdinalIgnoreCase))
+        Rows = _all.Where(r => (UnitFilter == MachinesViewModel.AllUnitsText
+                || (UnitFilter == NoUnitText ? string.IsNullOrWhiteSpace(r.Machine.Unit) : string.Equals(r.Machine.Unit, UnitFilter, StringComparison.OrdinalIgnoreCase)))
             && (q.Length == 0 || MachinesViewModel.Has(r.Machine.Hostname, q) || MachinesViewModel.Has(r.Machine.Unit, q) || MachinesViewModel.Has(r.Machine.Maker, q)
                 || (MachineSystemCompare.Canon(q) is { Length: >= 2 } c && MachineSystemCompare.Canon(r.Machine.Ids).Contains(c, StringComparison.Ordinal)))).ToList();
         Number(Rows);
@@ -322,7 +348,7 @@ public sealed partial class MasterDataViewModel : DialogViewModel
     }
 
     protected override IEnumerable<ITickRow> Shown => Rows;
-    protected override void OnTicked() => OnPropertyChanged(nameof(ExportLabel));
+    protected override void OnTicked() { OnPropertyChanged(nameof(ExportLabel)); OnPropertyChanged(nameof(DeleteLabel)); }
 
     [RelayCommand]
     private void Export()
@@ -338,4 +364,154 @@ public sealed partial class MasterDataViewModel : DialogViewModel
         }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); }
     }
+}
+
+public sealed partial class DuplicateRow : ObservableObject, ITickRow
+{
+    public DuplicateRow(SystemMachine machine, string inMaster) { Machine = machine; InMaster = inMaster; }
+    /// <summary>The row as read from the imported file.</summary>
+    public SystemMachine Machine { get; }
+    /// <summary>The Dữ liệu tổng row it matches ("Đơn vị · Tên máy").</summary>
+    public string InMaster { get; }
+    [ObservableProperty] private int _stt;
+    [ObservableProperty] private bool _isChecked;
+    partial void OnIsCheckedChanged(bool value) => Changed?.Invoke();
+    internal Action? Changed { get; set; }
+}
+
+/// <summary>"Máy trùng": rows of an imported file that are already in Dữ liệu tổng, so they were not imported. View and export only.</summary>
+public sealed partial class DuplicateMachinesViewModel : DialogViewModel
+{
+    private readonly Func<string, string?> _pickSaveAs;
+
+    public DuplicateMachinesViewModel(IEnumerable<DuplicateRow> rows, Func<string, string?> pickSaveAs)
+    {
+        _pickSaveAs = pickSaveAs;
+        Rows = rows.ToList();
+        foreach (var r in Rows) r.Changed = Ticked;
+        Number(Rows);
+    }
+
+    public List<DuplicateRow> Rows { get; }
+    public string CountText => $"{Rows.Count:N0} máy đã có trong Dữ liệu tổng nên không nhập";
+    public string ExportLabel => Rows.Any(r => r.IsChecked) ? $"Xuất {Rows.Count(r => r.IsChecked)} máy đã tích (CSV)…" : $"Xuất {Rows.Count} máy (CSV)…";
+    protected override IEnumerable<ITickRow> Shown => Rows;
+    protected override void OnTicked() => OnPropertyChanged(nameof(ExportLabel));
+
+    [RelayCommand]
+    private void Export()
+    {
+        if (_pickSaveAs("may-trung.csv") is not { Length: > 0 } path) return;
+        Error = null; Status = null;
+        var rows = Rows.Any(r => r.IsChecked) ? Rows.Where(r => r.IsChecked).ToList() : Rows;
+        try
+        {
+            CsvExporter.ExportTable(path, new[] { "STT", "Đơn vị", "Tên máy", "Hãng/Model", "Thông tin máy", "Trùng với (Dữ liệu tổng)" },
+                rows.Select((r, i) => new string?[] { (i + 1).ToString(CultureInfo.InvariantCulture), r.Machine.Unit, r.Machine.Hostname, r.Machine.Maker, r.Machine.Ids, r.InMaster }));
+            Status = $"Đã xuất {rows.Count} máy trùng";
+        }
+        catch (Exception ex) { Error = ErrorText.ForUser(ex); }
+    }
+}
+
+public sealed partial class AddToQueueRow : ObservableObject, ITickRow
+{
+    public AddToQueueRow(PackageEntry package, string state, bool inQueue) { Package = package; State = inQueue ? "Đã trong hàng đợi" : state; InQueue = inQueue; _isChecked = inQueue; }
+    public PackageEntry Package { get; }
+    public string State { get; }
+    /// <summary>Already waiting (or running) in the queue: shown ticked and locked.</summary>
+    public bool InQueue { get; }
+    public bool CanTick => !InQueue;
+    [ObservableProperty] private int _stt;
+    [ObservableProperty] private bool _isChecked;
+    partial void OnIsCheckedChanged(bool value) => Changed?.Invoke();
+    internal Action? Changed { get; set; }
+}
+
+/// <summary>"Thêm phần mềm vào hàng đợi": tick packages to append to the running install queue.</summary>
+public sealed partial class AddToQueueViewModel : DialogViewModel
+{
+    private readonly List<AddToQueueRow> _all;
+    public AddToQueueViewModel(IEnumerable<AddToQueueRow> rows)
+    {
+        _all = rows.ToList();
+        foreach (var r in _all) r.Changed = Ticked;
+        Filter();
+    }
+
+    public List<AddToQueueRow> Rows { get; private set; } = new();
+    [ObservableProperty] private string _search = "";
+    partial void OnSearchChanged(string value) => Filter();
+    private void Filter()
+    {
+        var q = Search.Trim();
+        Rows = _all.Where(r => q.Length == 0 || MachinesViewModel.Has(r.Package.Name, q)).ToList();
+        Number(Rows);
+        OnPropertyChanged(nameof(Rows));
+        Ticked();
+    }
+
+    public List<PackageEntry> Picked => _all.Where(r => r.IsChecked && !r.InQueue).Select(r => r.Package).ToList();
+    public string ConfirmLabel => Picked.Count > 0 ? $"Thêm {Picked.Count} phần mềm" : "Thêm phần mềm";
+    protected override IEnumerable<ITickRow> Shown => Rows.Where(r => !r.InQueue);
+    protected override void OnTicked() { OnPropertyChanged(nameof(ConfirmLabel)); ConfirmCommand.NotifyCanExecuteChanged(); }
+
+    private bool CanConfirm() => Picked.Count > 0;
+    [RelayCommand(CanExecute = nameof(CanConfirm))]
+    private void Confirm() => Close?.Invoke(true);
+}
+
+/// <summary>One package that can join the bundle: what the admin needs to pick it (icon, id, newest version, kind, size).</summary>
+public sealed partial class AddToBundleRow(BundlePickRow pick, byte[]? icon, string version, string typeText, string sizeText, bool hidden) : ObservableObject, ITickRow
+{
+    public BundlePickRow Pick => pick;
+    public byte[]? Icon => icon;
+    public string Name => pick.Name;
+    public string Id => pick.PackageId;
+    public string Version => version;
+    public string TypeText => typeText;
+    public string SizeText => sizeText;
+    public string VersionsText => pick.Versions.Count > 2 ? $"{pick.Versions.Count - 1} phiên bản trong kho" : "";
+    public string? Note => hidden ? "Đang ẩn khỏi danh sách cài" : null;
+    [ObservableProperty] private int _stt;
+    [ObservableProperty] private bool _isChecked;
+    internal Action? Changed { get; set; }
+    partial void OnIsCheckedChanged(bool value) => Changed?.Invoke();
+}
+
+/// <summary>"+ Thêm phần mềm vào bộ": tick the software to append to the bundle, in list order.</summary>
+public sealed partial class AddToBundleViewModel : DialogViewModel
+{
+    private readonly List<AddToBundleRow> _all;
+    public AddToBundleViewModel(string bundleName, IEnumerable<AddToBundleRow> rows)
+    {
+        Title = string.IsNullOrWhiteSpace(bundleName) ? "Thêm phần mềm vào bộ" : $"Thêm phần mềm vào bộ {bundleName}";
+        _all = rows.ToList();
+        foreach (var r in _all) r.Changed = Ticked;
+        Filter();
+    }
+
+    public string Title { get; }
+    public List<AddToBundleRow> Rows { get; private set; } = new();
+    [ObservableProperty] private string _search = "";
+    partial void OnSearchChanged(string value) => Filter();
+    private void Filter()
+    {
+        var q = Search.Trim();
+        Rows = _all.Where(r => q.Length == 0 || MachinesViewModel.Has(r.Name, q) || MachinesViewModel.Has(r.Id, q)).ToList();
+        Number(Rows);
+        OnPropertyChanged(nameof(Rows)); OnPropertyChanged(nameof(IsEmpty));
+        Ticked();
+    }
+    public bool IsEmpty => Rows.Count == 0;
+
+    public List<AddToBundleRow> Picked => _all.Where(r => r.IsChecked).ToList();
+    public string ConfirmLabel => Picked.Count > 0 ? $"Thêm {Picked.Count} phần mềm" : "Thêm phần mềm";
+    public string PickedText => Picked.Count > 0 ? "Đã chọn: " + string.Join(", ", Picked.Select(r => r.Name)) : "Tích phần mềm cần thêm; chúng được cài sau các phần mềm đã có trong bộ.";
+    protected override IEnumerable<ITickRow> Shown => Rows;
+    protected override void OnTicked() { OnPropertyChanged(nameof(ConfirmLabel)); OnPropertyChanged(nameof(PickedText)); ConfirmCommand.NotifyCanExecuteChanged(); }
+
+    private bool CanConfirm() => Picked.Count > 0;
+    [RelayCommand(CanExecute = nameof(CanConfirm))]
+    private void Confirm() => Close?.Invoke(true);
 }

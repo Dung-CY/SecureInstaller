@@ -177,6 +177,39 @@ public class RepairViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Overview_filters_by_received_date_from_and_to()
+    {
+        RepairStore.Upsert(Repairs, Rec("old", Kt01, Today.AddDays(-20)));
+        RepairStore.Upsert(Repairs, Rec("mid", VanThu, Today.AddDays(-5)));
+        RepairStore.Upsert(Repairs, Rec("new", Me, Today));
+        var vm = Make();
+        Assert.Equal(3, vm.Rows.Count);
+        vm.FilterFrom = Today.AddDays(-7);
+        Assert.Equal(new[] { "mid", "new" }, vm.Rows.Select(r => r.Record.Id).OrderBy(x => x));
+        vm.FilterTo = Today.AddDays(-1);                            // both ends inclusive, by received date
+        Assert.Equal("mid", Assert.Single(vm.Rows).Record.Id);
+        vm.ClearDateFilterCommand.Execute(null);
+        Assert.Equal((null, null, 3), (vm.FilterFrom, vm.FilterTo, vm.Rows.Count));
+    }
+
+    [Fact]
+    public void Intake_folds_while_empty_and_opens_on_request_or_with_content()
+    {
+        var vm = Make();
+        Assert.False(vm.IsIntakeOpen);                              // nothing typed: just the bar
+        vm.OpenIntakeCommand.Execute(null);
+        Assert.True(vm.IsIntakeOpen);
+        vm.FoldIntakeIfEmpty();                                     // focus left while still empty
+        Assert.False(vm.IsIntakeOpen);
+
+        vm.Repairer = "Nguyễn Văn An";                              // anything typed keeps it open
+        vm.FoldIntakeIfEmpty();
+        Assert.True(vm.IsIntakeOpen);
+        vm.CancelEditCommand.Execute(null);                         // cleared: folds again
+        Assert.False(vm.IsIntakeOpen);
+    }
+
+    [Fact]
     public void Overview_highlights_repairs_over_three_days_and_complete_returns_the_machine()
     {
         RepairStore.Upsert(Repairs, Rec("late", Kt01, Today.AddDays(-5)));
@@ -214,8 +247,12 @@ public class RepairViewModelTests : IDisposable
         vm.Rows[2].IsChecked = false;
         Assert.Null(vm.AllChecked);                                 // some ticked
 
+        Assert.Equal("Hoàn thành 2 máy", vm.CompleteLabel);
+        vm.OpenCompleteCommand.Execute(null);                       // the small box asking who takes them back and when
+        Assert.True(vm.IsCompleteOpen);
         vm.PickedUpBy = "Lê Thị Hoa (KeToan)";                     // whoever comes to take them back
         vm.CompleteCommand.Execute(null);
+        Assert.False(vm.IsCompleteOpen);
         Assert.Equal("Đã trả 2 máy", vm.Status);
         Assert.Equal(2, RepairStore.Read(Repairs).Count(r => r.PickedUpBy == "Lê Thị Hoa (KeToan)"));
         Assert.Equal("", vm.PickedUpBy);

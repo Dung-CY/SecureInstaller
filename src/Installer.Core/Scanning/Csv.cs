@@ -42,6 +42,26 @@ internal static class Csv
         return rows;
     }
 
+    /// <summary>A table the admin picked to import: the .xlsx template read directly, else a CSV. Anything else (an old .xls,
+    /// a Word file, a picture…) is refused instead of being read as garbage rows.</summary>
+    internal static List<string[]> ParseImport(string path)
+    {
+        var head = new byte[4096];
+        int n;
+        try { using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite); n = fs.Read(head, 0, head.Length); }
+        catch (IOException) { return new(); }
+        var name = Path.GetFileName(path);
+        if (n >= 2 && head[0] == 'P' && head[1] == 'K')
+        {
+            try { return Xlsx.Read(path); }
+            catch (Exception ex) when (ex is InvalidDataException or System.Xml.XmlException)
+            { throw new Errors.UserMessageException($"File {name} không phải bảng Excel .xlsx đọc được. Dùng file mẫu (.xlsx) hoặc lưu thành CSV rồi nhập lại."); }
+        }
+        if (Array.IndexOf(head, (byte)0, 0, n) >= 0)
+            throw new Errors.UserMessageException($"File {name} không phải file CSV hay Excel .xlsx (file .xls cũ thì mở bằng Excel rồi lưu thành .xlsx). Không có dòng nào được nhập.");
+        return Parse(path);
+    }
+
     /// <summary>Column index by header prefix (case-insensitive), or -1.</summary>
     internal static int Col(string[] head, string name) =>
         Array.FindIndex(head, h => h.Trim().StartsWith(name, StringComparison.OrdinalIgnoreCase));

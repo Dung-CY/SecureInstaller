@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Installer.Core.Errors;
 using Installer.Core.Platform;
@@ -17,8 +17,10 @@ public sealed partial class SessionSetupViewModel : ObservableObject
 
     public SessionSetupViewModel(string currentName, string? pendingName, bool domainJoined, string? lastUnit,
         Action<string> rename, Action<SessionInfo> onContinue, Func<Installer.Core.Platform.BitLockerResult>? disableBitLocker = null,
-        Func<Installer.Core.Platform.Ipv6Result>? disableIpv6 = null, IReadOnlyList<string>? units = null, bool isAdmin = false)
+        Func<Installer.Core.Platform.Ipv6Result>? disableIpv6 = null, IReadOnlyList<string>? units = null, bool isAdmin = false,
+        Func<string, IReadOnlyList<SystemMachine>>? nameTakenBy = null)
     {
+        _nameTakenBy = nameTakenBy;
         _units = units is { Count: > 0 } ? units : null;
         _isAdmin = isAdmin;
         CurrentName = currentName; PendingName = pendingName; DomainJoined = domainJoined;
@@ -81,7 +83,22 @@ public sealed partial class SessionSetupViewModel : ObservableObject
     [RelayCommand] private void PickUnit(string unit) => Unit = unit;
 
     [ObservableProperty] private bool _wantRename;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(NameLengthText), nameof(NameTooLong))] private string _newName = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(NameLengthText), nameof(NameTooLong), nameof(NameClash))] private string _newName = "";
+    private readonly Func<string, IReadOnlyList<SystemMachine>>? _nameTakenBy;
+    /// <summary>Warning (not a block) when another machine of Dữ liệu tổng already has the new name.</summary>
+    public string? NameClash
+    {
+        get
+        {
+            var name = ComputerName.Normalize(NewName);
+            if (name.Length == 0 || _nameTakenBy is null || string.Equals(name, CurrentName, StringComparison.OrdinalIgnoreCase)) return null;
+            IReadOnlyList<SystemMachine> taken;
+            try { taken = _nameTakenBy(name); } catch { return null; }
+            if (taken.Count == 0) return null;
+            var who = string.Join("; ", taken.Take(3).Select(m => string.Join(" · ", new[] { m.Unit, m.Maker }.Where(x => !string.IsNullOrWhiteSpace(x))) is { Length: > 0 } d ? d : "chưa có đơn vị"));
+            return $"⚠ Tên {name} đã có trong Dữ liệu tổng ({who}{(taken.Count > 3 ? "; …" : "")}).";
+        }
+    }
     public string NameLengthText => $"{ComputerName.Normalize(NewName).Length}/{ComputerName.NetBiosLength} ký tự";
     public bool NameTooLong => ComputerName.Normalize(NewName).Length > ComputerName.NetBiosLength;
 

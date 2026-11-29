@@ -122,6 +122,16 @@ public static class MachineSystemCompare
     /// Same machine: they share an identifier and no slot (serial / MAC / disk) holds different values on both sides.
     /// Cloned boards often share one BIOS serial, so a shared serial with a different MAC or disk is another machine.
     /// </summary>
+    /// <summary>Machines of Dữ liệu tổng already named <paramref name="name"/> (case-insensitive), other than this machine
+    /// (<paramref name="selfIds"/>, may be null before the first scan): a rename to that name would make two machines share it.</summary>
+    public static List<SystemMachine> NameTakenBy(IEnumerable<SystemMachine> master, string name, string? selfIds)
+    {
+        name = name.Trim();
+        if (name.Length == 0) return new();
+        return master.Where(m => string.Equals(m.Hostname?.Trim(), name, StringComparison.OrdinalIgnoreCase)
+            && !(selfIds is { Length: > 0 } && Compatible(m.Ids, selfIds))).ToList();
+    }
+
     public static bool Compatible(string? idsA, string? idsB) => SameMachine(idsA, idsB) && Clashes(idsA, idsB).Count == 0;
 
     /// <summary>The slots filled on both sides with nothing in common.</summary>

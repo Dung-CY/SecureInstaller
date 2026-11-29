@@ -29,15 +29,18 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Esc goes back like the screen's "Quay lại" (the package editor's is CancelCommand; the repair history closes first).
-    /// Bubbling, so a control that handled Esc itself (an open drop-down, a search box) keeps it.
+    /// Esc closes the dialog box open on the page (the repair Hoàn thành box, then the repair history); it never changes screen.
+    /// Dialog windows close themselves on Esc (DialogWindow). Bubbling, so a control that handled Esc itself (an open drop-down) keeps it.
     /// </summary>
     private void OnEscape(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Escape || e.Handled || Keyboard.Modifiers != ModifierKeys.None) return;
-        var vm = (DataContext as MainViewModel)?.Current;
-        System.Windows.Input.ICommand? Cmd(string name) => vm?.GetType().GetProperty(name)?.GetValue(vm) as System.Windows.Input.ICommand;
-        var cmd = vm is RepairViewModel { IsHistoryOpen: true } r ? r.CloseHistoryCommand : Cmd("BackCommand") ?? Cmd("CancelCommand");
+        System.Windows.Input.ICommand? cmd = (DataContext as MainViewModel)?.Current switch
+        {
+            RepairViewModel { IsCompleteOpen: true } r => r.CancelCompleteCommand,
+            RepairViewModel { IsHistoryOpen: true } r => r.CloseHistoryCommand,
+            _ => null,
+        };
         if (cmd?.CanExecute(null) != true) return;
         cmd.Execute(null);
         e.Handled = true;
@@ -63,8 +66,7 @@ public partial class MainWindow : Window
         if (DataContext is MainViewModel { CloseBlockedMessage: { } msg })
         {
             e.Cancel = true;
-            MessageBox.Show(msg, "SecureInstaller",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
+            Dim.While(() => MessageBox.Show(msg, "SecureInstaller", MessageBoxButton.OK, MessageBoxImage.Warning));
         }
     }
 }

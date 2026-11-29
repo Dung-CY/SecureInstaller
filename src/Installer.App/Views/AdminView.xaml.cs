@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using Installer.App.ViewModels;
@@ -8,6 +8,7 @@ namespace Installer.App.Views;
 public partial class AdminView : UserControl
 {
     private AdminViewModel? _vm;
+
 
     public AdminView()
     {

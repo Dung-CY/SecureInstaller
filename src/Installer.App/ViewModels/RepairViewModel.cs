@@ -104,7 +104,25 @@ public partial class RepairViewModel : ObservableObject
         var t = Today;
         _receivedDate = t; _returnDate = t; _historyFrom = t.AddMonths(-3); _historyTo = t;
         Reload();
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(IntakeUnit) or nameof(SearchText) or nameof(Repairer) or nameof(Phone) or nameof(Note) or nameof(IsEditing))
+                OnPropertyChanged(nameof(IsIntakeOpen));
+        };
+        Cards.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsIntakeOpen));
     }
+
+    // ---------- Intake folding ----------
+    private bool _intakeRequested;
+
+    /// <summary>The intake card is open while it holds anything (or edits a record) or the user opened it; empty, it folds to a bar.</summary>
+    public bool IsIntakeOpen => _intakeRequested || IsEditing || Cards.Count > 0 || !string.IsNullOrWhiteSpace(IntakeUnit)
+        || !string.IsNullOrWhiteSpace(SearchText) || !string.IsNullOrWhiteSpace(Repairer) || !string.IsNullOrWhiteSpace(Phone) || !string.IsNullOrWhiteSpace(Note);
+
+    [RelayCommand] private void OpenIntake() { _intakeRequested = true; OnPropertyChanged(nameof(IsIntakeOpen)); }
+
+    /// <summary>Focus left the card: an empty one folds away again.</summary>
+    public void FoldIntakeIfEmpty() { _intakeRequested = false; OnPropertyChanged(nameof(IsIntakeOpen)); }
 
     private DateTime Today => _today().Date;
     public string Receiver { get; }
@@ -378,6 +396,7 @@ public partial class RepairViewModel : ObservableObject
         Editing = null; Repairer = ""; Phone = ""; Note = ""; ReceivedDate = Today; SetUnit(""); IsUnitDropOpen = false;
         Cards.Clear(); RaiseCards();
         IsDropOpen = false; SetSearch("");
+        FoldIntakeIfEmpty();
     }
 
     // ---------- Overview (right) ----------
@@ -388,6 +407,13 @@ public partial class RepairViewModel : ObservableObject
     [ObservableProperty] private bool _isFilterDropOpen;
     private bool _settingFilter;
     partial void OnStatusFilterChanged(string value) => RefreshOverview();
+    /// <summary>Received between these days (both inclusive); empty = no limit.</summary>
+    [ObservableProperty] private DateTime? _filterFrom;
+    [ObservableProperty] private DateTime? _filterTo;
+    partial void OnFilterFromChanged(DateTime? value) => RefreshOverview();
+    partial void OnFilterToChanged(DateTime? value) => RefreshOverview();
+    [RelayCommand] private void ClearDateFilter() { FilterFrom = null; FilterTo = null; }
+    private bool InDates(RepairRecord r) => (FilterFrom is not { } f || r.Received.Date >= f.Date) && (FilterTo is not { } t || r.Received.Date <= t.Date);
     partial void OnUnitFilterTextChanged(string value)
     {
         RefreshFilterChoices();
@@ -438,7 +464,7 @@ public partial class RepairViewModel : ObservableObject
 
     public string SelectedRowText => Targets switch
     {
-        { Count: 0 } => "Tích chọn máy (hoặc chọn một dòng) để hoàn thành, sửa hoặc xóa",
+        { Count: 0 } => "Tích chọn máy để hoàn thành, sửa hoặc xóa",
         [var one] => $"Đang chọn: {Or(one.Record.Hostname, one.Unit)}",
         var t => $"Đang chọn {t.Count} máy",
     };
@@ -460,8 +486,8 @@ public partial class RepairViewModel : ObservableObject
     private void RaiseTargets()
     {
         if (_bulk) return;
-        OnPropertyChanged(nameof(SelectedRowText)); OnPropertyChanged(nameof(AllChecked));
-        CompleteCommand.NotifyCanExecuteChanged(); EditRowCommand.NotifyCanExecuteChanged(); DeleteRowCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(SelectedRowText)); OnPropertyChanged(nameof(AllChecked)); OnPropertyChanged(nameof(CompleteLabel));
+        CompleteCommand.NotifyCanExecuteChanged(); OpenCompleteCommand.NotifyCanExecuteChanged(); EditRowCommand.NotifyCanExecuteChanged(); DeleteRowCommand.NotifyCanExecuteChanged();
     }
 
     private RepairRow Row(RepairRecord r, int index)
@@ -488,7 +514,7 @@ public partial class RepairViewModel : ObservableObject
     {
         var today = Today;
         Rows = _records.Where(r => StatusOk(r, StatusFilter)
-                && UnitShown(r.Unit))
+                && UnitShown(r.Unit) && InDates(r))
             .OrderByDescending(r => r.Done ? 0 : 1).ThenByDescending(r => r.Days(today)).ThenByDescending(r => r.Received)
             .Select(Row).ToList();
         OverText = $"⚠ Quá 3 ngày: {_records.Count(r => !r.Done && r.IsOver(today))}";
@@ -502,6 +528,16 @@ public partial class RepairViewModel : ObservableObject
     }
 
     private bool CanComplete() => Targets.Any(r => !r.Record.Done);
+
+    public string CompleteLabel => Targets.Count(r => !r.Record.Done) is var n and > 1 ? $"Hoàn thành {n} máy" : "Hoàn thành";
+
+    /// <summary>The small box over the overview asking who takes the machines back and on which day.</summary>
+    [ObservableProperty] private bool _isCompleteOpen;
+
+    [RelayCommand(CanExecute = nameof(CanComplete))]
+    private void OpenComplete() { Error = null; ReturnDate ??= Today; IsCompleteOpen = true; }
+
+    [RelayCommand] private void CancelComplete() => IsCompleteOpen = false;
     private bool OneRow() => Targets.Count == 1;
     private bool HasRow() => Targets.Count > 0;
 
@@ -523,7 +559,7 @@ public partial class RepairViewModel : ObservableObject
         try { foreach (var r in rows) RepairStore.Upsert(_repairPath, r.Record with { Returned = back.Date, PickedUpBy = Opt(PickedUpBy) }); }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); Reload(); return; }
         Status = rows.Count == 1 ? $"Đã trả máy {Or(rows[0].Record.Hostname, rows[0].Unit)}" : $"Đã trả {rows.Count} máy";
-        ReturnDate = Today; PickedUpBy = "";
+        ReturnDate = Today; PickedUpBy = ""; IsCompleteOpen = false;
         Reload();
     }
 

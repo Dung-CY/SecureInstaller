@@ -1,4 +1,4 @@
-using Installer.App.ViewModels;
+﻿using Installer.App.ViewModels;
 using Installer.Core.Errors;
 using Installer.Core.Install;
 using Installer.Core.Model;
@@ -48,6 +48,74 @@ public class QueueInstallViewModelTests
         Assert.Contains(QueueInstallViewModel.RebootLine, vm.Result);
         Assert.True(vm.BackCommand.CanExecute(null));
         Assert.False(vm.CancelCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task While_running_a_waiting_item_can_be_removed_and_more_added_at_the_end()
+    {
+        var gate = new TaskCompletionSource<InstallOutcome>();
+        var ran = new List<string>();
+        var vm = Make(new[] { Pkg("A"), Pkg("B"), Pkg("C") }, (p, pr, ct) =>
+        {
+            ran.Add(p.Name);
+            return p.Name == "A" ? gate.Task : Task.FromResult(Out(InstallStatus.Success));
+        });
+        vm.PickMore = () => new[] { Pkg("D"), Pkg("C") };              // C is already waiting: not added twice
+        Assert.True(vm.CanAddMore);
+        Assert.Equal("Phần mềm 1/3", vm.Header);
+
+        vm.RemoveCommand.Execute(vm.Items[0]);                          // A is running: cannot be removed
+        vm.RemoveCommand.Execute(vm.Items[1]);                          // B is waiting: removed
+        Assert.Equal(new[] { "A", "C" }, vm.Items.Select(i => i.Name));
+        Assert.Equal("Phần mềm 1/2", vm.Header);
+        Assert.Equal(new[] { 1, 2 }, vm.Items.Select(i => i.Stt));
+        vm.AddMoreCommand.Execute(null);
+        Assert.Equal(new[] { "A", "C", "D" }, vm.Items.Select(i => i.Name));
+        Assert.Equal(("Phần mềm 1/3", "Đang cài 1/3: A 1.0"), (vm.Header, vm.MiniText));
+
+        gate.SetResult(Out(InstallStatus.Success));
+        await vm.Completion;
+        Assert.Equal(new[] { "A", "C", "D" }, ran);
+        Assert.Equal("Đã xong 3/3", vm.MiniText);
+        Assert.False(vm.AddMoreCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Minimise_hands_the_queue_to_the_corner_card_and_closing_it_does_not_navigate()
+    {
+        var gate = new TaskCompletionSource<InstallOutcome>();
+        var vm = Make(new[] { Pkg("A") }, (p, pr, ct) => gate.Task);
+        var main = new MainViewModel();
+        main.NavigateTo(vm);
+        vm.OnMinimize = () => { main.BackgroundQueue = vm; main.NavigateTo("danh sách máy"); };
+        vm.MinimizeCommand.Execute(null);
+        Assert.Equal((true, (object)"danh sách máy"), (vm.IsMinimized, main.Current!));
+        Assert.Equal("Đang cài đặt. Vui lòng đợi hoặc bấm Hủy trước khi thoát.", main.CloseBlockedMessage);
+
+        main.OpenQueueCommand.Execute(null);                            // Mở lại
+        Assert.Equal((false, (object)vm, (QueueInstallViewModel?)null), (vm.IsMinimized, main.Current!, main.BackgroundQueue));
+        vm.MinimizeCommand.Execute(null);
+        gate.SetResult(Out(InstallStatus.Success));
+        await vm.Completion;
+        Assert.Null(main.CloseBlockedMessage);
+        main.CloseQueueCommand.Execute(null);                           // Đóng on the finished card
+        Assert.Null(main.BackgroundQueue);
+    }
+
+    [Fact]
+    public async Task Leaving_a_running_queue_from_the_side_panel_keeps_it_behind_the_corner_card()
+    {
+        var gate = new TaskCompletionSource<InstallOutcome>();
+        var vm = Make(new[] { Pkg("A") }, (p, pr, ct) => gate.Task);
+        vm.OnMinimize = () => { };
+        var main = new MainViewModel();
+        main.NavigateTo(vm);
+        Assert.Equal("install", main.ActivePage);
+        var other = new object();
+        main.NavigateTo(other);                                         // e.g. "Danh sách máy" in the side panel
+        Assert.Equal((true, (QueueInstallViewModel?)vm, other), (vm.IsMinimized, main.BackgroundQueue, main.Current!));
+        gate.SetResult(Out(InstallStatus.Success));
+        await vm.Completion;
     }
 
     [Fact]

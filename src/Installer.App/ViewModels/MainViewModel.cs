@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using Installer.Core;
 using Installer.Core.Model;
 
@@ -7,6 +7,56 @@ namespace Installer.App.ViewModels;
 public partial class MainViewModel : ObservableObject
 {
     [ObservableProperty] private object? _current;
+    /// <summary>The main list of this session; it also drives the side panel (machine card, menu). Null before login.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowShell))] private PackageListViewModel? _home;
+
+    /// <summary>The side panel shows once the session has its main list, and not on the login / setup / Secure Boot screens.</summary>
+    public bool ShowShell => Home != null && Current is not (LoginViewModel or SessionSetupViewModel or SecureBootBlockViewModel);
+
+    /// <summary>Which side-panel item is lit: install, scan, machines, approval, repair, password or admin.</summary>
+    public string ActivePage => Current switch
+    {
+        DashboardViewModel => "dashboard",
+        ScanReportViewModel => "scan",
+        MachinesViewModel { IsApprovalPage: true } => "approval",
+        MachinesViewModel => "machines",
+        RepairViewModel => "repair",
+        ChangePasswordViewModel => "password",
+        AdminViewModel or PackageEditorViewModel => "admin",
+        _ => "install",
+    };
+
+    partial void OnCurrentChanged(object? value) { OnPropertyChanged(nameof(ShowShell)); OnPropertyChanged(nameof(ActivePage)); }
+
+    /// <summary>"Cài phần mềm" in the side panel.</summary>
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void GoHome()
+    {
+        // from Quản trị, its own Back rebuilds the list from the catalog the admin may have changed
+        if (Current is AdminViewModel a && a.BackCommand.CanExecute(null)) { a.BackCommand.Execute(null); return; }
+        if (Home != null) NavigateTo(Home);
+    }
+    /// <summary>An install/uninstall queue running behind the corner card (the user minimised it); null when none.</summary>
+    [ObservableProperty] private QueueInstallViewModel? _backgroundQueue;
+
+    /// <summary>"Mở lại" / "Xem kết quả" on the corner card: the queue screen again.</summary>
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void OpenQueue()
+    {
+        if (BackgroundQueue is not { } q) return;
+        BackgroundQueue = null;
+        q.IsMinimized = false;
+        Current = q;
+    }
+
+    /// <summary>"Đóng" on the finished card: closes the queue (refreshes the list) without leaving the current screen.</summary>
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void CloseQueue()
+    {
+        if (BackgroundQueue is not { IsDone: true } q) return;
+        BackgroundQueue = null;
+        if (q.BackCommand.CanExecute(null)) q.BackCommand.Execute(null);
+    }
 
     [ObservableProperty] private string? _vaultInfo;
     [ObservableProperty] private string? _readOnlyNotice;
@@ -18,7 +68,7 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Message to show when the user tries to close the window mid-operation; null when closing is safe.</summary>
-    public string? CloseBlockedMessage => Current switch
+    public string? CloseBlockedMessage => (BackgroundQueue is { IsDone: false } ? BackgroundQueue : Current) switch
     {
         QueueInstallViewModel { IsDone: false, IsUninstall: true } => "Đang gỡ cài đặt. Vui lòng đợi hoặc bấm Hủy trước khi thoát.",
         QueueInstallViewModel { IsDone: false } => "Đang cài đặt. Vui lòng đợi hoặc bấm Hủy trước khi thoát.",
@@ -26,5 +76,14 @@ public partial class MainViewModel : ObservableObject
         _ => null
     };
 
-    public void NavigateTo(object vm) => Current = vm;
+    /// <summary>Leaving a running queue's screen by any route keeps it running behind the corner card.</summary>
+    public void NavigateTo(object vm)
+    {
+        if (Current is QueueInstallViewModel { IsDone: false, CanMinimizeQueue: true } q && !ReferenceEquals(vm, q) && !ReferenceEquals(BackgroundQueue, q))
+        {
+            BackgroundQueue = q;
+            q.IsMinimized = true;
+        }
+        Current = vm;
+    }
 }

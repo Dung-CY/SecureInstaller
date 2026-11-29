@@ -108,7 +108,22 @@ public sealed partial class MachinesViewModel : ObservableObject
     private void OpenMaster()
     {
         ReadMaster();
-        _showDialog(new MasterDataViewModel(_master, _pickSaveAs));
+        _showDialog(new MasterDataViewModel(_master, _pickSaveAs, _confirm, IsAdmin ? DeleteFromMaster : null));
+    }
+
+    /// <summary>Admin: removes these machines from Dữ liệu tổng; the rows go to danh-sach-bi-xoa.csv (Máy đã xóa…).</summary>
+    private string? DeleteFromMaster(List<SystemMachine> machines)
+    {
+        try
+        {
+            var master = _db.Read();
+            var removed = machines.Where(master.Remove).ToList();   // value equality: the first equal row each time
+            _db.Save(master);
+            MasterStore.AppendRemoved(RemovedPath, removed);
+        }
+        catch (Exception ex) { return ErrorText.ForUser(ex); }
+        Rebuild();
+        return null;
     }
 
     // ---------- Scan history (loaded on demand) ----------
@@ -178,7 +193,10 @@ public sealed partial class MachinesViewModel : ObservableObject
     partial void OnMachineUnitFilterChanged(string value) => FilterMachines();
     public string? ScannedText => IsLoaded ? MachineRows.Count.ToString("N0", Vi) : "—";
     public string? NotOnSystemText => IsLoaded ? MachineRows.Count(r => r.Status == SystemStatus.NotOnSystem).ToString("N0", Vi) : "—";
-    public string MachineCountText => IsLoaded ? $"Đang thấy {VisibleMachines.Count:N0} / {MachineRows.Count:N0} máy" : "Bấm \"Xem danh sách\" để tải các máy đã quét";
+    /// <summary>Loaded and nothing to show: one line instead of an empty list.</summary>
+    public bool NoMachinesShown => IsLoaded && VisibleMachines.Count == 0;
+    public bool NoPendingShown => IsLoaded && VisiblePending.Count == 0;
+    public string MachineCountText => IsLoaded ? $"Đang thấy {VisibleMachines.Count:N0} / {MachineRows.Count:N0} máy" : "";
     static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
 
     /// <summary>Case and Vietnamese marks ignored ("lam thao" finds "LâmThao"); ids match with or without ":"/"-".</summary>
@@ -197,7 +215,7 @@ public sealed partial class MachinesViewModel : ObservableObject
             && (MachineUnitFilter == AllUnitsText || string.Equals(r.Unit, MachineUnitFilter, StringComparison.OrdinalIgnoreCase))
             && (q.Length == 0 || Has(r.Hostname, q) || Has(r.Unit, q) || Has(r.Maker, q) || IdHas(r.ScannedIds, q))).ToList();
         var n = 0; foreach (var i in VisibleMachines) i.Stt = ++n;
-        OnPropertyChanged(nameof(VisibleMachines)); OnPropertyChanged(nameof(MachineCountText));
+        OnPropertyChanged(nameof(VisibleMachines)); OnPropertyChanged(nameof(MachineCountText)); OnPropertyChanged(nameof(NoMachinesShown));
         MachineTicked();
     }
 
@@ -239,7 +257,7 @@ public sealed partial class MachinesViewModel : ObservableObject
         {
             MasterStore.RequireReadable(path);
             // Units follow the app's spelling and, when an official list exists, the list's spelling ("ketoan" -> "KeToan").
-            var read = MasterStore.Read(path, out var blank).Select(m => string.IsNullOrWhiteSpace(m.Unit) ? m
+            var read = MasterStore.ReadImport(path, out var blank).Select(m => string.IsNullOrWhiteSpace(m.Unit) ? m
                 : m with { Unit = UnitList.Match(AllUnits, m.Unit) ?? Installer.Core.Platform.ComputerName.NormalizeUnit(m.Unit) }).ToList();
             // The same machine twice in the file: keep the row with more identifiers, filling its blanks from the other.
             static int Filled(SystemMachine m) { var p = MachineIds.Parse(m.Ids); return new[] { p.Serial, p.Mac, p.Disk }.Count(x => x.Length > 0); }
@@ -254,27 +272,25 @@ public sealed partial class MachinesViewModel : ObservableObject
                 var (keep, other) = Filled(m) > Filled(imported[i]) ? (m, imported[i]) : (imported[i], m);
                 importedIx.Replace(i, keep with { Unit = string.IsNullOrWhiteSpace(keep.Unit) ? other.Unit : keep.Unit, Hostname = keep.Hostname ?? other.Hostname });
             }
+            // Machines already in Dữ liệu tổng are not imported (listed in "Máy trùng"); every other machine waits in Chờ duyệt
+            // (source "Nhập file") until an admin approves it — an import never writes Dữ liệu tổng directly.
             var master = _db.Read();
-            // A unit outside the list holds the machine back for review; the rest goes straight into Dữ liệu tổng.
-            bool Held(SystemMachine m) => AllUnits.Count > 0 && !string.IsNullOrWhiteSpace(m.Unit) && UnitList.Match(AllUnits, m.Unit) is null;
-            int added = 0, existing = 0;
-            var held = new List<SystemMachine>();
             var masterIx = new MachineIndex(master);
-            var heldIx = new MachineIndex(held);
+            var dup = new List<DuplicateRow>();
+            var fresh = new List<SystemMachine>();
             foreach (var im in imported)
             {
-                if (masterIx.FindCompatible(im.Ids) >= 0) { existing++; continue; }
-                if (Held(im)) { if (heldIx.FindCompatible(im.Ids) < 0) heldIx.Add(im); continue; }
-                masterIx.Add(im); added++;
+                var i = masterIx.FindCompatible(im.Ids);
+                if (i >= 0) dup.Add(new DuplicateRow(im, $"{master[i].Unit ?? "—"} · {master[i].Hostname ?? "—"}"));
+                else fresh.Add(im);
             }
-            _db.Save(master);
-            if (held.Count > 0) MasterStore.AddPending(PendingPath, held.Select(h => new PendingEntry(DateTimeOffset.Now, "Nhập file", h)));
+            if (fresh.Count > 0) MasterStore.AddPending(PendingPath, fresh.Select(h => new PendingEntry(DateTimeOffset.Now, "Nhập file", h)));
             Rebuild();
-            Status = $"Đọc {read.Count + blank} dòng: {added} máy mới vào Dữ liệu tổng"
-                + (existing > 0 ? $"; {existing} máy đã có trong Dữ liệu tổng nên giữ dữ liệu cũ" : "")
-                + (held.Count > 0 ? $"; {held.Count} máy chờ duyệt đơn vị" : "")
+            Status = $"Đọc {read.Count + blank} dòng: {fresh.Count} máy mới vào Chờ duyệt (Duyệt máy)"
+                + (dup.Count > 0 ? $"; {dup.Count} máy đã có trong Dữ liệu tổng nên không nhập" : "")
                 + (dupes > 0 ? $"; {dupes} dòng trùng máy trong file (giữ dòng đầy đủ hơn)" : "")
                 + (blank > 0 ? $"; {blank} dòng trống Thông tin máy tính (bỏ qua)" : "");
+            if (dup.Count > 0) _showDialog(new DuplicateMachinesViewModel(dup, _pickSaveAs));
         }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); }
     }
@@ -385,7 +401,7 @@ public sealed partial class MachinesViewModel : ObservableObject
             && (state == PendingStates[0] || r.State.StartsWith(state, StringComparison.Ordinal))
             && (PendingUnitFilter == AllUnitsText || string.Equals(Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit), PendingUnitFilter, StringComparison.OrdinalIgnoreCase))
             && (q.Length == 0 || Has(r.Hostname, q) || Has(r.Unit, q) || Has(r.Maker, q) || Has(r.State, q) || IdHas(r.Ids, q))).ToList();
-        OnPropertyChanged(nameof(VisiblePending));
+        OnPropertyChanged(nameof(VisiblePending)); OnPropertyChanged(nameof(NoPendingShown));
         RefreshPending();
     }
 

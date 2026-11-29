@@ -1,0 +1,198 @@
+﻿<UserControl x:Class="Installer.App.Views.SidePanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="clr-namespace:Installer.App.Converters">
+    <!-- DataContext: MainViewModel. The machine card and menu come from Main.Home (this session's main list). -->
+    <UserControl.Resources>
+        <conv:ActiveIf x:Key="ActiveIf"/>
+        <Style x:Key="SideGlyph" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,0,12,0"/>
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" Value="active">
+                    <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="SideLabel" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="TextWrapping" Value="NoWrap"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+            <Setter Property="Opacity" Value="{Binding Expansion, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" Value="active">
+                    <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                    <Setter Property="FontWeight" Value="Bold"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <!-- A menu item; Tag="active" (from ActiveIf) raises it like a card -->
+        <Style x:Key="SideItem" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <!-- the focus ring shows for keyboard navigation only, not after a click -->
+            <Setter Property="FocusVisualStyle">
+                <Setter.Value>
+                    <Style>
+                        <Setter Property="Control.Template">
+                            <Setter.Value>
+                                <ControlTemplate>
+                                    <Border CornerRadius="12" BorderThickness="1.5" BorderBrush="{StaticResource AccentBrush}"/>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="Shadow" CornerRadius="12" Background="{StaticResource RaisedBrush}" Visibility="Collapsed">
+                                <Border.Effect><DropShadowEffect Color="{StaticResource ShadowColor}" BlurRadius="10" ShadowDepth="2" Opacity="0.12" Direction="270"/></Border.Effect>
+                            </Border>
+                            <Border x:Name="Bd" CornerRadius="12" Background="Transparent" Padding="14,10" BorderThickness="1.5" BorderBrush="Transparent">
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#EEF2F8"/>
+                            </Trigger>
+                            <Trigger Property="Tag" Value="active">
+                                <Setter TargetName="Shadow" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource RaisedBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <ContentControl x:Name="Rail" Style="{StaticResource Raised}" Padding="14,22,14,18" Width="76" HorizontalAlignment="Left">
+        <DockPanel ClipToBounds="True">
+            <!-- Brand -->
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
+                <Image Source="{StaticResource AppLogo}" Width="38" Height="38" Margin="5,0,0,0"/>
+                <TextBlock Text="SecureInstaller" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="NoWrap"
+                           Opacity="{Binding Expansion, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+            </StackPanel>
+
+            <!-- Account and vault, at the bottom -->
+            <StackPanel DockPanel.Dock="Bottom" Margin="0,14,0,0" Width="224" HorizontalAlignment="Left">
+                <DockPanel>
+                    <Border Width="34" Height="34" CornerRadius="17" Background="{StaticResource AccentSoftBrush}" Margin="7,0,0,0">
+                        <TextBlock Text="{Binding Home.AccountInitial}" FontSize="14" FontWeight="Bold" Foreground="{StaticResource AccentBrush}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center" Opacity="{Binding Expansion, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                        <TextBlock Text="{Binding Home.AccountName}" FontSize="14" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Home.RoleText}" Style="{StaticResource Muted}" TextWrapping="NoWrap"/>
+                    </StackPanel>
+                </DockPanel>
+                <TextBlock Text="{Binding VaultInfo}" Style="{StaticResource Muted}" FontSize="11" Margin="0,10,0,0" TextWrapping="Wrap" Opacity="{Binding Expansion, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                           Visibility="{Binding VaultInfo, Converter={StaticResource NullToCollapsed}}"/>
+            </StackPanel>
+
+            <StackPanel>
+                <!-- The machine being set up: a tile on the rail, the card when open -->
+                <Grid Margin="0,22,0,18">
+                <Border Width="48" Height="48" CornerRadius="14" Background="{StaticResource SideCardBrush}" HorizontalAlignment="Left" VerticalAlignment="Top"
+                        Opacity="{Binding Collapse, RelativeSource={RelativeSource AncestorType=UserControl}}" ToolTip="{Binding Home.HostName}">
+                    <TextBlock Text="&#xE7F4;" FontFamily="Segoe MDL2 Assets" FontSize="18" Foreground="{StaticResource AccentBrush}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <Border Background="{StaticResource SideCardBrush}" CornerRadius="14" Padding="16,14" Width="224" HorizontalAlignment="Left" Opacity="{Binding Expansion, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                    <StackPanel>
+                        <TextBlock Text="Máy đang cài" Style="{StaticResource Muted}" FontSize="12.5" FontWeight="Medium"/>
+                        <TextBlock Text="{Binding Home.HostName}" FontSize="22" FontWeight="ExtraBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding Home.HostName}"/>
+                        <TextBlock Text="{Binding Home.PendingName, StringFormat='→ {0} sau khi khởi động lại'}" FontSize="12" Foreground="{StaticResource WarnBrush}"
+                                   Visibility="{Binding Home.PendingName, Converter={StaticResource NullToCollapsed}}"/>
+                        <TextBlock Text="{Binding Home.MachineDetail}" Style="{StaticResource Muted}" FontSize="13" Margin="0,2,0,0"/>
+                        <Button Command="{Binding Home.RescanCommand}" Cursor="Hand" HorizontalAlignment="Left" Margin="0,10,0,0"
+                                ToolTip="Quét lại toàn bộ máy (mất vài phút)" AutomationProperties.Name="Quét lại máy"
+                                Visibility="{Binding Home.CanRescan, Converter={StaticResource BoolToVisibility}}">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <StackPanel x:Name="P" Orientation="Horizontal" Background="Transparent">
+                                        <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Quét lại" FontSize="13" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" Margin="6,0,0,0"/>
+                                    </StackPanel>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="P" Property="Opacity" Value="0.45"/></Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                    </StackPanel>
+                </Border>
+                </Grid>
+
+                <!-- Menu -->
+                <Button Style="{StaticResource SideItem}" Command="{Binding Home.OpenDashboardCommand}" AutomationProperties.Name="Tổng quan"
+                        Tag="{Binding ActivePage, Converter={StaticResource ActiveIf}, ConverterParameter=dashboard}"
+                        Visibility="{Binding Home.CanOpenDashboard, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9D2;" Style="{StaticResource SideGlyph}"/><TextBlock Text="Tổng quan" Style="{StaticResource SideLabel}"/></StackPanel>
+                </Button>
+                <Button Style="{StaticResource SideItem}" Command="{Binding GoHomeCommand}" AutomationProperties.Name="Cài phần mềm"
+                        Tag="{Binding ActivePage, Converter={StaticResource ActiveIf}, ConverterParameter=install}">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE719;" Style="{StaticResource SideGlyph}"/><TextBlock Text="Cài phần mềm" Style="{StaticResource SideLabel}"/></StackPanel>
+                </Button>
+                <Button Style="{StaticResource SideItem}" Command="{Binding Home.ViewScanCommand}" AutomationProperties.Name="Báo cáo quét"
+                        Tag="{Binding ActivePage, Converter={StaticResource ActiveIf}, ConverterParameter=scan}">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9D9;" Style="{StaticResource SideGlyph}"/><TextBlock Text="Báo cáo quét" Style="{StaticResource SideLabel}"/></StackPanel>
+                </Button>
+                <Button Style="{StaticResource SideItem}" Command="{Binding Home.OpenMachinesCommand}" AutomationProperties.Name="Danh sách máy"
+                        Tag="{Binding ActivePage, Converter={StaticResource ActiveIf}, ConverterParameter=machines}"
+                        Visibility="{Binding Home.CanOpenMachines, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7F4;" Style="{StaticResource SideGlyph}"/><TextBlock Text="Danh sách máy" Style="{StaticResource SideLabel}"/></StackPanel>
+                </Button>
+                <Button Style="{StaticResource SideItem}" Command="{Binding Home.OpenApprovalCommand}" AutomationProperties.Name="Duyệt máy"
+                        Tag="{Binding ActivePage, Converter={StaticResource ActiveIf}, ConverterParameter=approval}"
+                        Visibility="{Binding Home.CanOpenMachines, Converter={StaticResource BoolToVisibility}}">
+                    <Grid>
+                        <StackPanel Orientation="Horizontal">
+                            <Grid>
+                                <TextBlock Text="&#xE73E;" Style="{StaticResource SideGlyph}"/>
+                                <Ellipse Width="8" Height="8" Fill="{StaticResource WarnBrush}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,6,0"
+                                         Opacity="{Binding Collapse, RelativeSource={RelativeSource AncestorType=UserControl}}" Visibility="{Binding Home.PendingBadge, Converter={StaticResource NullToCollapsed}}"/>
+                            </Grid>
+                            <TextBlock Text="Duyệt máy" Style="{StaticResource SideLabel}"/>
+                        </StackPanel>
+                        <Border Background="{StaticResource WarnBgBrush}" CornerRadius="9" Padding="8,1" VerticalAlignment="Center" HorizontalAlignment="Right"
+                                Opacity="{Binding Expansion, RelativeSource={RelativeSource AncestorType=UserControl}}" Visibility="{Binding Home.PendingBadge, Converter={StaticResource NullToCollapsed}}">
+                            <TextBlock Text="{Binding Home.PendingBadge}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource WarnBrush}"/>
+                        </Border>
+                    </Grid>
+                </Button>
+                <Button Style="{StaticResource SideItem}" Command="{Binding Home.OpenRepairCommand}" AutomationProperties.Name="Sửa chữa, cài đặt"
+                        Tag="{Binding ActivePage, Converter={StaticResource ActiveIf}, ConverterParameter=repair}"
+                        Visibility="{Binding Home.CanOpenRepair, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE90F;" Style="{StaticResource SideGlyph}"/><TextBlock Text="Sửa chữa, cài đặt" Style="{StaticResource SideLabel}"/></StackPanel>
+                </Button>
+                <Button Style="{StaticResource SideItem}" Command="{Binding Home.ChangePasswordCommand}" AutomationProperties.Name="Đổi mật khẩu"
+                        Tag="{Binding ActivePage, Converter={StaticResource ActiveIf}, ConverterParameter=password}"
+                        Visibility="{Binding Home.CanChangePassword, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8D7;" Style="{StaticResource SideGlyph}"/><TextBlock Text="Đổi mật khẩu" Style="{StaticResource SideLabel}"/></StackPanel>
+                </Button>
+                <Button Style="{StaticResource SideItem}" Command="{Binding Home.OpenAdminCommand}" AutomationProperties.Name="Quản trị" Margin="0,8,0,6"
+                        Tag="{Binding ActivePage, Converter={StaticResource ActiveIf}, ConverterParameter=admin}"
+                        ToolTip="Quản lý kho: phần mềm, tài khoản, đơn vị, nhật ký" ToolTipService.ShowOnDisabled="True"
+                        Visibility="{Binding Home.CanOpenAdmin, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" Style="{StaticResource SideGlyph}"/><TextBlock Text="Quản trị" Style="{StaticResource SideLabel}"/></StackPanel>
+                </Button>
+            </StackPanel>
+        </DockPanel>
+    </ContentControl>
+</UserControl>

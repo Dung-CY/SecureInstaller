@@ -24,6 +24,9 @@ public sealed class ScriptRunner : IInstallerRunner
             Arguments = ps ? $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{script}\"" : $"/d /c \"\"{script}\"\"",
             UseShellExecute = false,
             CreateNoWindow = true,
+            // No one can type into the hidden console: an empty, closed input makes "pause", "set /p" and "choice" go on at
+            // once instead of waiting until the timeout.
+            RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             StandardOutputEncoding = enc,
@@ -47,6 +50,7 @@ public sealed class ScriptRunner : IInstallerRunner
         try { proc = Process.Start(psi); }
         catch (Exception ex) { return new InstallOutcome(InstallStatus.Failed, null, Errors.ErrorText.ForUser(ex), ex.ToString()); }
         if (proc == null) return new InstallOutcome(InstallStatus.Failed, null, "Không khởi động được script");
+        try { proc.StandardInput.Close(); } catch { }
 
         using (proc)
         {

@@ -5,6 +5,22 @@ namespace Installer.Core.Tests.Scanning;
 
 public class MachineSystemCompareTests
 {
+    [Fact]
+    public void A_name_already_used_by_another_machine_is_found_but_not_this_machines_own()
+    {
+        var master = new[]
+        {
+            new SystemMachine("KeToan", "PTH-KT-01", "S1 | AA-AA-AA-AA-AA-01 | D1", "Dell"),
+            new SystemMachine("VanThu", "pth-kt-01 ", "S2 | BB-BB-BB-BB-BB-02 | D2"),
+            new SystemMachine("KeToan", "PTH-KT-02", "S3 | |"),
+        };
+        Assert.Equal(new[] { "KeToan", "VanThu" }, MachineSystemCompare.NameTakenBy(master, "PTH-KT-01", null).Select(m => m.Unit));
+        // this machine (same identifiers) keeping or retaking its own name is no clash
+        Assert.Equal(new[] { "VanThu" }, MachineSystemCompare.NameTakenBy(master, "PTH-KT-01", "S1 | AA-AA-AA-AA-AA-01 | D1").Select(m => m.Unit));
+        Assert.Empty(MachineSystemCompare.NameTakenBy(master, "PTH-KT-09", null));
+        Assert.Empty(MachineSystemCompare.NameTakenBy(master, "  ", null));
+    }
+
     static LicenseInfo Lic => new("Windows", "Pro", LicenseChannel.Retail, true, null, null, LicenseVerdict.Genuine, new());
     static readonly DateTimeOffset T = new(2026, 11, 18, 9, 0, 0, TimeSpan.Zero);
 

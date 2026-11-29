@@ -111,7 +111,19 @@ public sealed class AppServices
             },
             bitLocker is { } b ? () => b : null,
             ipv6 is { } i ? () => i : null,
-            session.Catalog.Units, session.IsAdmin));
+            session.Catalog.Units, session.IsAdmin, NameCheck(session, cached)));
+    }
+
+    /// <summary>For the rename box: machines of Dữ liệu tổng already named so (this machine excluded); read once.</summary>
+    private static Func<string, IReadOnlyList<SystemMachine>> NameCheck(VaultSession session, ScanReport? cached)
+    {
+        List<SystemMachine>? master = null;
+        var self = cached is null ? null : MachineSystemCompare.PositionalIds(cached.Hardware);
+        return name =>
+        {
+            if (master is null) try { master = MasterDb.For(session).Read(); } catch (Exception) { master = new(); }
+            return MachineSystemCompare.NameTakenBy(master, name, self);
+        };
     }
 
     private SessionInfo? _info;
@@ -182,7 +194,7 @@ public sealed class AppServices
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
             System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "shutdown.exe"), "/r /t 0")
             { UseShellExecute = false, CreateNoWindow = true }); }
-        catch (Exception ex) { System.Windows.MessageBox.Show("Không khởi động lại được: " + ex.Message, "SecureInstaller"); }
+        catch (Exception ex) { Views.Dim.While(() => System.Windows.MessageBox.Show("Không khởi động lại được: " + ex.Message, "SecureInstaller")); }
     }
 
     private void ShowPackages(VaultSession session, ScanReport report)
@@ -224,8 +236,43 @@ public sealed class AppServices
                 () => ShowPackages(session, report))),
             session.IsGuest ? null : () => ShowMachines(session, report, false),
             session.IsGuest ? null : () => ShowMachines(session, report, true));
+        list.PendingName = _info?.PendingComputerName;
+        if (session.IsAdmin) list.OpenDashboard = () => ShowDashboard(session, list);
+        Main.Home = list;                                        // the side panel follows this session's list
+        list.ShowInBackground = q => Main.BackgroundQueue = q;   // "Thu nhỏ": the corner card
+        list.ShowDialog = Views.DialogWindow.Show;               // "Thêm phần mềm…" while installing
         Main.NavigateTo(list);
+        // an admin opens on "Tổng quan" once per login; every later return lands on the software list
+        if (session.IsAdmin && !ReferenceEquals(_dashboardShownFor, session)) { _dashboardShownFor = session; ShowDashboard(session, list); }
         if (!session.IsGuest) _ = CountPendingAsync(session, list);
+    }
+
+    private VaultSession? _dashboardShownFor;
+    /// <summary>Figures of the last loaded machine list (pending sources, scanned machines by status) for "Tổng quan".</summary>
+    private (List<string> Sources, int On, int Incomplete, int Not)? _scanFigures;
+
+    private void Remember(MachinesViewModel vm)
+    {
+        if (!vm.IsLoaded) return;
+        _pendingCount = vm.PendingImport.Count;
+        _scanFigures = (vm.PendingImport.Select(r => r.Source).ToList(), vm.MachineRows.Count(r => r.Status == SystemStatus.OnSystem),
+            vm.MachineRows.Count(r => r.Status == SystemStatus.IncompleteInfo), vm.MachineRows.Count(r => r.Status == SystemStatus.NotOnSystem));
+        if (Main.Current is DashboardViewModel d) d.SetScan(_scanFigures.Value.Sources, _scanFigures.Value.On, _scanFigures.Value.Incomplete, _scanFigures.Value.Not);
+    }
+
+    /// <summary>"Tổng quan" (admins): Dữ liệu tổng, the repair book and the software list are read at once; the scan-book
+    /// figures come from the background count.</summary>
+    private void ShowDashboard(VaultSession session, PackageListViewModel list)
+    {
+        List<SystemMachine> master; try { master = MasterDb.For(session).Read(); } catch (Exception) { master = new(); }
+        List<RepairRecord> repairs; try { repairs = RepairStore.Read(Path.Combine(_root, RepairStore.FileName)); } catch (Exception) { repairs = new(); }
+        var d = new DashboardViewModel(master, repairs, DateTime.Today, list.Rows.Count, list.CountNotInstalled, list.CountOlder)
+        {
+            OpenMachinesCommand = list.OpenMachinesCommand, OpenApprovalCommand = list.OpenApprovalCommand, OpenRepairCommand = list.OpenRepairCommand,
+            OpenInstallCommand = Main.GoHomeCommand, OpenAdminCommand = list.OpenAdminCommand,
+        };
+        if (_scanFigures is { } s) d.SetScan(s.Sources, s.On, s.Incomplete, s.Not);
+        Main.NavigateTo(d);
     }
 
     private int? _pendingCount;
@@ -237,7 +284,7 @@ public sealed class AppServices
         if (_pendingCount is null)
         {
             var vm = NewMachines(session, () => { });
-            try { await vm.LoadCommand.ExecuteAsync(null); _pendingCount = vm.PendingImport.Count; } catch (Exception) { return; }
+            try { await vm.LoadCommand.ExecuteAsync(null); Remember(vm); } catch (Exception) { return; }
         }
         list.PendingBadge = _pendingCount > 0 ? _pendingCount.ToString() : null;
     }
@@ -250,9 +297,9 @@ public sealed class AppServices
     private void ShowMachines(VaultSession session, ScanReport report, bool approval)
     {
         MachinesViewModel? vm = null;
-        vm = NewMachines(session, () => { if (vm!.IsLoaded) _pendingCount = vm.PendingImport.Count; ShowPackages(session, report); }, approval);
+        vm = NewMachines(session, () => { Remember(vm!); ShowPackages(session, report); }, approval);
         Main.NavigateTo(vm);
-        if (approval) _ = vm.LoadCommand.ExecuteAsync(null);
+        _ = vm.LoadCommand.ExecuteAsync(null);   // both screens load at once (the scan book makes it quick)
     }
 
     /// <summary>Sổ sửa chữa máy: files next to the exe (central when run from the server share); this machine is offered first.</summary>
@@ -270,26 +317,26 @@ public sealed class AppServices
         // Back rebuilds the package list from the current catalog, which the admin may have changed.
         Main.NavigateTo(new AdminViewModel(session, Path.Combine(_root, "logs"), EncryptedLog.DefaultFallbackDir(),
             PickFolder, PickSavePath, ConfirmYesNo, () => ShowPackages(session, report),
-            p => Installer.Core.Platform.IconExtractor.ExtractPng(p), Main.NavigateTo, PickFile, PickFiles, pickSaveAs: PickSaveAs,
-            masterDir: _root));
+            p => Installer.Core.Platform.IconExtractor.FromInstaller(p), Main.NavigateTo, PickFile, PickFiles, pickSaveAs: PickSaveAs,
+            masterDir: _root) { ShowDialog = Views.DialogWindow.Show });
     }
 
     private static string? PickFile()
     {
         var dlg = new OpenFileDialog { Title = "Chọn file", Filter = "Tất cả các file (*.*)|*.*" };
-        return dlg.ShowDialog() == true ? dlg.FileName : null;
+        return Views.Dim.While(() => dlg.ShowDialog()) == true ? dlg.FileName : null;
     }
 
     private static IReadOnlyList<string> PickFiles()
     {
         var dlg = new OpenFileDialog { Title = "Chọn file", Filter = "Tất cả các file (*.*)|*.*", Multiselect = true };
-        return dlg.ShowDialog() == true ? dlg.FileNames : Array.Empty<string>();
+        return Views.Dim.While(() => dlg.ShowDialog()) == true ? dlg.FileNames : Array.Empty<string>();
     }
 
     private static string? PickFolder()
     {
         var dlg = new OpenFolderDialog { Title = "Chọn thư mục phần mềm" };
-        return dlg.ShowDialog() == true ? dlg.FolderName : null;
+        return Views.Dim.While(() => dlg.ShowDialog()) == true ? dlg.FolderName : null;
     }
 
     private static string? PickSaveAs(string fileName)
@@ -297,17 +344,17 @@ public sealed class AppServices
         var filter = Path.GetExtension(fileName).Equals(".txt", StringComparison.OrdinalIgnoreCase)
             ? "Văn bản (*.txt)|*.txt" : "CSV (*.csv)|*.csv";
         var dlg = new SaveFileDialog { Filter = filter, FileName = fileName };
-        return dlg.ShowDialog() == true ? dlg.FileName : null;
+        return Views.Dim.While(() => dlg.ShowDialog()) == true ? dlg.FileName : null;
     }
 
     private static string? PickSavePath()
     {
         var dlg = new SaveFileDialog { Filter = "CSV (*.csv)|*.csv", FileName = "log.csv" };
-        return dlg.ShowDialog() == true ? dlg.FileName : null;
+        return Views.Dim.While(() => dlg.ShowDialog()) == true ? dlg.FileName : null;
     }
 
     private static bool ConfirmYesNo(string msg) =>
-        MessageBox.Show(msg, "Xác nhận", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+        Views.Dim.While(() => MessageBox.Show(msg, "Xác nhận", MessageBoxButton.YesNo, MessageBoxImage.Question)) == MessageBoxResult.Yes;
 
     /// <summary>
     /// The report under the name the machine will have after the pending rename (done on the setup screen, effective

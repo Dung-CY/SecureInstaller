@@ -56,6 +56,29 @@ public class ExeInstallerTests : IDisposable
     }
 
     [Fact]
+    public async Task An_installer_that_never_exits_is_done_once_the_package_shows_up_plus_the_grace()
+    {
+        // e.g. a dialog left open, or the installer that turns into the running app: it never exits by itself.
+        var s = Script("never.cmd", "ping -n 60 127.0.0.1 >nul");
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var installedAfter = TimeSpan.FromSeconds(1);
+        var o = await new ExeInstaller { Poll = TimeSpan.FromMilliseconds(200), InstalledGrace = TimeSpan.FromSeconds(1) }.RunAsync(
+            new InstallRequest(InstallerType.Exe, s, "", null, TimeSpan.FromSeconds(50), () => sw.Elapsed > installedAfter),
+            new Collect(), CancellationToken.None);
+        Assert.Equal((InstallStatus.Success, ExeInstaller.StillRunning), (o.Status, o.Message));
+        Assert.InRange(sw.Elapsed, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(10));   // waited the grace, not the 60 s
+    }
+
+    [Fact]
+    public async Task Not_seen_on_the_machine_still_times_out()
+    {
+        var s = Script("never2.cmd", "ping -n 30 127.0.0.1 >nul");
+        var o = await new ExeInstaller { Poll = TimeSpan.FromMilliseconds(200) }.RunAsync(
+            new InstallRequest(InstallerType.Exe, s, "", null, TimeSpan.FromSeconds(1), () => false), new Collect(), CancellationToken.None);
+        Assert.Equal(InstallStatus.Timeout, o.Status);
+    }
+
+    [Fact]
     public async Task Exe_timeout_kills_and_returns_Timeout()
     {
         var s = Script("sleep.cmd", "ping -n 30 127.0.0.1 >nul");

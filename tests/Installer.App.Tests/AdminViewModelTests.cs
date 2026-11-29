@@ -427,6 +427,16 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         await vm.SaveBundleCommand.ExecuteAsync(null);
         Assert.Equal(saved.Items, Login().Catalog.Bundles!.Single().Items);
 
+        Assert.Equal("Văn phòng", vm.BundleFormTitle);
+        Assert.Equal(new[] { "demo", "b" }, vm.InBundle.Select(r => r.PackageId));
+        Assert.DoesNotContain(vm.NotInBundle, r => r.IsSelected);
+        vm.DropFromBundleCommand.Execute(Row(vm, "demo"));         // ✕ on a row, then "+ Thêm phần mềm vào bộ" puts it back last
+        Assert.Equal(new[] { "b" }, vm.InBundle.Select(r => r.PackageId));
+        vm.AddToBundleCommand.Execute(Row(vm, "demo"));
+        Assert.Equal(new[] { "b", "demo" }, vm.InBundle.Select(r => r.PackageId));
+        vm.MoveRowUpCommand.Execute(Row(vm, "demo"));             // ▲ on a row
+        Assert.Equal(new[] { "demo", "b" }, vm.InBundle.Select(r => r.PackageId));
+
         vm.SelectedPickRow = Row(vm, "b");
         Assert.False(vm.MovePickDownCommand.CanExecute(null));
         vm.MovePickUpCommand.Execute(null);
@@ -790,6 +800,82 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         Assert.False(Assert.Single(s.Catalog.Packages).Hidden);
     }
 
+    [Theory]
+    [InlineData("install", "chrome", "157.0", "Success", null, "Cài", "chrome 157.0", "✓ Thành công", "ok")]
+    [InlineData("install", "libre", "26.8", "Failed", 1603, "Cài", "libre 26.8", "✕ Lỗi 1603", "bad")]
+    [InlineData("uninstall", "tv", "15.8", "RebootRequired", 3010, "Gỡ", "tv 15.8", "Cần khởi động lại", "warn")]
+    [InlineData("scan", null, null, "ok", null, "Quét", "—", "✓ Thành công", "ok")]
+    [InlineData("rename", null, null, "ok", null, "Đổi tên máy", "—", "✓ Thành công", "ok")]
+    [InlineData("install", "x", "1", "Timeout", null, "Cài", "x 1", "✕ Quá thời gian", "bad")]
+    public void A_log_line_reads_in_Vietnamese_with_its_result_kind(string action, string? id, string? ver, string status, int? code,
+        string actionText, string package, string statusText, string kind)
+    {
+        var row = new LogRow(new Installer.Core.Logging.LogEntry(DateTimeOffset.Now, "nv01", "PC", null, action, id, ver, status, code, null));
+        Assert.Equal((actionText, package, statusText, kind), (row.ActionText, row.PackageText, row.StatusText, row.StatusKind));
+    }
+
+    [Fact]
+    public async Task Add_to_bundle_dialog_lists_the_software_not_in_the_bundle_with_its_details()
+    {
+        var s = Login();
+        var src = MakePackage(_tmp);
+        var vm = Make(s, () => src);
+        await vm.AddPackageCommand.ExecuteAsync(null);
+        vm.NewBundleCommand.Execute(null);
+
+        AddToBundleViewModel? seen = null;
+        vm.ShowDialog = d =>
+        {
+            seen = (AddToBundleViewModel)d;
+            Assert.Equal(("Demo demo", "demo", "1.0", "EXE"), (seen.Rows[0].Name, seen.Rows[0].Id, seen.Rows[0].Version, seen.Rows[0].TypeText));
+            Assert.Equal(("Thêm phần mềm", false), (seen.ConfirmLabel, seen.ConfirmCommand.CanExecute(null)));
+            seen.Rows[0].IsChecked = true;
+            Assert.Equal("Thêm 1 phần mềm", seen.ConfirmLabel);
+            return true;
+        };
+        vm.OpenAddToBundleCommand.Execute(null);
+        Assert.NotNull(seen);
+        Assert.Equal(new[] { "demo" }, vm.InBundle.Select(r => r.PackageId));
+
+        vm.ShowDialog = d => { Assert.Empty(((AddToBundleViewModel)d).Rows); return false; };   // nothing left to add
+        vm.OpenAddToBundleCommand.Execute(null);
+    }
+
+    [Fact]
+    public void Side_menu_install_from_admin_goes_back_through_admin_so_the_list_is_rebuilt()
+    {
+        var called = false;
+        var vm = Make(Login(), back: () => called = true);
+        var main = new MainViewModel();
+        main.NavigateTo(vm);
+        main.GoHomeCommand.Execute(null);
+        Assert.True(called);                                     // Back rebuilds the software list from the edited catalog
+    }
+
+    [Fact]
+    public async Task Ticked_packages_are_summarised_and_removed_together_and_a_row_opens_its_editor()
+    {
+        var s = Login();
+        var src = MakePackage(_tmp);
+        var vm = Make(s, () => src);
+        await vm.AddPackageCommand.ExecuteAsync(null);
+        Assert.Equal(("1 phần mềm", false), (vm.PackageCountText, vm.HasTickedPackages));
+        Assert.Equal("EXE", vm.Packages[0].TypeText);
+
+        await vm.ToggleVisibleCommand.ExecuteAsync(vm.Packages[0]);    // hidden packages are counted and marked
+        Assert.Equal("1 phần mềm · 1 đang ẩn", vm.PackageCountText);
+        Assert.EndsWith("đang ẩn khỏi danh sách cài", vm.Packages[0].Subtitle);
+
+        Assert.Equal((true, "Lấy biểu tượng cho 1 phần mềm"), (vm.HasMissingIcons, vm.FillIconsLabel));   // shown only while some lack one
+        Assert.False(vm.UpdatePackageCommand.CanExecute(null));
+        vm.Packages[0].IsChecked = true;
+        Assert.Equal((true, true), (vm.OneTickedPackage, vm.UpdatePackageCommand.CanExecute(null)));   // update from folder: exactly one ticked
+        Assert.Equal((true, "Đã chọn 1 phần mềm: Demo demo", "Xóa 1 gói"), (vm.HasTickedPackages, vm.TickedPackagesText, vm.RemoveTickedLabel));
+        await vm.RemoveTickedCommand.ExecuteAsync(null);
+        Assert.Empty(s.Catalog.Packages);
+        Assert.Equal("Đã xóa 1 phần mềm", vm.Status);
+    }
+
     [Fact]
     public async Task Security_settings_save_and_reload()
     {
@@ -918,6 +1004,33 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         vm.ApprovePendingCommand.Execute(null);
         Assert.Equal("Đã đưa 1 máy vào Dữ liệu tổng", vm.Status);
         Assert.Equal(new[] { "PTH-KT-01", "PTH-KT-02" }, db.Read().Select(m => m.Hostname));   // the first machine is untouched
+    }
+
+    [Fact]
+    public void Admin_clears_rows_without_a_unit_from_the_master_dialog()
+    {
+        // A bad import left rows with no unit (garbage read from an .xlsx as text): filter them, tick all, delete.
+        var s = Login();
+        var db = MasterDb.For(s);
+        db.Save(new[] { new SystemMachine("KeToan", "PTH-KT-01", "S1 | AA-AA-AA-AA-AA-01 | D1"),
+            new SystemMachine(null, null, "Zv�gyw�o�"), new SystemMachine("", null, "�xs�v") });
+        var dir = Path.Combine(_tmp, "soft10"); Directory.CreateDirectory(dir);
+        var vm = Mv(s, dir, showDialog: d =>
+        {
+            var m = (MasterDataViewModel)d;
+            Assert.True(m.CanDelete);
+            Assert.Equal(new[] { MachinesViewModel.AllUnitsText, MasterDataViewModel.NoUnitText, "KeToan" }, m.UnitFilters);
+            m.UnitFilter = MasterDataViewModel.NoUnitText;
+            Assert.Equal(2, m.Rows.Count);
+            m.AllChecked = true;
+            Assert.Equal("Xóa 2 máy đã tích", m.DeleteLabel);
+            m.DeleteCommand.Execute(null);
+            Assert.Equal(("Đã xóa 2 máy khỏi Dữ liệu tổng", 0), (m.Status, m.Rows.Count));
+            return true;
+        });
+        vm.OpenMasterCommand.Execute(null);
+        Assert.Equal("PTH-KT-01", Assert.Single(db.Read()).Hostname);
+        Assert.Equal(2, MasterStore.ReadRemoved(Path.Combine(dir, "danh-sach-bi-xoa.csv")).Count);   // restorable from Máy đã xóa…
     }
 
     [Fact]
@@ -1132,8 +1245,9 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         Assert.Contains("KeToan", File.ReadAllText(Path.Combine(masterDir, "danh-sach-bi-xoa.csv")));   // old row kept
         Assert.Empty(vm.PendingImport);
 
-        vm.ImportMachineListCommand.Execute(null);                      // imports a second, unseen machine
-        Assert.Contains(MasterDb.For(s).Read(), m => m.Ids.Contains("ZZ9981K2"));
+        vm.ImportMachineListCommand.Execute(null);                      // imports a second, unseen machine: it waits in Chờ duyệt
+        Assert.DoesNotContain(MasterDb.For(s).Read(), m => m.Ids.Contains("ZZ9981K2"));
+        Assert.Equal("Nhập file", Assert.Single(vm.PendingImport, r => r.Ids.Contains("ZZ9981K2")).Source);
     }
 
     [Fact]
@@ -1231,13 +1345,25 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
             "KeToan,",                                       // no identifiers: skipped
             "KeToan,OLD1",                                   // already in Dữ liệu tổng
             "KeToan,BBB2") + "\r\n", new UTF8Encoding(true));
-        var vm = Mv(s, masterDir, pickFile: () => csv);
+        DuplicateMachinesViewModel? shown = null;
+        var vm = Mv(s, masterDir, pickFile: () => csv, showDialog: d => { shown = (DuplicateMachinesViewModel)d; return true; });
         await vm.LoadCommand.ExecuteAsync(null);
         vm.ImportMachineListCommand.Execute(null);
 
-        Assert.Equal(new[] { "OLD1 | |", "AAA1 | 10-20-30-40-50-60 | D1", "BBB2" }, MasterDb.For(s).Read().Select(m => m.Ids));
-        Assert.Equal("Đọc 5 dòng: 2 máy mới vào Dữ liệu tổng; 1 máy đã có trong Dữ liệu tổng nên giữ dữ liệu cũ; "
+        Assert.Equal(new[] { "OLD1 | |" }, MasterDb.For(s).Read().Select(m => m.Ids));          // untouched
+        Assert.Equal(new[] { "AAA1 | 10-20-30-40-50-60 | D1", "BBB2" }, vm.PendingImport.Select(r => r.Ids).OrderBy(x => x));
+        Assert.All(vm.PendingImport, r => Assert.Equal("Nhập file", r.Source));
+        Assert.Equal("Đọc 5 dòng: 2 máy mới vào Chờ duyệt (Duyệt máy); 1 máy đã có trong Dữ liệu tổng nên không nhập; "
             + "1 dòng trùng máy trong file (giữ dòng đầy đủ hơn); 1 dòng trống Thông tin máy tính (bỏ qua)", vm.Status);
+        // The machine already in Dữ liệu tổng is listed in "Máy trùng", not imported.
+        var d = Assert.Single(shown!.Rows);
+        Assert.Equal(("OLD1", "KeToan · —", 1), (d.Machine.Ids, d.InMaster, d.Stt));
+        var saved = Path.Combine(_tmp, "trung.csv");
+        shown = new DuplicateMachinesViewModel(new[] { new DuplicateRow(d.Machine, d.InMaster) }, _ => saved);
+        shown.AllChecked = true;
+        Assert.Equal("Xuất 1 máy đã tích (CSV)…", shown.ExportLabel);
+        shown.ExportCommand.Execute(null);
+        Assert.Contains("OLD1", File.ReadAllText(saved));
     }
 
     [Fact]
@@ -1254,29 +1380,30 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         await vm.LoadCommand.ExecuteAsync(null);
         vm.ImportMachineListCommand.Execute(null);
 
-        Assert.Equal(new[] { "KeToan" }, MasterDb.For(s).Read().Select(m => m.Unit));   // listed unit (normalised) goes straight in
-        Assert.Equal("Đọc 3 dòng: 1 máy mới vào Dữ liệu tổng; 2 máy chờ duyệt đơn vị", vm.Status);
-        Assert.Equal(new[] { "⚠ chưa có", "⚠ chưa có" }, vm.PendingImport.Select(r => r.CheckText));
+        Assert.Empty(MasterDb.For(s).Read());                         // an import never writes Dữ liệu tổng: everything waits for approval
+        Assert.Equal("Đọc 3 dòng: 3 máy mới vào Chờ duyệt (Duyệt máy)", vm.Status);
+        PendingMachineRow P(string id) => vm.PendingImport.Single(r => r.Ids.StartsWith(id));
+        Assert.Equal(("✓ KeToan", "⚠ chưa có", "⚠ chưa có"), (P("AAA1").CheckText, P("BBB2").CheckText, P("CCC3").CheckText));
         Assert.False(vm.ApprovePendingCommand.CanExecute(null));
 
         Assert.True(vm.AllPendingChecked);                            // rows start ticked
         vm.AllPendingChecked = false;
         Assert.Equal(("Tích chọn máy cần duyệt", false), (vm.PendingRemainingText, vm.PendingImport.Any(r => r.IsChecked)));
-        vm.PendingImport[0].IsChecked = true;
+        P("AAA1").IsChecked = true;
         Assert.Null(vm.AllPendingChecked);                            // some ticked
         vm.AllPendingChecked = true;
         Assert.True(vm.PendingImport.All(r => r.IsChecked));
-        vm.PendingImport[1].Unit = "thanh ba";                        // fixed in place
-        Assert.Equal(("✓ ThanhBa", true), (vm.PendingImport[1].CheckText, vm.PendingImport[1].IsOk));
+        P("CCC3").Unit = "thanh ba";                                  // fixed in place
+        Assert.Equal(("✓ ThanhBa", true), (P("CCC3").CheckText, P("CCC3").IsOk));
         Assert.Equal("Còn 1 máy đã tích chưa có đơn vị hợp lệ: PhongMoi", vm.PendingRemainingText);
         vm.AddPendingUnitsCommand.Execute(null);                      // PhongMoi is a real new unit
         Assert.Equal(new[] { "KeToan", "PhongMoi", "ThanhBa" }, vm.AllUnits);
         Assert.True(vm.ApprovePendingCommand.CanExecute(null));
         vm.ApprovePendingCommand.Execute(null);
 
-        Assert.Equal(new[] { "KeToan", "PhongMoi", "ThanhBa" }, MasterDb.For(s).Read().Select(m => m.Unit));
+        Assert.Equal(new[] { "KeToan", "PhongMoi", "ThanhBa" }, MasterDb.For(s).Read().Select(m => m.Unit).OrderBy(u => u));
         Assert.False(vm.HasPending);
-        Assert.Equal("Đã đưa 2 máy vào Dữ liệu tổng", vm.Status);
+        Assert.Equal("Đã đưa 3 máy vào Dữ liệu tổng", vm.Status);
     }
 
     [Fact]

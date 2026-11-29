@@ -1,4 +1,4 @@
-using Installer.App.ViewModels;
+﻿using Installer.App.ViewModels;
 
 namespace Installer.App.Tests;
 
@@ -9,6 +9,21 @@ public class SessionSetupViewModelTests
 
     SessionSetupViewModel Make(bool domain = false, string? pending = null, string? lastUnit = null, Action<string>? rename = null) =>
         new("DESKTOP-ABC", pending, domain, lastUnit, rename ?? _renamed.Add, s => _done = s);
+
+    [Fact]
+    public void A_new_name_already_in_the_master_is_warned_not_refused()
+    {
+        var taken = new Installer.Core.Scanning.SystemMachine("KeToan", "PTH-KT-01", "S1 | |", "Dell OptiPlex");
+        var vm = new SessionSetupViewModel("DESKTOP-ABC", null, false, "KeToan", _renamed.Add, s => _done = s,
+            nameTakenBy: n => n == "PTH-KT-01" ? new[] { taken } : Array.Empty<Installer.Core.Scanning.SystemMachine>());
+        vm.WantRename = true;
+        vm.NewName = "pth-kt-02";
+        Assert.Null(vm.NameClash);
+        vm.NewName = "pth-kt-01";
+        Assert.Equal("⚠ Tên PTH-KT-01 đã có trong Dữ liệu tổng (KeToan · Dell OptiPlex).", vm.NameClash);
+        vm.ContinueCommand.Execute(null);                               // a warning only: the rename still goes ahead
+        Assert.Equal(new[] { "PTH-KT-01" }, _renamed);
+    }
 
     [Fact]
     public void Unit_is_required_and_normalized()

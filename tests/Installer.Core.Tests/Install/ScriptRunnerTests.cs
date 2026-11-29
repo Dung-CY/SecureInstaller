@@ -35,6 +35,16 @@ public class ScriptRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task Pause_and_set_p_do_not_wait_for_a_key_nobody_can_press()
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var r = await Run(Script("pause.cmd", "@echo off\r\npause\r\nset /p X=Nhap:\r\necho xong\r\nexit /b 0\r\n"), timeoutSec: 20);
+        Assert.Equal(InstallStatus.Success, r.Status);
+        Assert.Contains("xong", r.Detail);
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(15));
+    }
+
+    [Fact]
     public async Task Cmd_exit_0_is_success()
     {
         var r = await Run(Script("ok.cmd", "@echo off\r\nexit /b 0\r\n"));

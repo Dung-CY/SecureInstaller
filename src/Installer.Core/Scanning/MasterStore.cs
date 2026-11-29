@@ -15,10 +15,14 @@ public static class MasterStore
     public static List<SystemMachine> Read(string path) => Read(path, out _);
 
     /// <summary>Rows with identifiers; <paramref name="blank"/> counts the data rows skipped for an empty "Thông tin máy tính".</summary>
-    public static List<SystemMachine> Read(string path, out int blank)
+    public static List<SystemMachine> Read(string path, out int blank) => FromRows(Csv.Parse(path), out blank);
+
+    /// <summary>A file the admin picked to import: the .xlsx template or a CSV; any other file is refused (UserMessageException).</summary>
+    public static List<SystemMachine> ReadImport(string path, out int blank) => FromRows(Csv.ParseImport(path), out blank);
+
+    static List<SystemMachine> FromRows(List<string[]> rows, out int blank)
     {
         blank = 0;
-        var rows = Csv.Parse(path);
         if (rows.Count == 0) return new();
         var head = rows[0];
         int unit = Csv.Col(head, "Đơn vị"), host = Csv.Col(head, "Tên máy"), ids = Csv.Col(head, "Thông tin"), maker = Csv.Col(head, "Hãng");

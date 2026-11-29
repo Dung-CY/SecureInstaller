@@ -1,4 +1,4 @@
-using Installer.Core.Model;
+﻿using Installer.Core.Model;
 using Installer.Core.Platform;
 using Installer.Core.Tests.TestData;
 using Installer.Core.Vault;
@@ -160,10 +160,61 @@ public class IconExtractorTests : IDisposable
         Assert.Null(a2.AddPackage(SamplePackage.Create(_tmp, "o2")).IconPngB64);
     }
 
+    [Fact]
+    public void FromInstaller_reads_an_exe_and_the_main_program_of_a_zip_and_never_throws()
+    {
+        var notepad = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "notepad.exe");
+        Assert.Equal(Sig, IconExtractor.FromInstaller(notepad)![..8]);
+        // A zip package (e.g. UniKey): the icon of its largest .exe, not of a small helper.
+        var zip = Path.Combine(_tmp, "unikey.zip");
+        using (var za = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            using (var w = za.CreateEntry("tools/helper.exe").Open()) w.Write(new byte[] { 1, 2, 3 });
+            System.IO.Compression.ZipFileExtensions.CreateEntryFromFile(za, notepad, "UniKey/UniKeyNT.exe");
+        }
+        Assert.Equal(Sig, IconExtractor.FromInstaller(zip)![..8]);
+        // Not a real MSI / missing file: no icon, no exception.
+        var bad = Path.Combine(_tmp, "hong.msi");
+        File.WriteAllBytes(bad, new byte[] { 1, 2, 3 });
+        Assert.Null(IconExtractor.FromInstaller(bad));
+        Assert.Null(IconExtractor.FromInstaller(Path.Combine(_tmp, "khong-co.msi")));
+    }
+
+    [Fact]
+    public void Packages_stored_without_an_icon_get_one_from_their_installer()
+    {
+        var a = NewAdmin(_ => null);                                   // added when its kind gave no icon
+        var e = a.AddPackage(SamplePackage.Create(_tmp));
+        Assert.Null(e.IconPngB64);
+        var png = IconExtractor.EncodePng(1, 1, new byte[4]);
+        string? seen = null;
+        var root = Path.Combine(_tmp, "Kho Dự án");
+        var b = new VaultAdmin(VaultStore.Open(root).Unlock("admin", "pw-1", T0), p => { seen = p; return png; });
+        var work = Path.Combine(_tmp, "work");
+        Assert.Equal(1, b.FillMissingIcons(() => Installer.Core.Install.TempWorkspace.Create(work, () => false)));
+        Assert.EndsWith("setup.exe", seen);                             // the installer itself, unpacked from the vault
+        Assert.Equal(Convert.ToBase64String(png), Assert.Single(VaultStore.Open(root).Unlock("admin", "pw-1", T0).Catalog.Packages).IconPngB64);
+        Assert.Empty(Directory.GetDirectories(work));                  // the workspace is gone again
+        Assert.Equal(0, b.FillMissingIcons(() => Installer.Core.Install.TempWorkspace.Create(work, () => false)));
+    }
+
     VaultAdmin NewAdminAt(string name, Func<string, byte[]?> f)
     {
         var root = Path.Combine(_tmp, name);
         VaultStore.Create(root, "admin", "pw-1");
         return new VaultAdmin(VaultStore.Open(root).Unlock("admin", "pw-1", T0), f);
+    }
+
+    [Fact]
+    public void An_msi_without_an_icon_row_uses_the_program_its_shortcut_opens_else_the_largest_exe()
+    {
+        var files = new List<(string Key, string Name, long Size)>
+        {
+            ("fm", "7zFM.exe|7zFM.exe", 900_000), ("g", "7zG.exe|7zG.exe", 1_200_000), ("dll", "7z.dll|7z.dll", 1_800_000), ("txt", "README~1.TXT|readme.txt", 10),
+        };
+        Assert.Equal("fm", IconExtractor.PickMainExe(new[] { "FM" }, files));           // the shortcut's key file, case aside
+        Assert.Equal("g", IconExtractor.PickMainExe(new[] { "txt" }, files));           // a shortcut to a non-program: the largest .exe
+        Assert.Equal("g", IconExtractor.PickMainExe(Array.Empty<string>(), files));
+        Assert.Null(IconExtractor.PickMainExe(Array.Empty<string>(), files.Where(f => f.Key is "dll" or "txt")));
     }
 }

@@ -212,7 +212,7 @@ public sealed class InstallService
         }
 
         var req = new InstallRequest(pkg.InstallerType, installerPath, pkg.SilentArgs, pkg.TargetDir,
-            TimeSpan.FromSeconds(pkg.TimeoutSec));
+            TimeSpan.FromSeconds(pkg.TimeoutSec), InstalledProbe(pkg));
         var outcome = await _runners.For(pkg.InstallerType).RunAsync(req, progress, ct).ConfigureAwait(false);
 
         if (outcome.Status is InstallStatus.Success or InstallStatus.RebootRequired)
@@ -236,6 +236,20 @@ public sealed class InstallService
             }
         }
         return outcome;
+    }
+
+    /// <summary>For an exe installer: "the package is now on the machine" = a real Uninstall entry (not this app's marker) of the
+    /// package's version. Null when that is already true before the install (a reinstall), since it would say done at once.</summary>
+    private Func<bool>? InstalledProbe(PackageEntry pkg)
+    {
+        if (_scanner is null || pkg.InstallerType != InstallerType.Exe) return null;
+        bool Present()
+        {
+            var rows = _scanner.FindForPackage(pkg).Where(a => !a.IsMarker).ToList();
+            return rows.Count > 0 && VersionComparer.Check(rows, pkg.Version).Status == VersionStatus.Equal;
+        }
+        try { return Present() ? null : Present; }
+        catch (Exception) { return null; }
     }
 
     public async Task<string> ExtractDocAsync(PackageEntry pkg, string docName, CancellationToken ct)

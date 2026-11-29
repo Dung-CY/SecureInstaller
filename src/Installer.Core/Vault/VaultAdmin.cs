@@ -1,4 +1,5 @@
-using Installer.Core.Crypto;
+﻿using Installer.Core.Crypto;
+using System.IO.Compression;
 using Installer.Core.Model;
 
 namespace Installer.Core.Vault;
@@ -95,6 +96,39 @@ public sealed class VaultAdmin
         catch (Exception ex) when (ex is not CatalogCommitPendingException) { DeleteFiles(entry); throw; }
         foreach (var old in removed) DeleteFiles(old);
         return entry;
+    }
+
+    /// <summary>
+    /// Packages stored without an icon (added before .msi/.zip icons were read): each one is unpacked into a protected workspace
+    /// just long enough to read its installer's icon, then the catalog is signed once. Returns how many got an icon.
+    /// </summary>
+    public int FillMissingIcons(Func<Install.TempWorkspace> workspaceFactory, CancellationToken ct = default)
+    {
+        if (_iconFromExe is null) return 0;
+        var found = new Dictionary<PackageEntry, string>();
+        var pkgDir = Path.Combine(_s.Store.Root, "vault", "packages");
+        foreach (var p in _s.Catalog.Packages.Where(p => p.IconPngB64 is null && !string.IsNullOrWhiteSpace(p.InstallerFile)
+                     && p.InstallerType is InstallerType.Exe or InstallerType.Msi or InstallerType.Zip))
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                using var ws = workspaceFactory();
+                var zipPath = Path.Combine(ws.Path, "p.zip");
+                using (var cipher = File.OpenRead(Path.Combine(pkgDir, p.BlobFile)))
+                using (var plain = new FileStream(zipPath, FileMode.CreateNew, FileAccess.Write))
+                    Crypto.PackageCrypto.Decrypt(cipher, plain, Convert.FromBase64String(p.KeyB64), ct);
+                using var za = System.IO.Compression.ZipFile.OpenRead(zipPath);
+                if (za.GetEntry("installer/" + p.InstallerFile.Replace('\\', '/')) is not { } installer) continue;
+                var file = Path.Combine(ws.Path, Path.GetFileName(p.InstallerFile));
+                installer.ExtractToFile(file);
+                if (_iconFromExe(file) is { Length: > 0 and <= PackageBuilder.MaxIconBytes } png) found[p] = Convert.ToBase64String(png);
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception) { }                                                         // a damaged package keeps the default icon
+        }
+        if (found.Count > 0) Commit(_s.Catalog.Packages.Select(p => found.TryGetValue(p, out var b64) ? p with { IconPngB64 = b64 } : p).ToList());
+        return found.Count;
     }
 
     /// <summary>Rewrites only the metadata of one stored package and re-signs the catalog; blob, hash and keys are kept.</summary>

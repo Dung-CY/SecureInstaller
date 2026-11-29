@@ -4,7 +4,7 @@
         xmlns:vm="clr-namespace:Installer.App.ViewModels"
         xmlns:v="clr-namespace:Installer.App.Views"
         Title="SecureInstaller" Width="1120" Height="640" MinWidth="760" MinHeight="460"
-        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{StaticResource WindowBrush}" FontFamily="Segoe UI">
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{StaticResource WindowBrush}" FontFamily="{StaticResource UiFont}" Icon="pack://application:,,,/SecureInstaller;component/AppIcon.ico">
     <Window.Resources>
         <DataTemplate DataType="{x:Type vm:RemovedMachinesViewModel}">
             <v:RemovedMachinesView/>
@@ -14,6 +14,15 @@
         </DataTemplate>
         <DataTemplate DataType="{x:Type vm:MasterDataViewModel}">
             <v:MasterDataView/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:DuplicateMachinesViewModel}">
+            <v:DuplicateMachinesView/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:AddToBundleViewModel}">
+            <v:AddToBundleView/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:AddToQueueViewModel}">
+            <v:AddToQueueView/>
         </DataTemplate>
     </Window.Resources>
     <ContentControl Content="{Binding}" Margin="20"/>

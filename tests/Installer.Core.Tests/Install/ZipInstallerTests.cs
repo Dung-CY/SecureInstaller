@@ -51,6 +51,26 @@ public class ZipInstallerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_program_running_from_the_target_is_stopped_so_its_exe_can_be_replaced()
+    {
+        // The old copy of the app is running from the target (UniKey in the tray): its exe is locked.
+        var target = Path.Combine(_root, "UniKey");
+        Directory.CreateDirectory(target);
+        var exe = Path.Combine(target, "app.exe");
+        File.Copy(Path.Combine(Environment.SystemDirectory, "ping.exe"), exe);
+        using var running = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, "-n 60 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!;
+        try
+        {
+            var z = MakeZip("app.exe");
+            var o = await new ZipInstaller { RestartStopped = false }.RunAsync(new InstallRequest(InstallerType.Zip, z, "", target, TimeSpan.FromMinutes(1)), new Collect(), CancellationToken.None);
+            Assert.Equal(InstallStatus.Success, o.Status);
+            Assert.Equal("data app.exe", File.ReadAllText(exe));
+            Assert.True(running.HasExited);
+        }
+        finally { try { running.Kill(); } catch { } }
+    }
+
+    [Fact]
     public async Task Zip_slip_entry_fails_before_extracting()
     {
         var z = MakeZip("ok.txt", "..\\evil.txt");

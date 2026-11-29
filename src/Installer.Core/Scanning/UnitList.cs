@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 using Installer.Core.Platform;
 
@@ -47,7 +47,7 @@ public static class UnitList
     public static List<string> ReadCsv(string path)
     {
         MasterStore.RequireReadable(path);
-        var rows = Csv.Parse(path);
+        var rows = Csv.ParseImport(path);
         if (rows.Count == 0) return new();
         var col = Csv.Col(rows[0], "Đơn vị");
         var hasHeader = col >= 0;

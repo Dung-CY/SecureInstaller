@@ -42,9 +42,10 @@ public partial class PackageListViewModel : ObservableObject
         CanRescan = rescan != null;
         RescanCommand = new RelayCommand(() => rescan?.Invoke(), () => !IsInstalling);
         CanOpenAdmin = openAdmin != null;
-        OpenAdminCommand = new RelayCommand(() => openAdmin?.Invoke());
+        OpenAdminCommand = new RelayCommand(() => openAdmin?.Invoke(), () => !IsInstalling);   // never edit packages mid-install
         CanOpenRepair = openRepair != null;
         AccountText = username is null ? null : "Tài khoản: " + username;
+        Username = username;
         CanChangePassword = changePassword != null;
         ChangePasswordCommand = new RelayCommand(() => changePassword?.Invoke());
         OpenRepairCommand = new RelayCommand(() => openRepair?.Invoke());
@@ -130,6 +131,53 @@ public partial class PackageListViewModel : ObservableObject
         OnPropertyChanged(nameof(CountOlder));
         OnPropertyChanged(nameof(CountInstalled));
         OnPropertyChanged(nameof(AllInstallableSelected));
+        OnPropertyChanged(nameof(Greeting));
+        OnPropertyChanged(nameof(HasUpdates));
+        OnPropertyChanged(nameof(UpdateAllLabel));
+        OnPropertyChanged(nameof(DocsWidth));
+        UpdateAllCommand.NotifyCanExecuteChanged();
+    }
+
+    // ---------- Side panel and header ----------
+    public string? Username { get; }
+    public string AccountName => Username ?? "Khách";
+    public string AccountInitial => AccountName[..1].ToUpperInvariant();
+    public string RoleText => Username is null ? "Chế độ khách" : CanOpenAdmin ? "Quản trị" : "Tài khoản thường";
+    public string HostName => _scan.Hardware.Hostname;
+    /// <summary>The name after a rename that waits for a restart, shown under the host name; set by the app.</summary>
+    public string? PendingName { get; set; }
+    public string UnitText => _scan.Unit is { Length: > 0 } u ? u : "Chưa chọn đơn vị";
+    public string MachineDetail => MachineSystemCompare.Maker(_scan.Hardware.Manufacturer, _scan.Hardware.Model) is { } m ? $"{UnitText}, {m}" : UnitText;
+    public string Greeting => (Username is null ? "Xin chào" : $"Chào {Username}") + (CountNotInstalled + CountOlder > 0
+        ? $", máy này còn thiếu {CountNotInstalled} phần mềm" + (CountOlder > 0 ? $" và {CountOlder} cần cập nhật" : "")
+        : ", máy này đã có đủ phần mềm");
+    // ---------- "Cập nhật tất cả": every allowed package that has a newer version in the vault ----------
+    private IEnumerable<PackageRowViewModel> Updatable => Rows.Where(r => r.Allowed && r.Status == VersionStatus.Older);
+    public bool HasUpdates => Updatable.Any();
+
+    /// <summary>The "Tài liệu" column only takes room when some package has a guide.</summary>
+    public System.Windows.GridLength DocsWidth => new(Rows.Any(r => r.HasDocs) ? 140 : 0);
+    public string UpdateAllLabel => $"Cập nhật tất cả ({Updatable.Count()})";
+    private bool CanUpdateAll() => HasUpdates && !IsInstalling;
+    [RelayCommand(CanExecute = nameof(CanUpdateAll))]
+    private void UpdateAll() => StartInstall(Updatable.ToList());
+
+    /// <summary>Tab "Bộ cài đặt" (else "Tất cả phần mềm").</summary>
+    [ObservableProperty] private bool _showBundles;
+    [RelayCommand] private void ShowAllTab() => ShowBundles = false;
+    [RelayCommand] private void ShowBundlesTab() => ShowBundles = true;
+
+    /// <summary>"Đã chọn: A, B, C và 2 phần mềm khác, khoảng 222 MB" beside the install button.</summary>
+    public string SelectedSummary
+    {
+        get
+        {
+            var sel = Rows.Where(r => r.IsSelected).ToList();
+            if (sel.Count == 0) return "Tích chọn phần mềm cần cài";
+            var names = string.Join(", ", sel.Take(3).Select(r => r.Name)) + (sel.Count > 3 ? $" và {sel.Count - 3} phần mềm khác" : "");
+            var bytes = sel.Sum(r => r.Package.BlobSize);
+            return bytes > 0 ? $"{names}, khoảng {PackageRowViewModel.Size(bytes)}" : names;
+        }
     }
 
     /// <summary>"Đơn vị: … · Máy: … · Quét lúc …" under the title.</summary>
@@ -139,6 +187,12 @@ public partial class PackageListViewModel : ObservableObject
 
     public bool CanOpenAdmin { get; }
     public IRelayCommand OpenAdminCommand { get; }
+
+    /// <summary>"Tổng quan" in the side panel (admins only); the app sets it before the panel shows.</summary>
+    public Action? OpenDashboard { get; set; }
+    public bool CanOpenDashboard => OpenDashboard != null;
+    private IRelayCommand? _openDashboard;
+    public IRelayCommand OpenDashboardCommand => _openDashboard ??= new RelayCommand(() => OpenDashboard?.Invoke());
     /// <summary>"Sửa chữa": any account except a guest.</summary>
     public bool CanOpenRepair { get; }
     public string? AccountText { get; }
@@ -162,7 +216,7 @@ public partial class PackageListViewModel : ObservableObject
      NotifyCanExecuteChangedFor(nameof(InstallSelectedCommand))]
     private int _selectedCount;
 
-    public string InstallSelectedLabel => $"Cài các mục đã chọn ({SelectedCount})";
+    public string InstallSelectedLabel => SelectedCount > 0 ? $"Cài {SelectedCount} phần mềm đã chọn" : "Cài phần mềm đã chọn";
     public string SelectedCountText => $"Đã chọn {SelectedCount} phần mềm";
     /// <summary>The bottom action bar is shown only while at least one row is ticked.</summary>
     public bool HasSelection => SelectedCount > 0;
@@ -186,6 +240,8 @@ public partial class PackageListViewModel : ObservableObject
     {
         ClearSelectionCommand.NotifyCanExecuteChanged();
         RescanCommand.NotifyCanExecuteChanged();
+        OpenAdminCommand.NotifyCanExecuteChanged();
+        UpdateAllCommand.NotifyCanExecuteChanged();
         foreach (var r in Rows) r.NotifyInstallingChanged();
         foreach (var c in BundleCards) c.Refresh();
     }
@@ -196,6 +252,7 @@ public partial class PackageListViewModel : ObservableObject
         if (!_applyingBundle) _bundleOrder = null;
         SelectedCount = Rows.Count(r => r.IsSelected);
         OnPropertyChanged(nameof(AllInstallableSelected));
+        OnPropertyChanged(nameof(SelectedSummary));
     }
 
     // ---------- Bundles ----------
@@ -333,12 +390,30 @@ public partial class PackageListViewModel : ObservableObject
             QueueInstallViewModel.UninstallRunningText);
     }
 
+    /// <summary>Set by the app: shows a minimised queue in the corner card.</summary>
+    public Action<QueueInstallViewModel>? ShowInBackground { get; set; }
+    /// <summary>Set by the app: opens a dialog (DialogWindow.Show), true = confirmed.</summary>
+    public Func<object, bool>? ShowDialog { get; set; }
+
+    /// <summary>"Thêm phần mềm…" in a running install queue: packages that can be installed and are not waiting already.</summary>
+    private IReadOnlyList<PackageEntry> PickMore(QueueInstallViewModel q)
+    {
+        if (ShowDialog is null) return Array.Empty<PackageEntry>();
+        var queued = q.Items.Where(i => i.Status == QueueItem.Waiting || i == q.CurrentItem).Select(i => i.Package.Id).ToHashSet();
+        // shortcut: downgrades are left out (they need the up-front confirm); install them from the list afterwards.
+        var rows = Rows.Where(r => r.Allowed && r.NeedsInstall && !r.NeedsDowngradeConfirm)
+            .Select(r => new AddToQueueRow(r.Package, r.StatusText, queued.Contains(r.Package.Id))).ToList();
+        var dlg = new AddToQueueViewModel(rows);
+        return ShowDialog(dlg) ? dlg.Picked : Array.Empty<PackageEntry>();
+    }
+
     private void RunQueue(string title, IReadOnlyList<PackageEntry> items,
         Func<PackageEntry, IProgress<InstallProgress>, CancellationToken, Task<InstallOutcome>> run, string runningText)
     {
         Error = null;
         IsInstalling = true;
-        var vm = CreateQueueVm(title, items, run, () =>
+        QueueInstallViewModel? vm = null;
+        vm = CreateQueueVm(title, items, run, () =>
         {
             foreach (var r in Rows) { r.IsSelected = false; r.Refresh(); }
             ApplyFilter(); // states changed: re-count and re-sort
@@ -346,13 +421,17 @@ public partial class PackageListViewModel : ObservableObject
             OnPropertyChanged(nameof(AllInstallableSelected));
             IsInstalling = false;
             Current = null;
-            _navigate(this);
+            // Closed from the corner card: the user stays on whatever screen they are on.
+            if (vm?.IsMinimized != true) _navigate(this);
         }, runningText);
+        if (ShowInBackground != null) vm.OnMinimize = () => { ShowInBackground(vm); _navigate(this); };
+        if (runningText == "Đang cài" && ShowDialog != null) vm.PickMore = () => PickMore(vm);
         Current = vm;
         _navigate(vm);
     }
 
-    private bool CanViewScan() => !IsInstalling;
+    // The scan report is read-only, so it stays open to the user while a queue runs behind the corner card.
+    private bool CanViewScan() => true;
 
     /// <summary>Re-opens this session's scan read-only; Back returns to this same instance, so ticks are kept.</summary>
     [RelayCommand(CanExecute = nameof(CanViewScan))]
