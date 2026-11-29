@@ -41,9 +41,13 @@ public static class AdminUploadEndpoints
                 ? Results.BadRequest() : await Save(ctx, dest, null);
         });
 
-        g.MapPost("/accounts", (AccountPush a, Accounts accounts) =>
+        g.MapPost("/accounts", (AccountPush a, HttpContext ctx, Accounts accounts) =>
         {
             if (string.IsNullOrWhiteSpace(a.Username) || string.IsNullOrEmpty(a.Password)) return Results.BadRequest();
+            // Like the portable vault: no self-demotion, and at least one admin always remains.
+            if (a.Role != AccountRole.Admin && accounts.RoleOf(a.Username) == AccountRole.Admin
+                && (string.Equals(a.Username, ctx.CurrentSession().Username, StringComparison.OrdinalIgnoreCase) || accounts.AdminCount() <= 1))
+                return Results.BadRequest();
             accounts.Upsert(a.Username, a.Role, a.Unit, a.Password, a.MustChange);
             return Results.NoContent();
         });

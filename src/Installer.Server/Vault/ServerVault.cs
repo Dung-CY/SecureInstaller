@@ -14,7 +14,12 @@ public enum PushResult { Ok, Bad, Conflict }
 /// and the folders for blobs, docs and DuLieu. Readers get an immutable snapshot.</summary>
 public sealed class ServerVault
 {
-    sealed record Snapshot(Catalog Full, string HeaderJson, string HeaderSigB64, byte[] SigningPublicSpki, Guid VaultId);
+    sealed record Snapshot(Catalog Full, string HeaderJson, string HeaderSigB64, byte[] SigningPublicSpki, CatalogHeader Header)
+    {
+        public Guid VaultId => Header.VaultId;
+    }
+
+    sealed record Stored(string HeaderJson, string HeaderSigB64, string SigningPublicKeyB64, Catalog Full);
 
     readonly string _dataDir;
     readonly string _vaultDir;
@@ -42,14 +47,19 @@ public sealed class ServerVault
 
     string P(string name) => Path.Combine(_vaultDir, name);
 
+    // One DPAPI-protected file holds the whole snapshot, so a crash can never leave catalog and header out of step.
     Snapshot? Load()
     {
         if (!File.Exists(P("catalog.dat"))) return null;
-        var plain = ProtectedData.Unprotect(File.ReadAllBytes(P("catalog.dat")), null, DataProtectionScope.LocalMachine);
-        var full = JsonSerializer.Deserialize<Catalog>(plain, Json.Options)!;
-        var h = File.ReadAllText(P("header.json"), Encoding.UTF8);
-        var hd = JsonSerializer.Deserialize<CatalogHeader>(h, Json.Options)!;
-        return new(full, h, File.ReadAllText(P("header.sig")), Convert.FromBase64String(File.ReadAllText(P("signing.pub"))), hd.VaultId);
+        try
+        {
+            var plain = ProtectedData.Unprotect(File.ReadAllBytes(P("catalog.dat")), null, DataProtectionScope.LocalMachine);
+            var st = JsonSerializer.Deserialize<Stored>(plain, Json.Options)!;
+            return Validate(new(st.HeaderJson, st.HeaderSigB64, st.SigningPublicKeyB64, st.Full))
+                ?? throw new InvalidDataException("catalog.dat does not match its signed header.");
+        }
+        catch (Exception ex) when (ex is CryptographicException or JsonException or FormatException or NullReferenceException)
+        { throw new InvalidDataException("The stored server catalog (vault/catalog.dat) is damaged or tampered with.", ex); }
     }
 
     static void WriteAtomic(string path, byte[] data)
@@ -59,32 +69,38 @@ public sealed class ServerVault
         File.Move(tmp, path, true);
     }
 
+    static string Canon(CatalogHeader h) =>
+        JsonSerializer.Serialize(h with { EntryHashes = h.EntryHashes.OrderBy(k => k.Key, StringComparer.Ordinal).ToDictionary(k => k.Key, k => k.Value) }, Json.Options);
+
+    /// <summary>The signed header must verify and equal, field by field, the header built from the body.</summary>
+    static Snapshot? Validate(CatalogPush p)
+    {
+        var pub = Convert.FromBase64String(p.SigningPublicKeyB64);
+        if (!CatalogSigner.Verify(Encoding.UTF8.GetBytes(p.HeaderJson), Convert.FromBase64String(p.HeaderSigB64), pub)) return null;
+        var h = JsonSerializer.Deserialize<CatalogHeader>(p.HeaderJson, Json.Options);
+        if (h is null || p.Full.Packages.Any(x => !SafeEntry(x))) return null;
+        if (Canon(CatalogHeader.Build(p.Full, h.VaultId)) != Canon(h)) return null;
+        return new(p.Full, p.HeaderJson, p.HeaderSigB64, pub, h);
+    }
+
     public PushResult Push(CatalogPush p)
     {
         lock (_write)
         {
-            try
+            Snapshot? s;
+            try { s = Validate(p); }
+            catch (Exception ex) when (ex is FormatException or JsonException or CryptographicException or ArgumentException) { return PushResult.Bad; }
+            if (s is null) return PushResult.Bad;
+            var cur = _snap;
+            if (cur != null)
             {
-                var pub = Convert.FromBase64String(p.SigningPublicKeyB64);
-                var cur = _snap;
-                if (cur != null && !CryptographicOperations.FixedTimeEquals(cur.SigningPublicSpki, pub)) return PushResult.Bad;
-                if (!CatalogSigner.Verify(Encoding.UTF8.GetBytes(p.HeaderJson), Convert.FromBase64String(p.HeaderSigB64), pub)) return PushResult.Bad;
-                var h = JsonSerializer.Deserialize<CatalogHeader>(p.HeaderJson, Json.Options);
-                if (h is null || p.Full.Packages.Any(x => !SafeEntry(x))) return PushResult.Bad;
-                var want = p.Full.Packages.ToDictionary(x => $"{x.Id}|{x.Version}", CatalogHeader.EntryHash);
-                if (want.Count != h.EntryHashes.Count || want.Any(kv => !h.EntryHashes.TryGetValue(kv.Key, out var v) || v != kv.Value)) return PushResult.Bad;
-                if (cur != null && h.VaultId != cur.VaultId) return PushResult.Bad;
-                if (cur != null && h.Version <= cur.Full.Version) return PushResult.Conflict;
-
-                var plain = JsonSerializer.SerializeToUtf8Bytes(p.Full, Json.Options);
-                WriteAtomic(P("catalog.dat"), ProtectedData.Protect(plain, null, DataProtectionScope.LocalMachine));
-                WriteAtomic(P("header.json"), Encoding.UTF8.GetBytes(p.HeaderJson));
-                WriteAtomic(P("header.sig"), Encoding.UTF8.GetBytes(p.HeaderSigB64));
-                WriteAtomic(P("signing.pub"), Encoding.UTF8.GetBytes(p.SigningPublicKeyB64));
-                _snap = new(p.Full, p.HeaderJson, p.HeaderSigB64, pub, h.VaultId);
-                return PushResult.Ok;
+                if (!CryptographicOperations.FixedTimeEquals(cur.SigningPublicSpki, s.SigningPublicSpki) || s.VaultId != cur.VaultId) return PushResult.Bad;
+                if (s.Header.Version <= cur.Header.Version) return PushResult.Conflict;
             }
-            catch (Exception ex) when (ex is FormatException or JsonException or CryptographicException) { return PushResult.Bad; }
+            var plain = JsonSerializer.SerializeToUtf8Bytes(new Stored(p.HeaderJson, p.HeaderSigB64, p.SigningPublicKeyB64, p.Full), Json.Options);
+            WriteAtomic(P("catalog.dat"), ProtectedData.Protect(plain, null, DataProtectionScope.LocalMachine));
+            _snap = s;
+            return PushResult.Ok;
         }
     }
 

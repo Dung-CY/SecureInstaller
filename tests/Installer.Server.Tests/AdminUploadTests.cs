@@ -138,4 +138,51 @@ public class AdminUploadTests : IDisposable
         Assert.Equal(HttpStatusCode.NoContent, (await c.PostAsJsonAsync("/api/admin/accounts", new AccountPush("LT", AccountRole.Unit, "LamThao", "p2", false))).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await _http.PostAsJsonAsync("/api/login", new LoginRequest("lt", "p2", "PC", "M-lt"))).StatusCode);
     }
+
+    CatalogPush Custom(Func<CatalogHeader, CatalogHeader> edit, int fullVersion = 1)
+    {
+        var full = Catalog.Empty() with { Version = fullVersion, Packages = new() { Pkg() } };
+        var (json, sig) = CatalogHeader.Sign(edit(CatalogHeader.Build(full, _vault)), _key.Priv);
+        return new(json, sig, Convert.ToBase64String(_key.Pub), full);
+    }
+
+    [Fact]
+    public async Task A_signed_header_that_differs_from_the_body_is_refused()
+    {
+        var c = await As("admin", "adm");
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.PutAsJsonAsync("/api/admin/catalog", Custom(h => h with { Version = 10 }))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.PutAsJsonAsync("/api/admin/catalog", Custom(h => h with { Units = new() { "LamThao" } }))).StatusCode);
+        Assert.Null(_f.Services.GetRequiredService<ServerVault>().Full);
+    }
+
+    [Fact]
+    public async Task A_damaged_stored_catalog_stops_the_server_clearly_and_a_failed_write_keeps_the_old_one()
+    {
+        var c = await As("admin", "adm");
+        await c.PutAsJsonAsync("/api/admin/catalog", Push(1));
+        var vault = _f.Services.GetRequiredService<ServerVault>();
+        var file = Path.Combine(_dir, "vault", "catalog.dat");
+        Directory.CreateDirectory(file + ".tmp");   // makes the next write fail
+        Assert.ThrowsAny<Exception>(() => vault.Push(Push(2)));
+        Directory.Delete(file + ".tmp");
+        Assert.Equal(1, new ServerVault(_dir).Full!.Version);
+
+        var bytes = File.ReadAllBytes(file);
+        bytes[bytes.Length / 2] ^= 0xFF;
+        File.WriteAllBytes(file, bytes);
+        Assert.Throws<InvalidDataException>(() => new ServerVault(_dir));
+    }
+
+    [Fact]
+    public async Task A_demoted_admin_loses_the_old_token_and_the_last_or_own_admin_cannot_be_demoted()
+    {
+        _f.Services.GetRequiredService<Accounts>().Create("admin2", AccountRole.Admin, null, "ad2", false);
+        var a1 = await As("admin", "adm");
+        var a2 = await As("admin2", "ad2");
+        Assert.Equal(HttpStatusCode.BadRequest, (await a1.PostAsJsonAsync("/api/admin/accounts", new AccountPush("admin", AccountRole.Centre, null, "x", false))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await a1.PostAsJsonAsync("/api/admin/accounts", new AccountPush("admin2", AccountRole.Centre, null, "x", false))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await a2.GetAsync("/api/admin/state")).StatusCode);
+        // admin is now the only admin
+        Assert.Equal(HttpStatusCode.BadRequest, (await a1.PostAsJsonAsync("/api/admin/accounts", new AccountPush("admin", AccountRole.Centre, null, "x", false))).StatusCode);
+    }
 }

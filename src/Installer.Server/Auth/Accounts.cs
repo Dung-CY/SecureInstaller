@@ -52,6 +52,31 @@ public sealed class Accounts(ServerDb db)
         cmd.Parameters.AddWithValue("$h", KeyDerivation.DeriveKek(password, salt));
         cmd.Parameters.AddWithValue("$m", mustChange ? 1 : 0);
         cmd.ExecuteNonQuery();
+        // Old tokens carry the old role, so they end with the change.
+        foreach (var t in new[] { "sessions", "session_locks" })
+        {
+            using var d = c.CreateCommand();
+            d.CommandText = $"DELETE FROM {t} WHERE username=$u";
+            d.Parameters.AddWithValue("$u", username);
+            d.ExecuteNonQuery();
+        }
+    }
+
+    public AccountRole? RoleOf(string username)
+    {
+        using var c = db.Open();
+        using var q = c.CreateCommand();
+        q.CommandText = "SELECT role FROM accounts WHERE username=$u";
+        q.Parameters.AddWithValue("$u", username);
+        return q.ExecuteScalar() is long r ? (AccountRole)r : null;
+    }
+
+    public int AdminCount()
+    {
+        using var c = db.Open();
+        using var q = c.CreateCommand();
+        q.CommandText = "SELECT COUNT(*) FROM accounts WHERE role=" + (int)AccountRole.Admin;
+        return Convert.ToInt32(q.ExecuteScalar());
     }
 
     /// <summary>Checks the password for this (user, machine) pair; throws <see cref="LoginException"/> when bad or locked.</summary>
