@@ -140,8 +140,6 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
                     <TextBox Grid.Row="0" Style="{StaticResource SearchBox}" Tag="Tìm theo tên hoặc mã thiết bị"
@@ -167,7 +165,7 @@
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
-                    <TreeView Grid.Row="2" MaxHeight="300" Style="{StaticResource PeripheralTree}" ItemsSource="{Binding PeripheralGroups}"
+                    <TreeView Grid.Row="2" Style="{StaticResource PeripheralTree}" ItemsSource="{Binding PeripheralGroups}"
                               ItemContainerStyle="{StaticResource GroupTreeItem}">
                         <TreeView.Resources>
                             <HierarchicalDataTemplate DataType="{x:Type vm:PeripheralGroup}" ItemsSource="{Binding Items}"

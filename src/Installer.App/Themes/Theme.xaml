@@ -395,24 +395,23 @@
     </Style>
 
     <!-- Peripheral groups: a virtualized TreeView styled as collapsible sections -->
+    <!-- Not virtualized: a few dozen devices, and recycling groups that open and close made the groups below vanish -->
     <Style x:Key="PeripheralTree" TargetType="TreeView">
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="Background" Value="Transparent"/>
-        <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
-        <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
-        <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel"/>
-        <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
+        <Setter Property="VirtualizingPanel.IsVirtualizing" Value="False"/>
+        <Setter Property="ScrollViewer.CanContentScroll" Value="False"/>
         <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
         <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>
         <Setter Property="ItemsPanel">
             <Setter.Value>
-                <ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate>
+                <ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate>
             </Setter.Value>
         </Setter>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TreeView">
-                    <ScrollViewer Focusable="False" CanContentScroll="True" Padding="0"
+                    <ScrollViewer Focusable="False" CanContentScroll="False" Padding="0"
                                   HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                         <ItemsPresenter/>
                     </ScrollViewer>
