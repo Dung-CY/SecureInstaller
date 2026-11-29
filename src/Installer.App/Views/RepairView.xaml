@@ -16,12 +16,6 @@
             <Setter Property="Margin" Value="0,0,6,0"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
-        <!-- Long cells wrap instead of being cut off -->
-        <Style x:Key="WrapCell" TargetType="TextBlock">
-            <Setter Property="TextWrapping" Value="Wrap"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="2,5"/>
-        </Style>
         <!-- One repair per soft row; a ticked or selected row is lifted onto white -->
         <Style x:Key="RepairItem" TargetType="ListBoxItem">
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -517,7 +511,7 @@
         <!-- ===== History box ===== -->
         <Border Background="#66101828" Margin="-26,-24,-26,-18" Panel.ZIndex="40"
                 Visibility="{Binding IsHistoryOpen, Converter={StaticResource BoolToVisibility}}">
-            <Border Style="{StaticResource Card}" Margin="40,36">
+            <Border Background="{StaticResource WindowBrush}" CornerRadius="20" Padding="22,20" Margin="40,36">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -527,54 +521,94 @@
                     </Grid.RowDefinitions>
                     <DockPanel Margin="0,0,0,10">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <Button Content="{Binding ExportHistoryLabel}" Command="{Binding ExportHistoryCommand}" Style="{StaticResource SecondaryButton}" Padding="12,4" Margin="0,0,8,0"
-                                    ToolTip="Xuất các dòng đã tích; không tích dòng nào thì xuất các dòng đang thấy"/>
-                            <Button Content="Đóng" Command="{Binding CloseHistoryCommand}" Style="{StaticResource SecondaryButton}" Padding="12,4"/>
+                            <Button Command="{Binding ExportHistoryCommand}" Style="{StaticResource SecondaryButton}" Padding="14,9" Margin="0,0,10,0"
+                                    ToolTip="Xuất các dòng đã tích; không tích dòng nào thì xuất các dòng đang thấy (đủ mọi cột)">
+                                <StackPanel Orientation="Horizontal"><TextBlock Text="&#xEDE1;" FontFamily="Segoe MDL2 Assets" FontSize="12" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}"/><TextBlock Text="{Binding ExportHistoryLabel}"/></StackPanel>
+                            </Button>
+                            <Button Command="{Binding CloseHistoryCommand}" Style="{StaticResource SecondaryButton}" Padding="14,9">
+                                <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock Text="Đóng"/></StackPanel>
+                            </Button>
                         </StackPanel>
                         <ctl:Heading Style="{StaticResource SectionBand}" Text="Lịch sử sửa chữa" Glyph="&#xE81C;"/>
                     </DockPanel>
                     <WrapPanel Grid.Row="1" Margin="0,0,0,10">
-                        <TextBox Text="{Binding HistoryQuery, UpdateSourceTrigger=PropertyChanged}" Width="300" Padding="6,4" Margin="0,0,10,0"
+                        <TextBox Style="{StaticResource SearchBox}" Tag="Tìm máy, đơn vị, lý do, người sửa…" Text="{Binding HistoryQuery, UpdateSourceTrigger=PropertyChanged}" Width="280" Margin="0,0,12,0"
                                  AutomationProperties.Name="Tra cứu lịch sử"/>
-                        <TextBlock Text="Từ" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                        <DatePicker Style="{StaticResource AppDatePicker}" SelectedDate="{Binding HistoryFrom}" Width="125" Margin="0,0,8,0" AutomationProperties.Name="Từ ngày"/>
-                        <TextBlock Text="đến" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                        <DatePicker Style="{StaticResource AppDatePicker}" SelectedDate="{Binding HistoryTo}" Width="125" Margin="0,0,10,0" AutomationProperties.Name="Đến ngày"/>
-                        <ComboBox Style="{StaticResource AppComboBox}" Width="130" Margin="0,0,8,0" ItemsSource="{Binding HistoryStatusOptions}"
+                        <TextBlock Text="Nhận từ" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <DatePicker Style="{StaticResource AppDatePicker}" SelectedDate="{Binding HistoryFrom}" Width="150" Margin="0,0,8,0" AutomationProperties.Name="Từ ngày"/>
+                        <TextBlock Text="đến" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <DatePicker Style="{StaticResource AppDatePicker}" SelectedDate="{Binding HistoryTo}" Width="150" Margin="0,0,12,0" AutomationProperties.Name="Đến ngày"/>
+                        <ComboBox Style="{StaticResource AppComboBox}" Width="160" Margin="0,0,8,0" ItemsSource="{Binding HistoryStatusOptions}"
                                   SelectedItem="{Binding HistoryStatus}" AutomationProperties.Name="Trạng thái"/>
                         <ComboBox Style="{StaticResource AppComboBox}" Width="140" ItemsSource="{Binding UnitOptions}"
                                   SelectedItem="{Binding HistoryUnit}" AutomationProperties.Name="Đơn vị"/>
                     </WrapPanel>
-                    <DataGrid Grid.Row="2" ItemsSource="{Binding HistoryRows}" MinRowHeight="30"
-                              AutomationProperties.Name="Lịch sử sửa chữa">
-                        <DataGrid.Columns>
-                            <DataGridTemplateColumn Width="36">
-                                <DataGridTemplateColumn.Header>
-                                    <CheckBox IsThreeState="True" ToolTip="Chọn tất cả" AutomationProperties.Name="Chọn tất cả lần sửa"
-                                              IsChecked="{Binding DataContext.HistoryTicks.AllChecked, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
-                                </DataGridTemplateColumn.Header>
-                                <DataGridTemplateColumn.CellTemplate>
+                    <ContentControl Grid.Row="2" Style="{StaticResource Raised}" Padding="10,8">
+                        <DockPanel>
+                            <Grid DockPanel.Dock="Top" Margin="14,4,14,6"><Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="44"/><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="1.5*"/><ColumnDefinition Width="205"/><ColumnDefinition Width="150"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
+                                <CheckBox Style="{StaticResource RowCheck}" HorizontalAlignment="Left" IsThreeState="True" IsChecked="{Binding HistoryTicks.AllChecked}" ToolTip="Chọn tất cả" AutomationProperties.Name="Chọn tất cả lần sửa"/>
+                                <TextBlock Grid.Column="1" Text="STT" Style="{StaticResource ColumnHeader}"/>
+                                <TextBlock Grid.Column="2" Text="Máy" Style="{StaticResource ColumnHeader}"/>
+                                <TextBlock Grid.Column="3" Text="Lý do" Style="{StaticResource ColumnHeader}"/>
+                                <TextBlock Grid.Column="4" Text="Nhận → Trả" Style="{StaticResource ColumnHeader}"/>
+                                <TextBlock Grid.Column="5" Text="Thời gian" Style="{StaticResource ColumnHeader}"/>
+                                <TextBlock Grid.Column="6" Text="Chú thích" Style="{StaticResource ColumnHeader}"/>
+                            </Grid>
+                            <ListBox ItemsSource="{Binding HistoryRows}" ItemContainerStyle="{StaticResource TickRow}" Style="{StaticResource SoftList}"
+                                     VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Lịch sử sửa chữa">
+                                <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <CheckBox IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                  AutomationProperties.Name="Chọn lần sửa"/>
+                                        <Grid ToolTip="{Binding IdsText}"><Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="44"/><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="1.5*"/><ColumnDefinition Width="205"/><ColumnDefinition Width="150"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
+                                            <CheckBox Style="{StaticResource RowCheck}" HorizontalAlignment="Left" VerticalAlignment="Center" IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Chọn lần sửa"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Stt}" FontSize="13" FontWeight="Medium" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                                            <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,12,0">
+                                                <TextBlock Text="{Binding Host}" FontSize="14.5" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Style="{StaticResource Muted}" FontSize="12.5" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
+                                                    <Run Text="{Binding Unit, Mode=OneWay}"/><Run Text="{Binding Record.Maker, Mode=OneWay, StringFormat=', {0}', TargetNullValue=''}"/>
+                                                </TextBlock>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="0,0,12,0">
+                                                <TextBlock Text="{Binding Reason}" TextWrapping="Wrap" MaxHeight="40" TextTrimming="CharacterEllipsis" ToolTip="{Binding Reason}"/>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding Receiver, StringFormat='Tiếp nhận: {0}'}" Style="{StaticResource Muted}" FontSize="12.5" TextWrapping="NoWrap"/>
+                                                    <TextBlock Text="{Binding RepairerPhone, StringFormat=' · sửa: {0}'}" Style="{StaticResource Muted}" FontSize="12.5" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                                               Visibility="{Binding RepairerPhone, Converter={StaticResource NullToCollapsed}}"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="4" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <TextBlock TextWrapping="NoWrap"><Run Text="{Binding In, Mode=OneWay}"/><Run Text=" → "/><Run Text="{Binding Out, Mode=OneWay}"/></TextBlock>
+                                                <TextBlock Text="{Binding PickedUpBy, StringFormat='trả cho {0}'}" Style="{StaticResource Muted}" FontSize="12.5" TextTrimming="CharacterEllipsis"
+                                                           Visibility="{Binding PickedUpBy, Converter={StaticResource NullToCollapsed}}"/>
+                                            </StackPanel>
+                                            <Border Grid.Column="5" HorizontalAlignment="Left" VerticalAlignment="Center" CornerRadius="10" Padding="10,3">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="{StaticResource AccentSoftBrush}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Over}" Value="True"><Setter Property="Background" Value="{StaticResource WarnBgBrush}"/></DataTrigger>
+                                                            <DataTrigger Binding="{Binding Record.Done}" Value="True"><Setter Property="Background" Value="{StaticResource SuccessBgBrush}"/></DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <TextBlock Text="{Binding DaysText}" FontSize="12.5" FontWeight="SemiBold" TextWrapping="NoWrap">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                            <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Over}" Value="True"><Setter Property="Foreground" Value="{StaticResource WarnBrush}"/></DataTrigger>
+                                                                <DataTrigger Binding="{Binding Record.Done}" Value="True"><Setter Property="Foreground" Value="{StaticResource SuccessBrush}"/></DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Border>
+                                            <TextBlock Grid.Column="6" Text="{Binding Note}" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap" MaxHeight="40" TextTrimming="CharacterEllipsis" ToolTip="{Binding Note}"/>
+                                        </Grid>
                                     </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="44" ElementStyle="{StaticResource WrapCell}"/>
-                            <DataGridTextColumn Header="Đơn vị" Binding="{Binding Unit}" Width="85" ElementStyle="{StaticResource WrapCell}"/>
-                            <DataGridTextColumn Header="Tên máy" Binding="{Binding Host}" Width="110" ElementStyle="{StaticResource WrapCell}"/>
-                            <DataGridTextColumn Header="Hãng/Model" Binding="{Binding Record.Maker, TargetNullValue='—'}" Width="1*" ElementStyle="{StaticResource WrapCell}"/>
-                            <DataGridTextColumn Header="Thông tin máy" Binding="{Binding IdsText}" Width="1.6*" ElementStyle="{StaticResource WrapCell}"/>
-                            <DataGridTextColumn Header="Lý do" Binding="{Binding Reason}" Width="1.5*" ElementStyle="{StaticResource WrapCell}"/>
-                            <DataGridTextColumn Header="Người tiếp nhận" Binding="{Binding Receiver}" Width="85" ElementStyle="{StaticResource WrapCell}"/>
-                            <DataGridTextColumn Header="Người sửa · SĐT" Binding="{Binding RepairerPhone}" Width="1.2*" ElementStyle="{StaticResource WrapCell}"/>
-                            <DataGridTextColumn Header="Nhận" Binding="{Binding In}" Width="82" ElementStyle="{StaticResource WrapCell}"/>
-                            <DataGridTextColumn Header="Trả" Binding="{Binding Out}" Width="82" ElementStyle="{StaticResource WrapCell}"/>
-                            <DataGridTextColumn Header="Người nhận máy" Binding="{Binding PickedUpBy}" Width="95" ElementStyle="{StaticResource WrapCell}"/>
-                            <DataGridTextColumn Header="Thời gian" Binding="{Binding DaysText}" Width="130" ElementStyle="{StaticResource WrapCell}"/>
-                            <DataGridTextColumn Header="Chú thích" Binding="{Binding Note}" Width="1*" ElementStyle="{StaticResource WrapCell}"/>
-                        </DataGrid.Columns>
-                    </DataGrid>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                    </ContentControl>
                     <TextBlock Grid.Row="3" Text="{Binding HistoryCountText}" Style="{StaticResource Muted}" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap"/>
                 </Grid>
             </Border>
