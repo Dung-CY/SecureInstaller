@@ -63,8 +63,7 @@ public partial class MainWindow : Window
         if (DataContext is MainViewModel { CloseBlockedMessage: { } msg })
         {
             e.Cancel = true;
-            MessageBox.Show(msg, "SecureInstaller",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
+            Dim.While(() => MessageBox.Show(msg, "SecureInstaller", MessageBoxButton.OK, MessageBoxImage.Warning));
         }
     }
 }

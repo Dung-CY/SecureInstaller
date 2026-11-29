@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using Installer.App.ViewModels;
 
 namespace Installer.App.Views;
@@ -15,5 +15,5 @@ public partial class DialogWindow : Window
 
     /// <summary>Shows <paramref name="vm"/> over the main window; true when the dialog was confirmed.</summary>
     public static bool Show(object vm) =>
-        vm is DialogViewModel d && new DialogWindow(d) { Owner = Application.Current.MainWindow }.ShowDialog() == true;
+        vm is DialogViewModel d && Dim.While(() => new DialogWindow(d) { Owner = Application.Current.MainWindow }.ShowDialog() == true);
 }

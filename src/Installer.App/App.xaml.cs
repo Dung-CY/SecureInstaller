@@ -38,8 +38,8 @@ public partial class App : Application
         if (!show) return;
         try
         {
-            MessageBox.Show($"Đã xảy ra lỗi không mong muốn: {ErrorText.ForUser(ex)}", "SecureInstaller",
-                MessageBoxButton.OK, MessageBoxImage.Error);
+            Views.Dim.While(() => MessageBox.Show($"Đã xảy ra lỗi không mong muốn: {ErrorText.ForUser(ex)}", "SecureInstaller",
+                MessageBoxButton.OK, MessageBoxImage.Error));
         }
         catch { }
     }

@@ -194,7 +194,7 @@ public sealed class AppServices
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
             System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "shutdown.exe"), "/r /t 0")
             { UseShellExecute = false, CreateNoWindow = true }); }
-        catch (Exception ex) { System.Windows.MessageBox.Show("Không khởi động lại được: " + ex.Message, "SecureInstaller"); }
+        catch (Exception ex) { Views.Dim.While(() => System.Windows.MessageBox.Show("Không khởi động lại được: " + ex.Message, "SecureInstaller")); }
     }
 
     private void ShowPackages(VaultSession session, ScanReport report)
@@ -324,19 +324,19 @@ public sealed class AppServices
     private static string? PickFile()
     {
         var dlg = new OpenFileDialog { Title = "Chọn file", Filter = "Tất cả các file (*.*)|*.*" };
-        return dlg.ShowDialog() == true ? dlg.FileName : null;
+        return Views.Dim.While(() => dlg.ShowDialog()) == true ? dlg.FileName : null;
     }
 
     private static IReadOnlyList<string> PickFiles()
     {
         var dlg = new OpenFileDialog { Title = "Chọn file", Filter = "Tất cả các file (*.*)|*.*", Multiselect = true };
-        return dlg.ShowDialog() == true ? dlg.FileNames : Array.Empty<string>();
+        return Views.Dim.While(() => dlg.ShowDialog()) == true ? dlg.FileNames : Array.Empty<string>();
     }
 
     private static string? PickFolder()
     {
         var dlg = new OpenFolderDialog { Title = "Chọn thư mục phần mềm" };
-        return dlg.ShowDialog() == true ? dlg.FolderName : null;
+        return Views.Dim.While(() => dlg.ShowDialog()) == true ? dlg.FolderName : null;
     }
 
     private static string? PickSaveAs(string fileName)
@@ -344,17 +344,17 @@ public sealed class AppServices
         var filter = Path.GetExtension(fileName).Equals(".txt", StringComparison.OrdinalIgnoreCase)
             ? "Văn bản (*.txt)|*.txt" : "CSV (*.csv)|*.csv";
         var dlg = new SaveFileDialog { Filter = filter, FileName = fileName };
-        return dlg.ShowDialog() == true ? dlg.FileName : null;
+        return Views.Dim.While(() => dlg.ShowDialog()) == true ? dlg.FileName : null;
     }
 
     private static string? PickSavePath()
     {
         var dlg = new SaveFileDialog { Filter = "CSV (*.csv)|*.csv", FileName = "log.csv" };
-        return dlg.ShowDialog() == true ? dlg.FileName : null;
+        return Views.Dim.While(() => dlg.ShowDialog()) == true ? dlg.FileName : null;
     }
 
     private static bool ConfirmYesNo(string msg) =>
-        MessageBox.Show(msg, "Xác nhận", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+        Views.Dim.While(() => MessageBox.Show(msg, "Xác nhận", MessageBoxButton.YesNo, MessageBoxImage.Question)) == MessageBoxResult.Yes;
 
     /// <summary>
     /// The report under the name the machine will have after the pending rename (done on the setup screen, effective

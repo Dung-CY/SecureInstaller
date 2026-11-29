@@ -174,5 +174,7 @@
             CornerRadius="4" Background="#E6333333" Visibility="Collapsed" IsHitTestVisible="False">
         <TextBlock x:Name="ZoomToastText" Foreground="White" FontSize="13"/>
     </Border>
+    <!-- dims the window while a dialog is open (Views/Dim.cs) -->
+    <Border x:Name="DimLayer" Background="#66101828" Visibility="Collapsed" Opacity="0" Panel.ZIndex="1000"/>
     </Grid>
 </Window>
