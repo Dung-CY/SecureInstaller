@@ -30,7 +30,12 @@ public partial class MainViewModel : ObservableObject
 
     /// <summary>"Cài phần mềm" in the side panel.</summary>
     [CommunityToolkit.Mvvm.Input.RelayCommand]
-    private void GoHome() { if (Home != null) NavigateTo(Home); }
+    private void GoHome()
+    {
+        // from Quản trị, its own Back rebuilds the list from the catalog the admin may have changed
+        if (Current is AdminViewModel a && a.BackCommand.CanExecute(null)) { a.BackCommand.Execute(null); return; }
+        if (Home != null) NavigateTo(Home);
+    }
     /// <summary>An install/uninstall queue running behind the corner card (the user minimised it); null when none.</summary>
     [ObservableProperty] private QueueInstallViewModel? _backgroundQueue;
 

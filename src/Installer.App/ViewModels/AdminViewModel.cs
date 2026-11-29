@@ -17,8 +17,13 @@ namespace Installer.App.ViewModels;
 
 /// <summary>Visible: shown on the users' install list (unticking hides it there, it stays in the vault).</summary>
 public sealed partial class AdminPackageRow(string name, string version, string id, string installerType, int docCount, bool visible = true,
-    string orderText = "") : ObservableObject, ITickRow
+    string orderText = "", byte[]? icon = null) : ObservableObject, ITickRow
 {
+    public byte[]? Icon => icon;
+    /// <summary>The badge: MSI, EXE, ZIP, SCRIPT.</summary>
+    public string TypeText => installerType.ToUpperInvariant();
+    /// <summary>The id under the name, and whether users see the package.</summary>
+    public string Subtitle => visible ? id : $"{id} · đang ẩn khỏi danh sách cài";
     public string Name => name;
     public string Version => version;
     public string Id => id;
@@ -129,7 +134,7 @@ public partial class AdminViewModel : ObservableObject
     private readonly MasterDb _db;
 
     /// <summary>Tab order in AdminView: Phần mềm, Bộ cài đặt, Người dùng, Cấu hình quét, Log, Lịch sử quét.</summary>
-    public const int HistoryTabIndex = 5;
+    public const int HistoryTabIndex = 6;
     public const int HistoryPageSize = 200;
 
     public AdminViewModel(VaultSession session, string logsDir, string fallbackDir, Func<string?> pickFolder,
@@ -231,7 +236,30 @@ public partial class AdminViewModel : ObservableObject
     private void PackagesTicked()
     {
         OnPropertyChanged(nameof(HideTickedLabel)); OnPropertyChanged(nameof(ShowTickedLabel));
-        HideTickedCommand.NotifyCanExecuteChanged(); ShowTickedCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(HasTickedPackages)); OnPropertyChanged(nameof(TickedPackagesText)); OnPropertyChanged(nameof(RemoveTickedLabel));
+        HideTickedCommand.NotifyCanExecuteChanged(); ShowTickedCommand.NotifyCanExecuteChanged(); RemoveTickedCommand.NotifyCanExecuteChanged();
+    }
+    /// <summary>The bar under the list that appears once packages are ticked.</summary>
+    public bool HasTickedPackages => PackageTicks.TickedCount > 0;
+    public string TickedPackagesText => $"Đã chọn {PackageTicks.TickedCount} phần mềm: {string.Join(", ", PackageTicks.Ticked.Select(r => r.Name))}";
+    public string RemoveTickedLabel => $"Xóa {PackageTicks.TickedCount} gói";
+
+    [RelayCommand(CanExecute = nameof(CanSetTickedVisible))]
+    private async Task RemoveTicked()
+    {
+        var picked = PackageTicks.Ticked.Select(r => (r.Id, r.Version, r.Name)).ToList();
+        if (!_confirm(picked.Count == 1 ? $"Xóa phần mềm {picked[0].Name} {picked[0].Version}?" : $"Xóa {picked.Count} phần mềm đã tích khỏi kho?")) return;
+        await Run(() => { foreach (var (id, version, _) in picked) Admin.RemovePackage(id, version); }, $"Đã xóa {picked.Count} phần mềm");
+        RefreshPackages();
+    }
+
+    /// <summary>"Sửa" on a row: that package in the form.</summary>
+    [RelayCommand(CanExecute = nameof(CanMutate))]
+    private void EditRow(AdminPackageRow? row)
+    {
+        if (row is null) return;
+        SelectedPackage = row;
+        EditPackage();
     }
     public string HideTickedLabel => PackageTicks.TickedCount > 0 ? $"Ẩn {PackageTicks.TickedCount} gói đã tích" : "Ẩn gói đã tích";
     public string ShowTickedLabel => PackageTicks.TickedCount > 0 ? $"Hiện {PackageTicks.TickedCount} gói đã tích" : "Hiện gói đã tích";
@@ -262,14 +290,15 @@ public partial class AdminViewModel : ObservableObject
     [ObservableProperty] private string _packageSearch = "";
     partial void OnPackageSearchChanged(string value) => FilterPackages();
     [RelayCommand] private void ClearPackageSearch() => PackageSearch = "";
-    public string PackageCountText => Packages.Count == _allPackages.Count ? $"{_allPackages.Count} phần mềm" : $"{Packages.Count} / {_allPackages.Count} phần mềm";
+    public string PackageCountText => (Packages.Count == _allPackages.Count ? $"{_allPackages.Count} phần mềm" : $"{Packages.Count} / {_allPackages.Count} phần mềm")
+        + (_allPackages.Count(p => !p.Visible) is var hidden and > 0 ? $" · {hidden} đang ẩn" : "");
 
     private void RefreshPackages()
     {
         _allPackages = _session.Catalog.Packages
             .OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(p => p.Version, StringComparer.Ordinal)
             .Select(p => new AdminPackageRow(p.Name, p.Version, p.Id, p.InstallerType.ToString().ToLowerInvariant(), p.Docs.Count, !p.Hidden,
-                p.Order == InstallOrder.Normal ? "" : InstallQueue.Label(p.Order)))
+                p.Order == InstallOrder.Normal ? "—" : InstallQueue.Label(p.Order), PackageRowViewModel.DecodeIcon(p.IconPngB64)))
             .ToList();
         FilterPackages();
         LoadPick(PickedItems());
@@ -391,8 +420,22 @@ public partial class AdminViewModel : ObservableObject
 
     // ---------- Bundles ----------
     public List<AdminBundleRow> Bundles { get; private set; } = new();
-    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(RemoveBundleCommand))]
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(RemoveBundleCommand)), NotifyPropertyChangedFor(nameof(BundleFormTitle))]
     private AdminBundleRow? _selectedBundle;
+    public string BundleFormTitle => SelectedBundle?.Name ?? "Bộ mới";
+    /// <summary>The bundle's software in install order (numbered, ▲ ▼ ✕) and what can still be added.</summary>
+    public List<BundlePickRow> InBundle => PickRows.Where(r => r.IsSelected).ToList();
+    public List<BundlePickRow> NotInBundle => PickRows.Where(r => !r.IsSelected).ToList();
+    [RelayCommand(CanExecute = nameof(CanMutate))] private void AddToBundle(BundlePickRow? row) { if (row != null) row.IsSelected = true; }
+    [RelayCommand(CanExecute = nameof(CanMutate))] private void DropFromBundle(BundlePickRow? row) { if (row != null) row.IsSelected = false; }
+    [RelayCommand(CanExecute = nameof(CanMutate))] private void MoveRowUp(BundlePickRow? row) => MoveRow(row, -1);
+    [RelayCommand(CanExecute = nameof(CanMutate))] private void MoveRowDown(BundlePickRow? row) => MoveRow(row, 1);
+    private void MoveRow(BundlePickRow? row, int d)
+    {
+        if (row is null) return;
+        SelectedPickRow = row;
+        if (CanMovePick(d)) MovePick(d);
+    }
     [ObservableProperty] private string _editId = "";
     [ObservableProperty] private string _editName = "";
     [ObservableProperty] private string _editDescription = "";
@@ -458,7 +501,11 @@ public partial class AdminViewModel : ObservableObject
         Renumber();
     }
 
-    private void Renumber() { var n = 0; foreach (var r in PickRows) r.Order = r.IsSelected ? ++n : 0; }
+    private void Renumber()
+    {
+        var n = 0; foreach (var r in PickRows) r.Order = r.IsSelected ? ++n : 0;
+        OnPropertyChanged(nameof(InBundle)); OnPropertyChanged(nameof(NotInBundle));
+    }
 
     /// <summary>A newly ticked row joins the end of the ticked block; an unticked one drops below it.</summary>
     private void OnPickToggled(BundlePickRow row)

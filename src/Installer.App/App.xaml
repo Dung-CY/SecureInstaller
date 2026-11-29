@@ -13,6 +13,7 @@
             <conv:FileNamePart x:Key="FileNamePart"/>
             <conv:Not x:Key="Not"/>
             <conv:ZeroToTrue x:Key="ZeroToTrue"/>
+            <conv:TabIs x:Key="TabIs"/>
             <conv:IconConverter x:Key="PackageIcon" Fallback="{StaticResource DefaultPackageIcon}"/>
         </ResourceDictionary>
     </Application.Resources>

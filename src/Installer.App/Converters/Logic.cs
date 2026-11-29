@@ -16,3 +16,11 @@ public sealed class ZeroToTrue : IValueConverter
     public object Convert(object? value, Type targetType, object parameter, CultureInfo culture) => value is 0;
     public object ConvertBack(object? value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
+
+/// <summary>Visible when the bound index equals the parameter: the header action of one admin tab.</summary>
+public sealed class TabIs : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object parameter, CultureInfo culture) =>
+        value is int i && int.TryParse(parameter as string, out var p) && i == p ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+    public object ConvertBack(object? value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}

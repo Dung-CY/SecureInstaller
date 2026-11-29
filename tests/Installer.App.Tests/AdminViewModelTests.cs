@@ -427,6 +427,16 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         await vm.SaveBundleCommand.ExecuteAsync(null);
         Assert.Equal(saved.Items, Login().Catalog.Bundles!.Single().Items);
 
+        Assert.Equal("Văn phòng", vm.BundleFormTitle);
+        Assert.Equal(new[] { "demo", "b" }, vm.InBundle.Select(r => r.PackageId));
+        Assert.DoesNotContain(vm.NotInBundle, r => r.IsSelected);
+        vm.DropFromBundleCommand.Execute(Row(vm, "demo"));         // ✕ on a row, then "+ Thêm phần mềm vào bộ" puts it back last
+        Assert.Equal(new[] { "b" }, vm.InBundle.Select(r => r.PackageId));
+        vm.AddToBundleCommand.Execute(Row(vm, "demo"));
+        Assert.Equal(new[] { "b", "demo" }, vm.InBundle.Select(r => r.PackageId));
+        vm.MoveRowUpCommand.Execute(Row(vm, "demo"));             // ▲ on a row
+        Assert.Equal(new[] { "demo", "b" }, vm.InBundle.Select(r => r.PackageId));
+
         vm.SelectedPickRow = Row(vm, "b");
         Assert.False(vm.MovePickDownCommand.CanExecute(null));
         vm.MovePickUpCommand.Execute(null);
@@ -788,6 +798,38 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         vm.Packages[0].IsChecked = true;
         await vm.ShowTickedCommand.ExecuteAsync(null);
         Assert.False(Assert.Single(s.Catalog.Packages).Hidden);
+    }
+
+    [Fact]
+    public void Side_menu_install_from_admin_goes_back_through_admin_so_the_list_is_rebuilt()
+    {
+        var called = false;
+        var vm = Make(Login(), back: () => called = true);
+        var main = new MainViewModel();
+        main.NavigateTo(vm);
+        main.GoHomeCommand.Execute(null);
+        Assert.True(called);                                     // Back rebuilds the software list from the edited catalog
+    }
+
+    [Fact]
+    public async Task Ticked_packages_are_summarised_and_removed_together_and_a_row_opens_its_editor()
+    {
+        var s = Login();
+        var src = MakePackage(_tmp);
+        var vm = Make(s, () => src);
+        await vm.AddPackageCommand.ExecuteAsync(null);
+        Assert.Equal(("1 phần mềm", false), (vm.PackageCountText, vm.HasTickedPackages));
+        Assert.Equal("EXE", vm.Packages[0].TypeText);
+
+        await vm.ToggleVisibleCommand.ExecuteAsync(vm.Packages[0]);    // hidden packages are counted and marked
+        Assert.Equal("1 phần mềm · 1 đang ẩn", vm.PackageCountText);
+        Assert.EndsWith("đang ẩn khỏi danh sách cài", vm.Packages[0].Subtitle);
+
+        vm.Packages[0].IsChecked = true;
+        Assert.Equal((true, "Đã chọn 1 phần mềm: Demo demo", "Xóa 1 gói"), (vm.HasTickedPackages, vm.TickedPackagesText, vm.RemoveTickedLabel));
+        await vm.RemoveTickedCommand.ExecuteAsync(null);
+        Assert.Empty(s.Catalog.Packages);
+        Assert.Equal("Đã xóa 1 phần mềm", vm.Status);
     }
 
     [Fact]

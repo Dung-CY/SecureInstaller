@@ -53,13 +53,13 @@
         </Style>
     </UserControl.Resources>
 
-    <Grid Margin="24,18,24,20">
+    <Grid Margin="26,22,26,20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- Header: title + vault fingerprint on the left, Back on the right -->
+        <!-- Header: title + vault line on the left, the open tab's main action on the right (the side menu navigates) -->
         <Grid Grid.Row="0" Margin="0,0,0,14">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
@@ -67,8 +67,7 @@
             </Grid.ColumnDefinitions>
             <StackPanel Grid.Column="0" Margin="0,0,16,0">
                 <ctl:Heading Style="{StaticResource ScreenHeading}" Text="Quản trị kho" Glyph="&#xE713;"/>
-                <TextBlock Text="{Binding VaultFingerprint}" Style="{StaticResource Muted}" FontFamily="Consolas"
-                           Margin="0,2,0,0"/>
+                <TextBlock Text="{Binding VaultFingerprint}" Style="{StaticResource Muted}" FontSize="13.5" Margin="0,2,0,0"/>
                 <Border Background="{StaticResource DangerBgBrush}" Padding="10,6" Margin="0,8,0,0" CornerRadius="4"
                         HorizontalAlignment="Left"
                         Visibility="{Binding IsReadOnly, Converter={StaticResource BoolToVisibility}}">
@@ -81,281 +80,311 @@
                 <TextBlock Text="{Binding Status}" Foreground="{StaticResource SuccessBrush}" FontSize="13" Margin="0,6,0,0"
                            Visibility="{Binding Status, Converter={StaticResource NullToCollapsed}}"/>
             </StackPanel>
-            <Button Grid.Column="1" Command="{Binding BackCommand}" Style="{StaticResource BackButton}"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                <Button Command="{Binding NewPackageCommand}" Padding="16,9" Visibility="{Binding SelectedTabIndex, Converter={StaticResource TabIs}, ConverterParameter=0}">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="Thêm phần mềm"/></StackPanel>
+                </Button>
+                <Button Command="{Binding NewBundleCommand}" Padding="16,9" Visibility="{Binding SelectedTabIndex, Converter={StaticResource TabIs}, ConverterParameter=1}">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="Bộ mới"/></StackPanel>
+                </Button>
+                <Button Command="{Binding SaveSettingsCommand}" Padding="16,9" Visibility="{Binding SelectedTabIndex, Converter={StaticResource TabIs}, ConverterParameter=4}">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE74E;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="Lưu cấu hình"/></StackPanel>
+                </Button>
+                <Button Command="{Binding ExportCsvCommand}" Style="{StaticResource SecondaryButton}" Padding="14,9" Visibility="{Binding SelectedTabIndex, Converter={StaticResource TabIs}, ConverterParameter=5}"
+                        ToolTip="Xuất các dòng đã tích; không tích dòng nào thì xuất các dòng đang thấy">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xEDE1;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource AccentBrush}"/><TextBlock Text="{Binding ExportLogsLabel}"/></StackPanel>
+                </Button>
+                <StackPanel Orientation="Horizontal" Visibility="{Binding SelectedTabIndex, Converter={StaticResource TabIs}, ConverterParameter=6}">
+                    <Button Command="{Binding ExportHistoryCsvCommand}" Style="{StaticResource SecondaryButton}" Padding="14,9">
+                        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xEDE1;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource AccentBrush}"/><TextBlock Text="{Binding ExportHistoryCsvLabel}"/></StackPanel>
+                    </Button>
+                    <Button Command="{Binding ExportHistoryTextCommand}" Style="{StaticResource SecondaryButton}" Padding="14,9" Margin="10,0,0,0">
+                        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8A5;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource AccentBrush}"/><TextBlock Text="{Binding ExportHistoryTextLabel}"/></StackPanel>
+                    </Button>
+                </StackPanel>
+            </StackPanel>
         </Grid>
 
         <TabControl Grid.Row="1" Style="{StaticResource ReportTabs}" SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}">
 
             <!-- 0: Phần mềm -->
             <TabItem Header="Phần mềm" Style="{StaticResource ReportTab}">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-                    <!-- Search by name or id (same look as the main screen's search). -->
-                    <DockPanel Grid.Row="0" Margin="0,0,0,10">
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding PackageCountText}" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"
-                                       Foreground="{StaticResource MutedBrush}" Margin="0,0,8,0"/>
-                            <TextBox Style="{StaticResource SearchBox}" Tag="Tìm theo tên hoặc mã phần mềm…" Width="300" Height="32"
-                                     Text="{Binding PackageSearch, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tìm phần mềm trong kho"/>
-                            <Button Style="{StaticResource SecondaryButton}" Padding="10,9" Margin="6,0,0,0" Command="{Binding ClearPackageSearchCommand}"
-                                    ToolTip="Xóa tìm kiếm" AutomationProperties.Name="Xóa tìm kiếm">
-                                <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11"/>
+                <DockPanel>
+                    <!-- search on the left; the count and the rarely used actions on the right -->
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <TextBlock Text="{Binding PackageCountText}" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
+                            <Button Style="{StaticResource SecondaryButton}" Padding="14,9" Margin="12,0,0,0" Click="OnMenuButton" AutomationProperties.Name="Nâng cao">
+                                <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE712;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="Nâng cao ▾"/></StackPanel>
+                                <Button.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Thêm từ thư mục…" Command="{Binding AddPackageCommand}" ToolTip="Thư mục có sẵn manifest.json"/>
+                                        <MenuItem Header="Cập nhật phần mềm đang chọn từ thư mục…" Command="{Binding UpdatePackageCommand}" ToolTip="Chọn một dòng trước; thư mục có sẵn manifest.json"/>
+                                        <MenuItem Header="Giữ phiên bản cũ khi cập nhật" IsCheckable="True" IsChecked="{Binding KeepOld}"/>
+                                        <Separator/>
+                                        <MenuItem Header="Lấy biểu tượng còn thiếu" Command="{Binding FillIconsCommand}" ToolTip="Đọc biểu tượng từ bộ cài của các phần mềm chưa có biểu tượng"/>
+                                    </ContextMenu>
+                                </Button.ContextMenu>
                             </Button>
                         </StackPanel>
+                        <TextBox Style="{StaticResource SearchBox}" Tag="Tìm theo tên hoặc mã phần mềm…" Width="300" HorizontalAlignment="Left"
+                                 Text="{Binding PackageSearch, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tìm phần mềm trong kho"/>
                     </DockPanel>
-                    <DataGrid Grid.Row="1" ItemsSource="{Binding Packages}" SelectedItem="{Binding SelectedPackage}"
-                              AutomationProperties.Name="Danh sách phần mềm trong kho">
-                        <DataGrid.Columns>
-                            <DataGridTemplateColumn Width="36">
-                                <DataGridTemplateColumn.Header>
-                                    <CheckBox IsThreeState="True" ToolTip="Chọn tất cả" AutomationProperties.Name="Chọn tất cả phần mềm"
-                                              IsChecked="{Binding Data.PackageTicks.AllChecked, Source={StaticResource VmProxy}}"/>
-                                </DataGridTemplateColumn.Header>
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <CheckBox IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                  AutomationProperties.Name="Chọn phần mềm"/>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="50"/>
-                            <DataGridTextColumn Header="Tên" Binding="{Binding Name}" Width="1.5*"/>
-                            <DataGridTextColumn Header="Phiên bản" Binding="{Binding Version}" Width="100"/>
-                            <DataGridTextColumn Header="Mã phần mềm" Binding="{Binding Id}" Width="1*"/>
-                            <DataGridTextColumn Header="Loại" Binding="{Binding InstallerType}" Width="80"/>
-                            <DataGridTextColumn Header="Thứ tự" Binding="{Binding OrderText}" Width="110"/>
-                            <DataGridTextColumn Header="Tài liệu" Binding="{Binding DocCount}" Width="80"/>
-                            <DataGridTemplateColumn Header="Hiện" Width="72">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate DataType="{x:Type vm:AdminPackageRow}">
-                                        <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Visible, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                  ToolTip="Bỏ tích để ẩn khỏi danh sách cài của người dùng (vẫn giữ trong kho)"
-                                                  AutomationProperties.Name="{Binding Name, StringFormat='Hiện {0} trong danh sách cài'}"
-                                                  Command="{Binding DataContext.ToggleVisibleCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                                  CommandParameter="{Binding}"/>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                        </DataGrid.Columns>
-                    </DataGrid>
-                    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,12,0,0">
-                        <Button Content="Thêm phần mềm" Command="{Binding NewPackageCommand}" Padding="16,7" Margin="0,0,8,0"/>
-                        <Button Content="Sửa" Command="{Binding EditPackageCommand}" Style="{StaticResource SecondaryButton}"
-                                Padding="14,7" Margin="0,0,16,0"/>
-                        <Button Content="Thêm từ thư mục" Command="{Binding AddPackageCommand}" Style="{StaticResource SecondaryButton}"
-                                Padding="14,7" Margin="0,0,8,0" ToolTip="Nâng cao: thư mục có sẵn manifest.json"/>
-                        <Button Content="Cập nhật từ thư mục" Command="{Binding UpdatePackageCommand}" Style="{StaticResource SecondaryButton}"
-                                Padding="14,7" Margin="0,0,8,0" ToolTip="Nâng cao: thư mục có sẵn manifest.json"/>
-                        <CheckBox Style="{StaticResource ToggleSwitch}" Content="Giữ phiên bản cũ" IsChecked="{Binding KeepOld}" VerticalAlignment="Center"
-                                  Margin="0,0,16,0"/>
-                        <Button Content="Xóa phần mềm" Command="{Binding RemovePackageCommand}" Style="{StaticResource DangerOutline}"
-                                Padding="14,7" Margin="0,0,16,0"/>
-                        <Button Content="Lấy biểu tượng còn thiếu" Command="{Binding FillIconsCommand}" Style="{StaticResource SecondaryButton}"
-                                Padding="14,7" Margin="0,0,8,0" ToolTip="Đọc biểu tượng từ bộ cài của các phần mềm chưa có biểu tượng (gói .msi, .zip thêm trước đây)"/>
-                        <Button Content="{Binding HideTickedLabel}" Command="{Binding HideTickedCommand}" Style="{StaticResource SecondaryButton}"
-                                Padding="14,7" Margin="0,0,8,0" ToolTip="Ẩn các gói đã tích khỏi danh sách cài của người dùng (vẫn giữ trong kho)"/>
-                        <Button Content="{Binding ShowTickedLabel}" Command="{Binding ShowTickedCommand}" Style="{StaticResource SecondaryButton}"
-                                Padding="14,7" ToolTip="Hiện lại các gói đã tích trong danh sách cài"/>
-                    </StackPanel>
-                </Grid>
+                    <!-- column headers: same widths as the rows, offset by the row padding -->
+                    <Grid DockPanel.Dock="Top" Margin="14,0,14,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="40"/>
+                            <ColumnDefinition Width="40"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="150"/>
+                            <ColumnDefinition Width="80"/>
+                            <ColumnDefinition Width="110"/>
+                            <ColumnDefinition Width="80"/>
+                            <ColumnDefinition Width="70"/>
+                            <ColumnDefinition Width="86"/>
+                        </Grid.ColumnDefinitions>
+                        <CheckBox Style="{StaticResource RowCheck}" HorizontalAlignment="Left" IsThreeState="True" IsChecked="{Binding PackageTicks.AllChecked}"
+                                  ToolTip="Chọn tất cả" AutomationProperties.Name="Chọn tất cả phần mềm"/>
+                        <TextBlock Grid.Column="1" Text="STT" Style="{StaticResource ColumnHeader}"/>
+                        <TextBlock Grid.Column="2" Text="Phần mềm" Style="{StaticResource ColumnHeader}"/>
+                        <TextBlock Grid.Column="3" Text="Phiên bản" Style="{StaticResource ColumnHeader}"/>
+                        <TextBlock Grid.Column="4" Text="Loại" Style="{StaticResource ColumnHeader}"/>
+                        <TextBlock Grid.Column="5" Text="Thứ tự" Style="{StaticResource ColumnHeader}"/>
+                        <TextBlock Grid.Column="6" Text="Tài liệu" Style="{StaticResource ColumnHeader}"/>
+                        <TextBlock Grid.Column="7" Text="Hiện" Style="{StaticResource ColumnHeader}"/>
+                    </Grid>
+                    <!-- what the ticked rows can do; slides up once something is ticked -->
+                    <Border DockPanel.Dock="Bottom" Background="{StaticResource SubtleBrush}" CornerRadius="14" Padding="14,10" Margin="0,10,0,0"
+                            ctl:Reveal.IsOpen="{Binding HasTickedPackages}">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Command="{Binding HideTickedCommand}" Style="{StaticResource SecondaryButton}" Padding="14,8" Margin="10,0,0,0"
+                                        ToolTip="Ẩn khỏi danh sách cài của người dùng (vẫn giữ trong kho)">
+                                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xED1A;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="{Binding HideTickedLabel}"/></StackPanel>
+                                </Button>
+                                <Button Command="{Binding ShowTickedCommand}" Style="{StaticResource SecondaryButton}" Padding="14,8" Margin="10,0,0,0">
+                                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7B3;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="{Binding ShowTickedLabel}"/></StackPanel>
+                                </Button>
+                                <Button Command="{Binding RemoveTickedCommand}" Style="{StaticResource DangerOutline}" Padding="14,8" Margin="10,0,0,0">
+                                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="{Binding RemoveTickedLabel}"/></StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Text="{Binding TickedPackagesText}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+                        </DockPanel>
+                    </Border>
+                    <ListBox ItemsSource="{Binding Packages}" SelectedItem="{Binding SelectedPackage}" Style="{StaticResource SoftList}"
+                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel" KeyboardNavigation.TabNavigation="Continue"
+                             AutomationProperties.Name="Danh sách phần mềm trong kho">
+                        <ListBox.ItemContainerStyle>
+                            <!-- a row can be picked (for "Cập nhật từ thư mục") as well as ticked -->
+                            <Style TargetType="ListBoxItem" BasedOn="{StaticResource TickRow}">
+                                <Setter Property="Focusable" Value="True"/>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:AdminPackageRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="40"/>
+                                        <ColumnDefinition Width="40"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="150"/>
+                                        <ColumnDefinition Width="80"/>
+                                        <ColumnDefinition Width="110"/>
+                                        <ColumnDefinition Width="80"/>
+                                        <ColumnDefinition Width="70"/>
+                                        <ColumnDefinition Width="86"/>
+                                    </Grid.ColumnDefinitions>
+                                    <CheckBox Style="{StaticResource RowCheck}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                              IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding Name, StringFormat='Chọn {0}'}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Stt}" FontSize="13" FontWeight="Medium" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                                    <DockPanel Grid.Column="2" Margin="0,0,12,0">
+                                        <DockPanel.Style>
+                                            <Style TargetType="DockPanel">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Visible}" Value="False"><Setter Property="Opacity" Value="0.55"/></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </DockPanel.Style>
+                                        <Border DockPanel.Dock="Left" Width="36" Height="36" CornerRadius="10" Background="{StaticResource AccentSoftBrush}" Margin="0,0,12,0" VerticalAlignment="Center">
+                                            <Image Width="24" Height="24" Source="{Binding Icon, Converter={StaticResource PackageIcon}}" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                        </Border>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" FontSize="14.5" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+                                            <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Muted}" FontSize="12.5" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <TextBlock Grid.Column="3" Text="{Binding Version}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"/>
+                                    <Border Grid.Column="4" CornerRadius="10" Padding="10,3" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="{StaticResource SubtleBrush}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding TypeText}" Value="MSI"><Setter Property="Background" Value="{StaticResource AccentSoftBrush}"/></DataTrigger>
+                                                    <DataTrigger Binding="{Binding TypeText}" Value="ZIP"><Setter Property="Background" Value="{StaticResource WarnBgBrush}"/></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock Text="{Binding TypeText}" FontSize="12.5" FontWeight="SemiBold">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                    <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding TypeText}" Value="MSI"><Setter Property="Foreground" Value="{StaticResource AccentBrush}"/></DataTrigger>
+                                                        <DataTrigger Binding="{Binding TypeText}" Value="ZIP"><Setter Property="Foreground" Value="{StaticResource WarnBrush}"/></DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Border>
+                                    <TextBlock Grid.Column="5" Text="{Binding OrderText}" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Grid.Column="6" Text="{Binding DocCount}" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center"/>
+                                    <CheckBox Grid.Column="7" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Visible, Mode=OneWay}" VerticalAlignment="Center"
+                                              ToolTip="Bỏ tích để ẩn khỏi danh sách cài của người dùng (vẫn giữ trong kho)"
+                                              AutomationProperties.Name="{Binding Name, StringFormat='Hiện {0} trong danh sách cài'}"
+                                              Command="{Binding DataContext.ToggleVisibleCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}"/>
+                                    <Button Grid.Column="8" Content="Sửa" Style="{StaticResource SoftButton}" Padding="0,7" Width="76" HorizontalAlignment="Right"
+                                            Command="{Binding DataContext.EditRowCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}"
+                                            AutomationProperties.Name="{Binding Name, StringFormat='Sửa {0}'}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
             </TabItem>
 
             <!-- 1: Bộ cài đặt — list on the left, editor on the right -->
             <TabItem Header="Bộ cài đặt" Style="{StaticResource ReportTab}">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" MinWidth="260"/>
+                        <ColumnDefinition Width="320"/>
                         <ColumnDefinition Width="20"/>
-                        <ColumnDefinition Width="1.15*"/>
+                        <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
-                    <Grid Grid.Column="0">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
-                        <DockPanel Grid.Row="0" Margin="0,0,0,8" LastChildFill="False">
-                            <TextBlock DockPanel.Dock="Left" Text="Các bộ cài đặt" Style="{StaticResource SectionHeading}"
-                                       VerticalAlignment="Center"/>
-                            <Button DockPanel.Dock="Right" Content="Bộ mới" Command="{Binding NewBundleCommand}"
-                                    Style="{StaticResource SecondaryButton}"/>
-                        </DockPanel>
-                        <Border Grid.Row="1" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1" CornerRadius="6">
-                            <Grid>
-                                <TextBlock Text="Chưa có bộ cài đặt nào. Điền thông tin bên phải rồi bấm Lưu bộ cài đặt."
-                                           Margin="14,12" FontSize="13">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
-                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding Bundles.Count}" Value="0">
-                                                    <Setter Property="Visibility" Value="Visible"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                                <ListBox ItemsSource="{Binding Bundles}" SelectedItem="{Binding SelectedBundle}"
-                                         BorderThickness="0" Background="Transparent"
-                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                         AutomationProperties.Name="Danh sách bộ cài đặt">
-                                    <ListBox.ItemContainerStyle>
-                                        <Style TargetType="ListBoxItem">
-                                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                                            <Setter Property="Template">
-                                                <Setter.Value>
-                                                    <ControlTemplate TargetType="ListBoxItem">
-                                                        <Border x:Name="Bd" Background="Transparent" BorderBrush="{StaticResource SubtleBrush}"
-                                                                BorderThickness="0,0,0,1">
-                                                            <Grid>
-                                                                <Grid.ColumnDefinitions>
-                                                                    <ColumnDefinition Width="3"/>
-                                                                    <ColumnDefinition Width="*"/>
-                                                                </Grid.ColumnDefinitions>
-                                                                <Border x:Name="Edge" Background="Transparent"/>
-                                                                <ContentPresenter Grid.Column="1"/>
-                                                            </Grid>
-                                                        </Border>
-                                                        <ControlTemplate.Triggers>
-                                                            <Trigger Property="IsMouseOver" Value="True">
-                                                                <Setter TargetName="Bd" Property="Background" Value="#F8F9FB"/>
-                                                            </Trigger>
-                                                            <Trigger Property="IsSelected" Value="True">
-                                                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentSoftBrush}"/>
-                                                                <Setter TargetName="Edge" Property="Background" Value="{StaticResource AccentBrush}"/>
-                                                            </Trigger>
-                                                        </ControlTemplate.Triggers>
-                                                    </ControlTemplate>
-                                                </Setter.Value>
-                                            </Setter>
-                                        </Style>
-                                    </ListBox.ItemContainerStyle>
-                                    <ListBox.ItemTemplate>
-                                        <DataTemplate DataType="{x:Type vm:AdminBundleRow}">
-                                            <Grid Margin="11,9,12,9">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                </Grid.ColumnDefinitions>
-                                                <StackPanel Grid.Column="0" Margin="0,0,10,0">
-                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="NoWrap"
-                                                               TextTrimming="CharacterEllipsis"/>
-                                                    <TextBlock Text="{Binding ItemsText}" Style="{StaticResource Muted}" Margin="0,2,0,0"
-                                                               FontFamily="Consolas" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
-                                                               ToolTip="{Binding ItemsText}"/>
-                                                </StackPanel>
-                                                <Border Grid.Column="1" Style="{StaticResource CountBadge}">
-                                                    <TextBlock Text="{Binding ItemCount, StringFormat='{}{0} phần mềm'}" FontSize="12"
-                                                               Foreground="{StaticResource MutedBrush}" TextWrapping="NoWrap"
-                                                               HorizontalAlignment="Center"/>
+                    <!-- the bundles as cards; the one being edited is outlined -->
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                            <TextBlock Text="Các bộ cài đặt" FontSize="16" FontWeight="Bold"/>
+                            <TextBlock Text="Bấm một bộ để sửa; &quot;Bộ mới&quot; ở góc trên để tạo" Style="{StaticResource Muted}" FontSize="12.5"/>
+                        </StackPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="Chưa có bộ cài đặt nào. Điền thông tin bên phải rồi bấm Lưu bộ cài đặt." Style="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap"
+                                   ctl:Reveal.IsOpen="{Binding Bundles.Count, Converter={StaticResource ZeroToTrue}}"/>
+                        <ListBox ItemsSource="{Binding Bundles}" SelectedItem="{Binding SelectedBundle}" Style="{StaticResource SoftList}"
+                                 AutomationProperties.Name="Danh sách bộ cài đặt">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                    <Setter Property="Margin" Value="0,0,0,8"/>
+                                    <Setter Property="Cursor" Value="Hand"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border x:Name="Bd" CornerRadius="14" Padding="16,12" Background="{StaticResource SubtleBrush}" BorderThickness="1.5" BorderBrush="Transparent">
+                                                    <ContentPresenter/>
                                                 </Border>
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ListBox.ItemTemplate>
-                                </ListBox>
-                            </Grid>
-                        </Border>
-                    </Grid>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#EEF2F8"/></Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource RaisedBrush}"/>
+                                                        <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:AdminBundleRow}">
+                                    <DockPanel ToolTip="{Binding ItemsText}">
+                                        <Border DockPanel.Dock="Right" CornerRadius="10" Padding="10,3" Background="{StaticResource AccentSoftBrush}" VerticalAlignment="Center" Margin="10,0,0,0">
+                                            <TextBlock Text="{Binding ItemCount, StringFormat='{}{0} phần mềm'}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" TextWrapping="NoWrap"/>
+                                        </Border>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding Description}" Style="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap" MaxHeight="38" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
 
-                    <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <!-- the form: id, name, description, then the software in install order -->
+                    <ContentControl Grid.Column="2" Style="{StaticResource Raised}" Background="{StaticResource RaisedBrush}" Padding="20,18" VerticalAlignment="Top">
                         <StackPanel>
+                            <TextBlock Text="{Binding BundleFormTitle}" FontSize="16" FontWeight="Bold"/>
+                            <TextBlock Text="Phần mềm được cài lần lượt theo thứ tự từ trên xuống" Style="{StaticResource Muted}" FontSize="12.5" Margin="0,0,0,12"/>
                             <Grid Margin="0,0,0,12">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="0.8*"/>
+                                    <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="12"/>
-                                    <ColumnDefinition Width="1.2*"/>
+                                    <ColumnDefinition Width="1.4*"/>
                                 </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0">
-                                    <TextBlock Text="Mã bộ cài đặt" Style="{StaticResource FieldLabel}" FontSize="13" Margin="0,0,0,4"/>
-                                    <TextBox Text="{Binding EditId, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" Height="34"
-                                             VerticalContentAlignment="Center"
-                                             AutomationProperties.Name="Mã bộ cài đặt"/>
+                                <StackPanel>
+                                    <TextBlock Text="Mã bộ cài đặt" Style="{StaticResource FieldLabel}" Margin="0,0,0,6"/>
+                                    <TextBox Text="{Binding EditId, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Mã bộ cài đặt"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
-                                    <TextBlock Text="Tên hiển thị" Style="{StaticResource FieldLabel}" FontSize="13" Margin="0,0,0,4"/>
-                                    <TextBox Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}" Height="34" VerticalContentAlignment="Center"
-                                             AutomationProperties.Name="Tên bộ cài đặt"/>
+                                    <TextBlock Text="Tên hiển thị" Style="{StaticResource FieldLabel}" Margin="0,0,0,6"/>
+                                    <TextBox Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tên bộ cài đặt"/>
                                 </StackPanel>
                             </Grid>
-                            <TextBlock Text="Mô tả" Style="{StaticResource FieldLabel}" FontSize="13" Margin="0,0,0,4"/>
-                            <TextBox Text="{Binding EditDescription, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,12"
-                                     AutomationProperties.Name="Mô tả bộ cài đặt"/>
-                            <TextBlock Text="Phần mềm trong bộ, theo thứ tự cài" Style="{StaticResource FieldLabel}" FontSize="13" Margin="0,0,0,2"/>
-                            <TextBlock Style="{StaticResource Muted}" Margin="0,0,0,4"
-                                       Text="Tick phần mềm cần cài, chọn phiên bản cố định nếu cần, rồi dùng Lên/Xuống để đổi thứ tự."/>
-                            <Grid Margin="0,0,0,14">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <Border BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1" CornerRadius="6" Height="230">
-                                    <ListBox ItemsSource="{Binding PickRows}" SelectedItem="{Binding SelectedPickRow}"
-                                             BorderThickness="0" Background="Transparent"
-                                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                             AutomationProperties.Name="Phần mềm trong bộ cài đặt">
-                                        <ListBox.ItemContainerStyle>
-                                            <Style TargetType="ListBoxItem">
-                                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                                                <Setter Property="BorderBrush" Value="{StaticResource SubtleBrush}"/>
-                                                <Setter Property="BorderThickness" Value="0,0,0,1"/>
-                                                <Style.Triggers>
-                                                    <Trigger Property="IsSelected" Value="True">
-                                                        <Setter Property="Background" Value="{StaticResource AccentSoftBrush}"/>
-                                                    </Trigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </ListBox.ItemContainerStyle>
-                                        <ListBox.ItemTemplate>
-                                            <DataTemplate DataType="{x:Type vm:BundlePickRow}">
-                                                <Grid Margin="4,5">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                        <ColumnDefinition Width="22"/>
-                                                        <ColumnDefinition Width="*"/>
-                                                        <ColumnDefinition Width="150"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" VerticalAlignment="Center"
-                                                              Margin="0,0,8,0" AutomationProperties.Name="{Binding Name}"/>
-                                                    <TextBlock Grid.Column="1" Text="{Binding Order}" FontWeight="SemiBold" VerticalAlignment="Center"
-                                                               Foreground="{StaticResource AccentBrush}">
-                                                        <TextBlock.Style>
-                                                            <Style TargetType="TextBlock">
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsSelected}" Value="False">
-                                                                        <Setter Property="Visibility" Value="Hidden"/>
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </TextBlock.Style>
-                                                    </TextBlock>
-                                                    <StackPanel Grid.Column="2" Margin="0,0,8,0" VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
-                                                        <TextBlock Text="{Binding PackageId}" Style="{StaticResource Muted}" FontFamily="Consolas"/>
-                                                    </StackPanel>
-                                                    <ComboBox Grid.Column="3" ItemsSource="{Binding Versions}" SelectedItem="{Binding SelectedVersion}"
-                                                              VerticalAlignment="Center" AutomationProperties.Name="Phiên bản"/>
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ListBox.ItemTemplate>
-                                    </ListBox>
-                                </Border>
-                                <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Top">
-                                    <Button Content="Lên" Command="{Binding MovePickUpCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,0,6"/>
-                                    <Button Content="Xuống" Command="{Binding MovePickDownCommand}" Style="{StaticResource SecondaryButton}"/>
-                                </StackPanel>
-                            </Grid>
-                            <StackPanel Orientation="Horizontal">
-                                <Button Content="Lưu bộ cài đặt" Command="{Binding SaveBundleCommand}" Padding="18,7" Margin="0,0,8,0"/>
-                                <Button Content="Xóa bộ cài đặt" Command="{Binding RemoveBundleCommand}" Style="{StaticResource DangerOutline}"
-                                        Padding="14,7"/>
-                            </StackPanel>
+                            <TextBlock Text="Mô tả" Style="{StaticResource FieldLabel}" Margin="0,0,0,6"/>
+                            <TextBox Text="{Binding EditDescription, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,14" AutomationProperties.Name="Mô tả bộ cài đặt"/>
+                            <DockPanel Margin="0,0,0,8">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Padding="12,6" Click="OnMenuButton" AutomationProperties.Name="Thêm phần mềm vào bộ">
+                                    <TextBlock Text="+ Thêm phần mềm vào bộ"/>
+                                    <Button.ContextMenu>
+                                        <ContextMenu ItemsSource="{Binding NotInBundle}" MaxHeight="360">
+                                            <ContextMenu.ItemContainerStyle>
+                                                <Style TargetType="MenuItem">
+                                                    <Setter Property="Header" Value="{Binding Name}"/>
+                                                    <Setter Property="Command" Value="{Binding DataContext.AddToBundleCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                                    <Setter Property="CommandParameter" Value="{Binding}"/>
+                                                </Style>
+                                            </ContextMenu.ItemContainerStyle>
+                                        </ContextMenu>
+                                    </Button.ContextMenu>
+                                </Button>
+                                <TextBlock Text="Phần mềm trong bộ, theo thứ tự cài" Style="{StaticResource FieldLabel}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <TextBlock Text="Chưa có phần mềm nào trong bộ." Style="{StaticResource Muted}" FontSize="13" Margin="2,0,0,6"
+                                       ctl:Reveal.IsOpen="{Binding InBundle.Count, Converter={StaticResource ZeroToTrue}}"/>
+                            <ItemsControl ItemsSource="{Binding InBundle}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:BundlePickRow}">
+                                        <Border Background="{StaticResource SubtleBrush}" CornerRadius="10" Padding="12,8" Margin="0,0,0,6">
+                                            <DockPanel>
+                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <ComboBox ItemsSource="{Binding Versions}" SelectedItem="{Binding SelectedVersion}" Width="150" Margin="0,0,4,0" AutomationProperties.Name="Phiên bản"
+                                                              ToolTip="Bản mới nhất, hoặc một phiên bản cố định"/>
+                                                    <Button Style="{StaticResource SecondaryButton}" Width="32" Padding="0,6" Margin="6,0,0,0" Command="{Binding DataContext.MoveRowUpCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                                                ToolTip="Lên" AutomationProperties.Name="Lên"><TextBlock Text="&#xE70E;" FontFamily="Segoe MDL2 Assets" FontSize="11"/></Button>
+                                                    <Button Style="{StaticResource SecondaryButton}" Width="32" Padding="0,6" Margin="6,0,0,0" Command="{Binding DataContext.MoveRowDownCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                                                ToolTip="Xuống" AutomationProperties.Name="Xuống"><TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="11"/></Button>
+                                                    <Button Style="{StaticResource SecondaryButton}" Width="32" Padding="0,6" Margin="6,0,0,0" Command="{Binding DataContext.DropFromBundleCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                                                ToolTip="Bỏ khỏi bộ" AutomationProperties.Name="Bỏ khỏi bộ"><TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11"/></Button>
+                                                </StackPanel>
+                                                <Border Width="26" Height="26" CornerRadius="13" Background="{StaticResource AccentBrush}" Margin="0,0,12,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Order}" Foreground="White" FontWeight="Bold" FontSize="12.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding PackageId}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="NoWrap"/>
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <UniformGrid Rows="1" Margin="0,12,0,0">
+                                <Button Content="Lưu bộ cài đặt" Command="{Binding SaveBundleCommand}" Padding="0,10" Margin="0,0,8,0"/>
+                                <Button Content="Xóa bộ cài đặt" Command="{Binding RemoveBundleCommand}" Style="{StaticResource DangerOutline}" Padding="0,10"/>
+                            </UniformGrid>
                         </StackPanel>
-                    </ScrollViewer>
+                    </ContentControl>
                 </Grid>
             </TabItem>
 
@@ -433,6 +462,74 @@
                 </Grid>
             </TabItem>
 
+            <TabItem Header="Đơn vị" Style="{StaticResource ReportTab}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="320"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid Grid.Column="0" Margin="0,0,20,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <DockPanel Grid.Row="0" Margin="0,0,0,12">
+                            <TextBlock DockPanel.Dock="Left" Text="Tìm đơn vị" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding UnitCountText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                            <TextBox Text="{Binding UnitSearch, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tìm đơn vị"
+                                     ToolTip="Tìm đơn vị"/>
+                        </DockPanel>
+                        <DataGrid Grid.Row="1" ItemsSource="{Binding UnitRows}" RowHeight="36" AutomationProperties.Name="Danh sách đơn vị">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Width="36">
+                                    <DataGridTemplateColumn.Header>
+                                        <CheckBox IsThreeState="True" ToolTip="Chọn tất cả" AutomationProperties.Name="Chọn tất cả đơn vị"
+                                                  IsChecked="{Binding Data.UnitTicks.AllChecked, Source={StaticResource VmProxy}}"/>
+                                    </DataGridTemplateColumn.Header>
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <CheckBox IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      AutomationProperties.Name="Chọn đơn vị"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="56" ElementStyle="{StaticResource CenterCell}"/>
+                                <DataGridTextColumn Header="Đơn vị" Binding="{Binding Name}" Width="*" ElementStyle="{StaticResource CenterCell}"/>
+                                <DataGridTextColumn Header="Số máy" Binding="{Binding Count}" Width="80" ElementStyle="{StaticResource CenterCell}"/>
+                                <DataGridTemplateColumn Header="" Width="80">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Button Content="Xóa" Style="{StaticResource DangerOutline}" Padding="10,3" Margin="4,3"
+                                                    Command="{Binding DataContext.DeleteUnitCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                    CommandParameter="{Binding}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock Grid.Row="2" Text="{Binding UnitsMissingText}" TextWrapping="Wrap" Foreground="{StaticResource PendingBrush}"
+                                   FontSize="12" Margin="2,8,0,0" Visibility="{Binding UnitsMissingText, Converter={StaticResource NullToCollapsed}}"/>
+                    </Grid>
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="Thêm đơn vị" Style="{StaticResource FieldLabel}" FontSize="13" Margin="0,0,0,4"/>
+                        <TextBox Text="{Binding NewUnit, UpdateSourceTrigger=PropertyChanged}"/>
+                        <TextBlock Text="{Binding NewUnitPreview}" Foreground="{StaticResource AccentBrush}" FontSize="12" Margin="0,2,0,0"/>
+                        <Button Content="Thêm" Command="{Binding AddUnitCommand}" Padding="16,7" Margin="0,8,0,20" IsDefault="False"/>
+                        <Button Content="Nhập từ file mẫu (CSV)…" Command="{Binding ImportUnitsCommand}" Style="{StaticResource SecondaryButton}"
+                                Padding="14,7" Margin="0,0,0,4"/>
+                        <TextBlock Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,12"
+                                   Text="File mẫu mau-don-vi.xlsx (cột STT, Đơn vị) cạnh phần mềm — điền rồi lưu thành CSV. Đơn vị trùng được bỏ qua."/>
+                        <Button Content="{Binding ExportUnitsLabel}" Command="{Binding ExportUnitsCommand}" Style="{StaticResource SecondaryButton}"
+                                Padding="14,7" Margin="0,0,0,8" ToolTip="Xuất các đơn vị đã tích; không tích đơn vị nào thì xuất cả danh sách"/>
+                        <Button Content="{Binding DeleteUnitsLabel}" Command="{Binding DeleteTickedUnitsCommand}" Style="{StaticResource DangerOutline}"
+                                Padding="14,7" Margin="0,0,0,16" ToolTip="Xóa các đơn vị đã tích khỏi danh sách (có hỏi lại)"/>
+                        <TextBlock Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap"
+                                   Text="Khi có danh sách: ở màn &quot;Thông tin máy cài đặt&quot;, tài khoản thường phải chọn đơn vị trong danh sách (chỉ quản trị được dùng đơn vị ngoài danh sách); Sổ sửa chữa và nhập Dữ liệu tổng thì cảnh báo. Danh sách trống: không kiểm tra."/>
+                    </StackPanel>
+                </Grid>
+            </TabItem>
+
             <!-- 3: Cấu hình quét -->
             <TabItem Header="Cấu hình quét" Style="{StaticResource ReportTab}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -474,7 +571,7 @@
             </TabItem>
 
             <!-- 4: Log -->
-            <TabItem Header="Log" Style="{StaticResource ReportTab}">
+            <TabItem Header="Nhật ký" Style="{StaticResource ReportTab}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -671,73 +768,6 @@
                 </Grid>
             </TabItem>
 
-            <TabItem Header="Đơn vị" Style="{StaticResource ReportTab}">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="320"/>
-                    </Grid.ColumnDefinitions>
-                    <Grid Grid.Column="0" Margin="0,0,20,0">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-                        <DockPanel Grid.Row="0" Margin="0,0,0,12">
-                            <TextBlock DockPanel.Dock="Left" Text="Tìm đơn vị" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding UnitCountText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0,0,0"/>
-                            <TextBox Text="{Binding UnitSearch, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tìm đơn vị"
-                                     ToolTip="Tìm đơn vị"/>
-                        </DockPanel>
-                        <DataGrid Grid.Row="1" ItemsSource="{Binding UnitRows}" RowHeight="36" AutomationProperties.Name="Danh sách đơn vị">
-                            <DataGrid.Columns>
-                                <DataGridTemplateColumn Width="36">
-                                    <DataGridTemplateColumn.Header>
-                                        <CheckBox IsThreeState="True" ToolTip="Chọn tất cả" AutomationProperties.Name="Chọn tất cả đơn vị"
-                                                  IsChecked="{Binding Data.UnitTicks.AllChecked, Source={StaticResource VmProxy}}"/>
-                                    </DataGridTemplateColumn.Header>
-                                    <DataGridTemplateColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <CheckBox IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                      AutomationProperties.Name="Chọn đơn vị"/>
-                                        </DataTemplate>
-                                    </DataGridTemplateColumn.CellTemplate>
-                                </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="56" ElementStyle="{StaticResource CenterCell}"/>
-                                <DataGridTextColumn Header="Đơn vị" Binding="{Binding Name}" Width="*" ElementStyle="{StaticResource CenterCell}"/>
-                                <DataGridTextColumn Header="Số máy" Binding="{Binding Count}" Width="80" ElementStyle="{StaticResource CenterCell}"/>
-                                <DataGridTemplateColumn Header="" Width="80">
-                                    <DataGridTemplateColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <Button Content="Xóa" Style="{StaticResource DangerOutline}" Padding="10,3" Margin="4,3"
-                                                    Command="{Binding DataContext.DeleteUnitCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                                    CommandParameter="{Binding}"/>
-                                        </DataTemplate>
-                                    </DataGridTemplateColumn.CellTemplate>
-                                </DataGridTemplateColumn>
-                            </DataGrid.Columns>
-                        </DataGrid>
-                        <TextBlock Grid.Row="2" Text="{Binding UnitsMissingText}" TextWrapping="Wrap" Foreground="{StaticResource PendingBrush}"
-                                   FontSize="12" Margin="2,8,0,0" Visibility="{Binding UnitsMissingText, Converter={StaticResource NullToCollapsed}}"/>
-                    </Grid>
-                    <StackPanel Grid.Column="1">
-                        <TextBlock Text="Thêm đơn vị" Style="{StaticResource FieldLabel}" FontSize="13" Margin="0,0,0,4"/>
-                        <TextBox Text="{Binding NewUnit, UpdateSourceTrigger=PropertyChanged}"/>
-                        <TextBlock Text="{Binding NewUnitPreview}" Foreground="{StaticResource AccentBrush}" FontSize="12" Margin="0,2,0,0"/>
-                        <Button Content="Thêm" Command="{Binding AddUnitCommand}" Padding="16,7" Margin="0,8,0,20" IsDefault="False"/>
-                        <Button Content="Nhập từ file mẫu (CSV)…" Command="{Binding ImportUnitsCommand}" Style="{StaticResource SecondaryButton}"
-                                Padding="14,7" Margin="0,0,0,4"/>
-                        <TextBlock Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,12"
-                                   Text="File mẫu mau-don-vi.xlsx (cột STT, Đơn vị) cạnh phần mềm — điền rồi lưu thành CSV. Đơn vị trùng được bỏ qua."/>
-                        <Button Content="{Binding ExportUnitsLabel}" Command="{Binding ExportUnitsCommand}" Style="{StaticResource SecondaryButton}"
-                                Padding="14,7" Margin="0,0,0,8" ToolTip="Xuất các đơn vị đã tích; không tích đơn vị nào thì xuất cả danh sách"/>
-                        <Button Content="{Binding DeleteUnitsLabel}" Command="{Binding DeleteTickedUnitsCommand}" Style="{StaticResource DangerOutline}"
-                                Padding="14,7" Margin="0,0,0,16" ToolTip="Xóa các đơn vị đã tích khỏi danh sách (có hỏi lại)"/>
-                        <TextBlock Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap"
-                                   Text="Khi có danh sách: ở màn &quot;Thông tin máy cài đặt&quot;, tài khoản thường phải chọn đơn vị trong danh sách (chỉ quản trị được dùng đơn vị ngoài danh sách); Sổ sửa chữa và nhập Dữ liệu tổng thì cảnh báo. Danh sách trống: không kiểm tra."/>
-                    </StackPanel>
-                </Grid>
-            </TabItem>
         </TabControl>
     </Grid>
 </UserControl>

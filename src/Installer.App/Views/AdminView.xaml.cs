@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using Installer.App.ViewModels;
@@ -8,6 +8,16 @@ namespace Installer.App.Views;
 public partial class AdminView : UserControl
 {
     private AdminViewModel? _vm;
+
+    /// <summary>A button with a menu ("Nâng cao ▾", "+ Thêm phần mềm vào bộ"): the menu opens under it on a left click.</summary>
+    private void OnMenuButton(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { ContextMenu: { } menu } b) return;
+        menu.DataContext = b.DataContext;
+        menu.PlacementTarget = b;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
 
     public AdminView()
     {
