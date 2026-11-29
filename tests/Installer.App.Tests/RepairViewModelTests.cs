@@ -177,6 +177,22 @@ public class RepairViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Overview_filters_by_received_date_from_and_to()
+    {
+        RepairStore.Upsert(Repairs, Rec("old", Kt01, Today.AddDays(-20)));
+        RepairStore.Upsert(Repairs, Rec("mid", VanThu, Today.AddDays(-5)));
+        RepairStore.Upsert(Repairs, Rec("new", Me, Today));
+        var vm = Make();
+        Assert.Equal(3, vm.Rows.Count);
+        vm.FilterFrom = Today.AddDays(-7);
+        Assert.Equal(new[] { "mid", "new" }, vm.Rows.Select(r => r.Record.Id).OrderBy(x => x));
+        vm.FilterTo = Today.AddDays(-1);                            // both ends inclusive, by received date
+        Assert.Equal("mid", Assert.Single(vm.Rows).Record.Id);
+        vm.ClearDateFilterCommand.Execute(null);
+        Assert.Equal((null, null, 3), (vm.FilterFrom, vm.FilterTo, vm.Rows.Count));
+    }
+
+    [Fact]
     public void Intake_folds_while_empty_and_opens_on_request_or_with_content()
     {
         var vm = Make();

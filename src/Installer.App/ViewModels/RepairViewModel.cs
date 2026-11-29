@@ -407,6 +407,13 @@ public partial class RepairViewModel : ObservableObject
     [ObservableProperty] private bool _isFilterDropOpen;
     private bool _settingFilter;
     partial void OnStatusFilterChanged(string value) => RefreshOverview();
+    /// <summary>Received between these days (both inclusive); empty = no limit.</summary>
+    [ObservableProperty] private DateTime? _filterFrom;
+    [ObservableProperty] private DateTime? _filterTo;
+    partial void OnFilterFromChanged(DateTime? value) => RefreshOverview();
+    partial void OnFilterToChanged(DateTime? value) => RefreshOverview();
+    [RelayCommand] private void ClearDateFilter() { FilterFrom = null; FilterTo = null; }
+    private bool InDates(RepairRecord r) => (FilterFrom is not { } f || r.Received.Date >= f.Date) && (FilterTo is not { } t || r.Received.Date <= t.Date);
     partial void OnUnitFilterTextChanged(string value)
     {
         RefreshFilterChoices();
@@ -507,7 +514,7 @@ public partial class RepairViewModel : ObservableObject
     {
         var today = Today;
         Rows = _records.Where(r => StatusOk(r, StatusFilter)
-                && UnitShown(r.Unit))
+                && UnitShown(r.Unit) && InDates(r))
             .OrderByDescending(r => r.Done ? 0 : 1).ThenByDescending(r => r.Days(today)).ThenByDescending(r => r.Received)
             .Select(Row).ToList();
         OverText = $"⚠ Quá 3 ngày: {_records.Count(r => !r.Done && r.IsOver(today))}";

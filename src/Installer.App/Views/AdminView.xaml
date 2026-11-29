@@ -304,9 +304,9 @@
                                 <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Padding="12,6" Click="OnMenuButton" AutomationProperties.Name="Thêm phần mềm vào bộ">
                                     <TextBlock Text="+ Thêm phần mềm vào bộ"/>
                                     <Button.ContextMenu>
-                                        <ContextMenu ItemsSource="{Binding NotInBundle}" MaxHeight="360">
+                                        <ContextMenu ItemsSource="{Binding NotInBundle}">
                                             <ContextMenu.ItemContainerStyle>
-                                                <Style TargetType="MenuItem">
+                                                <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
                                                     <Setter Property="Header" Value="{Binding Name}"/>
                                                     <Setter Property="Command" Value="{Binding DataContext.AddToBundleCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                                                     <Setter Property="CommandParameter" Value="{Binding}"/>

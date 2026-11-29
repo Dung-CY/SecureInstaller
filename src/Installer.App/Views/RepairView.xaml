@@ -353,6 +353,15 @@
                                         ToolTip="Bỏ lọc đơn vị" AutomationProperties.Name="Bỏ lọc đơn vị">
                                     <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11"/>
                                 </Button>
+                                <!-- received between two days (both optional) -->
+                                <TextBlock Text="Nhận từ" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" Margin="16,0,8,0"/>
+                                <DatePicker Style="{StaticResource AppDatePicker}" SelectedDate="{Binding FilterFrom}" Width="150" AutomationProperties.Name="Nhận từ ngày"/>
+                                <TextBlock Text="đến" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" Margin="8,0,8,0"/>
+                                <DatePicker Style="{StaticResource AppDatePicker}" SelectedDate="{Binding FilterTo}" Width="150" AutomationProperties.Name="Nhận đến ngày"/>
+                                <Button Style="{StaticResource SecondaryButton}" Padding="11,10" Margin="6,0,0,0" Command="{Binding ClearDateFilterCommand}"
+                                        ToolTip="Bỏ lọc ngày" AutomationProperties.Name="Bỏ lọc ngày">
+                                    <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11"/>
+                                </Button>
                             </StackPanel>
                             <!-- Canvas: the list floats over the rows below instead of growing this one -->
                             <Canvas VerticalAlignment="Top" Height="0" Margin="0,40,0,0">
