@@ -122,7 +122,8 @@ Máy trạm (app WPF) ×5000 ────────────┼────
 ### 5.3 Đăng nhập, phiên, khóa
 
 - **Mật khẩu:** máy chủ lưu băm Argon2id của mật khẩu (không còn "bọc VK bằng mật khẩu" cho tài khoản thường).
-  - Sai 5 lần trong 15 phút thì khóa tài khoản (theo spec).
+  - Khóa tài khoản giữ đúng quy tắc code hiện nay: sai 5 lần thì khóa 15 phút (`VaultStore`). *(Em quyết.)*
+  - Tên tài khoản đơn vị là tên đơn vị nên ai cũng đoán được: bộ đếm sai tính **theo tài khoản + máy**, để người gõ bừa ở máy khác không khóa được người phụ trách ở máy của họ. *(Em quyết.)*
   - Phiên là mã ngẫu nhiên do máy chủ giữ, hết hạn sau 8 giờ không hoạt động.
 - **Khóa phiên** chuyển lên máy chủ, giữ đúng quy tắc hiện nay:
   - một tài khoản mở trên một máy;
@@ -131,12 +132,19 @@ Máy trạm (app WPF) ×5000 ────────────┼────
   - admin "Gỡ khóa" được.
   - Áp dụng cho mọi tài khoản trừ khách, kể cả tài khoản đơn vị (mỗi tài khoản giao cho một người phụ trách).
 - **Khóa kho (VK) chỉ nằm ở máy chủ:** mã hóa bằng DPAPI phạm vi máy chủ. Máy trạm **không bao giờ nhận VK**. Máy trạm chỉ nhận khóa của **từng gói nó được phép cài**, mỗi lần một gói, qua phiên HTTPS. Đây là chỗ máy chủ chặn điều cấm số 1.
-- **Khóa ký của admin** vẫn được bọc bằng mật khẩu admin và chỉ mở trên máy admin. Như hiện nay, **admin là người mở được khóa ký**, không phải trường `Role`. Máy chủ lưu bản đã bọc, giao cho admin sau khi đăng nhập; máy chủ không mở được khóa ký.
+- **Khóa ký của admin** vẫn được bọc bằng mật khẩu admin và chỉ mở trên máy admin. Như hiện nay, **admin là người mở được khóa ký**, không phải trường `Role`. Máy chủ lưu bản đã bọc, giao cho admin sau khi đăng nhập; máy chủ không mở được khóa ký. Mọi admin dùng chung một khóa ký, như hiện nay.
+- **Máy chủ được tin đến đâu** *(em quyết)*:
+  - Máy chủ là máy của cơ quan do anh quản lý, nên được tin để giữ bí mật (giữ VK và khóa gói).
+  - Chữ ký admin để máy trạm phát hiện dữ liệu bị sửa trên đĩa máy chủ hoặc trên đường truyền, và để máy chủ lọc danh mục theo vai trò mà máy trạm vẫn kiểm được (mục 5.4).
+  - Chống "trả bản cũ": danh mục, `server.json` và bản cài app đều mang số phiên bản nằm trong phần được ký. Máy trạm nhớ số cao nhất đã thấy và từ chối bản cũ hơn.
+- **Gốc tin cậy của máy trạm** *(em quyết)*: khóa công khai ký của kho (cùng VaultId) nằm trong thư mục cài đầu tiên, tách khỏi `server.json`, và được chép vào `Program Files` lúc tự cài. Bản đầu không có đổi khóa ký (giống bản USB); nếu cần sau này thì làm bằng thông điệp chuyển khóa do khóa cũ ký (mục 11).
+- **Admin không cài phần mềm:** chặn ở giao diện (admin không có màn cài). Máy chủ giao mọi khóa gói cho phiên admin vì việc sửa, cập nhật gói và bước DuLieu cần chúng; mỗi lần lấy khóa đều ghi nhật ký. *(Em quyết.)*
 
 ### 5.4 Danh mục và quyền xem gói
 
-- **Ký từng gói:** admin ký từng mục gói riêng, cùng một phần đầu danh mục đã ký (phiên bản, danh sách đơn vị, cấu hình).
-  - Nhờ vậy máy chủ **lọc** được danh sách theo vai trò mà máy trạm vẫn kiểm chữ ký từng mục.
+- **Ký phần đầu danh mục** *(em quyết cách cụ thể)*: admin ký một phần đầu gồm số phiên bản, danh sách đơn vị, cấu hình (tắt BitLocker/IPv6, Secure Boot, quét…) và **mã băm của từng mục gói**.
+  - Máy chủ gửi phần đầu đã ký cùng **chỉ những mục gói vai trò đó được thấy**. Máy trạm kiểm chữ ký phần đầu, rồi kiểm mỗi mục nhận được có mã băm nằm trong danh sách.
+  - Nhờ vậy lọc được theo vai trò mà không mục nào bị sửa lén.
   - Khóa gói tách khỏi phần ký, chỉ ở máy chủ.
 - **Quyền thấy gói:** mỗi gói thêm hai cờ, **Cán bộ đơn vị** và **Khách**, bên cạnh cờ **Hiện** đã có. Đặt theo **Cách 1**, anh chọn 29/11, ảnh 140:
   - hai cột tích trong Quản trị › Phần mềm;
@@ -144,12 +152,20 @@ Máy trạm (app WPF) ×5000 ────────────┼────
   - thanh hàng loạt "Cho cán bộ đơn vị thấy / Cho khách thấy / Bỏ đơn vị và khách".
 - **Cán bộ trung tâm luôn thấy mọi gói đang Hiện**; không có cột quyền cho trung tâm. Cờ giống nhau cho mọi đơn vị.
 - **Máy chủ chỉ gửi gói, tài liệu, khóa và file DuLieu** của các gói vai trò đó được thấy. Bộ cài đặt (bundle) chỉ hiện những phần mềm vai trò đó thấy.
+- **File DuLieu** *(em quyết)*:
+  - Máy chủ tự xét các dòng của gói theo đơn vị của phiên và chỉ gửi đúng các file lần cài đó cần: file của đơn vị mình, file cố định; dòng `*` thì cả thư mục, đúng như gói được soạn.
+  - Trên đĩa máy chủ để nguyên như hiện nay (không mã hóa), chỉ gửi qua HTTPS cho phiên có quyền.
 
 ### 5.5 Tải gói
 
 - Tải bằng HTTP Range để tải tiếp khi đứt. Lưu tạm vào `%ProgramData%\SecureInstaller\download\<sha>.part`, kiểm SHA-256 xong mới cài.
 - Phần cài và giải mã giữ nguyên `InstallService` (giải mã kiểu luồng vào `TempWorkspace`).
 - Máy chủ giới hạn số lượt tải đồng thời (cấu hình), để vài đơn vị không chiếm hết đường truyền.
+- **Khóa gói khi mất mạng** *(em quyết)*:
+  - App lấy khóa gói ngay khi bắt đầu tải gói đó, chỉ giữ trong bộ nhớ của lần chạy app đó. Tải xong thì cài được dù mạng đã mất.
+  - Đóng app trước khi cài thì lần sau phải có mạng để lấy lại khóa.
+  - Khóa không bao giờ ghi ra đĩa.
+- **Dữ liệu tạm trên máy trạm** *(em quyết)*: hàng đợi nhật ký chờ gửi và bản quét gần nhất (hiện mã hóa bằng VK) chuyển sang mã hóa bằng DPAPI phạm vi máy, vì máy trạm không còn VK.
 
 ### 5.6 Tự cài vào máy và tự cập nhật
 
@@ -167,10 +183,9 @@ Máy trạm (app WPF) ×5000 ────────────┼────
 
 - **SQLite** cho:
   - tài khoản, phiên, khóa phiên, khóa tài khoản;
-  - danh sách đơn vị;
   - Chờ duyệt, Bỏ qua, Máy đã xóa;
-  - Sổ sửa chữa, sổ máy quét, nhật ký (kể cả kết quả quét đầy đủ);
-  - cấu hình.
+  - Sổ sửa chữa, sổ máy quét, nhật ký (kể cả kết quả quét đầy đủ).
+- **Danh sách đơn vị và cấu hình** nằm trong phần đầu danh mục đã ký (giữ mô hình hiện nay), chỉ admin sửa từ máy mình. Các bảng SQLite tham chiếu đơn vị theo tên. *(Em quyết.)*
 - **Dữ liệu tổng** giữ đúng cách bảo vệ hiện nay: một khối JSON ký bằng khóa admin, có bản sao lưu bản hợp lệ trước. Chỉ admin lưu được. Khối hỏng thì báo `MasterTamperedException` như cũ.
 - **File trên đĩa:** gói `.pkg.enc` (đặt tên theo SHA-256), tài liệu, file DuLieu, các bản cài app.
 - **Ghi đồng thời:** sổ sửa chữa và Chờ duyệt ghi từng bản ghi, không còn ghi đè cả file. Các quy tắc gộp hiện có (gộp theo mã, `MachineSystemCompare.Compatible`…) chạy ở máy chủ hoặc trong giao dịch.
@@ -222,19 +237,20 @@ Máy trạm (app WPF) ×5000 ────────────┼────
 
 - **Thao tác:** admin chọn thư mục kho cũ. Công cụ nhập (trong app khi đăng nhập admin, hoặc lệnh Packager) đọc kho, giải mã bằng mật khẩu admin rồi đưa lên máy chủ.
 - **Những gì được đưa lên:**
-  - danh mục (ký lại theo kiểu từng gói), gói, tài liệu, file DuLieu;
+  - danh mục (ký lại theo kiểu phần đầu mới), gói, tài liệu, file DuLieu;
   - người dùng (vai trò cũ chuyển như mục 6; mật khẩu không chuyển được vì kho cũ không lưu băm, nên đặt mật khẩu tạm và bắt đổi);
   - Dữ liệu tổng và bản sao lưu;
   - các file CSV: chờ duyệt, bỏ qua, bị xóa, sổ sửa chữa;
   - sổ máy quét, nhật ký.
 - **Cách chạy:**
-  - chạy một lần, có báo cáo số bản ghi mỗi loại;
-  - chạy lại thì không nhân đôi (gộp theo mã);
-  - không sửa kho cũ.
+  - **chạy một lần vào máy chủ còn trống**, có báo cáo số bản ghi mỗi loại;
+  - máy chủ đã có dữ liệu thì công cụ từ chối; muốn nhập lại phải xóa dữ liệu máy chủ trước;
+  - không sửa kho cũ;
+  - bản USB anh dùng riêng không đồng bộ với máy chủ. *(Em quyết.)*
 
 ## 9. Kiểm thử
 
-- **Logic mới viết theo TDD:** quyền theo vai trò, lọc danh mục, ký từng gói, phiên và khóa phiên, tải tiếp, tự cập nhật (phần quyết định), nhập dữ liệu.
+- **Logic mới viết theo TDD:** quyền theo vai trò, lọc danh mục, ký phần đầu danh mục, phiên và khóa phiên, tải tiếp, tự cập nhật (phần quyết định), nhập dữ liệu.
 - **API máy chủ:** test tích hợp chạy máy chủ ngay trong tiến trình test (`WebApplicationFactory`) với SQLite tạm. Có test cho **điều cấm số 1**: tài khoản đơn vị và khách xin khóa, gói hoặc tài liệu của gói không được thấy thì bị từ chối.
 - **Test bản USB hiện có:** phải tiếp tục qua.
 - **Thử thật trên Windows Server và nhiều máy trạm:** theo một danh sách kiểm tra mới (`docs/e2e-server-checklist.md`), kể cả rút dây mạng giữa lúc tải.
@@ -269,6 +285,7 @@ Máy trạm (app WPF) ×5000 ────────────┼────
 6. Gói thường/gói nội bộ.
 7. Driver máy in/máy quét theo mã phần cứng.
 8. Cập nhật theo đợt, giới hạn băng thông theo dải IP.
+9. Đổi khóa ký của kho (thông điệp chuyển khóa do khóa cũ ký) và khóa ký riêng cho từng admin.
 
 ## 12. Phần để người làm tự quyết
 
