@@ -298,7 +298,7 @@ public class QueueInstallViewModelTests
     }
 
     [Fact]
-    public async Task A_failed_item_while_minimised_shows_the_box_over_the_current_screen_and_the_queue_keeps_going()
+    public async Task A_failed_item_while_minimised_shows_the_box_on_the_current_screen_and_the_queue_waits_for_it()
     {
         var gate = new TaskCompletionSource<InstallOutcome>();
         var ran = new List<string>();
@@ -307,21 +307,17 @@ public class QueueInstallViewModelTests
             ran.Add(p.Name);
             return p.Name == "A" ? gate.Task : Task.FromResult(Out(p.Name == "B" ? InstallStatus.Failed : InstallStatus.Success, "Lỗi cài đặt (mã 5)"));
         });
-        var later = new List<Action>();
-        vm.Later = later.Add;
-        var shown = new List<FixHelpViewModel>();
-        vm.ShowDialog = d => { shown.Add(Assert.IsType<FixHelpViewModel>(d)); return true; };
+        var events = new List<string>();
+        vm.ShowDialog = d => { events.Add($"{((FixHelpViewModel)d).Remaining} | ran {ran.Count} | min {vm.IsMinimized}"); return true; };
         vm.OnMinimize = () => { };
         vm.MinimizeCommand.Execute(null);
         gate.SetResult(Out(InstallStatus.Success));
         await vm.Completion;
 
-        Assert.Equal(new[] { "A", "B", "C" }, ran);   // C ran without waiting for the box
-        Assert.Empty(shown);
-        Assert.True(vm.IsMinimized);                   // the user's screen is left alone
-        later.Single()();
-        Assert.Equal("Hàng đợi vẫn cài tiếp phía sau; xem lại ở thẻ hàng đợi góc màn hình.", shown.Single().Remaining);
-        Assert.Equal("Đã hiểu", shown.Single().OkText);
+        // C starts only after the box closed, and the queue stayed minimised (the user's screen was not switched)
+        Assert.Equal(new[] { "Còn 1 phần mềm trong hàng đợi — đóng hộp này để cài tiếp. | ran 2 | min True" }, events);
+        Assert.Equal(new[] { "A", "B", "C" }, ran);
+        Assert.True(vm.IsMinimized);
     }
 
     [Fact]
