@@ -1,6 +1,9 @@
 using System.Security.Cryptography.X509Certificates;
 using Installer.Server;
+using Installer.Server.Auth;
 using Installer.Server.Data;
+
+if (args.Length > 0 && args[0] == "setup") return SetupCommand.Run(args);
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Host.UseWindowsService();
@@ -8,6 +11,9 @@ builder.Host.UseWindowsService();
 var options = builder.Configuration.GetSection("SecureInstaller").Get<ServerOptions>() ?? new ServerOptions();
 builder.Services.AddSingleton(options);
 builder.Services.AddSingleton(new ServerDb(options.DataDir));
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<Accounts>();
+builder.Services.AddSingleton<Sessions>();
 
 // Tests run on an in-memory TestServer: Kestrel and the certificate are only configured for a real host.
 if (!options.DevHttp)
@@ -18,7 +24,7 @@ if (!options.DevHttp)
         store.Open(OpenFlags.ReadOnly);
         var cert = store.Certificates.Find(X509FindType.FindByThumbprint, options.CertThumbprint ?? "", false)
             .OfType<X509Certificate2>().FirstOrDefault()
-            ?? throw new InvalidOperationException("Không tìm thấy chứng chỉ HTTPS (CertThumbprint) trong LocalMachine My.");
+            ?? throw new InvalidOperationException("Không tìm thấy chứng chỉ HTTPS (CertThumbprint) trong LocalMachine\\My.");
         l.UseHttps(cert);
     }));
 }
@@ -27,7 +33,9 @@ var app = builder.Build();
 app.Services.GetRequiredService<ServerDb>().EnsureSchema();
 
 app.MapGet("/api/ping", () => Results.Ok(new { ok = true }));
+app.MapAuth();
 
 app.Run();
+return 0;
 
 public partial class Program;

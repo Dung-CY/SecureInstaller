@@ -26,5 +26,6 @@ public class ServerDbTests : IDisposable
         using var f = TestServer.Create(_dir);
         var body = await f.CreateClient().GetStringAsync("/api/ping");
         Assert.Contains("\"ok\":true", body);
+        Assert.True(File.Exists(Path.Combine(_dir, "secureinstaller.db")));
     }
 }

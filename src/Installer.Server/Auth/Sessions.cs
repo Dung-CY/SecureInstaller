@@ -1,0 +1,120 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using Installer.Core;
+using Installer.Core.Server;
+using Installer.Server.Data;
+
+namespace Installer.Server.Auth;
+
+public sealed record SessionRow(string Token, string Username, AccountRole Role, string? Unit, string Machine, string MachineId);
+
+/// <summary>Bearer sessions (8 h idle) and the one-machine-per-account lock (heartbeat 60 s, stale after 3 min, same machine may retake).</summary>
+public sealed class Sessions(ServerDb db)
+{
+    public static readonly TimeSpan IdleExpiry = TimeSpan.FromHours(8);
+    public static readonly TimeSpan LockExpiry = TimeSpan.FromMinutes(3);
+
+    static string Ts(DateTimeOffset t) => t.ToString("O", CultureInfo.InvariantCulture);
+    static DateTimeOffset ParseTs(string s) => DateTimeOffset.Parse(s, CultureInfo.InvariantCulture);
+
+    /// <summary>Takes the account's lock (not for Guest) and opens a session. Throws "busy" when another machine holds a live lock.</summary>
+    public string Start(string username, AccountRole role, string? unit, string machine, string machineId, DateTimeOffset now)
+    {
+        using var c = db.Open();
+        using var tx = c.BeginTransaction();
+        if (role != AccountRole.Guest)
+        {
+            using var q = c.CreateCommand();
+            q.Transaction = tx;
+            q.CommandText = "SELECT machine, machine_id, since, beat FROM session_locks WHERE username=$u";
+            q.Parameters.AddWithValue("$u", username);
+            string since = Ts(now);
+            using (var r = q.ExecuteReader())
+                if (r.Read() && now - ParseTs(r.GetString(3)) < LockExpiry)
+                {
+                    if (!string.Equals(r.GetString(1), machineId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var s = ParseTs(r.GetString(2));
+                        throw new LoginException(new("busy", string.Format(Strings.SessionBusy, username, r.GetString(0), s.ToLocalTime()), s));
+                    }
+                    since = r.GetString(2);   // re-login on the same machine keeps "since"
+                }
+            using var w = c.CreateCommand();
+            w.Transaction = tx;
+            w.CommandText = "INSERT OR REPLACE INTO session_locks(username, machine, machine_id, since, beat) VALUES($u,$m,$i,$s,$b)";
+            w.Parameters.AddWithValue("$u", username);
+            w.Parameters.AddWithValue("$m", machine);
+            w.Parameters.AddWithValue("$i", machineId);
+            w.Parameters.AddWithValue("$s", since);
+            w.Parameters.AddWithValue("$b", Ts(now));
+            w.ExecuteNonQuery();
+        }
+        var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        using var i = c.CreateCommand();
+        i.Transaction = tx;
+        i.CommandText = "INSERT INTO sessions(token, username, role, unit, machine, machine_id, last_seen) VALUES($t,$u,$r,$n,$m,$i,$l)";
+        i.Parameters.AddWithValue("$t", token);
+        i.Parameters.AddWithValue("$u", username);
+        i.Parameters.AddWithValue("$r", (int)role);
+        i.Parameters.AddWithValue("$n", (object?)unit ?? DBNull.Value);
+        i.Parameters.AddWithValue("$m", machine);
+        i.Parameters.AddWithValue("$i", machineId);
+        i.Parameters.AddWithValue("$l", Ts(now));
+        i.ExecuteNonQuery();
+        tx.Commit();
+        return token;
+    }
+
+    /// <summary>The live session for a token (refreshing last_seen), or null when unknown or idle for 8 h.</summary>
+    public SessionRow? Resolve(string token, DateTimeOffset now)
+    {
+        using var c = db.Open();
+        SessionRow row; DateTimeOffset seen;
+        using (var q = c.CreateCommand())
+        {
+            q.CommandText = "SELECT username, role, unit, machine, machine_id, last_seen FROM sessions WHERE token=$t";
+            q.Parameters.AddWithValue("$t", token);
+            using var r = q.ExecuteReader();
+            if (!r.Read()) return null;
+            row = new(token, r.GetString(0), (AccountRole)r.GetInt32(1), r.IsDBNull(2) ? null : r.GetString(2), r.GetString(3), r.GetString(4));
+            seen = ParseTs(r.GetString(5));
+        }
+        using var w = c.CreateCommand();
+        if (now - seen >= IdleExpiry)
+        {
+            w.CommandText = "DELETE FROM sessions WHERE token=$t";
+            w.Parameters.AddWithValue("$t", token);
+            w.ExecuteNonQuery();
+            return null;
+        }
+        w.CommandText = "UPDATE sessions SET last_seen=$l WHERE token=$t";
+        w.Parameters.AddWithValue("$l", Ts(now));
+        w.Parameters.AddWithValue("$t", token);
+        w.ExecuteNonQuery();
+        return row;
+    }
+
+    /// <summary>Refreshes the account's lock, only while this machine still holds it.</summary>
+    public void Beat(SessionRow s, DateTimeOffset now)
+    {
+        using var c = db.Open();
+        using var w = c.CreateCommand();
+        w.CommandText = "UPDATE session_locks SET beat=$b WHERE username=$u AND machine_id=$m";
+        w.Parameters.AddWithValue("$b", Ts(now));
+        w.Parameters.AddWithValue("$u", s.Username);
+        w.Parameters.AddWithValue("$m", s.MachineId);
+        w.ExecuteNonQuery();
+    }
+
+    /// <summary>Ends the session and frees the lock of its machine (another machine's lock stays).</summary>
+    public void End(SessionRow s)
+    {
+        using var c = db.Open();
+        using var w = c.CreateCommand();
+        w.CommandText = "DELETE FROM sessions WHERE token=$t; DELETE FROM session_locks WHERE username=$u AND machine_id=$m;";
+        w.Parameters.AddWithValue("$t", s.Token);
+        w.Parameters.AddWithValue("$u", s.Username);
+        w.Parameters.AddWithValue("$m", s.MachineId);
+        w.ExecuteNonQuery();
+    }
+}
