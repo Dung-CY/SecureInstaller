@@ -4,7 +4,7 @@
         xmlns:vm="clr-namespace:Installer.App.ViewModels"
         xmlns:v="clr-namespace:Installer.App.Views"
         Title="SecureInstaller" Width="1280" Height="800" MinWidth="960" MinHeight="600" Icon="pack://application:,,,/SecureInstaller;component/AppIcon.ico"
-        WindowStartupLocation="CenterScreen" Background="{StaticResource WindowBrush}"
+        WindowStartupLocation="CenterScreen" WindowState="Maximized" Background="{StaticResource WindowBrush}"
         FontFamily="{StaticResource UiFont}">
     <Window.Resources>
         <DataTemplate DataType="{x:Type vm:LoginViewModel}">

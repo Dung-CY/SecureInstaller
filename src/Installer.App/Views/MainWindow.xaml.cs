@@ -29,7 +29,8 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Esc closes the dialog box open on the page (the repair Hoàn thành box, then the repair history); it never changes screen.
+    /// Esc closes the dialog box open on the page (the repair Hoàn thành box, then the repair history); otherwise it changes
+    /// screen only from a finished install/uninstall queue, as its "Quay lại" (a running queue ignores it).
     /// Dialog windows close themselves on Esc (DialogWindow). Bubbling, so a control that handled Esc itself (an open drop-down) keeps it.
     /// </summary>
     private void OnEscape(object sender, KeyEventArgs e)
@@ -39,6 +40,7 @@ public partial class MainWindow : Window
         {
             RepairViewModel { IsCompleteOpen: true } r => r.CancelCompleteCommand,
             RepairViewModel { IsHistoryOpen: true } r => r.CloseHistoryCommand,
+            QueueInstallViewModel q => q.BackCommand,   // enabled only once the queue is done
             _ => null,
         };
         if (cmd?.CanExecute(null) != true) return;
