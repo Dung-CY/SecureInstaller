@@ -1,0 +1,41 @@
+using Microsoft.Data.Sqlite;
+
+namespace Installer.Server.Data;
+
+public sealed class ServerDb
+{
+    private readonly string _connectionString;
+
+    public ServerDb(string dataDir)
+    {
+        Directory.CreateDirectory(dataDir);
+        _connectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(dataDir, "secureinstaller.db"),
+            Pooling = false
+        }.ToString();
+    }
+
+    public SqliteConnection Open()
+    {
+        var c = new SqliteConnection(_connectionString);
+        c.Open();
+        return c;
+    }
+
+    public void EnsureSchema()
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = """
+            PRAGMA journal_mode=WAL;
+            CREATE TABLE IF NOT EXISTS accounts(username TEXT PRIMARY KEY COLLATE NOCASE, role INT, unit TEXT, pw_salt BLOB, pw_hash BLOB, must_change INT, wrapped_signing_key TEXT, signing_salt TEXT);
+            CREATE TABLE IF NOT EXISTS lockouts(username TEXT COLLATE NOCASE, machine_id TEXT, failed INT, locked_until TEXT, PRIMARY KEY(username, machine_id));
+            CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, username TEXT, role INT, unit TEXT, machine TEXT, machine_id TEXT, last_seen TEXT);
+            CREATE TABLE IF NOT EXISTS session_locks(username TEXT PRIMARY KEY COLLATE NOCASE, machine TEXT, machine_id TEXT, since TEXT, beat TEXT);
+            CREATE TABLE IF NOT EXISTS logs(id TEXT PRIMARY KEY, ts TEXT, username TEXT, json TEXT);
+            CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
+            """;
+        cmd.ExecuteNonQuery();
+    }
+}
