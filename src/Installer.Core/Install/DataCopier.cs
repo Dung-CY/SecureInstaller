@@ -52,16 +52,9 @@ public static class DataCopier
     /// <summary>Copies each listed file into the expanded target; throws on an invalid line, an unsafe target or an I/O failure.</summary>
     public static DataCopyResult Copy(string sourceDir, Model.DataCopy d, string? unit)
     {
-        if (Validate(d) is { } err) throw new InvalidDataException(err);
-        var target = Path.GetFullPath(Environment.ExpandEnvironmentVariables(d.TargetDir));
-        var root = Path.TrimEndingDirectorySeparator(target) + Path.DirectorySeparatorChar;
-        var src = Path.TrimEndingDirectorySeparator(Path.GetFullPath(sourceDir)) + Path.DirectorySeparatorChar;
-        if (!Directory.Exists(src))
-            throw new InvalidDataException($"Không thấy thư mục dữ liệu {Path.TrimEndingDirectorySeparator(src)} (tên thư mục phải là mã phần mềm)");
-        string Fill(string s) => s.Replace("{DonVi}", unit ?? "", StringComparison.OrdinalIgnoreCase);
+        var (_, items, missing) = Plan(sourceDir, d, unit);
         var copied = 0;
-        var missing = new List<string>();
-        void Put(string file, string dest)
+        foreach (var (file, dest) in items)
         {
             SafePath.EnsureNoReparseAncestors(dest);
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
@@ -77,6 +70,29 @@ public static class DataCopier
             }
             copied++;
         }
+        return new DataCopyResult(copied, missing);
+    }
+
+    /// <summary>The source files <see cref="Copy"/> would read, as paths relative to <paramref name="sourceDir"/> with
+    /// <c>\</c> separators; throws exactly where Copy would. Listed files that do not exist are left out.</summary>
+    public static IReadOnlyList<string> RequiredFiles(string sourceDir, Model.DataCopy d, string? unit)
+    {
+        var (src, items, _) = Plan(sourceDir, d, unit);
+        return items.Select(i => Path.GetRelativePath(src, i.File)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>The one place that turns the listed lines into (source file, destination) pairs.</summary>
+    static (string Src, List<(string File, string Dest)> Items, List<string> Missing) Plan(string sourceDir, Model.DataCopy d, string? unit)
+    {
+        if (Validate(d) is { } err) throw new InvalidDataException(err);
+        var target = Path.GetFullPath(Environment.ExpandEnvironmentVariables(d.TargetDir));
+        var root = Path.TrimEndingDirectorySeparator(target) + Path.DirectorySeparatorChar;
+        var src = Path.TrimEndingDirectorySeparator(Path.GetFullPath(sourceDir)) + Path.DirectorySeparatorChar;
+        if (!Directory.Exists(src))
+            throw new InvalidDataException($"Không thấy thư mục dữ liệu {Path.TrimEndingDirectorySeparator(src)} (tên thư mục phải là mã phần mềm)");
+        string Fill(string s) => s.Replace("{DonVi}", unit ?? "", StringComparison.OrdinalIgnoreCase);
+        var items = new List<(string File, string Dest)>();
+        var missing = new List<string>();
         foreach (var line in d.Files!.Where(l => !string.IsNullOrWhiteSpace(l)))
         {
             if (line.Trim() == All)
@@ -86,7 +102,7 @@ public static class DataCopier
                     if ((File.GetAttributes(each) & FileAttributes.ReparsePoint) != 0) continue;
                     var into = Path.GetFullPath(Path.Combine(target, Path.GetRelativePath(src, each)));
                     if (!into.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Tên file không hợp lệ: " + each);
-                    Put(each, into);
+                    items.Add((each, into));
                 }
                 continue;
             }
@@ -108,9 +124,9 @@ public static class DataCopier
                 file = AnyExtension(file, Path.GetExtension(to)) ?? file;
             }
             if (!File.Exists(file) || (File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) { missing.Add(from); continue; }
-            Put(file, dest);
+            items.Add((file, dest));
         }
-        return new DataCopyResult(copied, missing);
+        return (src, items, missing);
     }
 
     /// <summary>The single file "name.anything" next to <paramref name="path"/>; of several, the one ending in

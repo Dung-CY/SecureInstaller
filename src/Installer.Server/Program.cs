@@ -39,6 +39,7 @@ app.Services.GetRequiredService<ServerDb>().EnsureSchema();
 app.MapGet("/api/ping", () => Results.Ok(new { ok = true }));
 app.MapAuth();
 app.MapAdminUploads();
+app.MapClientEndpoints();
 
 app.Run();
 return 0;
