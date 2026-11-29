@@ -800,6 +800,20 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         Assert.False(Assert.Single(s.Catalog.Packages).Hidden);
     }
 
+    [Theory]
+    [InlineData("install", "chrome", "157.0", "Success", null, "Cài", "chrome 157.0", "✓ Thành công", "ok")]
+    [InlineData("install", "libre", "26.8", "Failed", 1603, "Cài", "libre 26.8", "✕ Lỗi 1603", "bad")]
+    [InlineData("uninstall", "tv", "15.8", "RebootRequired", 3010, "Gỡ", "tv 15.8", "Cần khởi động lại", "warn")]
+    [InlineData("scan", null, null, "ok", null, "Quét", "—", "✓ Thành công", "ok")]
+    [InlineData("rename", null, null, "ok", null, "Đổi tên máy", "—", "✓ Thành công", "ok")]
+    [InlineData("install", "x", "1", "Timeout", null, "Cài", "x 1", "✕ Quá thời gian", "bad")]
+    public void A_log_line_reads_in_Vietnamese_with_its_result_kind(string action, string? id, string? ver, string status, int? code,
+        string actionText, string package, string statusText, string kind)
+    {
+        var row = new LogRow(new Installer.Core.Logging.LogEntry(DateTimeOffset.Now, "nv01", "PC", null, action, id, ver, status, code, null));
+        Assert.Equal((actionText, package, statusText, kind), (row.ActionText, row.PackageText, row.StatusText, row.StatusKind));
+    }
+
     [Fact]
     public void Side_menu_install_from_admin_goes_back_through_admin_so_the_list_is_rebuilt()
     {

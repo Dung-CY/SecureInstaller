@@ -68,12 +68,30 @@ public sealed record RoleOption(UserRole Role, string Label);
 public sealed record AdminUserRow(string Username, string RoleText, string Machine = "—", string Since = "—", bool CanUnlock = false)
 {
     public int Stt { get; init; }
+    public string Initial => Username.Length > 0 ? char.ToUpperInvariant(Username[0]).ToString() : "?";
+    public bool IsAdmin => RoleText == "Quản trị";
+    public bool IsOpen => Machine != "—";
+    public string SessionText => IsOpen ? $"{Machine} · từ {Since}" : "Không mở";
 }
 
 /// <summary>One line of Nhật ký with its number and tick.</summary>
 public sealed partial class LogRow(LogEntry entry) : ObservableObject, ITickRow
 {
     public LogEntry Entry => entry;
+    public string TimeText => entry.Ts.ToLocalTime().ToString("dd/MM HH:mm");
+    public string ActionText => entry.Action switch { "install" => "Cài", "uninstall" => "Gỡ", "scan" => "Quét", "rename" => "Đổi tên máy", var a => a };
+    public string PackageText => entry.PackageId is { Length: > 0 } id ? $"{id} {entry.PackageVersion}".Trim() : "—";
+    /// <summary>The result pill: ok (green), warn (amber), bad (red).</summary>
+    public string StatusKind => entry.Status switch { "ok" or "Success" => "ok", "RebootRequired" or "Blocked" => "warn", _ => "bad" };
+    public string StatusText => entry.Status switch
+    {
+        "ok" or "Success" => "✓ Thành công",
+        "RebootRequired" => "Cần khởi động lại",
+        "Blocked" => "Bị chặn",
+        "Timeout" => "✕ Quá thời gian",
+        "Failed" => entry.ExitCode is { } c ? $"✕ Lỗi {c}" : "✕ Lỗi",
+        var s => s,
+    };
     [ObservableProperty] private int _stt;
     [ObservableProperty] private bool _isChecked;
 }
@@ -997,16 +1015,20 @@ public partial class AdminViewModel : ObservableObject
     {
         var counts = _master.Where(m => !string.IsNullOrWhiteSpace(m.Unit)).GroupBy(m => m.Unit!.Trim(), StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+        var most = Math.Max(1, AllUnits.Select(u => counts.GetValueOrDefault(u.Trim())).DefaultIfEmpty(0).Max());
         UnitTicks.Show(AllUnits
             .Where(u => UnitSearch.Trim().Length == 0 || u.Contains(UnitSearch.Trim(), StringComparison.OrdinalIgnoreCase))
-            .Select((u, i) => new UnitRow(i + 1, u, counts.GetValueOrDefault(u.Trim()))));
+            .Select((u, i) => new UnitRow(i + 1, u, counts.GetValueOrDefault(u.Trim()), (double)counts.GetValueOrDefault(u.Trim()) / most)));
         OnPropertyChanged(nameof(UnitRows));   // the grid binds UnitRows, not UnitTicks.Rows
     }
     private void UnitsTicked()
     {
         OnPropertyChanged(nameof(ExportUnitsLabel)); OnPropertyChanged(nameof(DeleteUnitsLabel));
+        OnPropertyChanged(nameof(HasTickedUnits)); OnPropertyChanged(nameof(TickedUnitsText));
         DeleteTickedUnitsCommand.NotifyCanExecuteChanged();
     }
+    public bool HasTickedUnits => UnitTicks.TickedCount > 0;
+    public string TickedUnitsText => $"Đã chọn {UnitTicks.TickedCount} đơn vị: {string.Join(", ", UnitTicks.Ticked.Select(r => r.Name))}";
     public string ExportUnitsLabel => UnitTicks.TickedCount > 0 ? $"Xuất {UnitTicks.TickedCount} đơn vị đã tích (CSV)…" : "Xuất danh sách (CSV)…";
     public string DeleteUnitsLabel => UnitTicks.TickedCount > 0 ? $"Xóa {UnitTicks.TickedCount} đơn vị đã tích" : "Xóa đơn vị đã tích";
     public string UnitCountText
@@ -1098,10 +1120,14 @@ public partial class AdminViewModel : ObservableObject
     }
 }
 
-public sealed partial class UnitRow(int stt, string name, int count) : ObservableObject, ITickRow
+public sealed partial class UnitRow(int stt, string name, int count, double ratio = 0) : ObservableObject, ITickRow
 {
     public string Name => name;
     public int Count => count;
+    public string CountText => $"{count} máy";
+    /// <summary>The small bar: this unit's machines against the unit with the most.</summary>
+    public System.Windows.GridLength Fill => new(Math.Max(ratio, 0.0001), System.Windows.GridUnitType.Star);
+    public System.Windows.GridLength Rest => new(Math.Max(1 - ratio, 0.0001), System.Windows.GridUnitType.Star);
     [ObservableProperty] private int _stt = stt;
     [ObservableProperty] private bool _isChecked;
 }
