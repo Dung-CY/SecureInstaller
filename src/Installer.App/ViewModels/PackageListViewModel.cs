@@ -392,8 +392,6 @@ public partial class PackageListViewModel : ObservableObject
 
     /// <summary>Set by the app: shows a minimised queue in the corner card.</summary>
     public Action<QueueInstallViewModel>? ShowInBackground { get; set; }
-    /// <summary>Brings a minimised queue back on screen (its fix-help box is about to open).</summary>
-    public Action<QueueInstallViewModel>? ShowInForeground { get; set; }
     /// <summary>Set by the app: opens a dialog (DialogWindow.Show), true = confirmed.</summary>
     public Func<object, bool>? ShowDialog { get; set; }
 
@@ -429,7 +427,6 @@ public partial class PackageListViewModel : ObservableObject
         if (ShowInBackground != null) vm.OnMinimize = () => { ShowInBackground(vm); _navigate(this); };
         if (runningText == "Đang cài" && ShowDialog != null) vm.PickMore = () => PickMore(vm);
         vm.ShowDialog = ShowDialog;
-        if (ShowInForeground != null) vm.BringToFront = () => ShowInForeground(vm);
         Current = vm;
         _navigate(vm);
     }

@@ -265,7 +265,7 @@ public class QueueInstallViewModelTests
     }
 
     [Fact]
-    public async Task A_failed_item_shows_how_to_fix_it_brings_a_minimised_queue_back_then_carries_on()
+    public async Task A_failed_item_on_screen_shows_how_to_fix_it_and_the_queue_waits_for_the_box()
     {
         var gate = new TaskCompletionSource<InstallOutcome>();
         var ran = new List<string>();
@@ -275,9 +275,6 @@ public class QueueInstallViewModelTests
             return p.Name == "A" ? gate.Task : Task.FromResult(Out(p.Name == "B" ? InstallStatus.Failed : InstallStatus.Success, "Lỗi cài đặt (mã 5)"));
         });
         var events = new List<string>();
-        vm.OnMinimize = () => { };
-        vm.MinimizeCommand.Execute(null);
-        vm.BringToFront = () => { events.Add("front"); vm.IsMinimized = false; };
         vm.ShowDialog = d =>
         {
             var h = Assert.IsType<FixHelpViewModel>(d);
@@ -287,7 +284,7 @@ public class QueueInstallViewModelTests
         gate.SetResult(Out(InstallStatus.Success));
         await vm.Completion;
 
-        Assert.Equal(new[] { "front", "help Cài B 1.0 không thành công | Còn 1 phần mềm trong hàng đợi — đóng hộp này để cài tiếp. | ran 2" }, events);
+        Assert.Equal(new[] { "help Cài B 1.0 không thành công | Còn 1 phần mềm trong hàng đợi — đóng hộp này để cài tiếp. | ran 2" }, events);
         Assert.Equal(new[] { "A", "B", "C" }, ran);
         Assert.Equal("✕ Lỗi", vm.Items[1].PillText);
         Assert.Equal("Thành công", vm.Items[0].PillText);
@@ -298,6 +295,33 @@ public class QueueInstallViewModelTests
         events.Clear();
         vm.ShowHelpCommand.Execute(vm.Items[1]);
         Assert.Equal(new[] { "help Cài B 1.0 không thành công |  | ran 3" }, events);
+    }
+
+    [Fact]
+    public async Task A_failed_item_while_minimised_shows_the_box_over_the_current_screen_and_the_queue_keeps_going()
+    {
+        var gate = new TaskCompletionSource<InstallOutcome>();
+        var ran = new List<string>();
+        var vm = Make(new[] { Pkg("A"), Pkg("B"), Pkg("C") }, (p, pr, ct) =>
+        {
+            ran.Add(p.Name);
+            return p.Name == "A" ? gate.Task : Task.FromResult(Out(p.Name == "B" ? InstallStatus.Failed : InstallStatus.Success, "Lỗi cài đặt (mã 5)"));
+        });
+        var later = new List<Action>();
+        vm.Later = later.Add;
+        var shown = new List<FixHelpViewModel>();
+        vm.ShowDialog = d => { shown.Add(Assert.IsType<FixHelpViewModel>(d)); return true; };
+        vm.OnMinimize = () => { };
+        vm.MinimizeCommand.Execute(null);
+        gate.SetResult(Out(InstallStatus.Success));
+        await vm.Completion;
+
+        Assert.Equal(new[] { "A", "B", "C" }, ran);   // C ran without waiting for the box
+        Assert.Empty(shown);
+        Assert.True(vm.IsMinimized);                   // the user's screen is left alone
+        later.Single()();
+        Assert.Equal("Hàng đợi vẫn cài tiếp phía sau; xem lại ở thẻ hàng đợi góc màn hình.", shown.Single().Remaining);
+        Assert.Equal("Đã hiểu", shown.Single().OkText);
     }
 
     [Fact]

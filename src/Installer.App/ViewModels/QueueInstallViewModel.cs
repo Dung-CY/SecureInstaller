@@ -106,8 +106,12 @@ public partial class QueueInstallViewModel : ObservableObject
     public bool CanMinimizeQueue => OnMinimize != null;
     /// <summary>Set by the main list: shows a modal dialog (the fix-help box pauses the queue until closed).</summary>
     public Func<object, bool>? ShowDialog { get; set; }
-    /// <summary>Set by the main list: brings a minimised queue back on screen before its fix-help box opens.</summary>
-    public Action? BringToFront { get; set; }
+
+    /// <summary>Runs an action after the current step (tests capture it): a box opened this way does not hold up the queue.</summary>
+    internal Action<Action> Later { get; set; } = a =>
+    {
+        if (SynchronizationContext.Current is { } sc) sc.Post(_ => a(), null); else a();
+    };
 
     /// <summary>"Xem cách khắc phục" on a failed row.</summary>
     [RelayCommand]
@@ -221,9 +225,18 @@ public partial class QueueInstallViewModel : ObservableObject
                         item.Message = item.Help?.Explain ?? outcome.Message; // the plain words, not "cannot read/write"
                         if (item.Help != null && ShowDialog != null)
                         {
-                            if (IsMinimized) BringToFront?.Invoke();
-                            var left = Items.Skip(i + 1).Count(x => x.Status == QueueItem.Waiting);
-                            ShowDialog(new FixHelpViewModel(this, item, left)); // modal: the queue waits here
+                            if (IsMinimized)
+                            {
+                                // the user works on another screen (maybe typing): the box opens over it and the queue does not wait
+                                var box = new FixHelpViewModel(this, item, null, background: true);
+                                var show = ShowDialog;
+                                Later(() => show(box));
+                            }
+                            else
+                            {
+                                var left = Items.Skip(i + 1).Count(x => x.Status == QueueItem.Waiting);
+                                ShowDialog(new FixHelpViewModel(this, item, left)); // modal: the queue waits here
+                            }
                         }
                     }
                     break;

@@ -6,7 +6,8 @@ namespace Installer.App.ViewModels;
 public partial class FixHelpViewModel : DialogViewModel
 {
     /// <param name="left">Items still waiting in the queue; null when reopened from the row (no queue line).</param>
-    public FixHelpViewModel(QueueInstallViewModel queue, QueueItem item, int? left)
+    /// <param name="background">The queue is minimised and keeps running while the box is open.</param>
+    public FixHelpViewModel(QueueInstallViewModel queue, QueueItem item, int? left, bool background = false)
     {
         var help = item.Help!;
         Title = $"{(queue.IsUninstall ? "Gỡ" : "Cài")} {item.Name} {item.Version} không thành công";
@@ -14,6 +15,7 @@ public partial class FixHelpViewModel : DialogViewModel
         Steps = help.Steps.Select((s, i) => $"{i + 1}. {s}").ToList();
         Remaining = left switch
         {
+            null when background => $"Hàng đợi vẫn {(queue.IsUninstall ? "gỡ" : "cài")} tiếp phía sau; xem lại ở thẻ hàng đợi góc màn hình.",
             null => "",
             0 => "Đây là phần mềm cuối trong hàng đợi.",
             _ => $"Còn {left} phần mềm trong hàng đợi — đóng hộp này để {(queue.IsUninstall ? "gỡ" : "cài")} tiếp.",
