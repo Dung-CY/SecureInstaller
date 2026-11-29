@@ -15,6 +15,12 @@
                 </Border>
                 <TextBlock Text="SecureInstaller" FontSize="38" FontWeight="ExtraBold" Foreground="White" Margin="0,24,0,0"
                            HorizontalAlignment="Center" TextWrapping="NoWrap"/>
+                <!-- who made it: white and sky blue in a soft pill -->
+                <Border HorizontalAlignment="Center" Margin="0,14,0,0" CornerRadius="16" Padding="16,6" Background="#26FFFFFF" BorderBrush="#59FFFFFF" BorderThickness="1">
+                    <TextBlock FontSize="15" FontWeight="SemiBold" TextWrapping="NoWrap">
+                        <Run Text="By " Foreground="White" FontWeight="Normal"/><Run Text="DungCY" Foreground="White"/><Run Text="@phutho.bca" Foreground="#B8E1FF"/>
+                    </TextBlock>
+                </Border>
             </StackPanel>
         </Border>
 
