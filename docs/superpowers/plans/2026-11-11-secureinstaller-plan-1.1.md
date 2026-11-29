@@ -1345,3 +1345,48 @@ Admin › Người dùng switch "Cho phép chế độ khách (không cần đă
   still on, or when the stored unit left the list. No "Đổi đơn vị" button.
 - 9e Machine moved to another unit: the newest scan's unit replaces the master's (old row to `danh-sach-bi-xoa.csv`,
   note "Chuyển đơn vị: A → B").
+
+## Addendum 10 (2026-11-29, approved): Release 3.2 — Soft UI
+
+Every screen was rebuilt in "Soft UI" (style 37 of the design study) round by round, each approved from mockups and then from
+real screenshots; the user approved the whole release on 2026-11-29. Behaviour is unchanged unless stated.
+
+- 10a Look: palette in `Themes/Theme.xaml` (window `#E8EDF4`, cards `#F5F8FC`, raised white, accent `#3461C9`, soft accent
+  `#DCE6FA`; success/warn/danger pairs), Be Vietnam Pro everywhere, app icon C2. Cards (`Raised`) carry their shadow on a
+  separate layer so text stays sharp. Lists are "soft rows" (`SoftList` + `TickRow`): column headers in muted 12.5 over
+  rows of the same widths, ticked rows lifted onto white, STT and select-all kept. State, source, type and result are
+  pills (green ok, amber warning, red error, blue neutral). `ScreenHeading` = plain 24 bold title + subtitle; `SectionBand`
+  = 36 px glyph tile + 18 bold title.
+- 10b Shell: the side panel replaces the main-screen tiles — machine card, menu (Tổng quan for admins, Cài phần mềm, Báo
+  cáo quét, Danh sách máy, Duyệt máy with its badge, Sửa chữa cài đặt, Đổi mật khẩu, Quản trị), account. It rests as a
+  76 px icon rail and opens to 252 px over the page on hover (0.12 s) or keyboard focus reached by Tab; it folds 0.25 s
+  after the pointer leaves (a clicked item keeps focus but no longer holds it open). Motion 0.22 s, cubic ease-out, off
+  when Windows animations are off (`Controls/Motion`). "Cài phần mềm" from Quản trị goes through admin's Back so the list
+  is rebuilt from the edited catalog.
+- 10c Tổng quan (admins only, their landing page once per login): figures (Dữ liệu tổng, chờ duyệt, đang sửa, phần mềm
+  trong kho), machines per unit as columns (8, the rest folded into "Khác"), scanned machines as a ring with % and the
+  pending sources in one line, received and returned repairs per week as paired columns (8 weeks from Monday), the
+  longest open repairs.
+- 10d Folding (`Controls/Reveal`, slide + fade): the repair intake folds to a bar while empty, the install bar appears
+  once something is ticked, empty parts show one line ("Không có máy chờ duyệt"…), report tabs that found nothing are
+  dimmed, the Tài liệu column only takes room when a package has a guide.
+- 10e Screens: Cài phần mềm (greeting, count cards as filters, "Cập nhật tất cả (N)", rows with icon/size/docs); Báo cáo
+  quét (Tổng quan tab of six cards, Lịch sử USB its own tab); Danh sách máy and Duyệt máy as mockups 47/48 (Duyệt máy:
+  unit editable inline for admins only, a notice for ordinary accounts); Sửa chữa cài đặt stacked — intake on top (phiếu
+  as two rows of three fields, machines beside them), overview below with "Nhận từ … đến …" (received date) and one
+  action line, "Hoàn thành N máy" asks Người nhận máy + Ngày trả in a small box; the history box condensed to Máy · Lý do
+  · Nhận → Trả · Thời gian · Chú thích (CSV unchanged); login panel carries "Copyright © 2026 DungCY@phutho.bca. All
+  rights reserved." (one colour, fixed year).
+- 10f Quản trị: header holds the open tab's main action; tabs Phần mềm, Bộ cài đặt, Người dùng, Đơn vị, Cấu hình quét,
+  Nhật ký, Lịch sử quét. Phần mềm: rows with icon/type/Hiện/Sửa, "Thêm từ thư mục" beside "Thêm phần mềm", "Lấy biểu tượng
+  cho N phần mềm" only while some package has none, a ticked bar (Ẩn / Hiện / Xóa N gói; with exactly one ticked,
+  "Cập nhật từ thư mục…" + "Giữ bản cũ"). Bộ cài đặt: bundle cards, the form scrolls, software numbered in install order
+  with ▲ ▼ ✕ and "+ Thêm phần mềm vào bộ" opening a dialog (icon, id, newest version, kind, size, search, multi-select).
+  Người dùng: initials, role pill, live session with Gỡ khóa, two-way role switch. Đơn vị: add/import card, rows with a
+  machine-count bar. Nhật ký: Vietnamese action/result pills. Sửa gói: Hủy / Lưu vào kho in the header, cards for
+  information, icon and scripts (an empty script is one line "Viết… / Chọn file…"), files, rules.
+- 10g Controls: compact calendar for every date field (one month, Monday first, round days, today ringed); pop-up menus
+  as white rounded cards; focus rings only for keyboard navigation; dialogs (Dữ liệu tổng, Máy đã xóa, Máy trùng, Chuyển
+  sang sửa chữa, Thêm vào hàng đợi, Thêm phần mềm vào bộ) as soft lists.
+- 10h Rules: any dialog, Yes/No question, file picker or error box dims the window behind it (`Views/Dim.While`); Esc
+  closes the open dialog (or the repair Hoàn thành / history box) and never changes screen.
