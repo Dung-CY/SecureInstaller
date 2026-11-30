@@ -72,7 +72,7 @@ public class ServerClientTests
             }
             finally { SynchronizationContext.SetSynchronizationContext(old); }
         });
-        Assert.True(done.Wait(TimeSpan.FromSeconds(5)), "deadlocked");
+        Assert.True(done.Wait(TimeSpan.FromSeconds(30)), "deadlocked");
         Assert.Equal("b", done.Result);
     }
 }

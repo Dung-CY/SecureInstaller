@@ -379,6 +379,19 @@ public class ServerModeTests : IDisposable
     }
 
     [Fact]
+    public void Setup_rename_check_reads_the_master_only_for_the_centre_in_server_mode()
+    {
+        foreach (var (role, reads) in new[] { (AccountRole.Unit, false), (AccountRole.Guest, false), (AccountRole.Centre, true) })
+        {
+            var data = new MemData();
+            var check = AppServices.NameCheckFor(Session(role, unit: role == AccountRole.Unit ? "LamThao" : null) with { Data = data }, null);
+            Assert.Equal(reads, check != null);
+            check?.Invoke("ZZ-OTHER-PC");
+            Assert.Equal(reads ? 1 : 0, data.Calls);
+        }
+    }
+
+    [Fact]
     public async Task Machine_screen_keeps_its_rows_and_shows_the_message_when_the_server_is_unreachable()
     {
         var known = new SystemMachine("LamThao", "PC1", "SN1 |  | ");

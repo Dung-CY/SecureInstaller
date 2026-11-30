@@ -318,8 +318,12 @@ public sealed class AppServices
             },
             bitLocker is { } b ? () => b : null,
             ipv6 is { } i ? () => i : null,
-            session.Catalog.Units, session.IsAdmin, session.Data is { } d ? NameCheck(d, cached) : null, session.LockedUnit));
+            session.Catalog.Units, session.IsAdmin, NameCheckFor(session, cached), session.LockedUnit));
     }
+
+    /// <summary>On a server only Cán bộ trung tâm reads Dữ liệu tổng; Unit and Guest sessions get no check (no server call).</summary>
+    internal static Func<string, IReadOnlyList<SystemMachine>>? NameCheckFor(ClientSession session, ScanReport? cached) =>
+        session.Data is { } d && (session.Vault != null || session.Role == AccountRole.Centre) ? NameCheck(d, cached) : null;
 
     /// <summary>For the rename box: machines of Dữ liệu tổng already named so (this machine excluded); read once.</summary>
     private static Func<string, IReadOnlyList<SystemMachine>> NameCheck(IMachineData data, ScanReport? cached)
