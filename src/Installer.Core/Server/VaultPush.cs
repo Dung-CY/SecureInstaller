@@ -20,8 +20,10 @@ public static class VaultPush
 
     /// <param name="saveAccounts">Called with every account and its temporary password before anything is uploaded, so a
     /// failed save stops the push and no account can exist whose password nobody knows.</param>
+    /// <param name="serverAdminPassword">The server Admin's password: the vault signing key is uploaded wrapped with it, so that
+    /// Admin can sign Dữ liệu tổng after logging in. The server has exactly one Admin, so every other old admin arrives as Centre.</param>
     public static async Task<PushReport> RunAsync(VaultSession old, ServerClient admin, IProgress<string>? progress, CancellationToken ct,
-        Action<IReadOnlyList<MigratedAccount>>? saveAccounts = null)
+        Action<IReadOnlyList<MigratedAccount>>? saveAccounts = null, string? serverAdminPassword = null)
     {
         if (old.SigningPrivateKey is null) throw new NotAdminException("Chỉ quản trị viên mới được thực hiện thao tác này");
         if ((await admin.GetAdminStateAsync(ct).ConfigureAwait(false)).HasCatalog) throw new InvalidOperationException(ServerNotEmpty);
@@ -30,7 +32,10 @@ public static class VaultPush
         var cat = old.Catalog;
         int blobs = 0, docs = 0, data = 0;
         var accounts = old.Store.Meta.Users.Where(u => !string.Equals(u.Username, old.Username, StringComparison.OrdinalIgnoreCase))
-            .Select(u => new MigratedAccount(u.Username, u.Role == UserRole.Admin ? AccountRole.Admin : AccountRole.Centre, NewTempPassword())).ToList();
+            .Select(u => new MigratedAccount(u.Username, AccountRole.Centre, NewTempPassword())).ToList();
+        // Checked before anything leaves this machine: the server would refuse to turn its own Admin into Centre mid-push.
+        if (accounts.Any(a => string.Equals(a.User, admin.User, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException($"Tên {admin.User} trùng tài khoản quản trị của máy chủ — đổi tên tài khoản trong kho cũ rồi nhập lại.");
         saveAccounts?.Invoke(accounts);
 
         foreach (var e in cat.Packages)
@@ -64,6 +69,12 @@ public static class VaultPush
         var header = CatalogHeader.Build(cat, old.Store.Meta.VaultId);
         var (json, sig) = CatalogHeader.Sign(header, old.SigningPrivateKey);
         await admin.PushCatalogAsync(new CatalogPush(json, sig, old.Store.Meta.SigningPublicKeyB64, cat), ct).ConfigureAwait(false);
+
+        if (serverAdminPassword is not null && admin.User is not null)
+        {
+            var (w, salt) = AdminKey.Wrap(old.SigningPrivateKey, serverAdminPassword);
+            await admin.PutSigningKeyAsync(admin.User, w, salt).ConfigureAwait(false);
+        }
 
         foreach (var a in accounts)
         {

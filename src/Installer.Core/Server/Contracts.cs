@@ -23,3 +23,4 @@ public sealed record SigningKeyPush(string WrappedB64, string SaltB64);
 public sealed record UnitAccountsRequest(string Password);
 public sealed record UnitAccountsResult(string[] Created);
 public sealed record GuestSetting(bool Enabled);
+public sealed record LogQuery(DateTimeOffset? From = null, DateTimeOffset? To = null, string? Action = null, string? User = null, string? Host = null, int Skip = 0, int Take = 200);

@@ -155,4 +155,37 @@ public class VaultPushTests : IDisposable
         Assert.Equal(System.Net.HttpStatusCode.OK, (await bob.Http.GetAsync("api/catalog")).StatusCode);
         Assert.Equal(System.Net.HttpStatusCode.OK, (await bob.Http.GetAsync("api/packages/demo/1.0/key")).StatusCode);
     }
+
+    [Fact]
+    public async Task Pushed_server_admin_can_unwrap_the_vault_signing_key_after_login()
+    {
+        using var admin = await AdminClient();
+        await VaultPush.RunAsync(_session, admin, null, default, null, "sad");
+        using var again = Client();
+        var r = await again.LoginAsync("sadmin", "sad", "PC", "M-a");
+        var pub = Convert.FromBase64String(_session.Store.Meta.SigningPublicKeyB64);
+        Assert.Equal(_session.SigningPrivateKey, AdminKey.Unwrap(r.WrappedSigningKeyB64, r.SigningSaltB64, "sad", pub));
+        Assert.Null(AdminKey.Unwrap(r.WrappedSigningKeyB64, r.SigningSaltB64, "sai", pub));
+    }
+
+    [Fact]
+    public async Task A_second_portable_admin_is_pushed_as_Centre()
+    {
+        new VaultAdmin(VaultStore.Open(_old).Unlock("boss", "pw-boss", DateTimeOffset.UtcNow)).AddUser("vice", "pw-vice", UserRole.Admin);
+        var session = VaultStore.Open(_old).Unlock("boss", "pw-boss", DateTimeOffset.UtcNow);
+        using var admin = await AdminClient();
+        var rep = await VaultPush.RunAsync(session, admin, null, default, null, "sad");
+        Assert.Equal(AccountRole.Centre, rep.Accounts.Single(a => a.User == "vice").Role);
+        Assert.Equal(AccountRole.Centre, (await admin.ListAccountsAsync()).Single(a => a.Username == "vice").Role);
+    }
+
+    [Fact]
+    public async Task An_old_account_named_like_the_server_admin_stops_the_push_before_anything_is_uploaded()
+    {
+        new VaultAdmin(VaultStore.Open(_old).Unlock("boss", "pw-boss", DateTimeOffset.UtcNow)).AddUser("SAdmin", "pw-x", UserRole.User);
+        var session = VaultStore.Open(_old).Unlock("boss", "pw-boss", DateTimeOffset.UtcNow);
+        using var admin = await AdminClient();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => VaultPush.RunAsync(session, admin, null, default, null, "sad"));
+        Assert.False((await admin.GetAdminStateAsync()).HasCatalog);
+    }
 }

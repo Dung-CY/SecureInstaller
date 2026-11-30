@@ -207,7 +207,7 @@ public static class Program
                 client.LoginAsync(serverUser, serverPw, Environment.MachineName, Environment.MachineName).GetAwaiter().GetResult();
                 // the passwords file is written before anything is uploaded: a failed write stops the push
                 var rep = Installer.Core.Server.VaultPush.RunAsync(old, client, new Progress<string>(Console.WriteLine), default,
-                    accounts => WritePasswords(outPw, accounts)).GetAwaiter().GetResult();
+                    accounts => WritePasswords(outPw, accounts), serverPw).GetAwaiter().GetResult();
                 Console.WriteLine($"Đã nhập {rep.Packages} phần mềm, {rep.Blobs} gói, {rep.Docs} tài liệu, {rep.DataFiles} tệp DuLieu, {rep.Accounts.Count} tài khoản.");
                 Console.WriteLine($"Đã ghi mật khẩu tạm của {rep.Accounts.Count} tài khoản vào {outPw} — mỗi người đổi mật khẩu ở lần đăng nhập đầu. Phát xong thì xóa tệp này.");
                 return 0;

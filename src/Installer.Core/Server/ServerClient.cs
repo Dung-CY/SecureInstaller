@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Installer.Core.Logging;
 using Installer.Core.Vault;
 
 namespace Installer.Core.Server;
@@ -10,6 +11,8 @@ public sealed class ServerClient : IDisposable
 {
     public HttpClient Http { get; }
     public string? Token { get; private set; }
+    /// <summary>The account of the last password login (null before one).</summary>
+    public string? User { get; private set; }
 
     internal ServerClient(HttpClient http) => Http = http;
 
@@ -48,8 +51,12 @@ public sealed class ServerClient : IDisposable
         return null;
     }
 
-    public Task<LoginResponse> LoginAsync(string username, string password, string machine, string machineId, CancellationToken ct = default) =>
-        Login("api/login", new LoginRequest(username, password, machine, machineId), ct);
+    public async Task<LoginResponse> LoginAsync(string username, string password, string machine, string machineId, CancellationToken ct = default)
+    {
+        var r = await Login("api/login", new LoginRequest(username, password, machine, machineId), ct).ConfigureAwait(false);
+        User = username;
+        return r;
+    }
 
     public Task<LoginResponse> GuestLoginAsync(string machine, string machineId, CancellationToken ct = default) =>
         Login("api/login/guest", new GuestLoginRequest(machine, machineId), ct);
@@ -188,6 +195,54 @@ public sealed class ServerClient : IDisposable
     public Task PutMasterAsync(MasterBlob b) => Bounded(ct => Ok(() => Http.PutAsJsonAsync("api/master", b, ct), ct));
     public Task<MasterBackupInfoReply?> GetMasterBackupInfoAsync() => GetOr404<MasterBackupInfoReply>("api/master/backup-info");
     public Task RestoreMasterAsync() => Bounded(ct => Ok(() => Http.PostAsync("api/master/restore", null, ct), ct));
+
+    // ---- Admin over the server (Plan 2c). A non-Admin session gets 403, which Check maps to UnauthorizedAccessException. ----
+
+    public Task<AccountInfo[]> ListAccountsAsync() => List<AccountInfo>("api/admin/accounts");
+
+    /// <summary>An unacceptable account (400: second Admin, self-demotion, unit not listed…) throws HttpRequestException.</summary>
+    public Task SaveAccountAsync(AccountPush a) => PostJson("api/admin/accounts", a);
+
+    public Task DeleteAccountAsync(string username) =>
+        Bounded(ct => Ok(() => Http.DeleteAsync($"api/admin/accounts/{Uri.EscapeDataString(username)}", ct), ct));
+
+    /// <summary>The names of the accounts created (units without one yet).</summary>
+    public Task<string[]> CreateUnitAccountsAsync(string password) => Bounded(async ct =>
+    {
+        using var r = await Send(() => Http.PostAsJsonAsync("api/admin/accounts/units", new UnitAccountsRequest(password), ct)).ConfigureAwait(false);
+        await Check(r, ct).ConfigureAwait(false);
+        return (await r.Content.ReadFromJsonAsync<UnitAccountsResult>(ct).ConfigureAwait(false))!.Created;
+    });
+
+    public Task PutSigningKeyAsync(string user, string wrappedB64, string saltB64) => Bounded(ct =>
+        Ok(() => Http.PutAsJsonAsync($"api/admin/accounts/{Uri.EscapeDataString(user)}/signing-key", new SigningKeyPush(wrappedB64, saltB64), ct), ct));
+
+    public Task ReleaseSessionAsync(string user) =>
+        Bounded(ct => Ok(() => Http.PostAsync($"api/admin/sessions/{Uri.EscapeDataString(user)}/release", null, ct), ct));
+
+    public Task<bool> GetGuestAsync() => Bounded(async ct => (await Get<GuestSetting>("api/admin/settings/guest", ct).ConfigureAwait(false))!.Enabled);
+
+    public Task SetGuestAsync(bool enabled) => Bounded(ct => Ok(() => Http.PutAsJsonAsync("api/admin/settings/guest", new GuestSetting(enabled), ct), ct));
+
+    public Task<LogEntry[]> ReadLogsAsync(LogQuery q)
+    {
+        var args = new List<string>();
+        void Add(string k, string? v) { if (!string.IsNullOrEmpty(v)) args.Add($"{k}={Uri.EscapeDataString(v)}"); }
+        Add("from", q.From?.ToString("o")); Add("to", q.To?.ToString("o"));
+        Add("action", q.Action); Add("user", q.User); Add("host", q.Host);
+        args.Add($"skip={q.Skip}"); args.Add($"take={q.Take}");
+        return List<LogEntry>("api/admin/logs?" + string.Join('&', args));
+    }
+
+    /// <summary>true = removed, false = already gone; 409 (the stored catalog still lists it) throws InvalidOperationException.</summary>
+    public Task<bool> DeleteBlobAsync(string blobFile) => Bounded(async ct =>
+    {
+        using var r = await Send(() => Http.DeleteAsync($"api/admin/blobs/{Uri.EscapeDataString(blobFile)}", ct)).ConfigureAwait(false);
+        if (r.StatusCode == HttpStatusCode.NotFound) return false;
+        if (r.StatusCode == HttpStatusCode.Conflict) throw new InvalidOperationException($"Tệp {blobFile} còn được danh mục dùng.");
+        await Check(r, ct).ConfigureAwait(false);
+        return true;
+    });
 
     Task<T?> GetOr404<T>(string path) where T : class => Bounded(async ct =>
     {
