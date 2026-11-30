@@ -11,7 +11,7 @@ public sealed record PushReport(int Packages, int Blobs, int Docs, int DataFiles
 /// <summary>Copies a portable vault into an empty server. Reads the old vault only, never writes to it.</summary>
 public static class VaultPush
 {
-    public const string ServerNotEmpty = "Máy chủ đã có kho — chỉ nhập vào máy chủ còn trống.";
+    public const string ServerNotEmpty = Strings.ServerNotEmpty;
 
     // No 0/O/o, 1/l/I/i: the password is read off a sheet and typed by hand.
     const string Alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
@@ -26,6 +26,7 @@ public static class VaultPush
         Action<IReadOnlyList<MigratedAccount>>? saveAccounts = null, string? serverAdminPassword = null)
     {
         if (old.SigningPrivateKey is null) throw new NotAdminException("Chỉ quản trị viên mới được thực hiện thao tác này");
+        if (serverAdminPassword is null || admin.User is null) throw new InvalidOperationException(Strings.PushNeedsAdmin);
         if ((await admin.GetAdminStateAsync(ct).ConfigureAwait(false)).HasCatalog) throw new InvalidOperationException(ServerNotEmpty);
 
         var root = old.Store.Root;
@@ -35,8 +36,18 @@ public static class VaultPush
             .Select(u => new MigratedAccount(u.Username, AccountRole.Centre, NewTempPassword())).ToList();
         // Checked before anything leaves this machine: the server would refuse to turn its own Admin into Centre mid-push.
         if (accounts.Any(a => string.Equals(a.User, admin.User, StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidOperationException($"Tên {admin.User} trùng tài khoản quản trị của máy chủ — đổi tên tài khoản trong kho cũ rồi nhập lại.");
+            throw new InvalidOperationException(string.Format(Strings.PushNameClash, admin.User));
         saveAccounts?.Invoke(accounts);
+
+        // The catalog goes last: it is the "server not empty" marker, so a failure at any earlier step leaves a server that can be
+        // pushed again (the key and the accounts are upserts, the blobs are overwritten).
+        var (w, salt) = AdminKey.Wrap(old.SigningPrivateKey, serverAdminPassword);
+        await admin.PutSigningKeyAsync(admin.User, w, salt, ct).ConfigureAwait(false);
+        foreach (var a in accounts)
+        {
+            progress?.Report($"Đang tạo tài khoản {a.User}…");
+            await admin.PushAccountAsync(new AccountPush(a.User, a.Role, null, a.TempPassword, true), ct).ConfigureAwait(false);
+        }
 
         foreach (var e in cat.Packages)
         {
@@ -70,17 +81,6 @@ public static class VaultPush
         var (json, sig) = CatalogHeader.Sign(header, old.SigningPrivateKey);
         await admin.PushCatalogAsync(new CatalogPush(json, sig, old.Store.Meta.SigningPublicKeyB64, cat), ct).ConfigureAwait(false);
 
-        if (serverAdminPassword is not null && admin.User is not null)
-        {
-            var (w, salt) = AdminKey.Wrap(old.SigningPrivateKey, serverAdminPassword);
-            await admin.PutSigningKeyAsync(admin.User, w, salt).ConfigureAwait(false);
-        }
-
-        foreach (var a in accounts)
-        {
-            progress?.Report($"Đang tạo tài khoản {a.User}…");
-            await admin.PushAccountAsync(new AccountPush(a.User, a.Role, null, a.TempPassword, true), ct).ConfigureAwait(false);
-        }
         return new PushReport(cat.Packages.Count, blobs, docs, data, accounts);
     }
 }

@@ -58,8 +58,12 @@ public sealed class ServerClient : IDisposable
         return r;
     }
 
-    public Task<LoginResponse> GuestLoginAsync(string machine, string machineId, CancellationToken ct = default) =>
-        Login("api/login/guest", new GuestLoginRequest(machine, machineId), ct);
+    public async Task<LoginResponse> GuestLoginAsync(string machine, string machineId, CancellationToken ct = default)
+    {
+        var r = await Login("api/login/guest", new GuestLoginRequest(machine, machineId), ct).ConfigureAwait(false);
+        User = null;
+        return r;
+    }
 
     async Task<LoginResponse> Login<T>(string path, T body, CancellationToken ct)
     {
@@ -214,8 +218,11 @@ public sealed class ServerClient : IDisposable
         return (await r.Content.ReadFromJsonAsync<UnitAccountsResult>(ct).ConfigureAwait(false))!.Created;
     });
 
-    public Task PutSigningKeyAsync(string user, string wrappedB64, string saltB64) => Bounded(ct =>
-        Ok(() => Http.PutAsJsonAsync($"api/admin/accounts/{Uri.EscapeDataString(user)}/signing-key", new SigningKeyPush(wrappedB64, saltB64), ct), ct));
+    public Task PutSigningKeyAsync(string user, string wrappedB64, string saltB64, CancellationToken ct = default) => Bounded(async bounded =>
+    {
+        using var both = CancellationTokenSource.CreateLinkedTokenSource(ct, bounded);
+        await Ok(() => Http.PutAsJsonAsync($"api/admin/accounts/{Uri.EscapeDataString(user)}/signing-key", new SigningKeyPush(wrappedB64, saltB64), both.Token), both.Token).ConfigureAwait(false);
+    });
 
     public Task ReleaseSessionAsync(string user) =>
         Bounded(ct => Ok(() => Http.PostAsync($"api/admin/sessions/{Uri.EscapeDataString(user)}/release", null, ct), ct));
@@ -239,7 +246,7 @@ public sealed class ServerClient : IDisposable
     {
         using var r = await Send(() => Http.DeleteAsync($"api/admin/blobs/{Uri.EscapeDataString(blobFile)}", ct)).ConfigureAwait(false);
         if (r.StatusCode == HttpStatusCode.NotFound) return false;
-        if (r.StatusCode == HttpStatusCode.Conflict) throw new InvalidOperationException($"Tệp {blobFile} còn được danh mục dùng.");
+        if (r.StatusCode == HttpStatusCode.Conflict) throw new InvalidOperationException(string.Format(Strings.BlobInUse, blobFile));
         await Check(r, ct).ConfigureAwait(false);
         return true;
     });

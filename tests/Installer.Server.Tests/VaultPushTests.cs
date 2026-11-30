@@ -58,7 +58,7 @@ public class VaultPushTests : IDisposable
     public async Task Push_copies_packages_docs_data_and_accounts_and_a_centre_user_can_then_read_the_catalog()
     {
         using var admin = await AdminClient();
-        var rep = await VaultPush.RunAsync(_session, admin, null, default);
+        var rep = await VaultPush.RunAsync(_session, admin, null, default, null, "sad");
         Assert.Equal((1, 1, 1, 1), (rep.Packages, rep.Blobs, rep.Docs, rep.DataFiles));
         Assert.Equal(["ann", "bob"], rep.Accounts.Select(a => a.User).Order());
         Assert.True(File.Exists(Path.Combine(_srv, "DuLieu", "demo", "sub", "LamThao.xml")));
@@ -86,8 +86,8 @@ public class VaultPushTests : IDisposable
     public async Task Second_push_is_refused()
     {
         using var admin = await AdminClient();
-        await VaultPush.RunAsync(_session, admin, null, default);
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => VaultPush.RunAsync(_session, admin, null, default));
+        await VaultPush.RunAsync(_session, admin, null, default, null, "sad");
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => VaultPush.RunAsync(_session, admin, null, default, null, "sad"));
         Assert.Equal(VaultPush.ServerNotEmpty, ex.Message);
     }
 
@@ -96,7 +96,7 @@ public class VaultPushTests : IDisposable
     {
         var before = Hashes();
         using var admin = await AdminClient();
-        await VaultPush.RunAsync(_session, admin, null, default);
+        await VaultPush.RunAsync(_session, admin, null, default, null, "sad");
         Assert.Equal(before, Hashes());
     }
 
@@ -104,7 +104,7 @@ public class VaultPushTests : IDisposable
     public async Task Each_migrated_account_gets_its_own_temporary_password()
     {
         using var admin = await AdminClient();
-        var rep = await VaultPush.RunAsync(_session, admin, null, default);
+        var rep = await VaultPush.RunAsync(_session, admin, null, default, null, "sad");
         Assert.Equal(2, rep.Accounts.Count);
         Assert.NotEqual(Temp(rep, "ann"), Temp(rep, "bob"));
         Assert.All(rep.Accounts, a => Assert.Equal(10, a.TempPassword.Length));
@@ -117,7 +117,7 @@ public class VaultPushTests : IDisposable
     {
         using var admin = await AdminClient();
         IReadOnlyList<MigratedAccount>? saved = null;
-        var rep = await VaultPush.RunAsync(_session, admin, null, default, a =>
+        var rep = await VaultPush.RunAsync(_session, admin, null, default, serverAdminPassword: "sad", saveAccounts: a =>
         {
             Assert.False(admin.GetAdminStateAsync().Result.HasCatalog);   // nothing pushed yet
             saved = a;
@@ -131,7 +131,7 @@ public class VaultPushTests : IDisposable
     public async Task A_failed_password_save_leaves_the_server_empty()
     {
         using var admin = await AdminClient();
-        await Assert.ThrowsAsync<IOException>(() => VaultPush.RunAsync(_session, admin, null, default, _ => throw new IOException("đầy ổ")));
+        await Assert.ThrowsAsync<IOException>(() => VaultPush.RunAsync(_session, admin, null, default, _ => throw new IOException("đầy ổ"), "sad"));
         Assert.False((await admin.GetAdminStateAsync()).HasCatalog);
     }
 
@@ -139,7 +139,7 @@ public class VaultPushTests : IDisposable
     public async Task A_must_change_session_is_refused_everywhere_but_password_until_it_changes_it()
     {
         using var admin = await AdminClient();
-        var rep = await VaultPush.RunAsync(_session, admin, null, default);
+        var rep = await VaultPush.RunAsync(_session, admin, null, default, null, "sad");
         using var bob = Client();
         await bob.LoginAsync("bob", Temp(rep, "bob"), "PC", "M-b");
         foreach (var url in new[] { "api/catalog", "api/packages/demo/1.0/key" })
@@ -166,6 +166,60 @@ public class VaultPushTests : IDisposable
         var pub = Convert.FromBase64String(_session.Store.Meta.SigningPublicKeyB64);
         Assert.Equal(_session.SigningPrivateKey, AdminKey.Unwrap(r.WrappedSigningKeyB64, r.SigningSaltB64, "sad", pub));
         Assert.Null(AdminKey.Unwrap(r.WrappedSigningKeyB64, r.SigningSaltB64, "sai", pub));
+    }
+
+    sealed class FailOnce(HttpMessageHandler inner, Func<HttpRequestMessage, bool> fails) : DelegatingHandler(inner)
+    {
+        bool _done;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+        {
+            if (!_done && fails(r)) { _done = true; throw new HttpRequestException("mạng đứt"); }
+            return base.SendAsync(r, ct);
+        }
+    }
+
+    async Task<ServerClient> FailingAdmin(Func<HttpRequestMessage, bool> fails)
+    {
+        var c = new ServerClient(new HttpClient(new FailOnce(_f.Server.CreateHandler(), fails)) { BaseAddress = _f.Server.BaseAddress });
+        await c.LoginAsync("sadmin", "sad", "PC", "M-a");
+        return c;
+    }
+
+    [Fact]
+    public async Task A_failed_key_upload_leaves_the_server_without_a_catalog_and_the_push_can_be_repeated()
+    {
+        using var broken = await FailingAdmin(r => r.RequestUri!.AbsolutePath.EndsWith("/signing-key"));
+        await Assert.ThrowsAsync<ServerUnreachableException>(() => VaultPush.RunAsync(_session, broken, null, default, null, "sad"));
+        Assert.False((await broken.GetAdminStateAsync()).HasCatalog);
+
+        using var admin = await AdminClient();   // same sadmin, new session on the same machine
+        var rep = await VaultPush.RunAsync(_session, admin, null, default, null, "sad");
+        Assert.Equal(1, rep.Packages);
+        Assert.True((await admin.GetAdminStateAsync()).HasCatalog);
+    }
+
+    [Fact]
+    public async Task A_push_that_stops_after_the_accounts_can_be_repeated_and_the_new_passwords_win()
+    {
+        using var broken = await FailingAdmin(r => r.RequestUri!.AbsolutePath.Contains("/blobs/"));
+        var first = new List<MigratedAccount>();
+        await Assert.ThrowsAsync<ServerUnreachableException>(() => VaultPush.RunAsync(_session, broken, null, default, first.AddRange, "sad"));
+        Assert.False((await broken.GetAdminStateAsync()).HasCatalog);
+        Assert.Equal(2, (await broken.ListAccountsAsync()).Count(a => a.Role == AccountRole.Centre));
+
+        using var admin = await AdminClient();
+        var rep = await VaultPush.RunAsync(_session, admin, null, default, null, "sad");
+        using var bob = Client();
+        await bob.LoginAsync("bob", Temp(rep, "bob"), "PC", "M-b");
+        await Assert.ThrowsAsync<BadCredentialsException>(() => Client().LoginAsync("ann", first.Single(a => a.User == "ann").TempPassword, "PC", "M-x"));
+    }
+
+    [Fact]
+    public async Task A_push_without_the_server_admin_password_is_refused_before_anything_happens()
+    {
+        using var admin = await AdminClient();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => VaultPush.RunAsync(_session, admin, null, default));
+        Assert.Empty((await admin.ListAccountsAsync()).Where(a => a.Role == AccountRole.Centre));
     }
 
     [Fact]

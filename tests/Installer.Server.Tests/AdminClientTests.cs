@@ -54,6 +54,14 @@ public class AdminClientTests : IDisposable
         await admin.SetGuestAsync(true);
         Assert.True(await admin.GetGuestAsync());
 
+        var (priv, pub) = Installer.Core.Crypto.CatalogSigner.NewKeyPair();
+        var (w, salt) = AdminKey.Wrap(priv, "adm");
+        await admin.PutSigningKeyAsync("admin", w, salt);
+        using (var again = await As("admin", "adm"))
+            Assert.Equal(priv, AdminKey.Unwrap((await again.LoginAsync("admin", "adm", "PC-admin", "M-admin")).WrappedSigningKeyB64, salt, "adm", pub));
+
+        Assert.Empty(await admin.CreateUnitAccountsAsync("pw"));   // no units listed yet
+
         using var centre = await As("centre", "cen");
         await admin.ReleaseSessionAsync("centre");
         Assert.Empty(await admin.ReadLogsAsync(new LogQuery(Action: "khong-co")));

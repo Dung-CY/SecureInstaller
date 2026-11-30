@@ -33,6 +33,10 @@ public static class Strings
     public const string SecureBootDefaultMessage = "Máy cần tắt Secure Boot trước khi cài đặt phần mềm. Vui lòng tắt Secure Boot trong BIOS rồi khởi động lại.";
     public const string ServerUnreachable = "Không kết nối được máy chủ. Kiểm tra mạng hoặc VPN rồi bấm Thử lại.";
     public const string ServerBusy = "Máy chủ đang bận, hãy thử lại sau ít phút.";
+    public const string ServerNotEmpty = "Máy chủ đã có kho — chỉ nhập vào máy chủ còn trống.";
+    public const string PushNameClash = "Tên {0} trùng tài khoản quản trị của máy chủ — đổi tên tài khoản trong kho cũ rồi nhập lại.";
+    public const string PushNeedsAdmin = "Thiếu tài khoản và mật khẩu quản trị máy chủ để nhập kho.";
+    public const string BlobInUse = "Tệp {0} còn được danh mục dùng.";
     public const string ServerCertMismatch = "Máy chủ không đúng chứng thư đã cấu hình — không kết nối.";
     public const string ServerConfigBroken = "Tệp server.json bị hỏng hoặc thiếu thông tin — hãy chép lại thư mục cài đặt.";
     public const string MustChangePassword = "Bạn cần đổi mật khẩu trước khi tiếp tục.";

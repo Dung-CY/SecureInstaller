@@ -48,7 +48,7 @@ public class ServerRepositorySourceTests : IDisposable
         _f.Services.GetRequiredService<Accounts>().Create("sadmin", AccountRole.Admin, null, "sad", false);
         using var a = new ServerClient(_f.CreateDefaultClient());
         a.LoginAsync("sadmin", "sad", "PC", "M-a").Wait();
-        var temp = VaultPush.RunAsync(session, a, null, default).Result.Accounts.Single().TempPassword;
+        var temp = VaultPush.RunAsync(session, a, null, default, null, "sad").Result.Accounts.Single().TempPassword;
 
         _bob = new ServerClient(_f.CreateDefaultClient());
         _bob.LoginAsync("bob", temp, "PC", "M-b").Wait();
