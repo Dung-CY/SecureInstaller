@@ -22,6 +22,7 @@ public class VaultPushTests : IDisposable
         VaultStore.Create(_old, "boss", "pw-boss");
         var admin = new VaultAdmin(VaultStore.Open(_old).Unlock("boss", "pw-boss", DateTimeOffset.UtcNow));
         admin.AddUser("bob", "pw-bob", UserRole.User);
+        admin.AddUser("ann", "pw-ann", UserRole.User);
         var pkg = Path.Combine(_base, "pkg");
         Directory.CreateDirectory(Path.Combine(pkg, "installer")); Directory.CreateDirectory(Path.Combine(pkg, "docs"));
         File.WriteAllText(Path.Combine(pkg, "manifest.json"),
@@ -48,6 +49,8 @@ public class VaultPushTests : IDisposable
         return c;
     }
 
+    static string Temp(PushReport rep, string user) => rep.Accounts.Single(a => a.User == user).TempPassword;
+
     Dictionary<string, string> Hashes() => Directory.GetFiles(_old, "*", SearchOption.AllDirectories)
         .ToDictionary(f => f, f => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(f))));
 
@@ -55,14 +58,16 @@ public class VaultPushTests : IDisposable
     public async Task Push_copies_packages_docs_data_and_accounts_and_a_centre_user_can_then_read_the_catalog()
     {
         using var admin = await AdminClient();
-        var rep = await VaultPush.RunAsync(_session, admin, "tmp-pass", null, default);
-        Assert.Equal(new PushReport(1, 1, 1, 1, 1), rep);
+        var rep = await VaultPush.RunAsync(_session, admin, null, default);
+        Assert.Equal((1, 1, 1, 1), (rep.Packages, rep.Blobs, rep.Docs, rep.DataFiles));
+        Assert.Equal(["ann", "bob"], rep.Accounts.Select(a => a.User).Order());
         Assert.True(File.Exists(Path.Combine(_srv, "DuLieu", "demo", "sub", "LamThao.xml")));
 
         using var bob = Client();
-        var login = await bob.LoginAsync("bob", "tmp-pass", "PC", "M-b");
+        var login = await bob.LoginAsync("bob", Temp(rep, "bob"), "PC", "M-b");
         Assert.True(login.MustChangePassword);
         Assert.Equal(AccountRole.Centre, login.Role);
+        await bob.ChangePasswordAsync(Temp(rep, "bob"), "bob-moi");
         var cat = CatalogHeader.Open(await bob.GetCatalogAsync(), Convert.FromBase64String(_session.Store.Meta.SigningPublicKeyB64));
         Assert.Equal("demo", Assert.Single(cat.Packages).Id);
         Assert.Equal(_session.Catalog.Version, cat.Version);
@@ -81,8 +86,8 @@ public class VaultPushTests : IDisposable
     public async Task Second_push_is_refused()
     {
         using var admin = await AdminClient();
-        await VaultPush.RunAsync(_session, admin, "tmp-pass", null, default);
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => VaultPush.RunAsync(_session, admin, "tmp-pass", null, default));
+        await VaultPush.RunAsync(_session, admin, null, default);
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => VaultPush.RunAsync(_session, admin, null, default));
         Assert.Equal(VaultPush.ServerNotEmpty, ex.Message);
     }
 
@@ -91,7 +96,40 @@ public class VaultPushTests : IDisposable
     {
         var before = Hashes();
         using var admin = await AdminClient();
-        await VaultPush.RunAsync(_session, admin, "tmp-pass", null, default);
+        await VaultPush.RunAsync(_session, admin, null, default);
         Assert.Equal(before, Hashes());
+    }
+
+    [Fact]
+    public async Task Each_migrated_account_gets_its_own_temporary_password()
+    {
+        using var admin = await AdminClient();
+        var rep = await VaultPush.RunAsync(_session, admin, null, default);
+        Assert.Equal(2, rep.Accounts.Count);
+        Assert.NotEqual(Temp(rep, "ann"), Temp(rep, "bob"));
+        Assert.All(rep.Accounts, a => Assert.Equal(10, a.TempPassword.Length));
+        using var ann = Client();
+        await Assert.ThrowsAsync<BadCredentialsException>(() => ann.LoginAsync("ann", Temp(rep, "bob"), "PC", "M-x"));
+    }
+
+    [Fact]
+    public async Task A_must_change_session_is_refused_everywhere_but_password_until_it_changes_it()
+    {
+        using var admin = await AdminClient();
+        var rep = await VaultPush.RunAsync(_session, admin, null, default);
+        using var bob = Client();
+        await bob.LoginAsync("bob", Temp(rep, "bob"), "PC", "M-b");
+        foreach (var url in new[] { "api/catalog", "api/packages/demo/1.0/key" })
+        {
+            var r = await bob.Http.GetAsync(url);
+            Assert.Equal(System.Net.HttpStatusCode.Forbidden, r.StatusCode);
+            Assert.Contains("\"must_change\"", await r.Content.ReadAsStringAsync());
+        }
+        var ex = await Assert.ThrowsAsync<Installer.Core.Errors.MustChangePasswordException>(() => bob.GetCatalogAsync());
+        Assert.Equal(Installer.Core.Strings.MustChangePassword, ex.Message);
+        await bob.HeartbeatAsync();
+        await bob.ChangePasswordAsync(Temp(rep, "bob"), "bob-moi");
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await bob.Http.GetAsync("api/catalog")).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await bob.Http.GetAsync("api/packages/demo/1.0/key")).StatusCode);
     }
 }

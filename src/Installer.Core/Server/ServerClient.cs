@@ -91,7 +91,7 @@ public sealed class ServerClient : IDisposable
     {
         using var r = await Send(() => Http.PostAsJsonAsync("api/password", new ChangePasswordRequest(current, next), ct)).ConfigureAwait(false);
         if (r.StatusCode == HttpStatusCode.BadRequest) throw new BadCredentialsException(Strings.BadCredentials);
-        Check(r);
+        await Check(r, ct).ConfigureAwait(false);
     }
 
     public async Task<CatalogView> GetCatalogAsync(CancellationToken ct = default) => (await Get<CatalogView>("api/catalog", ct).ConfigureAwait(false))!;
@@ -126,7 +126,7 @@ public sealed class ServerClient : IDisposable
         using var r = await Send(() => Http.PutAsJsonAsync("api/admin/catalog", push, ct)).ConfigureAwait(false);
         if (r.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict)
             throw new InvalidDataException($"Máy chủ từ chối danh mục (HTTP {(int)r.StatusCode}): {await r.Content.ReadAsStringAsync(ct).ConfigureAwait(false)}");
-        Check(r);
+        await Check(r, ct).ConfigureAwait(false);
     }
 
     public Task UploadBlobAsync(string blobFile, string sha256Hex, Stream data, CancellationToken ct = default) =>
@@ -148,7 +148,7 @@ public sealed class ServerClient : IDisposable
         using var r = await Send(() => Http.PutAsync(path, content, ct)).ConfigureAwait(false);
         if (r.StatusCode == HttpStatusCode.BadRequest)
             throw new InvalidDataException($"Máy chủ từ chối tệp {path.Split('?')[0]}.");
-        Check(r);
+        await Check(r, ct).ConfigureAwait(false);
     }
 
     static string Pkg(string id, string version) => $"api/packages/{Uri.EscapeDataString(id)}/{Uri.EscapeDataString(version)}";
@@ -159,18 +159,18 @@ public sealed class ServerClient : IDisposable
     async Task<T?> Get<T>(string path, CancellationToken ct)
     {
         using var r = await Send(() => Http.GetAsync(path, ct)).ConfigureAwait(false);
-        Check(r);
+        await Check(r, ct).ConfigureAwait(false);
         return await r.Content.ReadFromJsonAsync<T>(ct).ConfigureAwait(false);
     }
 
     async Task Download(string path, Stream to, CancellationToken ct)
     {
         using var r = await Send(() => Http.GetAsync(path, HttpCompletionOption.ResponseHeadersRead, ct)).ConfigureAwait(false);
-        Check(r);
+        await Check(r, ct).ConfigureAwait(false);
         await r.Content.CopyToAsync(to, ct).ConfigureAwait(false);
     }
 
-    async Task Ok(Func<Task<HttpResponseMessage>> call) { using var r = await Send(call).ConfigureAwait(false); Check(r); }
+    async Task Ok(Func<Task<HttpResponseMessage>> call) { using var r = await Send(call).ConfigureAwait(false); await Check(r, default).ConfigureAwait(false); }
 
     /// <summary>A connection failure is "server unreachable" whatever the call.</summary>
     static async Task<HttpResponseMessage> Send(Func<Task<HttpResponseMessage>> call)
@@ -179,10 +179,17 @@ public sealed class ServerClient : IDisposable
         catch (HttpRequestException) { throw new ServerUnreachableException(Strings.ServerUnreachable); }
     }
 
-    static void Check(HttpResponseMessage r)
+    /// <summary>403 {code:"must_change"} = temporary password not yet changed; 422 carries the server's Vietnamese DuLieu error.</summary>
+    static async Task Check(HttpResponseMessage r, CancellationToken ct)
     {
         if (r.StatusCode == HttpStatusCode.Unauthorized) throw new SessionExpiredException();
-        if (r.StatusCode == HttpStatusCode.Forbidden) throw new UnauthorizedAccessException();
+        if (r.StatusCode == HttpStatusCode.Forbidden)
+        {
+            var body = await r.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            throw body.Contains("\"must_change\"", StringComparison.Ordinal) ? new Errors.MustChangePasswordException() : new UnauthorizedAccessException();
+        }
+        if (r.StatusCode == HttpStatusCode.UnprocessableEntity)
+            throw new InvalidDataException(await r.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
         r.EnsureSuccessStatusCode();
     }
 

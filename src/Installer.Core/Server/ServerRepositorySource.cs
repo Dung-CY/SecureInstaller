@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Installer.Core.Logging;
 using Installer.Core.Model;
+using Installer.Core.Platform;
 using Installer.Core.Repository;
 using Installer.Core.Vault;
 
@@ -64,8 +65,9 @@ public sealed class ServerRepositorySource(ServerClient client, Catalog catalog,
     /// <summary>Downloads the DuLieu files this unit may have into a fresh temp folder (InstallService deletes it after copying).</summary>
     public async Task<string?> PrepareDataAsync(PackageEntry pkg, string? unit, CancellationToken ct)
     {
+        SecureDirectory.CreateProtected(downloadDir, SecureDirectory.IsElevated());
         var dir = Path.Combine(downloadDir, "data-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
+        Directory.CreateDirectory(dir);   // inherits the protected folder's rules
         try
         {
             var root = Path.GetFullPath(dir) + Path.DirectorySeparatorChar;

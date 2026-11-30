@@ -30,6 +30,11 @@ public class ErrorTextTests
         new object[] { new InvalidOperationException("Dự án 1"), Strings.Unexpected },
         new object[] { new UserMessageException("Dự án 1"), "Dự án 1" },
         new object[] { new CatalogCommitPendingException(new Exception("i")), ErrorText.CommitPending },
+        new object[] { new ServerUnreachableException("s-msg"), "s-msg" },
+        new object[] { new SessionBusyException("busy-msg"), "busy-msg" },
+        new object[] { new SessionExpiredException(), null! },
+        new object[] { new HttpRequestException("raw"), Strings.ServerUnreachable },
+        new object[] { new MustChangePasswordException(), Strings.MustChangePassword },
     };
 
     [Theory]

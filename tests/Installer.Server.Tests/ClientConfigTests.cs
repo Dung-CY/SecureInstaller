@@ -27,7 +27,7 @@ public class ClientConfigTests : IDisposable
         f.Services.GetRequiredService<Accounts>().Create("sadmin", AccountRole.Admin, null, "sad", false);
         using var admin = new ServerClient(f.CreateDefaultClient());
         await admin.LoginAsync("sadmin", "sad", "PC", "M-a");
-        await VaultPush.RunAsync(session, admin, "tmp-pass", null, default);
+        await VaultPush.RunAsync(session, admin, null, default);
 
         var path = Path.Combine(_base, "out", "server.json");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);

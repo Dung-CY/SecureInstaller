@@ -48,10 +48,11 @@ public class ServerRepositorySourceTests : IDisposable
         _f.Services.GetRequiredService<Accounts>().Create("sadmin", AccountRole.Admin, null, "sad", false);
         using var a = new ServerClient(_f.CreateDefaultClient());
         a.LoginAsync("sadmin", "sad", "PC", "M-a").Wait();
-        VaultPush.RunAsync(session, a, "tmp-pass", null, default).Wait();
+        var temp = VaultPush.RunAsync(session, a, null, default).Result.Accounts.Single().TempPassword;
 
         _bob = new ServerClient(_f.CreateDefaultClient());
-        _bob.LoginAsync("bob", "tmp-pass", "PC", "M-b").Wait();
+        _bob.LoginAsync("bob", temp, "PC", "M-b").Wait();
+        _bob.ChangePasswordAsync(temp, "bob-moi").Wait();
         var cat = CatalogHeader.Open(_bob.GetCatalogAsync().Result, Convert.FromBase64String(session.Store.Meta.SigningPublicKeyB64));
         _pkg = cat.Packages[0];
         _src = new ServerRepositorySource(_bob, cat, _dl);

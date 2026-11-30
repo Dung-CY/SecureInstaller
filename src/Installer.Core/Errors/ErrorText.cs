@@ -13,6 +13,8 @@ public static class ErrorText
         CatalogCommitPendingException => CommitPending,
         UnsafePathException or WorkspaceUnsafeException or InvalidDataException or NotAdminException
             or BadCredentialsException or AccountLockedException => ex.Message,
+        ServerUnreachableException or SessionBusyException or SessionExpiredException => ex.Message,
+        HttpRequestException => Strings.ServerUnreachable,
         VaultNotFoundException => Strings.VaultNotFound,
         PackageCorruptException => Strings.PackageCorrupt,
         VaultTamperedException or CryptographicException => Strings.VaultTampered,

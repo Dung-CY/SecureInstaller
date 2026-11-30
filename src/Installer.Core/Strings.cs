@@ -35,6 +35,7 @@ public static class Strings
     public const string ServerBusy = "Máy chủ đang bận, hãy thử lại sau ít phút.";
     public const string ServerCertMismatch = "Máy chủ không đúng chứng thư đã cấu hình — không kết nối.";
     public const string ServerConfigBroken = "Tệp server.json bị hỏng hoặc thiếu thông tin — hãy chép lại thư mục cài đặt.";
+    public const string MustChangePassword = "Bạn cần đổi mật khẩu trước khi tiếp tục.";
     public const string SessionLost = "Phiên làm việc đã kết thúc (tài khoản vừa đăng nhập ở máy khác hoặc mất kết nối quá lâu). Hãy đăng nhập lại.";
     public const string ServerAdminLater = "Quản trị qua máy chủ sẽ có ở bản cập nhật sau.";
 }

@@ -21,6 +21,9 @@ public static class AuthEndpoints
             var s = token.Length == 0 ? null
                 : sp.GetRequiredService<Sessions>().Resolve(token, sp.GetRequiredService<TimeProvider>().GetUtcNow());
             if (s is null) return Results.Unauthorized();
+            // A temporary password opens nothing but the password change (and keeping the session alive or ending it).
+            if (s.MustChange && ctx.HttpContext.Request.Path.Value?.ToLowerInvariant() is not ("/api/password" or "/api/logout" or "/api/heartbeat"))
+                return Results.Json(new { code = "must_change" }, statusCode: StatusCodes.Status403Forbidden);
             ctx.HttpContext.Items[SessionKey] = s;
             return await next(ctx);
         });
@@ -62,7 +65,7 @@ public static class AuthEndpoints
             return sessions.Beat(ctx.CurrentSession(), clock.GetUtcNow()) ? Results.NoContent() : Results.Unauthorized();
         });
         g.MapPost("/password", (ChangePasswordRequest r, HttpContext ctx, Accounts accounts) =>
-            ctx.CurrentSession().Role != AccountRole.Guest && accounts.ChangePassword(ctx.CurrentSession().Username, r.Current, r.Next)
+            ctx.CurrentSession().Role != AccountRole.Guest && !string.IsNullOrWhiteSpace(r.Next) && accounts.ChangePassword(ctx.CurrentSession().Username, r.Current, r.Next)
                 ? Results.NoContent() : Results.BadRequest());
     }
 }

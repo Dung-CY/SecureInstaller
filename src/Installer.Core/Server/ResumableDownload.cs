@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
+using Installer.Core.Platform;
 using Installer.Core.Vault;
 
 namespace Installer.Core.Server;
@@ -17,7 +18,7 @@ public static class ResumableDownload
         stall ??= TimeSpan.FromSeconds(60);
         backoff ??= i => TimeSpan.FromSeconds(WaitSeconds[i]);
         sha256Hex = sha256Hex.ToLowerInvariant();
-        Directory.CreateDirectory(partDir);
+        SecureDirectory.CreateProtected(partDir, SecureDirectory.IsElevated());
         var part = Path.Combine(partDir, sha256Hex + ".part");
         var done = Path.Combine(partDir, sha256Hex + ".done");
 
@@ -37,7 +38,11 @@ public static class ResumableDownload
             catch (Exception ex) when (ex is IOException or HttpRequestException { StatusCode: null })
             {
                 if (attempt >= WaitSeconds.Length)
-                    throw ex is BusyException ? new ServerUnreachableException(Strings.ServerBusy) : ex;
+                {
+                    if (ex is BusyException) throw new ServerUnreachableException(Strings.ServerBusy);
+                    if (ex is RangeRefusedException) throw new PackageCorruptException(Strings.PackageCorrupt, ex);
+                    throw;
+                }
                 await Task.Delay(backoff(attempt), ct).ConfigureAwait(false);
             }
         }
@@ -53,6 +58,9 @@ public static class ResumableDownload
 
     /// <summary>True when the file is complete; false on 503 (caller waits and retries); a dropped stream throws IOException.</summary>
     sealed class BusyException : IOException { }
+
+    /// <summary>416 even after the partial file was dropped: the server's copy does not match what the catalog says.</summary>
+    sealed class RangeRefusedException : IOException { }
 
     static async Task<bool> Pull(HttpClient http, string url, string part, long size, IProgress<long>? progress, TimeSpan stall, CancellationToken ct)
     {
@@ -75,7 +83,7 @@ public static class ResumableDownload
         if (r.StatusCode == HttpStatusCode.ServiceUnavailable) return false;
         if (r.StatusCode == HttpStatusCode.Unauthorized) throw new SessionExpiredException();
         if (r.StatusCode == HttpStatusCode.Forbidden) throw new UnauthorizedAccessException();
-        if (r.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable) { File.Delete(part); return false; }
+        if (r.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable) { File.Delete(part); throw new RangeRefusedException(); }
         r.EnsureSuccessStatusCode();
         // 200 to a ranged request: the server sent everything again.
         var append = have > 0 && r.StatusCode == HttpStatusCode.PartialContent;

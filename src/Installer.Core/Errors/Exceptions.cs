@@ -6,6 +6,12 @@ public class UserMessageException : InvalidOperationException
     public UserMessageException(string message) : base(message) { }
 }
 
+/// <summary>The server refuses this session until the account's temporary password is changed.</summary>
+public sealed class MustChangePasswordException : UserMessageException
+{
+    public MustChangePasswordException() : base(Strings.MustChangePassword) { }
+}
+
 public sealed class WorkspaceUnsafeException : Exception
 {
     public WorkspaceUnsafeException(string message) : base(message) { }

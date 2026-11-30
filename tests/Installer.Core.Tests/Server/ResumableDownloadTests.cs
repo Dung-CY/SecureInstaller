@@ -142,4 +142,23 @@ public class ResumableDownloadTests : IDisposable
         Assert.Equal(Strings.ServerBusy, ex.Message);
         Assert.Equal(6, h.Ranges.Count);
     }
+
+    [Fact]
+    public async Task A_416_that_keeps_coming_back_ends_as_a_corrupt_package_not_busy()
+    {
+        var h = new Handler(_ => new(HttpStatusCode.RequestedRangeNotSatisfiable));
+        var ex = await Assert.ThrowsAsync<PackageCorruptException>(() =>
+            ResumableDownload.FetchAsync(new HttpClient(h), "http://x/blob", _dir, Sha, 0, null, default, Fast));
+        Assert.Equal(Strings.PackageCorrupt, ex.Message);
+    }
+
+    [Fact]
+    public void A_damaged_machine_key_is_replaced_by_a_fresh_one()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllBytes(Path.Combine(_dir, "machine.key"), new byte[] { 1, 2, 3, 4, 5 });
+        var a = MachineKey.Get(_dir);
+        Assert.Equal(32, a.Length);
+        Assert.Equal(a, MachineKey.Get(_dir));
+    }
 }

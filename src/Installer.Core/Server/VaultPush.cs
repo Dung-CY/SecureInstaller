@@ -1,23 +1,32 @@
+using System.Security.Cryptography;
 using Installer.Core.Model;
 using Installer.Core.Vault;
 
 namespace Installer.Core.Server;
 
-public sealed record PushReport(int Packages, int Blobs, int Docs, int DataFiles, int Accounts);
+public sealed record MigratedAccount(string User, AccountRole Role, string TempPassword);
+
+public sealed record PushReport(int Packages, int Blobs, int Docs, int DataFiles, IReadOnlyList<MigratedAccount> Accounts);
 
 /// <summary>Copies a portable vault into an empty server. Reads the old vault only, never writes to it.</summary>
 public static class VaultPush
 {
     public const string ServerNotEmpty = "Máy chủ đã có kho — chỉ nhập vào máy chủ còn trống.";
 
-    public static async Task<PushReport> RunAsync(VaultSession old, ServerClient admin, string tempPassword, IProgress<string>? progress, CancellationToken ct)
+    // No 0/O/o, 1/l/I/i: the password is read off a sheet and typed by hand.
+    const string Alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+
+    public static string NewTempPassword() => RandomNumberGenerator.GetString(Alphabet, 10);
+
+    public static async Task<PushReport> RunAsync(VaultSession old, ServerClient admin, IProgress<string>? progress, CancellationToken ct)
     {
         if (old.SigningPrivateKey is null) throw new NotAdminException("Chỉ quản trị viên mới được thực hiện thao tác này");
         if ((await admin.GetAdminStateAsync(ct).ConfigureAwait(false)).HasCatalog) throw new InvalidOperationException(ServerNotEmpty);
 
         var root = old.Store.Root;
         var cat = old.Catalog;
-        int blobs = 0, docs = 0, data = 0, accounts = 0;
+        int blobs = 0, docs = 0, data = 0;
+        var accounts = new List<MigratedAccount>();
 
         foreach (var e in cat.Packages)
         {
@@ -54,8 +63,9 @@ public static class VaultPush
         foreach (var u in old.Store.Meta.Users.Where(u => !string.Equals(u.Username, old.Username, StringComparison.OrdinalIgnoreCase)))
         {
             progress?.Report($"Đang tạo tài khoản {u.Username}…");
-            await admin.PushAccountAsync(new AccountPush(u.Username, u.Role == UserRole.Admin ? AccountRole.Admin : AccountRole.Centre, null, tempPassword, true), ct).ConfigureAwait(false);
-            accounts++;
+            var a = new MigratedAccount(u.Username, u.Role == UserRole.Admin ? AccountRole.Admin : AccountRole.Centre, NewTempPassword());
+            await admin.PushAccountAsync(new AccountPush(a.User, a.Role, null, a.TempPassword, true), ct).ConfigureAwait(false);
+            accounts.Add(a);
         }
         return new PushReport(cat.Packages.Count, blobs, docs, data, accounts);
     }

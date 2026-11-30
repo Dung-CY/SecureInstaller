@@ -59,7 +59,8 @@ public sealed class AppServices
             Main.NavigateTo(new LoginViewModel(() => VaultStore.Open(_root), v => OnLoggedIn(OpenFolder(v)), TimeProvider.System, Admit));
             return;
         }
-        Main.NavigateTo(new LoginViewModel(SignIn, GuestSignIn, OnServerLoggedIn, ConnectError) { Error = message });
+        // shortcut: no guest button in server mode until plan 2c brings the server guest switch to the admin screens (GuestSignIn waits for it)
+        Main.NavigateTo(new LoginViewModel(SignIn, null, OnServerLoggedIn, ConnectError) { Error = message });
     }
 
     /// <summary>Folder vault: the log and the repository over the vault on disk.</summary>
@@ -120,10 +121,26 @@ public sealed class AppServices
     /// <summary>After the server let the account in: its catalog, checked against the signing key of server.json.</summary>
     private ClientSession OpenServer(string user, LoginResponse r)
     {
-        var catalog = CatalogHeader.Open(Call((c, ct) => c.GetCatalogAsync(ct)), Convert.FromBase64String(_cfg!.SigningPublicKeyB64));
-        var download = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SecureInstaller", "download");
+        // A temporary password opens only the password change on the server (403 must_change): the catalog comes after it.
+        var catalog = r.MustChangePassword ? Installer.Core.Model.Catalog.Empty() : ServerCatalog();
         return new ClientSession(r.Role == AccountRole.Guest ? Strings.GuestName : user, r.Role, r.Unit, r.MustChangePassword, catalog,
-            _cfg.VaultId, new ServerRepositorySource(_client!, catalog, download), null);
+            _cfg!.VaultId, new ServerRepositorySource(_client!, catalog, DownloadDir), null);
+    }
+
+    private static readonly string DownloadDir =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SecureInstaller", "download");
+
+    private Installer.Core.Model.Catalog ServerCatalog() =>
+        CatalogHeader.Open(Call((c, ct) => c.GetCatalogAsync(ct)), Convert.FromBase64String(_cfg!.SigningPublicKeyB64));
+
+    /// <summary>After the forced change: a server session now fetches the catalog it could not read before.</summary>
+    private void AfterForcedChange(ClientSession s)
+    {
+        if (!_serverMode) { OnLoggedIn(s with { MustChangePassword = false }); return; }
+        Installer.Core.Model.Catalog catalog;
+        try { catalog = ServerCatalog(); }
+        catch (Exception ex) { ShowLogin(Installer.Core.Errors.ErrorText.ForUser(ex)); return; }
+        OnLoggedIn(s with { MustChangePassword = false, Catalog = catalog, Repo = new ServerRepositorySource(_client!, catalog, DownloadDir) });
     }
 
     private void OnServerLoggedIn(ClientSession s)
@@ -188,7 +205,7 @@ public sealed class AppServices
                 changed |= err is null;
                 return err;
             },
-            Live(() => { if (changed) OnLoggedIn(s with { MustChangePassword = false }); else ShowLogin(); }), forced: true));
+            Live(() => { if (changed) AfterForcedChange(s); else ShowLogin(); }), forced: true));
     }
 
     /// <summary>This machine's name and id for the session lock: the BIOS serial, else the host name.</summary>

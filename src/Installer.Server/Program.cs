@@ -14,6 +14,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Host.UseWindowsService();
 
 var options = builder.Configuration.GetSection("SecureInstaller").Get<ServerOptions>() ?? new ServerOptions();
+if (options.MaxConcurrentDownloads < 1)
+    throw new InvalidOperationException("SecureInstaller:MaxConcurrentDownloads phải từ 1 trở lên.");
 builder.Services.AddSingleton(options);
 SecureDirectory.CreateProtected(options.DataDir, SecureDirectory.IsElevated());
 builder.Services.AddSingleton(new ServerDb(options.DataDir));

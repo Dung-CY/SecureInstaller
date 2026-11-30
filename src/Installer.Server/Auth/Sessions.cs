@@ -6,7 +6,8 @@ using Installer.Server.Data;
 
 namespace Installer.Server.Auth;
 
-public sealed record SessionRow(string Token, string Username, AccountRole Role, string? Unit, string Machine, string MachineId);
+/// <summary>MustChange is read from the account at each request, so it clears as soon as the password is changed.</summary>
+public sealed record SessionRow(string Token, string Username, AccountRole Role, string? Unit, string Machine, string MachineId, bool MustChange = false);
 
 /// <summary>Bearer sessions (8 h idle) and the one-machine-per-account lock (heartbeat 60 s, stale after 3 min, same machine may retake).</summary>
 public sealed class Sessions(ServerDb db)
@@ -21,7 +22,8 @@ public sealed class Sessions(ServerDb db)
     public string Start(string username, AccountRole role, string? unit, string machine, string machineId, DateTimeOffset now)
     {
         using var c = db.Open();
-        using var tx = c.BeginTransaction();
+        // IMMEDIATE: two logins of one account read and write the lock in turn instead of failing with SQLITE_BUSY.
+        using var tx = c.BeginTransaction(deferred: false);
         if (role != AccountRole.Guest)
         {
             using var q = c.CreateCommand();
@@ -79,11 +81,11 @@ public sealed class Sessions(ServerDb db)
         SessionRow row; DateTimeOffset seen;
         using (var q = c.CreateCommand())
         {
-            q.CommandText = "SELECT username, role, unit, machine, machine_id, last_seen FROM sessions WHERE token=$t";
+            q.CommandText = "SELECT s.username, s.role, s.unit, s.machine, s.machine_id, s.last_seen, COALESCE(a.must_change, 0) FROM sessions s LEFT JOIN accounts a ON a.username = s.username WHERE s.token=$t";
             q.Parameters.AddWithValue("$t", token);
             using var r = q.ExecuteReader();
             if (!r.Read()) return null;
-            row = new(token, r.GetString(0), (AccountRole)r.GetInt32(1), r.IsDBNull(2) ? null : r.GetString(2), r.GetString(3), r.GetString(4));
+            row = new(token, r.GetString(0), (AccountRole)r.GetInt32(1), r.IsDBNull(2) ? null : r.GetString(2), r.GetString(3), r.GetString(4), r.GetInt32(6) != 0);
             seen = ParseTs(r.GetString(5));
         }
         using var w = c.CreateCommand();

@@ -179,6 +179,24 @@ public class ClientEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task A_DuLieu_error_reaches_the_client_as_its_Vietnamese_text()
+    {
+        Directory.Delete(_sv.DataDir("shared"), true);
+        using var c = new ServerClient(_f.CreateDefaultClient());
+        await c.LoginAsync("centre", "cen", "PC", "M-c");
+        var ex = await Assert.ThrowsAsync<InvalidDataException>(() => c.GetDataFilesAsync("shared", "LamThao"));
+        Assert.StartsWith("Không thấy thư mục dữ liệu", ex.Message);
+    }
+
+    [Fact]
+    public void Zero_concurrent_downloads_is_refused_at_startup()
+    {
+        using var f = TestServer.Create(Path.Combine(_dir, "zero")).WithWebHostBuilder(b => b.UseSetting("SecureInstaller:MaxConcurrentDownloads", "0"));
+        var ex = Assert.ThrowsAny<Exception>(() => f.CreateClient());
+        Assert.Contains("MaxConcurrentDownloads", ex.ToString());
+    }
+
+    [Fact]
     public async Task Without_a_stored_catalog_the_catalog_is_404()
     {
         using var f = TestServer.Create(Path.Combine(_dir, "empty"));

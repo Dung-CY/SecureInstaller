@@ -164,4 +164,15 @@ public class AuthTests : IDisposable
         var again = await Login("LamThao", "moi-2", "M-A");
         Assert.False((await again.Content.ReadFromJsonAsync<LoginResponse>())!.MustChangePassword);
     }
+
+    [Fact]
+    public async Task Empty_new_password_is_refused()
+    {
+        var t = await Token("LamThao", "mat-khau-1", "M-A");
+        foreach (var next in new[] { "", "   " })
+            Assert.Equal(HttpStatusCode.BadRequest,
+                (await _http.SendAsync(Post("/api/password", t, new ChangePasswordRequest("mat-khau-1", next)))).StatusCode);
+        await _http.SendAsync(Post("/api/logout", t));
+        Assert.Equal(HttpStatusCode.OK, (await Login("LamThao", "mat-khau-1", "M-A")).StatusCode);
+    }
 }
