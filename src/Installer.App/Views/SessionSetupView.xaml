@@ -15,7 +15,9 @@
                     <TextBox.Style>
                         <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
                             <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsUnitLocked}" Value="True"><Setter Property="Background" Value="{StaticResource SubtleBrush}"/></DataTrigger>
+                                <DataTrigger Binding="{Binding IsUnitLocked}" Value="True">
+                                    <Setter Property="Focusable" Value="False"/><Setter Property="IsTabStop" Value="False"/>
+                                </DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </TextBox.Style>

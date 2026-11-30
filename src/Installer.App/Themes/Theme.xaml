@@ -100,7 +100,7 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/></Trigger>
                         <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.55"/></Trigger>
-                        <Trigger Property="IsReadOnly" Value="True"><Setter TargetName="Bd" Property="Background" Value="{StaticResource CardBrush}"/></Trigger>
+                        <Trigger Property="IsReadOnly" Value="True"><Setter TargetName="Bd" Property="Background" Value="{StaticResource SubtleBrush}"/></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
