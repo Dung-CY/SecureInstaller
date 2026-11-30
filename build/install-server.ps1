@@ -66,7 +66,10 @@ if (-not (Get-ChildItem -LiteralPath $DataDir -Filter '*.db' -Recurse -ErrorActi
         $p1 = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b1)
         $p2 = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b2)
         if ($p1 -ne $p2 -or [string]::IsNullOrEmpty($p1)) { throw 'Mật khẩu trống hoặc hai lần nhập không khớp.' }
-        "$p1`n$p2" | & $exe setup --data $DataDir --admin $Admin
+        $oldEnc = $OutputEncoding
+        $OutputEncoding = New-Object System.Text.UTF8Encoding($false) # PS 5.1 pipes ASCII by default: Vietnamese characters would become '?'
+        try { "$p1`r`n$p2" | & $exe setup --data $DataDir --admin $Admin }
+        finally { $OutputEncoding = $oldEnc }
         if ($LASTEXITCODE -ne 0) { throw 'Tạo tài khoản quản trị thất bại.' }
     }
     finally {
@@ -88,8 +91,9 @@ Get-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue | Remove-Ne
 New-NetFirewallRule -DisplayName $rule -Direction Inbound -Protocol TCP -LocalPort $Port -Action Allow | Out-Null
 
 # 7. Mã ghim (SHA-256 của SPKI, Base64) do chính Installer.Server.exe tính để khớp tuyệt đối với máy khách.
-$pin = (& $exe pin --thumbprint $thumb | Select-Object -First 1).Trim()
-if ($LASTEXITCODE -ne 0 -or -not $pin) { throw 'Không tính được mã ghim chứng chỉ.' }
+$pinOut = & $exe pin --thumbprint $thumb
+if ($LASTEXITCODE -ne 0 -or -not $pinOut) { throw 'Không tính được mã ghim chứng chỉ.' }
+$pin = ([string]($pinOut | Select-Object -First 1)).Trim()
 Write-Host "Mã ghim chứng chỉ: $pin"
 
 # 8. server.json cho máy khách (VaultId và khóa công khai được điền sau lần đẩy kho đầu tiên).

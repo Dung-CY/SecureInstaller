@@ -62,3 +62,30 @@ public class ClientConfigTests : IDisposable
         Assert.Equal(CertificatePin.Of(cert), sw.ToString().Trim());
     }
 }
+
+public class SetupCommandTests
+{
+    [Fact]
+    public void Setup_reads_a_Vietnamese_password_from_utf8_stdin_and_that_exact_password_logs_in()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "Dự án 1", Guid.NewGuid().ToString("N"));
+        try
+        {
+            const string pw = "Mật-khẩu1";
+            var bytes = new System.Text.UTF8Encoding(false).GetBytes(pw + "\r\n" + pw + "\r\n");
+            using var input = new StreamReader(new MemoryStream(bytes), new System.Text.UTF8Encoding(false));
+            Assert.Equal(0, SetupCommand.Run(["setup", "--data", dir, "--admin", "admin"], input));
+            var row = new Accounts(new Installer.Server.Data.ServerDb(dir)).Verify("admin", pw, "M", DateTimeOffset.UtcNow);
+            Assert.Equal(AccountRole.Admin, row.Role);
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+}
+
+public class ServerJsonNamesTests
+{
+    [Fact]
+    public void Server_json_uses_the_names_install_server_ps1_writes() =>
+        Assert.Equal("""{"addresses":["a"],"port":1,"pin_sha256_b64":"p","vault_id":"00000000-0000-0000-0000-000000000000","signing_public_key_b64":"k"}""",
+            System.Text.RegularExpressions.Regex.Replace(System.Text.Json.JsonSerializer.Serialize(new Installer.Core.Server.ServerConfig(["a"], 1, "p", Guid.Empty, "k"), Installer.Core.Model.Json.Options), @"\s+", ""));
+}
