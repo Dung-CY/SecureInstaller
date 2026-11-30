@@ -30,7 +30,7 @@ public sealed class ServerClient : IDisposable
         var chosen = FirstAnswering(cfg.Addresses, async a =>
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            try { return (await http.GetAsync(Uri(a) + "api/ping", cts.Token)).IsSuccessStatusCode; }
+            try { return (await http.GetAsync(Uri(a) + "api/ping", cts.Token).ConfigureAwait(false)).IsSuccessStatusCode; }
             catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { return false; }
         }).GetAwaiter().GetResult();
         if (chosen is null)
@@ -44,7 +44,7 @@ public sealed class ServerClient : IDisposable
 
     internal static async Task<string?> FirstAnswering(IEnumerable<string> addresses, Func<string, Task<bool>> probe)
     {
-        foreach (var a in addresses) if (await probe(a)) return a;
+        foreach (var a in addresses) if (await probe(a).ConfigureAwait(false)) return a;
         return null;
     }
 
@@ -56,13 +56,13 @@ public sealed class ServerClient : IDisposable
 
     async Task<LoginResponse> Login<T>(string path, T body, CancellationToken ct)
     {
-        using var r = await Send(() => Http.PostAsJsonAsync(path, body, ct));
+        using var r = await Send(() => Http.PostAsJsonAsync(path, body, ct)).ConfigureAwait(false);
         if (r.StatusCode == HttpStatusCode.Forbidden)
             throw path.EndsWith("guest") ? new GuestDisabledException() : new UnauthorizedAccessException();
         if (!r.IsSuccessStatusCode)
         {
             LoginRefusal? f = null;
-            try { f = await r.Content.ReadFromJsonAsync<LoginRefusal>(ct); }
+            try { f = await r.Content.ReadFromJsonAsync<LoginRefusal>(ct).ConfigureAwait(false); }
             catch (Exception ex) when (ex is System.Text.Json.JsonException or NotSupportedException) { }
             throw f?.Code switch
             {
@@ -72,7 +72,7 @@ public sealed class ServerClient : IDisposable
                 _ => new HttpRequestException($"HTTP {(int)r.StatusCode}"),
             };
         }
-        var resp = (await r.Content.ReadFromJsonAsync<LoginResponse>(ct))!;
+        var resp = (await r.Content.ReadFromJsonAsync<LoginResponse>(ct).ConfigureAwait(false))!;
         Token = resp.Token;
         Http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token);
         return resp;
@@ -80,7 +80,7 @@ public sealed class ServerClient : IDisposable
 
     public async Task LogoutAsync(CancellationToken ct = default)
     {
-        try { (await Send(() => Http.PostAsync("api/logout", null, ct))).Dispose(); }
+        try { (await Send(() => Http.PostAsync("api/logout", null, ct)).ConfigureAwait(false)).Dispose(); }
         finally { Token = null; Http.DefaultRequestHeaders.Authorization = null; }
     }
 
@@ -89,12 +89,12 @@ public sealed class ServerClient : IDisposable
     /// <summary>A refused change (400: wrong current password or unacceptable new one) becomes BadCredentialsException.</summary>
     public async Task ChangePasswordAsync(string current, string next, CancellationToken ct = default)
     {
-        using var r = await Send(() => Http.PostAsJsonAsync("api/password", new ChangePasswordRequest(current, next), ct));
+        using var r = await Send(() => Http.PostAsJsonAsync("api/password", new ChangePasswordRequest(current, next), ct)).ConfigureAwait(false);
         if (r.StatusCode == HttpStatusCode.BadRequest) throw new BadCredentialsException(Strings.BadCredentials);
         Check(r);
     }
 
-    public async Task<CatalogView> GetCatalogAsync(CancellationToken ct = default) => (await Get<CatalogView>("api/catalog", ct))!;
+    public async Task<CatalogView> GetCatalogAsync(CancellationToken ct = default) => (await Get<CatalogView>("api/catalog", ct).ConfigureAwait(false))!;
 
     public Task<string> GetKeyAsync(string id, string version, CancellationToken ct = default) => Key(Pkg(id, version) + "/key", ct);
 
@@ -105,7 +105,7 @@ public sealed class ServerClient : IDisposable
         Download($"{Pkg(id, version)}/docs/{Uri.EscapeDataString(name)}", to, ct);
 
     public async Task<string[]> GetDataFilesAsync(string id, string? unit, CancellationToken ct = default) =>
-        (await Get<string[]>($"api/packages/{Uri.EscapeDataString(id)}/data/files?unit={Uri.EscapeDataString(unit ?? "")}", ct))!;
+        (await Get<string[]>($"api/packages/{Uri.EscapeDataString(id)}/data/files?unit={Uri.EscapeDataString(unit ?? "")}", ct).ConfigureAwait(false))!;
 
     public Task DownloadDataFileAsync(string id, string path, string? unit, Stream to, CancellationToken ct = default) =>
         Download($"api/packages/{Uri.EscapeDataString(id)}/data/file?path={Uri.EscapeDataString(path)}&unit={Uri.EscapeDataString(unit ?? "")}", to, ct);
@@ -115,28 +115,28 @@ public sealed class ServerClient : IDisposable
     static string Pkg(string id, string version) => $"api/packages/{Uri.EscapeDataString(id)}/{Uri.EscapeDataString(version)}";
 
     sealed record KeyReply(string KeyB64);
-    async Task<string> Key(string path, CancellationToken ct) => (await Get<KeyReply>(path, ct))!.KeyB64;
+    async Task<string> Key(string path, CancellationToken ct) => (await Get<KeyReply>(path, ct).ConfigureAwait(false))!.KeyB64;
 
     async Task<T?> Get<T>(string path, CancellationToken ct)
     {
-        using var r = await Send(() => Http.GetAsync(path, ct));
+        using var r = await Send(() => Http.GetAsync(path, ct)).ConfigureAwait(false);
         Check(r);
-        return await r.Content.ReadFromJsonAsync<T>(ct);
+        return await r.Content.ReadFromJsonAsync<T>(ct).ConfigureAwait(false);
     }
 
     async Task Download(string path, Stream to, CancellationToken ct)
     {
-        using var r = await Send(() => Http.GetAsync(path, HttpCompletionOption.ResponseHeadersRead, ct));
+        using var r = await Send(() => Http.GetAsync(path, HttpCompletionOption.ResponseHeadersRead, ct)).ConfigureAwait(false);
         Check(r);
-        await r.Content.CopyToAsync(to, ct);
+        await r.Content.CopyToAsync(to, ct).ConfigureAwait(false);
     }
 
-    async Task Ok(Func<Task<HttpResponseMessage>> call) { using var r = await Send(call); Check(r); }
+    async Task Ok(Func<Task<HttpResponseMessage>> call) { using var r = await Send(call).ConfigureAwait(false); Check(r); }
 
     /// <summary>A connection failure is "server unreachable" whatever the call.</summary>
     static async Task<HttpResponseMessage> Send(Func<Task<HttpResponseMessage>> call)
     {
-        try { return await call(); }
+        try { return await call().ConfigureAwait(false); }
         catch (HttpRequestException) { throw new ServerUnreachableException(Strings.ServerUnreachable); }
     }
 

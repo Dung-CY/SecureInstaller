@@ -51,4 +51,28 @@ public class ServerClientTests
         Assert.Equal(new[] { "10.0.0.1", "10.0.0.2" }, tried);
         Assert.Null(await ServerClient.FirstAnswering(new[] { "a" }, _ => Task.FromResult(false)));
     }
+
+    // A UI-like context that runs posts only on the thread that is blocked in the test: a continuation without ConfigureAwait(false) would deadlock.
+    sealed class BlockedUiContext : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state) { }
+    }
+
+    [Fact]
+    public void Sync_over_async_does_not_deadlock_on_a_UI_thread()
+    {
+        var done = Task.Run(() =>
+        {
+            var old = SynchronizationContext.Current;
+            SynchronizationContext.SetSynchronizationContext(new BlockedUiContext());
+            try
+            {
+                return ServerClient.FirstAnswering(new[] { "a", "b" }, async a => { await Task.Delay(10).ConfigureAwait(false); return a == "b"; })
+                    .GetAwaiter().GetResult();
+            }
+            finally { SynchronizationContext.SetSynchronizationContext(old); }
+        });
+        Assert.True(done.Wait(TimeSpan.FromSeconds(5)), "deadlocked");
+        Assert.Equal("b", done.Result);
+    }
 }
