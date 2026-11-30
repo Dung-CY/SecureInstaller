@@ -10,6 +10,7 @@ using Installer.Core.Errors;
 using Installer.Core.Logging;
 using Installer.Core.Model;
 using Installer.Core.Scanning;
+using Installer.Core.Server;
 using Installer.Core.Vault;
 using Installer.Core.Versioning;
 
@@ -149,45 +150,38 @@ public partial class AdminViewModel : ObservableObject
     public const string CommitPendingMessage = ErrorText.CommitPending;
     static readonly string[] SignatureKinds = { "kms_host", "service", "file", "hosts_block" };
 
-    private readonly VaultSession _session;
-    private readonly string _logsDir;
-    private readonly string _fallbackDir;
+    private readonly IAdminBackend _backend;
     private readonly Func<string?> _pickFolder;
     private readonly Func<string?> _pickSavePath;
     /// <summary>Save dialog with a suggested file name; the extension picks the file type.</summary>
     private readonly Func<string, string?> _pickSaveAs;
     private readonly Func<string, bool> _confirm;
     private readonly Action _onBack;
-    private VaultAdmin? _admin;
-    private readonly Func<string, byte[]?>? _iconFromExe;
     private readonly Action<object>? _navigate;
     private readonly Func<string?>? _pickFile;
     private readonly Func<IReadOnlyList<string>>? _pickFiles;
     private readonly Func<Installer.Core.Install.TempWorkspace> _workspaceFactory;
     private readonly string? _masterDir;
-    private readonly MasterDb _db;
 
     /// <summary>Tab order in AdminView: Phần mềm, Bộ cài đặt, Người dùng, Cấu hình quét, Log, Lịch sử quét.</summary>
     public const int HistoryTabIndex = 6;
     public const int HistoryPageSize = 200;
 
-    public AdminViewModel(VaultSession session, string logsDir, string fallbackDir, Func<string?> pickFolder,
+    public AdminViewModel(IAdminBackend backend, Func<string?> pickFolder,
         Func<string?> pickSavePath, Func<string, bool> confirm, Action onBack,
-        Func<string, byte[]?>? iconFromExe = null, Action<object>? navigate = null,
+        Action<object>? navigate = null,
         Func<string?>? pickFile = null, Func<IReadOnlyList<string>>? pickFiles = null,
         Func<Installer.Core.Install.TempWorkspace>? workspaceFactory = null, Func<string, string?>? pickSaveAs = null,
         string? masterDir = null)
     {
         _masterDir = masterDir;
-        _db = MasterDb.For(session);
         _pickSaveAs = pickSaveAs ?? (_ => pickSavePath());
         _navigate = navigate; _pickFile = pickFile; _pickFiles = pickFiles;
         _workspaceFactory = workspaceFactory ?? (() => Installer.Core.Install.TempWorkspace.Create());
-        if (!session.IsAdmin) throw new NotAdminException("Chỉ quản trị viên mới được vào khu vực này.");
-        _session = session; _logsDir = logsDir; _fallbackDir = fallbackDir;
-        _pickFolder = pickFolder; _pickSavePath = pickSavePath; _confirm = confirm; _onBack = onBack; _iconFromExe = iconFromExe;
-        IsReadOnly = session.Store.IsReadOnly;
-        VaultFingerprint = $"Mã kho: {VaultStore.Fingerprint(session.Store.Meta.SigningPublicKeyB64)}";
+        _backend = backend;
+        _pickFolder = pickFolder; _pickSavePath = pickSavePath; _confirm = confirm; _onBack = onBack;
+        IsReadOnly = backend.IsReadOnly;
+        VaultFingerprint = $"Mã kho: {backend.Fingerprint}";
         PackageTicks = new(PackagesTicked);
         LogTicks = new(() => OnPropertyChanged(nameof(ExportLogsLabel)));
         HistoryTicks = new(() => { OnPropertyChanged(nameof(ExportHistoryCsvLabel)); OnPropertyChanged(nameof(ExportHistoryTextLabel)); });
@@ -197,7 +191,7 @@ public partial class AdminViewModel : ObservableObject
         RefreshPackages();
         RefreshBundles();
         RefreshUsers();
-        _loadingGuest = true; GuestEnabled = session.Store.GuestEnabled; _loadingGuest = false;
+        _loadingGuest = true; GuestEnabled = backend.GuestEnabled; _loadingGuest = false;
         LoadSettingsFromCatalog();
         InitialLoad = LoadLogsAsync();
     }
@@ -233,9 +227,9 @@ public partial class AdminViewModel : ObservableObject
     private bool CanMutateUser() => CanMutate() && SelectedUser != null;
     private bool CanMutateBundle() => CanMutate() && SelectedBundle != null;
 
-    private VaultAdmin Admin => _admin ??= new VaultAdmin(_session, _iconFromExe);
+    private IAdminBackend Admin => _backend;
 
-    /// <summary>Single funnel for every VaultAdmin call: maps exceptions to Error, success to Status.</summary>
+    /// <summary>Single funnel for every backend call: maps exceptions to Error, success to Status.</summary>
     private async Task<bool> Run(Action action, string? okStatus = null)
     {
         Error = null; Status = null;
@@ -282,7 +276,7 @@ public partial class AdminViewModel : ObservableObject
     private AdminPackageRow? UpdateTarget => SelectedPackage ?? (PackageTicks.TickedCount == 1 ? PackageTicks.Ticked[0] : null);
     private bool CanUpdatePackage() => CanMutate() && UpdateTarget != null;
     /// <summary>"Lấy biểu tượng…" only while some stored package has no icon.</summary>
-    public int MissingIconCount => _session.Catalog.Packages.Count(p => p.IconPngB64 is null && p.InstallerType is InstallerType.Exe or InstallerType.Msi or InstallerType.Zip);
+    public int MissingIconCount => _backend.Catalog.Packages.Count(p => p.IconPngB64 is null && p.InstallerType is InstallerType.Exe or InstallerType.Msi or InstallerType.Zip);
     public bool HasMissingIcons => MissingIconCount > 0;
     public string FillIconsLabel => $"Lấy biểu tượng cho {MissingIconCount} phần mềm";
     public string TickedPackagesText => $"Đã chọn {PackageTicks.TickedCount} phần mềm: {string.Join(", ", PackageTicks.Ticked.Select(r => r.Name))}";
@@ -319,7 +313,7 @@ public partial class AdminViewModel : ObservableObject
         await Run(() =>
         {
             foreach (var (id, version) in picked)
-                if (_session.Catalog.Packages.FirstOrDefault(p => p.Id == id && p.Version == version) is { } e && e.Hidden == visible)
+                if (_backend.Catalog.Packages.FirstOrDefault(p => p.Id == id && p.Version == version) is { } e && e.Hidden == visible)
                 { Admin.UpdatePackageInfo(e.Id, e.Version, e with { Hidden = !visible }); n++; }
         });
         if (Error is null) Status = visible ? $"Đã hiện {n} gói trong danh sách cài" : $"Đã ẩn {n} gói khỏi danh sách cài";
@@ -339,7 +333,7 @@ public partial class AdminViewModel : ObservableObject
 
     private void RefreshPackages()
     {
-        _allPackages = _session.Catalog.Packages
+        _allPackages = _backend.Catalog.Packages
             .OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(p => p.Version, StringComparer.Ordinal)
             .Select(p => new AdminPackageRow(p.Name, p.Version, p.Id, p.InstallerType.ToString().ToLowerInvariant(), p.Docs.Count, !p.Hidden,
                 p.Order == InstallOrder.Normal ? "—" : InstallQueue.Label(p.Order), PackageRowViewModel.DecodeIcon(p.IconPngB64)))
@@ -408,7 +402,7 @@ public partial class AdminViewModel : ObservableObject
     private async Task ToggleVisible(AdminPackageRow? row)
     {
         if (row is null) return;
-        var e = _session.Catalog.Packages.FirstOrDefault(p => p.Id == row.Id && p.Version == row.Version);
+        var e = _backend.Catalog.Packages.FirstOrDefault(p => p.Id == row.Id && p.Version == row.Version);
         if (e is null) return;
         var hide = !e.Hidden;
         await Run(() => Admin.UpdatePackageInfo(e.Id, e.Version, e with { Hidden = hide }),
@@ -423,7 +417,7 @@ public partial class AdminViewModel : ObservableObject
     private void EditPackage()
     {
         if (SelectedPackage is not { } sel) return;
-        OpenEditor(_session.Catalog.Packages.FirstOrDefault(p => p.Id == sel.Id && p.Version == sel.Version));
+        OpenEditor(_backend.Catalog.Packages.FirstOrDefault(p => p.Id == sel.Id && p.Version == sel.Version));
     }
 
     /// <summary>Navigates to the form; Cancel or a successful save returns to this instance on the Phần mềm tab.</summary>
@@ -439,7 +433,7 @@ public partial class AdminViewModel : ObservableObject
         _navigate(editor);
     }
 
-    /// <summary>Builds a temporary source folder from the form and feeds it to the same VaultAdmin calls as the folder flow.
+    /// <summary>Builds a temporary source folder from the form and feeds it to the same backend calls as the folder flow.
     /// Throws on failure so the editor stays open and shows the error.</summary>
     private async Task SaveDraft(PackageDraft draft, string? updateId, bool keepOld)
     {
@@ -483,7 +477,7 @@ public partial class AdminViewModel : ObservableObject
         if (ShowDialog is null) return;
         var rows = NotInBundle.Select(pick =>
         {
-            var latest = _session.Catalog.Packages.Where(p => string.Equals(p.Id, pick.PackageId, StringComparison.OrdinalIgnoreCase))
+            var latest = _backend.Catalog.Packages.Where(p => string.Equals(p.Id, pick.PackageId, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(p => p.Version, Comparer<string>.Create((x, y) => VersionComparer.Compare(x, y) ?? string.CompareOrdinal(x, y))).FirstOrDefault();
             return new AddToBundleRow(pick, PackageRowViewModel.DecodeIcon(latest?.IconPngB64), latest?.Version ?? "—",
                 latest?.InstallerType.ToString().ToUpperInvariant() ?? "—", latest is { BlobSize: > 0 } ? PackageRowViewModel.Size(latest.BlobSize) : "—", latest?.Hidden == true);
@@ -511,7 +505,7 @@ public partial class AdminViewModel : ObservableObject
 
     private void RefreshBundles()
     {
-        Bundles = (_session.Catalog.Bundles ?? new())
+        Bundles = (_backend.Catalog.Bundles ?? new())
             .OrderBy(b => b.Name, StringComparer.CurrentCultureIgnoreCase)
             .Select(b => new AdminBundleRow(b)).ToList();
         SelectedBundle = null;
@@ -543,7 +537,7 @@ public partial class AdminViewModel : ObservableObject
     {
         items ??= new List<BundleItem>();
         PickRows.Clear();
-        var byId = _session.Catalog.Packages.GroupBy(p => p.Id, StringComparer.OrdinalIgnoreCase)
+        var byId = _backend.Catalog.Packages.GroupBy(p => p.Id, StringComparer.OrdinalIgnoreCase)
             .OrderBy(g => g.First().Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         var rows = byId.Select(g => new BundlePickRow(g.Key, g.First().Name,
             g.Select(p => p.Version).Distinct().OrderByDescending(v => v, Comparer<string>.Create(
@@ -669,15 +663,11 @@ public partial class AdminViewModel : ObservableObject
 
     private void RefreshUsers()
     {
-        var now = DateTimeOffset.UtcNow;
-        var live = new SessionLocks(_session.Store.Root).Active(now)
-            .GroupBy(s => s.User, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-        // Admin status = holds a wrapped signing key; the Role field is never trusted.
-        Users = _session.Store.Meta.Users.Select(u =>
+        Users = _backend.Users().Select(u =>
         {
-            var role = u.WrappedSigningKeyB64 != null ? "Quản trị" : "Người dùng";
-            if (!live.TryGetValue(u.Username, out var s)) return new AdminUserRow(u.Username, role);
-            var me = string.Equals(u.Username, _session.Username, StringComparison.OrdinalIgnoreCase);
+            var role = u.Role == AccountRole.Admin ? "Quản trị" : "Người dùng";
+            if (u.Session is not { } s) return new AdminUserRow(u.Username, role);
+            var me = string.Equals(u.Username, _backend.Username, StringComparison.OrdinalIgnoreCase);
             var since = s.Since.ToLocalTime();
             return new AdminUserRow(u.Username, role, me ? s.Machine + " (máy này)" : s.Machine,
                 since.ToString(since.Date == DateTime.Today ? "HH:mm" : "dd/MM HH:mm"), CanUnlock: !me);
@@ -698,7 +688,7 @@ public partial class AdminViewModel : ObservableObject
     {
         if (row is not { CanUnlock: true }) return;
         if (!_confirm($"Gỡ khóa phiên của {row.Username} trên máy {row.Machine}? Máy đó sẽ không còn giữ tài khoản này.")) return;
-        new SessionLocks(_session.Store.Root).ForceRelease(row.Username);
+        _backend.ReleaseSession(row.Username);
         RefreshUsers();
         Error = null; Status = $"Đã gỡ khóa phiên của {row.Username}";
     }
@@ -771,7 +761,7 @@ public partial class AdminViewModel : ObservableObject
 
     private void LoadSettingsFromCatalog()
     {
-        var c = _session.Catalog;
+        var c = _backend.Catalog;
         KeywordsText = string.Join("\n", c.KeywordScan.Keywords);
         var tokens = new[] { KeywordFileScanner.DesktopToken, KeywordFileScanner.DownloadsToken, KeywordFileScanner.DataDrivesToken };
         bool IsToken(string p) => tokens.Any(t => p.Trim().Equals(t, StringComparison.OrdinalIgnoreCase));
@@ -867,13 +857,9 @@ public partial class AdminViewModel : ObservableObject
         string? error = null;
         try
         {
-            var id = _session.Store.Meta.VaultId;
-            var vk = _session.VaultKey;
             (logs, history) = await Task.Run(() =>
             {
-                var all = EncryptedLog.ReadAll(_logsDir, id, vk)
-                    .Concat(EncryptedLog.ReadAll(_fallbackDir, id, vk))
-                    .OrderByDescending(e => e.Ts).ToList();
+                var all = _backend.ReadLogs(new LogQuery(Take: int.MaxValue)).ToList();
                 return (all, ScanHistory.From(all));
             });
         }
@@ -899,7 +885,7 @@ public partial class AdminViewModel : ObservableObject
     private List<SystemMachine> _master = new();
     private void ReadMasterForUnits()
     {
-        try { _master = _db.Read(); } catch (Exception) { _master = new(); }
+        try { _master = _backend.ReadMaster(); } catch (Exception) { _master = new(); }
         RefreshUnitRows(); OnPropertyChanged(nameof(UnitCountText)); OnPropertyChanged(nameof(UnitsMissingText));
     }
 
@@ -1055,7 +1041,7 @@ public partial class AdminViewModel : ObservableObject
     }
 
     // ---------- Đơn vị: the official unit list (Catalog.Units) ----------
-    public IReadOnlyList<string> AllUnits => _session.Catalog.Units ?? new List<string>();
+    public IReadOnlyList<string> AllUnits => _backend.Catalog.Units ?? new List<string>();
     public IReadOnlyList<UnitRow> UnitRows => UnitTicks.Rows;
     public TickSet<UnitRow> UnitTicks { get; }
     private void RefreshUnitRows()

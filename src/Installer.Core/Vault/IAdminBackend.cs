@@ -1,0 +1,47 @@
+using Installer.Core.Install;
+using Installer.Core.Logging;
+using Installer.Core.Model;
+using Installer.Core.Scanning;
+using Installer.Core.Server;
+
+namespace Installer.Core.Vault;
+
+public sealed record AdminUser(string Username, AccountRole Role, string? Unit, bool MustChange, LiveSessionInfo? Session);
+
+/// <summary>Everything Quản trị needs from the vault, so the same screens run over a folder vault or the server.
+/// Members are exactly what AdminViewModel uses; signatures follow VaultAdmin.</summary>
+public interface IAdminBackend
+{
+    string Username { get; }
+    Catalog Catalog { get; }
+    bool IsServer { get; }
+    bool IsReadOnly { get; }
+    string Fingerprint { get; }
+    bool GuestEnabled { get; }
+    /// <summary>Dữ liệu tổng, read only for the Đơn vị tab's machine counts.</summary>
+    List<SystemMachine> ReadMaster();
+
+    PackageEntry AddPackage(string sourceFolder);
+    PackageEntry UpdatePackage(string id, string sourceFolder, bool keepOld, string? replaceVersion = null);
+    PackageEntry UpdatePackageInfo(string id, string version, PackageEntry updated);
+    Task<PackageEntry> UpdatePackageFilesAsync(PackageDraft d, bool keepOld, Func<TempWorkspace> workspaceFactory, CancellationToken ct = default);
+    void RemovePackage(string id, string? version);
+    int FillMissingIcons(Func<TempWorkspace> workspaceFactory, CancellationToken ct = default);
+    void UpdateUnits(List<string> units);
+    void UpdateSettings(KeywordScanConfig keywordScan, List<CrackSignature> signatures,
+        bool disableBitLocker, SecureBootPolicy secureBoot, bool disableIpv6);
+    bool HasBundle(string id);
+    Bundle AddBundle(Bundle b);
+    Bundle UpdateBundle(Bundle b);
+    void RemoveBundle(string id);
+
+    IReadOnlyList<AdminUser> Users();
+    void AddUser(string username, string password, UserRole role);
+    void SetPassword(string username, string newPassword, UserRole? role = null);
+    void RemoveUser(string username);
+    void ReleaseSession(string username);
+    void SetGuest(bool enabled);
+
+    /// <summary>Newest first. Folder mode returns every entry (the screen filters); Skip/Take are applied.</summary>
+    IReadOnlyList<LogEntry> ReadLogs(LogQuery q);
+}

@@ -556,9 +556,9 @@ public sealed class AppServices
     private void ShowAdmin(ClientSession s, ScanReport report)
     {
         // Back rebuilds the package list from the current catalog, which the admin may have changed.
-        Main.NavigateTo(new AdminViewModel(s.Vault!, Path.Combine(_root, "logs"), EncryptedLog.DefaultFallbackDir(),
+        Main.NavigateTo(new AdminViewModel(new FolderAdminBackend(s.Vault!, p => Installer.Core.Platform.IconExtractor.FromInstaller(p), Path.Combine(_root, "logs"), EncryptedLog.DefaultFallbackDir()),
             PickFolder, PickSavePath, ConfirmYesNo, () => ShowPackages(s, report),
-            p => Installer.Core.Platform.IconExtractor.FromInstaller(p), Main.NavigateTo, PickFile, PickFiles, pickSaveAs: PickSaveAs,
+            Main.NavigateTo, PickFile, PickFiles, pickSaveAs: PickSaveAs,
             masterDir: _root) { ShowDialog = Views.DialogWindow.Show });
     }
 

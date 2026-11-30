@@ -1,0 +1,72 @@
+using Installer.Core.Install;
+using Installer.Core.Logging;
+using Installer.Core.Model;
+using Installer.Core.Scanning;
+using Installer.Core.Server;
+
+namespace Installer.Core.Vault;
+
+/// <summary>Quản trị over a portable folder vault: forwards to VaultAdmin, SessionLocks and EncryptedLog unchanged.</summary>
+public sealed class FolderAdminBackend : IAdminBackend
+{
+    readonly VaultSession _s;
+    readonly Func<string, byte[]?>? _iconFromExe;
+    readonly string _logsDir, _fallbackDir;
+    VaultAdmin? _admin;
+
+    public FolderAdminBackend(VaultSession session, Func<string, byte[]?>? iconFromExe, string logsDir, string fallbackDir)
+    {
+        if (!session.IsAdmin) throw new NotAdminException("Chỉ quản trị viên mới được vào khu vực này.");
+        _s = session; _iconFromExe = iconFromExe; _logsDir = logsDir; _fallbackDir = fallbackDir;
+    }
+
+    // Created on first use: it refuses a read-only vault, which must not stop the screen from opening.
+    VaultAdmin Admin => _admin ??= new VaultAdmin(_s, _iconFromExe);
+
+    public string Username => _s.Username;
+    public Catalog Catalog => _s.Catalog;
+    public bool IsServer => false;
+    public bool IsReadOnly => _s.Store.IsReadOnly;
+    public string Fingerprint => VaultStore.Fingerprint(_s.Store.Meta.SigningPublicKeyB64);
+    public bool GuestEnabled => _s.Store.GuestEnabled;
+    public List<SystemMachine> ReadMaster() => MasterDb.For(_s).Read();
+
+    public PackageEntry AddPackage(string sourceFolder) => Admin.AddPackage(sourceFolder);
+    public PackageEntry UpdatePackage(string id, string sourceFolder, bool keepOld, string? replaceVersion = null) =>
+        Admin.UpdatePackage(id, sourceFolder, keepOld, replaceVersion);
+    public PackageEntry UpdatePackageInfo(string id, string version, PackageEntry updated) => Admin.UpdatePackageInfo(id, version, updated);
+    public Task<PackageEntry> UpdatePackageFilesAsync(PackageDraft d, bool keepOld, Func<TempWorkspace> workspaceFactory, CancellationToken ct = default) =>
+        Admin.UpdatePackageFilesAsync(d, keepOld, workspaceFactory, ct);
+    public void RemovePackage(string id, string? version) => Admin.RemovePackage(id, version);
+    public int FillMissingIcons(Func<TempWorkspace> workspaceFactory, CancellationToken ct = default) => Admin.FillMissingIcons(workspaceFactory, ct);
+    public void UpdateUnits(List<string> units) => Admin.UpdateUnits(units);
+    public void UpdateSettings(KeywordScanConfig keywordScan, List<CrackSignature> signatures,
+        bool disableBitLocker, SecureBootPolicy secureBoot, bool disableIpv6) =>
+        Admin.UpdateSettings(keywordScan, signatures, disableBitLocker, secureBoot, disableIpv6);
+    public bool HasBundle(string id) => Admin.HasBundle(id);
+    public Bundle AddBundle(Bundle b) => Admin.AddBundle(b);
+    public Bundle UpdateBundle(Bundle b) => Admin.UpdateBundle(b);
+    public void RemoveBundle(string id) => Admin.RemoveBundle(id);
+
+    public IReadOnlyList<AdminUser> Users()
+    {
+        var live = new SessionLocks(_s.Store.Root).Active(DateTimeOffset.UtcNow)
+            .GroupBy(s => s.User, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        // Admin status = holds a wrapped signing key; the Role field is never trusted.
+        return _s.Store.Meta.Users.Select(u => new AdminUser(u.Username,
+            u.WrappedSigningKeyB64 != null ? AccountRole.Admin : AccountRole.Centre, null, false,
+            live.TryGetValue(u.Username, out var l) ? new LiveSessionInfo(l.Machine, l.Since, l.Beat) : null)).ToList();
+    }
+    public void AddUser(string username, string password, UserRole role) => Admin.AddUser(username, password, role);
+    public void SetPassword(string username, string newPassword, UserRole? role = null) => Admin.SetPassword(username, newPassword, role);
+    public void RemoveUser(string username) => Admin.RemoveUser(username);
+    public void ReleaseSession(string username) => new SessionLocks(_s.Store.Root).ForceRelease(username);
+    public void SetGuest(bool enabled) => Admin.SetGuest(enabled);
+
+    public IReadOnlyList<LogEntry> ReadLogs(LogQuery q)
+    {
+        var id = _s.Store.Meta.VaultId;
+        return EncryptedLog.ReadAll(_logsDir, id, _s.VaultKey).Concat(EncryptedLog.ReadAll(_fallbackDir, id, _s.VaultKey))
+            .OrderByDescending(e => e.Ts).Skip(q.Skip).Take(q.Take).ToList();
+    }
+}

@@ -71,8 +71,10 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
     AdminViewModel Make(VaultSession s, Func<string?>? folder = null, Func<string?>? save = null,
         Func<string, bool>? confirm = null, Action? back = null, Func<string, byte[]?>? iconFromExe = null,
         Action<object>? navigate = null) =>
-        new(s, _logs, _fallback, folder ?? (() => null), save ?? (() => null), confirm ?? (_ => true), back ?? (() => { }),
-            iconFromExe, navigate);
+        new(Backend(s, iconFromExe), folder ?? (() => null), save ?? (() => null), confirm ?? (_ => true), back ?? (() => { }),
+            navigate: navigate);
+
+    FolderAdminBackend Backend(VaultSession s, Func<string, byte[]?>? iconFromExe = null) => new(s, iconFromExe, _logs, _fallback);
 
     void DenyWrites()
     {
@@ -660,8 +662,8 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         var extra = Path.Combine(picked, "config.ini");
         File.WriteAllText(extra, "k=v");
         object? current = null;
-        var vm = new AdminViewModel(Login(), _logs, _fallback, () => null, () => null, _ => true, () => { },
-            null, o => current = o, () => setup, () => new[] { extra }, Ws);
+        var vm = new AdminViewModel(Backend(Login()), () => null, () => null, _ => true, () => { },
+            o => current = o, () => setup, () => new[] { extra }, Ws);
         vm.SelectedTabIndex = 2;
 
         vm.NewPackageCommand.Execute(null);
@@ -694,8 +696,8 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         var s = Login();
         new VaultAdmin(s).AddPackage(MakePackage(_tmp, "demo", "1.0"));
         object? current = null;
-        var vm = new AdminViewModel(s, _logs, _fallback, () => null, () => null, _ => true, () => { },
-            null, o => current = o, () => null, Array.Empty<string>);
+        var vm = new AdminViewModel(Backend(s), () => null, () => null, _ => true, () => { },
+            o => current = o, () => null, Array.Empty<string>);
         vm.SelectedPackage = vm.Packages.Single();
         vm.EditPackageCommand.Execute(null);
         var ed = Assert.IsType<PackageEditorViewModel>(current);
@@ -718,8 +720,8 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         var setup = Path.Combine(_tmp, "setup.exe");
         File.WriteAllBytes(setup, new byte[1500]);
         object? current = null;
-        var vm = new AdminViewModel(s, _logs, _fallback, () => null, () => null, _ => true, () => { },
-            null, o => current = o, () => setup, Array.Empty<string>, Ws);
+        var vm = new AdminViewModel(Backend(s), () => null, () => null, _ => true, () => { },
+            o => current = o, () => setup, Array.Empty<string>, Ws);
         vm.SelectedPackage = vm.Packages.Single();
         vm.EditPackageCommand.Execute(null);
         var ed = Assert.IsType<PackageEditorViewModel>(current);
@@ -747,8 +749,8 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         File.WriteAllText(newA, "new-a");
         string? pick = null;
         object? current = null;
-        var vm = new AdminViewModel(s, _logs, _fallback, () => null, () => null, _ => true, () => { },
-            null, o => current = o, () => pick, Array.Empty<string>, Ws);
+        var vm = new AdminViewModel(Backend(s), () => null, () => null, _ => true, () => { },
+            o => current = o, () => pick, Array.Empty<string>, Ws);
         vm.SelectedPackage = vm.Packages.Single();
         vm.EditPackageCommand.Execute(null);
         var ed = Assert.IsType<PackageEditorViewModel>(current);
@@ -1346,7 +1348,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         File.WriteAllText(csv, "STT,Đơn vị\r\n1,ketoan\r\n2,Văn thư\r\n3,\r\n", new UTF8Encoding(true));
         string? saved = null;
         var answer = false;
-        var vm = new AdminViewModel(Login(), _logs, _fallback, () => null, () => null, _ => answer, () => { },
+        var vm = new AdminViewModel(Backend(Login()), () => null, () => null, _ => answer, () => { },
             pickFile: () => csv, pickSaveAs: _ => saved = Path.Combine(_tmp, "dv-out.csv"));
         vm.NewUnit = "lâm thao";
         Assert.Equal("Sẽ lưu là: LamThao", vm.NewUnitPreview);
