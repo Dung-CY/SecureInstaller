@@ -146,20 +146,31 @@ public static class MasterStore
     /// <summary>Adds rows to the queue; a machine already waiting is replaced by the newer row. Throws when it cannot write.</summary>
     public static void AddPending(string path, IEnumerable<PendingEntry> add)
     {
-        var all = ReadPending(path);
+        SavePending(path, MergePending(ReadPending(path), add));
+    }
+
+    /// <summary>The queue after adding rows: a compatible machine already waiting is replaced by the newer row.</summary>
+    public static List<PendingEntry> MergePending(List<PendingEntry> all, IEnumerable<PendingEntry> add)
+    {
         foreach (var e in add)
         {
             all.RemoveAll(x => MachineSystemCompare.Compatible(x.Machine.Ids, e.Machine.Ids));
             all.Add(e);
         }
-        SavePending(path, all);
+        return all;
+    }
+
+    /// <summary>Drops every queue entry compatible with one of <paramref name="ids"/>; returns how many went.</summary>
+    public static int RemoveCompatible(List<PendingEntry> all, IEnumerable<string> ids)
+    {
+        var drop = ids.ToList();
+        return all.RemoveAll(x => drop.Any(d => MachineSystemCompare.Compatible(x.Machine.Ids, d)));
     }
 
     public static void RemovePending(string path, IEnumerable<string> ids)
     {
-        var drop = ids.ToList();
         var all = ReadPending(path);
-        if (all.RemoveAll(x => drop.Any(d => MachineSystemCompare.Compatible(x.Machine.Ids, d))) > 0) SavePending(path, all);
+        if (RemoveCompatible(all, ids) > 0) SavePending(path, all);
     }
 
     static void SavePending(string path, IEnumerable<PendingEntry> all)
