@@ -338,8 +338,9 @@
                                                    Visibility="{Binding ReasonsText, Converter={StaticResource NullToCollapsed}}"/>
                                     </StackPanel>
                                 </DockPanel>
-                                <!-- Status on this machine -->
-                                <Border Grid.Column="3" ToolTip="{Binding InstalledVersion, StringFormat='Trên máy: {0}'}">
+                                <!-- Status on this machine, the installed version under it -->
+                                <StackPanel Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Left">
+                                <Border HorizontalAlignment="Left" ToolTip="{Binding InstalledVersion, StringFormat='Trên máy: {0}'}">
                                     <Border.Style>
                                         <Style TargetType="Border" BasedOn="{StaticResource Pill}">
                                             <Setter Property="Background" Value="{StaticResource SubtleBrush}"/>
@@ -363,6 +364,17 @@
                                         </TextBlock.Style>
                                     </TextBlock>
                                 </Border>
+                                <TextBlock Text="{Binding InstalledVersion}" FontSize="12.5" Margin="2,3,0,0" TextWrapping="NoWrap"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding InstalledVersion}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Status}" Value="{x:Static ver:VersionStatus.NotInstalled}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                </StackPanel>
                                 <TextBlock Grid.Column="4" Text="{Binding SizeText}" FontSize="13" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
                                 <!-- Guides: one button; several guides open a short menu -->
                                 <Button Grid.Column="5" Style="{StaticResource SecondaryButton}" Click="OnDocs" Margin="0,0,10,0" Padding="10,7"
