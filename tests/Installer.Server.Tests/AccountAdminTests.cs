@@ -146,10 +146,52 @@ public class AccountAdminTests : IDisposable
         var centre = await As("centre", "cen");
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.DeleteAsync("/api/admin/accounts/admin")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await admin.DeleteAsync("/api/admin/accounts/nobody")).StatusCode);
+        await AssertTokenWorks(centre, true);
         Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync("/api/admin/accounts/CENTRE")).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await centre.PostAsync("/api/heartbeat", null)).StatusCode);
+        await AssertTokenWorks(centre, false);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Login("centre", "cen")).StatusCode);
         Assert.DoesNotContain(await List(admin), a => a.Username == "centre");
+    }
+
+    // Not 401 = the token was accepted (no catalog/package exists, so the route itself answers 404/409).
+    static async Task AssertTokenWorks(HttpClient c, bool works)
+    {
+        foreach (var url in new[] { "/api/catalog", "/api/packages/x/1/key" })
+            Assert.Equal(works, (await c.GetAsync(url)).StatusCode != HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Role_change_and_release_typed_in_another_case_end_the_old_token()
+    {
+        var admin = await As("admin", "adm");
+        var centre = await As("centre", "cen");
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PostAsJsonAsync("/api/admin/accounts", new AccountPush("CENTRE", AccountRole.Unit, "LamThao", "p2", true))).StatusCode);
+        await AssertTokenWorks(centre, false);
+
+        _f.Services.GetRequiredService<Accounts>().Create("ann", AccountRole.Centre, null, "a", false);
+        var ann = await As("ann", "a");
+        await AssertTokenWorks(ann, true);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PostAsync("/api/admin/sessions/ANN/release", null)).StatusCode);
+        await AssertTokenWorks(ann, false);
+        Assert.Null((await List(admin)).Single(a => a.Username == "ann").Session);
+    }
+
+    [Fact]
+    public async Task A_session_whose_account_is_gone_or_has_another_role_is_refused()
+    {
+        var a = _f.Services.GetRequiredService<Accounts>();
+        a.Create("bob", AccountRole.Centre, null, "b", false);
+        var centre = await As("centre", "cen");
+        var bob = await As("bob", "b");
+        // Change the rows behind the endpoints' back: Resolve itself must notice.
+        using (var c = _f.Services.GetRequiredService<Installer.Server.Data.ServerDb>().Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "DELETE FROM accounts WHERE username='centre'; UPDATE accounts SET role=" + (int)AccountRole.Unit + " WHERE username='bob';";
+            cmd.ExecuteNonQuery();
+        }
+        await AssertTokenWorks(centre, false);
+        await AssertTokenWorks(bob, false);
     }
 
     [Fact]

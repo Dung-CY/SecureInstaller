@@ -69,7 +69,8 @@ public sealed class Accounts(ServerDb db)
         {
             using var d = c.CreateCommand();
             d.Transaction = tx;
-            d.CommandText = $"DELETE FROM {t} WHERE username=$u";
+            // sessions.username has no NOCASE collation of its own, and account names are case-insensitive.
+            d.CommandText = $"DELETE FROM {t} WHERE username=$u COLLATE NOCASE";
             d.Parameters.AddWithValue("$u", username);
             d.ExecuteNonQuery();
         }
@@ -287,9 +288,15 @@ public sealed class Accounts(ServerDb db)
         using var w = c.CreateCommand();
         w.Transaction = tx;
         w.CommandText = "INSERT INTO settings(key, value) VALUES('guest', $v) ON CONFLICT(key) DO UPDATE SET value=$v";
-        if (!enabled) w.CommandText += "; DELETE FROM sessions WHERE role=" + (int)AccountRole.Guest;
         w.Parameters.AddWithValue("$v", enabled ? "1" : "0");
         w.ExecuteNonQuery();
+        if (!enabled)
+        {
+            using var d = c.CreateCommand();
+            d.Transaction = tx;
+            d.CommandText = "DELETE FROM sessions WHERE role=" + (int)AccountRole.Guest;
+            d.ExecuteNonQuery();
+        }
         tx.Commit();
     }
 }

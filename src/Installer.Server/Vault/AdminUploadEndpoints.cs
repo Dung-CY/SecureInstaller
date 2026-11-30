@@ -43,7 +43,7 @@ public static class AdminUploadEndpoints
             !VaultStore.IsSafeFileName(blobFile) ? Results.BadRequest() : v.DeleteBlob(blobFile) switch
             {
                 BlobDelete.Deleted => Results.NoContent(),
-                BlobDelete.Referenced => Results.StatusCode(StatusCodes.Status409Conflict),
+                BlobDelete.Referenced or BlobDelete.InUse => Results.StatusCode(StatusCodes.Status409Conflict),
                 _ => Results.NotFound(),
             });
     }

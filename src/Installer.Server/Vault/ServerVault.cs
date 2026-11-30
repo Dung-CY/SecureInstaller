@@ -9,7 +9,7 @@ using Installer.Core.Vault;
 namespace Installer.Server.Vault;
 
 public enum PushResult { Ok, Bad, Conflict }
-public enum BlobDelete { Deleted, Missing, Referenced }
+public enum BlobDelete { Deleted, Missing, Referenced, InUse }
 
 /// <summary>The server's copy of the vault: the full catalog (with package keys, DPAPI-protected on disk), its signed header,
 /// and the folders for blobs, docs and DuLieu. Readers get an immutable snapshot.</summary>
@@ -114,7 +114,9 @@ public sealed class ServerVault
             if (_snap?.Full.Packages.Any(p => string.Equals(p.BlobFile, blobFile, StringComparison.OrdinalIgnoreCase)) == true) return BlobDelete.Referenced;
             var path = BlobPath(blobFile);
             if (!File.Exists(path)) return BlobDelete.Missing;
-            File.Delete(path);
+            // A file still open (being read or scanned) cannot go yet: the caller may try again later.
+            try { File.Delete(path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return BlobDelete.InUse; }
             return BlobDelete.Deleted;
         }
     }

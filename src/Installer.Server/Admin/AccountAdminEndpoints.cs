@@ -38,9 +38,10 @@ public static class AccountAdminEndpoints
             if (existing == AccountRole.Admin
                 && (string.Equals(a.Username, ctx.CurrentSession().Username, StringComparison.OrdinalIgnoreCase) || accounts.AdminCount() <= 1))
                 return Bad;
-            var unit = a.Unit;
+            string? unit = null;   // only a Cán bộ đơn vị account belongs to a unit
             if (a.Role == AccountRole.Unit)
             {
+                if (BadText(a.Unit, MaxName)) return Bad;
                 // A Cán bộ đơn vị account needs a listed unit (stored in the list's spelling); an empty list disables the check, as everywhere.
                 var units = vault.Full?.Units;
                 unit = units is { Count: > 0 } ? UnitList.Match(units, a.Unit) : a.Unit?.Trim();

@@ -53,7 +53,7 @@ public sealed class Sessions(ServerDb db)
             // Whoever held a stale lock on another machine loses its token with it.
             using var x = c.CreateCommand();
             x.Transaction = tx;
-            x.CommandText = "DELETE FROM sessions WHERE username=$u AND machine_id<>$i";
+            x.CommandText = "DELETE FROM sessions WHERE username=$u COLLATE NOCASE AND machine_id<>$i";
             x.Parameters.AddWithValue("$u", username);
             x.Parameters.AddWithValue("$i", machineId);
             x.ExecuteNonQuery();
@@ -74,22 +74,25 @@ public sealed class Sessions(ServerDb db)
         return token;
     }
 
-    /// <summary>The live session for a token (refreshing last_seen), or null when unknown or idle for 8 h.</summary>
+    /// <summary>The live session for a token (refreshing last_seen), or null when unknown, idle for 8 h, or when its account
+    /// is gone or no longer has the session's role (guests have no account).</summary>
     public SessionRow? Resolve(string token, DateTimeOffset now)
     {
         using var c = db.Open();
-        SessionRow row; DateTimeOffset seen;
+        SessionRow row; DateTimeOffset seen; bool orphan;
         using (var q = c.CreateCommand())
         {
-            q.CommandText = "SELECT s.username, s.role, s.unit, s.machine, s.machine_id, s.last_seen, COALESCE(a.must_change, 0) FROM sessions s LEFT JOIN accounts a ON a.username = s.username WHERE s.token=$t";
+            // accounts.username is NOCASE, so the join matches whatever case the session row was written in.
+            q.CommandText = "SELECT s.username, s.role, s.unit, s.machine, s.machine_id, s.last_seen, COALESCE(a.must_change, 0), a.role FROM sessions s LEFT JOIN accounts a ON a.username = s.username WHERE s.token=$t";
             q.Parameters.AddWithValue("$t", token);
             using var r = q.ExecuteReader();
             if (!r.Read()) return null;
             row = new(token, r.GetString(0), (AccountRole)r.GetInt32(1), r.IsDBNull(2) ? null : r.GetString(2), r.GetString(3), r.GetString(4), r.GetInt32(6) != 0);
             seen = ParseTs(r.GetString(5));
+            orphan = row.Role != AccountRole.Guest && (r.IsDBNull(7) || r.GetInt32(7) != (int)row.Role);
         }
         using var w = c.CreateCommand();
-        if (now - seen >= IdleExpiry)
+        if (orphan || now - seen >= IdleExpiry)
         {
             w.CommandText = "DELETE FROM sessions WHERE token=$t";
             w.Parameters.AddWithValue("$t", token);
@@ -120,10 +123,16 @@ public sealed class Sessions(ServerDb db)
     public void Release(string username)
     {
         using var c = db.Open();
-        using var w = c.CreateCommand();
-        w.CommandText = "DELETE FROM session_locks WHERE username=$u; DELETE FROM sessions WHERE username=$u;";
-        w.Parameters.AddWithValue("$u", username);
-        w.ExecuteNonQuery();
+        using var tx = c.BeginTransaction(deferred: false);
+        foreach (var t in new[] { "session_locks", "sessions" })
+        {
+            using var w = c.CreateCommand();
+            w.Transaction = tx;
+            w.CommandText = $"DELETE FROM {t} WHERE username=$u COLLATE NOCASE";
+            w.Parameters.AddWithValue("$u", username);
+            w.ExecuteNonQuery();
+        }
+        tx.Commit();
     }
 
     /// <summary>Ends the session and frees the lock of its machine (another machine's lock stays).</summary>
