@@ -112,6 +112,45 @@ public sealed class ServerClient : IDisposable
 
     public Task SendLogsAsync(LogUpload[] logs, CancellationToken ct = default) => Ok(() => Http.PostAsJsonAsync("api/logs", logs, ct));
 
+    public async Task<(bool HasCatalog, Guid? VaultId)> GetAdminStateAsync(CancellationToken ct = default)
+    {
+        var r = (await Get<AdminState>("api/admin/state", ct).ConfigureAwait(false))!;
+        return (r.HasCatalog, r.VaultId);
+    }
+
+    sealed record AdminState(bool HasCatalog, Guid? VaultId);
+
+    /// <summary>400 (bad header) and 409 (not newer) come back as InvalidDataException carrying the server's text.</summary>
+    public async Task PushCatalogAsync(CatalogPush push, CancellationToken ct = default)
+    {
+        using var r = await Send(() => Http.PutAsJsonAsync("api/admin/catalog", push, ct)).ConfigureAwait(false);
+        if (r.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict)
+            throw new InvalidDataException($"Máy chủ từ chối danh mục (HTTP {(int)r.StatusCode}): {await r.Content.ReadAsStringAsync(ct).ConfigureAwait(false)}");
+        Check(r);
+    }
+
+    public Task UploadBlobAsync(string blobFile, string sha256Hex, Stream data, CancellationToken ct = default) =>
+        Put($"api/admin/blobs/{Uri.EscapeDataString(blobFile)}?sha256={sha256Hex}", data, ct);
+
+    public Task UploadDocAsync(string id, string version, string name, Stream data, CancellationToken ct = default) =>
+        Put($"api/admin/docs/{Uri.EscapeDataString(id)}/{Uri.EscapeDataString(version)}/{Uri.EscapeDataString(name)}", data, ct);
+
+    public Task UploadDataFileAsync(string id, string relativePath, Stream data, CancellationToken ct = default) =>
+        Put($"api/admin/data/{Uri.EscapeDataString(id)}/" + string.Join('/', relativePath.Split('\\', '/').Select(Uri.EscapeDataString)), data, ct);
+
+    public Task PushAccountAsync(AccountPush account, CancellationToken ct = default) =>
+        Ok(() => Http.PostAsJsonAsync("api/admin/accounts", account, ct));
+
+    async Task Put(string path, Stream data, CancellationToken ct)
+    {
+        using var content = new StreamContent(data);
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        using var r = await Send(() => Http.PutAsync(path, content, ct)).ConfigureAwait(false);
+        if (r.StatusCode == HttpStatusCode.BadRequest)
+            throw new InvalidDataException($"Máy chủ từ chối tệp {path.Split('?')[0]}.");
+        Check(r);
+    }
+
     static string Pkg(string id, string version) => $"api/packages/{Uri.EscapeDataString(id)}/{Uri.EscapeDataString(version)}";
 
     sealed record KeyReply(string KeyB64);

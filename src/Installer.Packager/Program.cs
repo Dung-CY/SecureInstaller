@@ -26,6 +26,7 @@ public static class Program
           SecureInstaller.Packager import-units <root> <units.csv> --user <u> [--password <pw>]
           SecureInstaller.Packager list <root> --user <u> [--password <pw>]
           SecureInstaller.Packager fingerprint <root>
+          SecureInstaller.Packager push-server <root> --server <địa chỉ> [--port 8443] --pin <b64> --user <admin> --server-user <admin máy chủ> --temp-password <mật khẩu tạm>
         """;
 
     public static int Main(string[] args)
@@ -41,7 +42,7 @@ public static class Program
             ParsedArgs p;
             try { p = Args.Parse(argv); }
             catch (ArgumentException ex) { throw new UsageException(ex.Message); }
-            foreach (var name in new[] { "password", "new-password", "user", "role", "version" })
+            foreach (var name in new[] { "password", "new-password", "user", "role", "version", "server", "port", "pin", "server-user", "temp-password" })
                 if (p.Options.TryGetValue(name, out var v) && v == null)
                     throw new UsageException($"Tùy chọn --{name} cần một giá trị.");
             return Execute(p);
@@ -177,6 +178,23 @@ public static class Program
                 var units = Installer.Core.Scanning.UnitList.Merge(before, read);
                 admin.UpdateUnits(units);
                 Console.WriteLine($"Đã nhập {read.Count} đơn vị ({units.Count - before.Count} đơn vị mới), tổng {units.Count}");
+                return 0;
+            }
+            case "push-server":
+            {
+                Need(1);
+                var addr = Opt(p, "server") ?? throw new UsageException("Thiếu --server.");
+                var pin = Opt(p, "pin") ?? throw new UsageException("Thiếu --pin.");
+                var serverUser = Opt(p, "server-user") ?? throw new UsageException("Thiếu --server-user.");
+                var temp = Opt(p, "temp-password") ?? throw new UsageException("Thiếu --temp-password.");
+                if (!int.TryParse(Opt(p, "port") ?? "8443", out var port)) throw new UsageException("--port phải là số.");
+                var old = OpenSession(p, pos[0]);
+                var serverPw = PromptPassword("Mật khẩu quản trị máy chủ: ", confirm: false);
+                var cfg = new Installer.Core.Server.ServerConfig(new() { addr }, port, pin, old.Store.Meta.VaultId, old.Store.Meta.SigningPublicKeyB64);
+                using var client = Installer.Core.Server.ServerClient.Connect(cfg);
+                client.LoginAsync(serverUser, serverPw, Environment.MachineName, Environment.MachineName).GetAwaiter().GetResult();
+                var rep = Installer.Core.Server.VaultPush.RunAsync(old, client, temp, new Progress<string>(Console.WriteLine), default).GetAwaiter().GetResult();
+                Console.WriteLine($"Đã nhập {rep.Packages} phần mềm, {rep.Blobs} gói, {rep.Docs} tài liệu, {rep.DataFiles} tệp DuLieu, {rep.Accounts} tài khoản.");
                 return 0;
             }
             case "fingerprint":
