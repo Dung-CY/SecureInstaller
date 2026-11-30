@@ -18,7 +18,10 @@ public static class VaultPush
 
     public static string NewTempPassword() => RandomNumberGenerator.GetString(Alphabet, 10);
 
-    public static async Task<PushReport> RunAsync(VaultSession old, ServerClient admin, IProgress<string>? progress, CancellationToken ct)
+    /// <param name="saveAccounts">Called with every account and its temporary password before anything is uploaded, so a
+    /// failed save stops the push and no account can exist whose password nobody knows.</param>
+    public static async Task<PushReport> RunAsync(VaultSession old, ServerClient admin, IProgress<string>? progress, CancellationToken ct,
+        Action<IReadOnlyList<MigratedAccount>>? saveAccounts = null)
     {
         if (old.SigningPrivateKey is null) throw new NotAdminException("Chỉ quản trị viên mới được thực hiện thao tác này");
         if ((await admin.GetAdminStateAsync(ct).ConfigureAwait(false)).HasCatalog) throw new InvalidOperationException(ServerNotEmpty);
@@ -26,7 +29,9 @@ public static class VaultPush
         var root = old.Store.Root;
         var cat = old.Catalog;
         int blobs = 0, docs = 0, data = 0;
-        var accounts = new List<MigratedAccount>();
+        var accounts = old.Store.Meta.Users.Where(u => !string.Equals(u.Username, old.Username, StringComparison.OrdinalIgnoreCase))
+            .Select(u => new MigratedAccount(u.Username, u.Role == UserRole.Admin ? AccountRole.Admin : AccountRole.Centre, NewTempPassword())).ToList();
+        saveAccounts?.Invoke(accounts);
 
         foreach (var e in cat.Packages)
         {
@@ -60,12 +65,10 @@ public static class VaultPush
         var (json, sig) = CatalogHeader.Sign(header, old.SigningPrivateKey);
         await admin.PushCatalogAsync(new CatalogPush(json, sig, old.Store.Meta.SigningPublicKeyB64, cat), ct).ConfigureAwait(false);
 
-        foreach (var u in old.Store.Meta.Users.Where(u => !string.Equals(u.Username, old.Username, StringComparison.OrdinalIgnoreCase)))
+        foreach (var a in accounts)
         {
-            progress?.Report($"Đang tạo tài khoản {u.Username}…");
-            var a = new MigratedAccount(u.Username, u.Role == UserRole.Admin ? AccountRole.Admin : AccountRole.Centre, NewTempPassword());
+            progress?.Report($"Đang tạo tài khoản {a.User}…");
             await admin.PushAccountAsync(new AccountPush(a.User, a.Role, null, a.TempPassword, true), ct).ConfigureAwait(false);
-            accounts.Add(a);
         }
         return new PushReport(cat.Packages.Count, blobs, docs, data, accounts);
     }

@@ -113,6 +113,29 @@ public class VaultPushTests : IDisposable
     }
 
     [Fact]
+    public async Task Passwords_are_handed_out_before_anything_is_uploaded_and_a_failed_save_stops_the_push()
+    {
+        using var admin = await AdminClient();
+        IReadOnlyList<MigratedAccount>? saved = null;
+        var rep = await VaultPush.RunAsync(_session, admin, null, default, a =>
+        {
+            Assert.False(admin.GetAdminStateAsync().Result.HasCatalog);   // nothing pushed yet
+            saved = a;
+        });
+        Assert.Equal(rep.Accounts, saved);                                  // the saved passwords are the ones pushed
+        using var ann = Client();
+        Assert.True((await ann.LoginAsync("ann", Temp(rep, "ann"), "PC", "M-a")).MustChangePassword);
+    }
+
+    [Fact]
+    public async Task A_failed_password_save_leaves_the_server_empty()
+    {
+        using var admin = await AdminClient();
+        await Assert.ThrowsAsync<IOException>(() => VaultPush.RunAsync(_session, admin, null, default, _ => throw new IOException("đầy ổ")));
+        Assert.False((await admin.GetAdminStateAsync()).HasCatalog);
+    }
+
+    [Fact]
     public async Task A_must_change_session_is_refused_everywhere_but_password_until_it_changes_it()
     {
         using var admin = await AdminClient();

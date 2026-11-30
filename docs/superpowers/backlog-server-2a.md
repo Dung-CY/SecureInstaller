@@ -3,7 +3,7 @@
 Carried from the SDD ledger (2026-11-30) so plans 2b–2e can pick them up. Final whole-branch review: merge-ready after the fix wave 1673e58, with one residual below.
 
 ## Residual (load-bearing)
-- Residual (load-bearing, surfaced to user): passwords CSV written after the account push — a failed write loses the random passwords; fix = write CSV before pushing accounts (FileMode.CreateNew)
+- FIXED (b on 2026-11-30): passwords CSV is now written before anything is uploaded; a failed write stops the push
 - Residual minors: AfterForcedChange untested; HttpRequestException with a status code reads as "unreachable"; ResumableDownload 403 never yields MustChange; CSV holds plaintext — tell operators to delete it; plan doc/task-8 brief still mention --temp-password
 
 ## Rulings made during execution
