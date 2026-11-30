@@ -53,7 +53,7 @@ public sealed class AppServices
         _beat?.Dispose(); _beat = null;
         _gen++;
         DropClient();       // the next connection check really probes the server again (and may fail over)
-        _counting = null;   // the next login counts the Duyệt máy badge again
+        _counting = null; _pendingCount = null;   // the next login counts the Duyệt máy badge again
         Main.Home = null;   // after a lost session the old side panel must not show over the next login's screens
         if (!_serverMode)
         {
@@ -514,13 +514,15 @@ public sealed class AppServices
 
     private async Task CountAsync(ClientSession session)
     {
+        var gen = _gen;
         var vm = NewMachines(session, () => { });
-        try { await vm.LoadCommand.ExecuteAsync(null); Remember(vm); } catch (Exception) { }   // the reads run off the UI thread
+        try { await vm.LoadCommand.ExecuteAsync(null); } catch (Exception) { return; }   // the reads run off the UI thread
+        if (gen == _gen) Remember(vm);   // a count outliving its session never reaches the next one
     }
 
     private MachinesViewModel NewMachines(ClientSession session, Action onBack, bool approval = false) =>
         new(session.Data!, session.Username, session.IsAdmin, session.Catalog.Units ?? new List<string>(), UnitUpdater(session),
-            PickFile, PickSaveAs, ConfirmYesNo, onBack, Views.DialogWindow.Show) { IsApprovalPage = approval };
+            PickFile, PickSaveAs, ConfirmYesNo, onBack, Views.DialogWindow.Show, deferMasterRead: session.Vault is null) { IsApprovalPage = approval };
 
     /// <summary>"Thêm đơn vị" of Duyệt máy: a folder-vault admin saves the unit list into the catalog; nobody else can.</summary>
     private static Func<List<string>, string?>? UnitUpdater(ClientSession session) => session.Vault is { IsAdmin: true } v

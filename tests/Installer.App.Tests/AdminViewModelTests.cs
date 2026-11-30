@@ -1104,7 +1104,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
             return true;
         });
 
-        Assert.Equal((0, "—", false), (vm.MasterCount, vm.ScannedText, vm.IsLoaded));   // nothing read yet: Dữ liệu tổng comes with the list
+        Assert.Equal((1, "—", false), (vm.MasterCount, vm.ScannedText, vm.IsLoaded));   // nothing decrypted yet
         vm.OpenMasterCommand.Execute(null);
         Assert.Equal(new[] { "STT,Đơn vị,Tên máy,Hãng/Model,Thông tin máy", "1,KeToan,PTH-KT-01,Dell OptiPlex 5080,S1 | AA-AA-AA-AA-AA-01 | D1" },
             File.ReadAllLines(saved).Select(l => l.TrimStart('﻿')));

@@ -38,14 +38,17 @@ public sealed partial class MachinesViewModel : ObservableObject
     /// <param name="units">The official unit list (Catalog.Units).</param>
     /// <param name="updateUnits">Saves a new unit list and returns null or an error; null disables "Thêm đơn vị".</param>
     /// <param name="showDialog">Opens a dialog view model modally; true when it was confirmed.</param>
+    /// <param name="deferMasterRead">Server data: read nothing here, Dữ liệu tổng comes with LoadCommand.</param>
     public MachinesViewModel(IMachineData data, string username, bool isAdmin, IReadOnlyList<string> units,
         Func<List<string>, string?>? updateUnits, Func<string?> pickFile, Func<string, string?> pickSaveAs, Func<string, bool> confirm,
-        Action onBack, Func<object, bool>? showDialog = null, Func<DateTime>? today = null)
+        Action onBack, Func<object, bool>? showDialog = null, Func<DateTime>? today = null, bool deferMasterRead = false)
     {
         _data = data; _username = username; IsAdmin = isAdmin; _units = units; _updateUnits = updateUnits;
         _pickFile = pickFile; _pickSaveAs = pickSaveAs; _confirm = confirm; _onBack = onBack;
         _showDialog = showDialog ?? (_ => false); _today = today ?? (() => DateTime.Today);
-        // nothing is read here: Dữ liệu tổng come with LoadCommand (off the UI thread), so a slow server never freezes the window
+        // local files: Dữ liệu tổng at once (its count shows before the list loads); a server's comes with LoadCommand, off the UI thread
+        if (!deferMasterRead)
+            try { ApplyMaster(FetchMaster()); } catch (Exception ex) { Error = ErrorText.ForUser(ex); }
     }
 
     public bool IsAdmin { get; }
