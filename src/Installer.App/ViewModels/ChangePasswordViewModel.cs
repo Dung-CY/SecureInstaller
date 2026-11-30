@@ -7,8 +7,10 @@ namespace Installer.App.ViewModels;
 /// "Đổi mật khẩu" for the logged-in account (any account except a guest). The current password must be right;
 /// <paramref name="change"/> returns null on success or the message to show.
 /// </summary>
-public sealed partial class ChangePasswordViewModel(string username, Func<string, string, string?> change, Action onBack) : ObservableObject
+public sealed partial class ChangePasswordViewModel(string username, Func<string, string, string?> change, Action onBack, bool forced = false) : ObservableObject
 {
+    /// <summary>First login with a password the admin set: the screen says it must be changed.</summary>
+    public bool IsForced { get; } = forced;
     public string Username { get; } = username;
     public string Title => "Đổi mật khẩu — " + Username;
 

@@ -188,7 +188,7 @@ public sealed class AppServices
                 changed |= err is null;
                 return err;
             },
-            Live(() => { if (changed) OnLoggedIn(s with { MustChangePassword = false }); else ShowLogin(); })));
+            Live(() => { if (changed) OnLoggedIn(s with { MustChangePassword = false }); else ShowLogin(); }), forced: true));
     }
 
     /// <summary>This machine's name and id for the session lock: the BIOS serial, else the host name.</summary>
@@ -228,6 +228,14 @@ public sealed class AppServices
             try { Bounded(async ct => { await client.LogoutAsync(ct).ConfigureAwait(false); return true; }, TimeSpan.FromSeconds(3)); } catch (Exception) { }
     }
 
+    /// <summary>The "Đăng xuất" button: free the server lock (bounded wait), then back to the login screen.</summary>
+    internal void Logout()
+    {
+        if (_client is { Token: not null } client)
+            try { Bounded(async ct => { await client.LogoutAsync(ct).ConfigureAwait(false); return true; }, TimeSpan.FromSeconds(3)); } catch (Exception) { }
+        ShowLogin();
+    }
+
     /// <summary>The scan cache: under the vault key in folder mode, under this machine's DPAPI key in server mode.</summary>
     private static LastScanCache Cache(ClientSession s) => new(s.VaultId, s.Vault?.VaultKey ?? MachineKey.Get());
 
@@ -235,7 +243,7 @@ public sealed class AppServices
     {
         if (session.MustChangePassword) { ForceChange(session); return; }
         // shortcut: server administration comes in plan 2c; until then a server admin only sees this notice
-        if (_serverMode && session.IsAdmin) { Main.NavigateTo(new NoticeViewModel(Strings.ServerAdminLater)); return; }
+        if (_serverMode && session.IsAdmin) { Main.NavigateTo(new NoticeViewModel(Strings.ServerAdminLater, Logout)); return; }
         Main.SetVault(session.Catalog, session.Vault?.Store.IsReadOnly == true);
 
         var sys = new SystemInfo();
@@ -413,6 +421,10 @@ public sealed class AppServices
             books ? () => ShowMachines(session, report, false) : null,
             books ? () => ShowMachines(session, report, true) : null);
         list.PendingName = _info?.PendingComputerName;
+        if (_serverMode) list.ServerRoleText = session.Role switch
+        {
+            AccountRole.Admin => "Quản trị", AccountRole.Centre => "Cán bộ trung tâm", AccountRole.Unit => "Cán bộ đơn vị", _ => "Khách",
+        };
         if (vault is { IsAdmin: true }) list.OpenDashboard = () => ShowDashboard(vault, list);
         Main.Home = list;                                        // the side panel follows this session's list
         list.ShowInBackground = q => Main.BackgroundQueue = q;   // "Thu nhỏ": the corner card

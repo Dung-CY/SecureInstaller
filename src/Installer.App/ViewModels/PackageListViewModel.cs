@@ -142,7 +142,9 @@ public partial class PackageListViewModel : ObservableObject
     public string? Username { get; }
     public string AccountName => Username ?? "Khách";
     public string AccountInitial => AccountName[..1].ToUpperInvariant();
-    public string RoleText => Username is null ? "Chế độ khách" : CanOpenAdmin ? "Quản trị" : "Tài khoản thường";
+    /// <summary>Server mode: the account's role name, set by the app; folder mode leaves it null.</summary>
+    public string? ServerRoleText { get; set; }
+    public string RoleText => Username is null ? "Chế độ khách" : ServerRoleText ?? (CanOpenAdmin ? "Quản trị" : "Tài khoản thường");
     public string HostName => _scan.Hardware.Hostname;
     /// <summary>The name after a rename that waits for a restart, shown under the host name; set by the app.</summary>
     public string? PendingName { get; set; }

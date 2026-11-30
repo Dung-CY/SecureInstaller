@@ -161,6 +161,27 @@ public class ServerModeTests : IDisposable
         Assert.False(app.Main.Home!.CanChangePassword);
     }
 
+    [Fact]
+    public void Notice_logout_button_goes_back_to_login_and_forced_change_and_role_text_are_flagged()
+    {
+        var app = new AppServices(_root);
+        app.OnLoggedIn(Session(AccountRole.Admin));
+        var notice = Assert.IsType<NoticeViewModel>(app.Main.Current);
+        notice.LogoutCommand.Execute(null);
+        Assert.IsType<LoginViewModel>(app.Main.Current);
+
+        app.OnLoggedIn(Session(AccountRole.Centre, mustChange: true));
+        Assert.True(Assert.IsType<ChangePasswordViewModel>(app.Main.Current).IsForced);
+        Assert.False(new ChangePasswordViewModel("a", (_, _) => null, () => { }).IsForced);
+
+        foreach (var (role, text) in new[] { (AccountRole.Centre, "Cán bộ trung tâm"), (AccountRole.Unit, "Cán bộ đơn vị"),
+                                             (AccountRole.Guest, "Chế độ khách"), (AccountRole.Admin, "Quản trị") })
+        {
+            app.ShowPackages(Session(role, unit: role == AccountRole.Unit ? "LamThao" : null), Report());
+            Assert.Equal(text, app.Main.Home!.RoleText);
+        }
+    }
+
     static PackageEntry Pkg() => new("id-a", "A", "1.0", InstallerType.Zip, "a.zip", "", null, 60,
         new DetectRule(null, "^A$"), new(), new(), new(), "b.enc", "00", "AA==");
 

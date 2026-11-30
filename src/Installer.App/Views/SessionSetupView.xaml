@@ -10,7 +10,26 @@
                 <TextBlock Text="Lần đầu đăng nhập trên máy này. Lần sau sẽ dùng lại thông tin này." Style="{StaticResource Muted}" FontSize="13.5" Margin="0,4,0,20"/>
 
                 <TextBlock Text="Đơn vị" Style="{StaticResource FieldLabel}"/>
-                <TextBox x:Name="UnitBox" Text="{Binding Unit, UpdateSourceTrigger=PropertyChanged}" Margin="0,6,0,4" AutomationProperties.Name="Đơn vị"/>
+                <TextBox x:Name="UnitBox" Text="{Binding Unit, UpdateSourceTrigger=PropertyChanged}" Margin="0,6,0,4" AutomationProperties.Name="Đơn vị"
+                         IsReadOnly="{Binding IsUnitLocked}">
+                    <TextBox.Style>
+                        <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsUnitLocked}" Value="True"><Setter Property="Background" Value="{StaticResource SubtleBrush}"/></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBox.Style>
+                </TextBox>
+                <TextBlock Text="Đơn vị gắn với tài khoản — không đổi được." Style="{StaticResource Muted}"
+                           Visibility="{Binding IsUnitLocked, Converter={StaticResource BoolToVisibility}}"/>
+                <StackPanel>
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsUnitLocked}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </StackPanel.Style>
                 <TextBlock Text="Viết liền không dấu, in hoa chữ cái đầu mỗi từ. Ví dụ: LamThao, HoaBinh" Style="{StaticResource Muted}"/>
                 <TextBlock Text="{Binding UnitPreview}" Foreground="{StaticResource AccentBrush}" FontSize="13" Margin="0,2,0,0"/>
                 <Border Background="{StaticResource WarnBgBrush}" CornerRadius="12" Padding="14,10" Margin="0,10,0,0"
@@ -32,6 +51,7 @@
                         </WrapPanel>
                     </StackPanel>
                 </Border>
+                </StackPanel>
 
                 <Rectangle Height="1" Fill="{StaticResource BorderBrushSoft}" Margin="0,20,0,16"/>
 

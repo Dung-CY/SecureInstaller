@@ -37,6 +37,8 @@
                 <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,0,0,12" TextWrapping="Wrap"
                            Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"/>
 
+                <Button Content="Thử lại" Command="{Binding RetryCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,0,10"
+                        Visibility="{Binding CanRetry, Converter={StaticResource BoolToVisibility}}"/>
                 <Button Content="Đăng nhập" Command="{Binding LoginCommand}" IsDefault="True" Margin="0,6,0,0"/>
 
                 <!-- Guest mode: only when an admin turned it on -->
