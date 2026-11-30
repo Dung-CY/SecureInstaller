@@ -88,6 +88,7 @@
                         <ColumnDefinition Width="1.6*"/>
                         <ColumnDefinition Width="124"/>
                         <ColumnDefinition Width="86"/>
+                        <ColumnDefinition Width="52"/>
                     </Grid.ColumnDefinitions>
                     <CheckBox Style="{StaticResource RowCheck}" HorizontalAlignment="Left" IsThreeState="True" IsChecked="{Binding AllPendingChecked}"
                               ToolTip="Chọn tất cả" AutomationProperties.Name="Chọn tất cả máy chờ duyệt"/>
@@ -116,6 +117,7 @@
                                     <ColumnDefinition Width="1.6*"/>
                                     <ColumnDefinition Width="124"/>
                                     <ColumnDefinition Width="86"/>
+                                    <ColumnDefinition Width="52"/>
                                 </Grid.ColumnDefinitions>
                                 <CheckBox Style="{StaticResource RowCheck}" HorizontalAlignment="Left" VerticalAlignment="Center"
                                           IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Chọn máy"/>
@@ -147,7 +149,14 @@
                                          IsReadOnly="{Binding DataContext.IsAdmin, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource Not}}"
                                          AutomationProperties.Name="Đơn vị"/>
                                 <StackPanel Grid.Column="5" VerticalAlignment="Center" Margin="0,0,12,0">
-                                    <TextBlock Text="{Binding Hostname, TargetNullValue='—'}" FontSize="14.5" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                                    <DockPanel>
+                                        <!-- corrected by an admin -->
+                                        <Border DockPanel.Dock="Right" CornerRadius="10" Padding="8,2" Margin="8,0,0,0" VerticalAlignment="Center" Background="{StaticResource AccentSoftBrush}"
+                                                Visibility="{Binding Edited, Converter={StaticResource BoolToVisibility}}">
+                                            <TextBlock Text="đã sửa" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/>
+                                        </Border>
+                                        <TextBlock Text="{Binding Hostname, TargetNullValue='—'}" FontSize="14.5" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                                    </DockPanel>
                                     <TextBlock Style="{StaticResource Muted}" FontSize="12.5" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
                                         <TextBlock.ToolTip><TextBlock><Run Text="{Binding Maker, Mode=OneWay, TargetNullValue='—'}"/><LineBreak/><Run Text="{Binding Ids, Mode=OneWay}"/></TextBlock></TextBlock.ToolTip>
                                         <Run Text="{Binding Maker, Mode=OneWay, StringFormat='{}{0} · ', TargetNullValue=''}"/><Run Text="{Binding Ids, Mode=OneWay}"/>
@@ -175,6 +184,12 @@
                                     </TextBlock>
                                 </Border>
                                 <TextBlock Grid.Column="7" Text="{Binding ScannedText, TargetNullValue='—'}" Style="{StaticResource Muted}" FontSize="12.5" VerticalAlignment="Center" TextWrapping="NoWrap"/>
+                                <!-- pencil: correct the machine's details (admin only) -->
+                                <Button Grid.Column="8" Style="{StaticResource SecondaryButton}" Padding="8,6" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                        Command="{Binding DataContext.EditPendingCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}"
+                                        ToolTip="Sửa thông tin máy" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Sửa thông tin máy">
+                                    <TextBlock Text="&#xE70F;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{StaticResource AccentBrush}"/>
+                                </Button>
                             </Grid>
                         </DataTemplate>
                     </ListBox.ItemTemplate>

@@ -12,7 +12,8 @@ public sealed record SystemMachine(string? Unit, string? Hostname, string Ids, s
 public sealed record PendingScan(SystemMachine Machine, DateTimeOffset Ts, string? FromUnit = null, string? Change = null, string? Note = null);
 
 /// <summary>A machine waiting in Chờ duyệt that no scan explains: an imported row or one typed in Sổ sửa chữa.</summary>
-public sealed record PendingEntry(DateTimeOffset At, string Source, SystemMachine Machine);
+/// <summary>Edited: an admin corrected the machine's details in Duyệt máy (shown as "đã sửa").</summary>
+public sealed record PendingEntry(DateTimeOffset At, string Source, SystemMachine Machine, bool Edited = false);
 
 /// <summary>One comparison row: a scanned machine checked against the master list.</summary>
 public sealed record CompareRow(int Stt, string? Unit, string? Hostname, string ScannedIds, string? SystemIds, SystemStatus Status, string? Note,

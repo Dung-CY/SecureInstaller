@@ -1019,6 +1019,44 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
     }
 
     [Fact]
+    public async Task Admin_edits_a_pending_machine_the_edit_survives_a_reload_and_is_what_gets_approved()
+    {
+        var s = Login();
+        AppendScan(s, "PTH-KT-01", "KeToan", "ADF4122", "FC:9D:05:25:A9:CB", "ASDFKJ232KJ4");
+        var dir = Path.Combine(_tmp, "soft-edit"); Directory.CreateDirectory(dir);
+        EditPendingViewModel? seen = null;
+        Func<object, bool> edit = d =>
+        {
+            seen = Assert.IsType<EditPendingViewModel>(d);
+            Assert.Equal(("PTH-KT-01", "ADF4122", "FC:9D:05:25:A9:CB", "ASDFKJ232KJ4"), (seen.Hostname, seen.Serial, seen.Mac, seen.Disk));
+            seen.Serial = ""; seen.Mac = ""; seen.Disk = "";
+            seen.SaveCommand.Execute(null);                       // no identifier left: refused, dialog stays open
+            Assert.NotNull(seen.Error);
+            seen.Hostname = "PTH-KT-09"; seen.Maker = "Dell OptiPlex 3080"; seen.Unit = "TaiChinh";
+            seen.Serial = "ADF4122"; seen.Mac = "FC:9D:05:25:A9:CB"; seen.Disk = "NEWDISK1";
+            seen.SaveCommand.Execute(null);
+            return seen.Error is null;
+        };
+        var vm = Mv(s, dir, showDialog: edit);
+        await vm.LoadCommand.ExecuteAsync(null);
+        vm.EditPendingCommand.Execute(Assert.Single(vm.PendingImport));
+
+        var row = Assert.Single(vm.PendingImport);
+        Assert.Equal(("PTH-KT-09", "Dell OptiPlex 3080", "TaiChinh", true), (row.Hostname, row.Maker, row.Unit, row.Edited));
+        Assert.Equal("ADF4122 | FC:9D:05:25:A9:CB | NEWDISK1", row.Ids);
+
+        var again = Mv(s, dir);                                   // closing and reopening keeps the edit
+        await again.LoadCommand.ExecuteAsync(null);
+        row = Assert.Single(again.PendingImport);
+        Assert.Equal(("PTH-KT-09", true), (row.Hostname, row.Edited));
+
+        again.ApprovePendingCommand.Execute(null);
+        var m = Assert.Single(MasterDb.For(s).Read());
+        Assert.Equal(("TaiChinh", "PTH-KT-09", "Dell OptiPlex 3080", "ADF4122 | FC:9D:05:25:A9:CB | NEWDISK1"), (m.Unit, m.Hostname, m.Maker, m.Ids));
+        Assert.Empty(again.PendingImport);
+    }
+
+    [Fact]
     public void Admin_clears_rows_without_a_unit_from_the_master_dialog()
     {
         // A bad import left rows with no unit (garbage read from an .xlsx as text): filter them, tick all, delete.

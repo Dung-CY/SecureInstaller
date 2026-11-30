@@ -356,10 +356,10 @@ public sealed partial class MachinesViewModel : ObservableObject
         var old = PendingImport.ToList();
         var oldIx = new MachineIndex(old.Select(o => new SystemMachine(null, null, o.Ids)).ToList());
         PendingImport.Clear();
-        void Add(SystemMachine m, string source, string state, DateTimeOffset? ts, bool fromScan)
+        void Add(SystemMachine m, string source, string state, DateTimeOffset? ts, bool fromScan, bool edited = false)
         {
             var prev = oldIx.FindCompatible(m.Ids) is var pi and >= 0 ? old[pi] : null;
-            var row = new PendingMachineRow(PendingImport.Count + 1, source, state, prev?.Unit ?? m.Unit ?? "", m.Hostname, m.Maker, m.Ids, ts, fromScan, this);
+            var row = new PendingMachineRow(PendingImport.Count + 1, source, state, prev?.Unit ?? m.Unit ?? "", m.Hostname, m.Maker, m.Ids, ts, fromScan, this, edited);
             if (prev != null) row.IsChecked = prev.IsChecked;
             PendingImport.Add(row);
         }
@@ -375,8 +375,8 @@ public sealed partial class MachinesViewModel : ObservableObject
             // A machine already in Dữ liệu tổng stays only while it still adds something (e.g. a login's proposal).
             var row = masterIx.FindCompatible(e.Machine.Ids) is var mi and >= 0 ? _master[mi] : null;
             DateTimeOffset? at = e.At == default ? null : e.At;
-            if (row is null) Add(e.Machine, e.Source, "Máy mới", at, false);
-            else if (MachineSystemCompare.Merge(row, e.Machine).Change is { } change) Add(e.Machine, e.Source, "Bổ sung: " + change, at, false);
+            if (row is null) Add(e.Machine, e.Source, "Máy mới", at, false, e.Edited);
+            else if (MachineSystemCompare.Merge(row, e.Machine).Change is { } change) Add(e.Machine, e.Source, "Bổ sung: " + change, at, false, e.Edited);
         }
         PendingUnitFilters = new[] { AllUnitsText }.Concat(PendingImport.Select(r => Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit))
             .Where(u => u.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(u => u)).ToList();
@@ -490,6 +490,26 @@ public sealed partial class MachinesViewModel : ObservableObject
         catch (Exception ex) { Error = ErrorText.ForUser(ex); }
     }
 
+    /// <summary>The pencil of a pending row (admin only): corrected details are saved in the queue, marked "đã sửa",
+    /// and are what approving writes. A scanned row is hidden until its next scan and replaced by the corrected one.</summary>
+    [RelayCommand(CanExecute = nameof(IsAdmin))]
+    private void EditPending(PendingMachineRow? row)
+    {
+        if (row is null || !IsAdmin) return;
+        var dlg = new EditPendingViewModel(row);
+        if (!_showDialog(dlg) || dlg.Result is not { } m) return;
+        Error = null; Status = null;
+        try
+        {
+            if (row.FromScan) MasterStore.AppendIgnored(IgnoredPath, new[] { row.Ids }, DateTimeOffset.Now);
+            else MasterStore.RemovePending(PendingPath, new[] { row.Ids });
+            MasterStore.AddPending(PendingPath, new[] { new PendingEntry(DateTimeOffset.Now, row.Source, m, Edited: true) });
+        }
+        catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
+        Rebuild();
+        Status = $"Đã sửa thông tin máy {m.Hostname ?? m.Ids}";
+    }
+
     /// <summary>"Chuyển sang sửa chữa…": a repair intake for the chosen machines, the ticked ones pre-selected.</summary>
     [RelayCommand(CanExecute = nameof(CanTransfer))]
     private void TransferToRepair()
@@ -504,9 +524,9 @@ public sealed partial class PendingMachineRow : ObservableObject
 {
     private readonly MachinesViewModel _owner;
     public PendingMachineRow(int stt, string source, string state, string unit, string? hostname, string? maker, string ids,
-        DateTimeOffset? scannedAt, bool fromScan, MachinesViewModel owner)
+        DateTimeOffset? scannedAt, bool fromScan, MachinesViewModel owner, bool edited = false)
     {
-        Stt = stt; Source = source; State = state; _unit = unit; Hostname = hostname; Maker = maker; Ids = ids; FromScan = fromScan; _owner = owner;
+        Stt = stt; Source = source; State = state; _unit = unit; Hostname = hostname; Maker = maker; Ids = ids; FromScan = fromScan; _owner = owner; Edited = edited;
         ScannedText = scannedAt?.ToLocalTime().ToString("dd/MM HH:mm");
     }
     public int Stt { get; }
@@ -519,6 +539,8 @@ public sealed partial class PendingMachineRow : ObservableObject
     public string? Hostname { get; }
     public string? Maker { get; }
     public string Ids { get; }
+    /// <summary>An admin corrected the details ("đã sửa" pill).</summary>
+    public bool Edited { get; }
     public string? ScannedText { get; }
     [ObservableProperty] private bool _isChecked = true;
     partial void OnIsCheckedChanged(bool value) => _owner.RefreshPending();
