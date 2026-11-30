@@ -18,14 +18,15 @@ public sealed partial class SessionSetupViewModel : ObservableObject
     public SessionSetupViewModel(string currentName, string? pendingName, bool domainJoined, string? lastUnit,
         Action<string> rename, Action<SessionInfo> onContinue, Func<Installer.Core.Platform.BitLockerResult>? disableBitLocker = null,
         Func<Installer.Core.Platform.Ipv6Result>? disableIpv6 = null, IReadOnlyList<string>? units = null, bool isAdmin = false,
-        Func<string, IReadOnlyList<SystemMachine>>? nameTakenBy = null)
+        Func<string, IReadOnlyList<SystemMachine>>? nameTakenBy = null, string? lockedUnit = null)
     {
+        LockedUnit = string.IsNullOrWhiteSpace(lockedUnit) ? null : lockedUnit;
         _nameTakenBy = nameTakenBy;
         _units = units is { Count: > 0 } ? units : null;
         _isAdmin = isAdmin;
         CurrentName = currentName; PendingName = pendingName; DomainJoined = domainJoined;
         _rename = rename; _onContinue = onContinue;
-        _unit = lastUnit ?? "";
+        _unit = LockedUnit ?? lastUnit ?? "";
         if (disableBitLocker != null) BitLockerNotice = DescribeBitLocker(disableBitLocker());
         if (disableIpv6 != null) Ipv6Notice = DescribeIpv6(disableIpv6());
     }
@@ -60,6 +61,10 @@ public sealed partial class SessionSetupViewModel : ObservableObject
     public bool CanRename => !DomainJoined;
     public string NameHint => $"Ví dụ: PTH-KT-QLVBDH01. Nên dài tối đa {ComputerName.NetBiosLength} ký tự để không bị trùng tên khi chia sẻ qua mạng LAN.";
 
+    /// <summary>A unit account's own unit (server mode): the unit box shows it read-only and Continue uses it.</summary>
+    public string? LockedUnit { get; }
+    public bool IsUnitLocked => LockedUnit != null;
+
     private readonly IReadOnlyList<string>? _units;
     private readonly bool _isAdmin;
 
@@ -67,13 +72,13 @@ public sealed partial class SessionSetupViewModel : ObservableObject
     private string _unit;
 
     /// <summary>The name that will be stored: the list's spelling when the unit is in the official list.</summary>
-    private string SavedUnit => UnitList.Match(_units, Unit) ?? ComputerName.NormalizeUnit(Unit);
+    private string SavedUnit => LockedUnit ?? UnitList.Match(_units, Unit) ?? ComputerName.NormalizeUnit(Unit);
 
     public string UnitPreview => SavedUnit is not { Length: > 0 } u ? ""
         : "Sẽ lưu là: " + u + (_units != null && UnitList.Match(_units, Unit) != null ? "  ✓ có trong danh sách đơn vị" : "");
 
     /// <summary>When an official unit list exists and the typed unit is not in it: only an admin may continue.</summary>
-    private bool OutsideList => _units != null && SavedUnit.Length > 0 && UnitList.Match(_units, Unit) == null;
+    private bool OutsideList => LockedUnit == null && _units != null && SavedUnit.Length > 0 && UnitList.Match(_units, Unit) == null;
     public string? UnitWarning => !OutsideList ? null : _isAdmin
         ? $"⚠ “{SavedUnit}” chưa có trong danh sách đơn vị. Bạn là quản trị nên vẫn tiếp tục được; nên thêm đơn vị này ở Quản trị › Đơn vị."
         : $"⚠ “{SavedUnit}” chưa có trong danh sách đơn vị. Chọn đúng đơn vị trong danh sách — chỉ quản trị mới tiếp tục được với đơn vị ngoài danh sách.";

@@ -10,6 +10,7 @@ using Installer.Core.Licensing;
 using Installer.Core.Logging;
 using Installer.Core.Platform;
 using Installer.Core.Scanning;
+using Installer.Core.Server;
 using Installer.Core;
 using Installer.Core.Vault;
 using Installer.Core.Versioning;
@@ -21,13 +22,127 @@ public sealed class AppServices
 {
     public MainViewModel Main { get; } = new();
 
-    private readonly string _root = AppContext.BaseDirectory;
-    private EncryptedLog? _log;
-    private IRepositorySource? _repo;
+    private readonly string _root;
 
-    public AppServices()
+    // ---------- Server mode: on when server.json sits next to the exe ----------
+    private readonly bool _serverMode;
+    /// <summary>Null in server mode when server.json is broken or incomplete: the login screen says so (never portable mode).</summary>
+    private readonly ServerConfig? _cfg;
+    private ServerClient? _client;
+
+    public AppServices() : this(AppContext.BaseDirectory) { }
+
+    internal AppServices(string root)
     {
-        Main.NavigateTo(new LoginViewModel(() => VaultStore.Open(_root), OnLoggedIn, TimeProvider.System, Admit));
+        _root = root;
+        _serverMode = File.Exists(Path.Combine(root, ServerConfig.FileName));
+        if (_serverMode && ServerConfig.TryLoad(root) is { Addresses.Count: > 0, Port: > 0 } c && c.VaultId != Guid.Empty
+            && !string.IsNullOrWhiteSpace(c.PinSha256B64) && !string.IsNullOrWhiteSpace(c.SigningPublicKeyB64)) _cfg = c;
+        ShowLogin();
+    }
+
+    private void ShowLogin(string? message = null)
+    {
+        _beat?.Dispose(); _beat = null;
+        Main.Home = null;   // after a lost session the old side panel must not show over the next login's screens
+        if (!_serverMode)
+        {
+            Main.NavigateTo(new LoginViewModel(() => VaultStore.Open(_root), v => OnLoggedIn(OpenFolder(v)), TimeProvider.System, Admit));
+            return;
+        }
+        Main.NavigateTo(new LoginViewModel(SignIn, GuestSignIn, OnServerLoggedIn, ConnectError) { Error = message });
+    }
+
+    /// <summary>Folder vault: the log and the repository over the vault on disk.</summary>
+    private ClientSession OpenFolder(VaultSession session)
+    {
+        var log = new EncryptedLog(_root, session.Store.Meta.VaultId, session.VaultKey, session.Store.IsReadOnly);
+        log.SyncFallbackIntoVault();
+        return ClientSession.FromVault(session, new PortableRepositorySource(session, log));
+    }
+
+    /// <summary>The connection check behind the login screen (background thread): null when connected, else the message.</summary>
+    private string? ConnectError()
+    {
+        if (_cfg is null) return Strings.ServerConfigBroken;
+        if (_client is not null) return null;
+        try { _client = ServerClient.Connect(_cfg); return null; }
+        catch (ServerUnreachableException ex) { return ex.Message; }
+    }
+
+    private ClientSession SignIn(string user, string password)
+    {
+        var (host, id) = Machine();
+        return OpenServer(user, _client!.LoginAsync(user, password, host, id).GetAwaiter().GetResult());
+    }
+
+    private ClientSession GuestSignIn()
+    {
+        var (host, id) = Machine();
+        return OpenServer(Strings.GuestName, _client!.GuestLoginAsync(host, id).GetAwaiter().GetResult());
+    }
+
+    /// <summary>After the server let the account in: its catalog, checked against the signing key of server.json.</summary>
+    private ClientSession OpenServer(string user, LoginResponse r)
+    {
+        var catalog = CatalogHeader.Open(_client!.GetCatalogAsync().GetAwaiter().GetResult(), Convert.FromBase64String(_cfg!.SigningPublicKeyB64));
+        var download = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SecureInstaller", "download");
+        return new ClientSession(r.Role == AccountRole.Guest ? Strings.GuestName : user, r.Role, r.Unit, r.MustChangePassword, catalog,
+            _cfg.VaultId, new ServerRepositorySource(_client, catalog, download), null);
+    }
+
+    private void OnServerLoggedIn(ClientSession s)
+    {
+        _beat?.Dispose();
+        _beat = new System.Threading.Timer(_ => Beat(), null, SessionLocks.BeatEvery, SessionLocks.BeatEvery);
+        OnLoggedIn(s);
+    }
+
+    /// <summary>Server heartbeat (timer thread). A lost lock or token sends the user back to the login screen.</summary>
+    private void Beat()
+    {
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            _client?.HeartbeatAsync(cts.Token).GetAwaiter().GetResult();
+        }
+        catch (SessionExpiredException)
+        {
+            _beat?.Dispose();
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => ShowLogin(Strings.SessionLost));
+        }
+        catch (Exception) { }   // unreachable for a while: the next beat tells whether the session survived
+    }
+
+    private string? ChangeOnServer(string current, string next)
+    {
+        try { _client!.ChangePasswordAsync(current, next).GetAwaiter().GetResult(); return null; }
+        catch (BadCredentialsException) { return "Mật khẩu hiện tại không đúng"; }
+        catch (ServerUnreachableException ex) { return ex.Message; }
+        catch (Exception ex) { return Installer.Core.Errors.ErrorText.ForUser(ex); }
+    }
+
+    /// <summary>The account must change its password before anything else; leaving without a change returns to the login screen.</summary>
+    private void ForceChange(ClientSession s)
+    {
+        var changed = false;
+        Main.NavigateTo(new ChangePasswordViewModel(s.Username,
+            (current, next) =>
+            {
+                var err = ChangeOnServer(current, next);
+                changed |= err is null;
+                return err;
+            },
+            () => { if (changed) OnLoggedIn(s with { MustChangePassword = false }); else ShowLogin(); }));
+    }
+
+    /// <summary>This machine's name and id for the session lock: the BIOS serial, else the host name.</summary>
+    private static (string Host, string Id) Machine()
+    {
+        var sys = new SystemInfo();
+        string? serial = null;
+        try { serial = new HardwareScanner(new Wmi(), sys).BiosSerial(); } catch (Exception) { }
+        return (sys.Hostname, string.IsNullOrWhiteSpace(serial) ? sys.Hostname : serial.Trim());
     }
 
     // ---------- Session lock: one account open on one machine at a time ----------
@@ -39,12 +154,9 @@ public sealed class AppServices
     private string? Admit(VaultSession session)
     {
         if (session.IsGuest) return null;   // no account, nothing to lock
-        var sys = new SystemInfo();
-        string? serial = null;
-        try { serial = new HardwareScanner(new Wmi(), sys).BiosSerial(); } catch (Exception) { }
-        var machineId = string.IsNullOrWhiteSpace(serial) ? sys.Hostname : serial.Trim();
+        var (host, machineId) = Machine();
         var locks = new SessionLocks(session.Store.Root);
-        if (locks.TryAcquire(session.Username, sys.Hostname, machineId, DateTimeOffset.UtcNow) is { } holder)
+        if (locks.TryAcquire(session.Username, host, machineId, DateTimeOffset.UtcNow) is { } holder)
             return string.Format(Strings.SessionBusy, session.Username, holder.Machine, holder.Since.ToLocalTime());
         _locks = locks; _lockUser = session.Username; _machineId = machineId;
         _beat = new System.Threading.Timer(_ => _locks?.Beat(_lockUser!, _machineId!, DateTimeOffset.UtcNow), null, SessionLocks.BeatEvery, SessionLocks.BeatEvery);
@@ -56,17 +168,23 @@ public sealed class AppServices
     {
         _beat?.Dispose();
         if (_locks != null && _lockUser != null && _machineId != null) _locks.Release(_lockUser, _machineId);
+        // server: free the account's lock at once (bounded wait, the client has no overall timeout)
+        if (_client?.Token != null)
+            try { using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3)); _client.LogoutAsync(cts.Token).GetAwaiter().GetResult(); } catch (Exception) { }
     }
 
-    private void OnLoggedIn(VaultSession session)
+    /// <summary>The scan cache: under the vault key in folder mode, under this machine's DPAPI key in server mode.</summary>
+    private static LastScanCache Cache(ClientSession s) => new(s.VaultId, s.Vault?.VaultKey ?? MachineKey.Get());
+
+    internal void OnLoggedIn(ClientSession session)
     {
-        _log = new EncryptedLog(_root, session.Store.Meta.VaultId, session.VaultKey, session.Store.IsReadOnly);
-        _log.SyncFallbackIntoVault();
-        _repo = new PortableRepositorySource(session, _log);
-        Main.SetVault(session.Catalog, session.Store.IsReadOnly);
+        if (session.MustChangePassword) { ForceChange(session); return; }
+        // shortcut: server administration comes in plan 2c; until then a server admin only sees this notice
+        if (_serverMode && session.IsAdmin) { Main.NavigateTo(new NoticeViewModel(Strings.ServerAdminLater)); return; }
+        Main.SetVault(session.Catalog, session.Vault?.Store.IsReadOnly == true);
 
         var sys = new SystemInfo();
-        var cache = new LastScanCache(session.Store.Meta.VaultId, session.VaultKey);
+        var cache = Cache(session);
         string? serial = null;
         try { serial = new HardwareScanner(new Wmi(), sys).BiosSerial(); } catch (Exception) { }
         var cached = cache.Load(serial, sys.Hostname);
@@ -78,7 +196,7 @@ public sealed class AppServices
         // "Thông tin máy cài đặt" is asked only the first time on this machine: afterwards the stored unit is reused,
         // unless it is no longer in the official unit list or Secure Boot still has to be turned off.
         var secureBootPending = session.Catalog.SecureBoot is { Require: true } && new SecureBootInfo().Enabled == true;
-        var knownUnit = cached?.Unit is { Length: > 0 } u ? (units is { Count: > 0 } ? UnitList.Match(units, u) : u) : null;
+        var knownUnit = session.LockedUnit ?? (cached?.Unit is { Length: > 0 } u ? (units is { Count: > 0 } ? UnitList.Match(units, u) : u) : null);
         if (cached != null && knownUnit != null && !secureBootPending)
         {
             _info = new SessionInfo(knownUnit, ComputerName.PendingName());
@@ -89,14 +207,14 @@ public sealed class AppServices
     }
 
     /// <summary>"Thông tin máy cài đặt": first login on a machine, Secure Boot still to turn off, or the unit left the list.</summary>
-    private void ShowSetup(VaultSession session, LastScanCache cache, ScanReport? cached, string? serial, BitLockerResult? bitLocker = null, Ipv6Result? ipv6 = null)
+    private void ShowSetup(ClientSession session, LastScanCache cache, ScanReport? cached, string? serial, BitLockerResult? bitLocker = null, Ipv6Result? ipv6 = null)
     {
         var sys = new SystemInfo();
         Main.NavigateTo(new SessionSetupViewModel(sys.Hostname, ComputerName.PendingName(), sys.IsDomainJoined, cached?.Unit,
             name =>
             {
                 ComputerName.Rename(name);
-                _repo.WriteLog(new LogEntry(DateTimeOffset.Now, session.Username, sys.Hostname, serial, "rename", null, null, "ok", null,
+                session.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, session.Username, sys.Hostname, serial, "rename", null, null, "ok", null,
                     $"Đổi tên máy {sys.Hostname} → {name} (có hiệu lực sau khi khởi động lại)"));
             },
             info =>
@@ -111,7 +229,7 @@ public sealed class AppServices
             },
             bitLocker is { } b ? () => b : null,
             ipv6 is { } i ? () => i : null,
-            session.Catalog.Units, session.IsAdmin, NameCheck(session, cached)));
+            session.Catalog.Units, session.IsAdmin, session.Vault is { } v ? NameCheck(v, cached) : null, session.LockedUnit));
     }
 
     /// <summary>For the rename box: machines of Dữ liệu tổng already named so (this machine excluded); read once.</summary>
@@ -128,7 +246,7 @@ public sealed class AppServices
 
     private SessionInfo? _info;
 
-    private void Scan(VaultSession session, LastScanCache cache)
+    private void Scan(ClientSession session, LastScanCache cache)
     {
         var wmi = new Wmi();
         var reg = new RegistryReader();
@@ -165,13 +283,13 @@ public sealed class AppServices
     }
 
     /// <summary>Secure Boot gate before the install list; passes straight through when the check is off or Secure Boot is off/legacy.</summary>
-    private void EnterInstall(VaultSession session, ScanReport report)
+    private void EnterInstall(ClientSession session, ScanReport report)
     {
-        // Anything this login knows that the machine's Dữ liệu tổng row lacks waits in Chờ duyệt for the admin.
-        if ((_info?.Unit ?? report.Unit) is { Length: > 0 } unit)
+        // Anything this login knows that the machine's Dữ liệu tổng row lacks waits in Chờ duyệt for the admin (folder vault; server in 2b).
+        if (session.Vault is { } vault && (_info?.Unit ?? report.Unit) is { Length: > 0 } unit)
         {
             List<SystemMachine> master;
-            try { master = MasterDb.For(session).Read(); } catch (Exception) { master = new(); }
+            try { master = MasterDb.For(vault).Read(); } catch (Exception) { master = new(); }
             MasterStore.ProposeFromLogin(master, Path.Combine(_root, MasterStore.PendingFileName),
                 new SystemMachine(unit, Named(report).Hardware.Hostname, MachineSystemCompare.PositionalIds(report.Hardware), MachineSystemCompare.Maker(report.Hardware.Manufacturer, report.Hardware.Model)));
         }
@@ -197,19 +315,22 @@ public sealed class AppServices
         catch (Exception ex) { Views.Dim.While(() => System.Windows.MessageBox.Show("Không khởi động lại được: " + ex.Message, "SecureInstaller")); }
     }
 
-    private void ShowPackages(VaultSession session, ScanReport report)
+    internal void ShowPackages(ClientSession session, ScanReport report)
     {
-        Main.SetVault(session.Catalog, session.Store.IsReadOnly);
+        Main.SetVault(session.Catalog, session.Vault?.Store.IsReadOnly == true);
+        // the machine books, repair book, admin and dashboard read the folder vault; server mode (2a) has none of them
+        var vault = session.Vault;
+        var books = vault != null && !session.IsGuest;
         // One marker over the real HKLM registry: InstallService writes it, the scanner reads it as a fallback,
         // UninstallService removes it.
         var marker = new InstallMarker(new RegistryReader(), new RegistryWriter());
         var apps = new InstalledAppsScanner(new RegistryReader(), marker);
-        var installService = new InstallService(_repo!, new InstallerRunnerFactory(), marker: marker, scanner: apps)
+        var installService = new InstallService(session.Repo, new InstallerRunnerFactory(), marker: marker, scanner: apps)
         {
             DataRoot = Path.Combine(_root, DataCopier.FolderName),
             Unit = () => _info?.Unit,
         };
-        var uninstallService = new UninstallService(_repo!, marker, new InstallerRunnerFactory().For, apps.KeyExists);
+        var uninstallService = new UninstallService(session.Repo, marker, new InstallerRunnerFactory().For, apps.KeyExists);
         var list = new PackageListViewModel(session.Catalog, report,
             pkg => apps.FindForPackage(pkg),
             (pkg, progress, ct) => installService.InstallAsync(pkg, session.Username, report.Hardware, progress, ct),
@@ -220,31 +341,31 @@ public sealed class AppServices
             // `matches` is FindForPackage(pkg) for this package only (captured by the row).
             (pkg, matches, progress, ct) => uninstallService.UninstallAsync(pkg, matches, session.Username, report.Hardware, progress, ct),
             uninstallService.CanUninstall,
-            session.IsAdmin ? () => ShowAdmin(session, report) : null,
+            vault is { IsAdmin: true } ? () => ShowAdmin(session, report) : null,
             MachineText(report),
-            () => Scan(session, new LastScanCache(session.Store.Meta.VaultId, session.VaultKey)),
-            session.IsGuest ? null : () => ShowRepair(session, report),
+            () => Scan(session, Cache(session)),
+            books ? () => ShowRepair(session, report) : null,
             session.IsGuest ? null : session.Username,
             session.IsGuest ? null : () => Main.NavigateTo(new ChangePasswordViewModel(session.Username,
-                (current, next) =>
+                vault is null ? ChangeOnServer : (current, next) =>
                 {
-                    try { session.Store.ChangeOwnPassword(session, current, next, DateTimeOffset.UtcNow); return null; }
+                    try { vault.Store.ChangeOwnPassword(vault, current, next, DateTimeOffset.UtcNow); return null; }
                     catch (BadCredentialsException) { return "Mật khẩu hiện tại không đúng"; }
                     catch (AccountLockedException ex) { return string.Format(Strings.AccountLocked, ex.Until.ToLocalTime()); }
                     catch (Exception ex) { return Installer.Core.Errors.ErrorText.ForUser(ex); }
                 },
                 () => ShowPackages(session, report))),
-            session.IsGuest ? null : () => ShowMachines(session, report, false),
-            session.IsGuest ? null : () => ShowMachines(session, report, true));
+            books ? () => ShowMachines(session, report, false) : null,
+            books ? () => ShowMachines(session, report, true) : null);
         list.PendingName = _info?.PendingComputerName;
-        if (session.IsAdmin) list.OpenDashboard = () => ShowDashboard(session, list);
+        if (vault is { IsAdmin: true }) list.OpenDashboard = () => ShowDashboard(vault, list);
         Main.Home = list;                                        // the side panel follows this session's list
         list.ShowInBackground = q => Main.BackgroundQueue = q;   // "Thu nhỏ": the corner card
         list.ShowDialog = Views.DialogWindow.Show;               // "Thêm phần mềm…" while installing
         Main.NavigateTo(list);
         // an admin opens on "Tổng quan" once per login; every later return lands on the software list
-        if (session.IsAdmin && !ReferenceEquals(_dashboardShownFor, session)) { _dashboardShownFor = session; ShowDashboard(session, list); }
-        if (!session.IsGuest) _ = CountPendingAsync(session, list);
+        if (vault is { IsAdmin: true } && !ReferenceEquals(_dashboardShownFor, vault)) { _dashboardShownFor = vault; ShowDashboard(vault, list); }
+        if (books) _ = CountPendingAsync(vault!, list);
     }
 
     private VaultSession? _dashboardShownFor;
@@ -294,29 +415,30 @@ public sealed class AppServices
             Views.DialogWindow.Show) { IsApprovalPage = approval };
 
     /// <summary>"Danh sách máy" (the list loads on demand) or "Duyệt máy" (loads at once).</summary>
-    private void ShowMachines(VaultSession session, ScanReport report, bool approval)
+    private void ShowMachines(ClientSession session, ScanReport report, bool approval)
     {
         MachinesViewModel? vm = null;
-        vm = NewMachines(session, () => { Remember(vm!); ShowPackages(session, report); }, approval);
+        vm = NewMachines(session.Vault!, () => { Remember(vm!); ShowPackages(session, report); }, approval);
         Main.NavigateTo(vm);
         _ = vm.LoadCommand.ExecuteAsync(null);   // both screens load at once (the scan book makes it quick)
     }
 
     /// <summary>Sổ sửa chữa máy: files next to the exe (central when run from the server share); this machine is offered first.</summary>
-    private void ShowRepair(VaultSession session, ScanReport report)
+    private void ShowRepair(ClientSession s, ScanReport report)
     {
+        var session = s.Vault!;
         var hw = Named(report).Hardware;
         var me = new SystemMachine(_info?.Unit ?? report.Unit, hw.Hostname, MachineSystemCompare.PositionalIds(hw), MachineSystemCompare.Maker(hw.Manufacturer, hw.Model));
         Main.NavigateTo(new RepairViewModel(Path.Combine(_root, MasterStore.FileName), Path.Combine(_root, RepairStore.FileName),
-            session.Username, me, () => DateTime.Today, PickSaveAs, ConfirmYesNo, () => ShowPackages(session, report),
+            session.Username, me, () => DateTime.Today, PickSaveAs, ConfirmYesNo, () => ShowPackages(s, report),
             session.Catalog.Units, MasterDb.For(session).Read));
     }
 
-    private void ShowAdmin(VaultSession session, ScanReport report)
+    private void ShowAdmin(ClientSession s, ScanReport report)
     {
         // Back rebuilds the package list from the current catalog, which the admin may have changed.
-        Main.NavigateTo(new AdminViewModel(session, Path.Combine(_root, "logs"), EncryptedLog.DefaultFallbackDir(),
-            PickFolder, PickSavePath, ConfirmYesNo, () => ShowPackages(session, report),
+        Main.NavigateTo(new AdminViewModel(s.Vault!, Path.Combine(_root, "logs"), EncryptedLog.DefaultFallbackDir(),
+            PickFolder, PickSavePath, ConfirmYesNo, () => ShowPackages(s, report),
             p => Installer.Core.Platform.IconExtractor.FromInstaller(p), Main.NavigateTo, PickFile, PickFiles, pickSaveAs: PickSaveAs,
             masterDir: _root) { ShowDialog = Views.DialogWindow.Show });
     }
@@ -364,14 +486,17 @@ public sealed class AppServices
     private static ScanReport Named(ScanReport r) =>
         ComputerName.PendingName() is { Length: > 0 } n ? r with { Hardware = r.Hardware with { Hostname = n } } : r;
 
-    private void LogScan(VaultSession session, ScanReport r)
+    private void LogScan(ClientSession session, ScanReport r)
     {
         r = Named(r);
-        // The short line the machine screens read (sổ máy quét); the full report goes to the log below.
-        var line = new[] { ScanBookEntry.From(DateTimeOffset.Now, session.Username, r) };
-        if (!ScanBook.Append(Path.Combine(_root, "logs"), session.Store.Meta.VaultId, session.VaultKey, line))
-            ScanBook.Append(EncryptedLog.DefaultFallbackDir(), session.Store.Meta.VaultId, session.VaultKey, line);
-        _repo?.WriteLog(new LogEntry(DateTimeOffset.Now, session.Username, r.Hardware.Hostname, r.Hardware.BiosSerial,
+        // The short line the machine screens read (sổ máy quét; folder vault only until 2b); the full report goes to the log below.
+        if (session.Vault is { } v)
+        {
+            var line = new[] { ScanBookEntry.From(DateTimeOffset.Now, session.Username, r) };
+            if (!ScanBook.Append(Path.Combine(_root, "logs"), v.Store.Meta.VaultId, v.VaultKey, line))
+                ScanBook.Append(EncryptedLog.DefaultFallbackDir(), v.Store.Meta.VaultId, v.VaultKey, line);
+        }
+        session.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, session.Username, r.Hardware.Hostname, r.Hardware.BiosSerial,
             "scan", null, null, "ok", null,
             $"Windows: {DisplayText.Of(r.Windows.Verdict)}; Office: {DisplayText.Of(r.Office.Verdict)}; File từ khóa: {r.Keywords.MatchedFiles.Count}",
             System.Text.Json.JsonSerializer.Serialize(r, Installer.Core.Model.Json.Options)));
