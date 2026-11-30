@@ -1,0 +1,311 @@
+using System.IO.Compression;
+using System.Net;
+using Installer.Core.Crypto;
+using Installer.Core.Errors;
+using Installer.Core.Install;
+using Installer.Core.Logging;
+using Installer.Core.Model;
+using Installer.Core.Server;
+using Installer.Core.Vault;
+using Installer.Server.Auth;
+using Installer.Server.Vault;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Installer.Server.Tests;
+
+public class ServerAdminBackendTests : IDisposable
+{
+    readonly string _base = Path.Combine(Path.GetTempPath(), "Dự án 1", Guid.NewGuid().ToString("N"));
+    readonly string _srv;
+    readonly WebApplicationFactory<Program> _f;
+    readonly Guid _vaultId;
+    readonly string _pubB64;
+    readonly byte[] _setup = Enumerable.Range(0, 5000).Select(i => (byte)i).ToArray();
+
+    public ServerAdminBackendTests()
+    {
+        var old = Path.Combine(_base, "old");
+        _srv = Path.Combine(_base, "srv");
+        VaultStore.Create(old, "boss", "pw-boss");
+        new VaultAdmin(VaultStore.Open(old).Unlock("boss", "pw-boss", DateTimeOffset.UtcNow)).AddPackage(Source("demo", "1.0"));
+        var session = VaultStore.Open(old).Unlock("boss", "pw-boss", DateTimeOffset.UtcNow);
+        _vaultId = session.Store.Meta.VaultId;
+        _pubB64 = session.Store.Meta.SigningPublicKeyB64;
+
+        _f = TestServer.Create(_srv);
+        _f.Services.GetRequiredService<Accounts>().Create("sadmin", AccountRole.Admin, null, "sad", false);
+        _f.Services.GetRequiredService<Accounts>().Create("centre", AccountRole.Centre, null, "cen", false);
+        using var admin = new ServerClient(_f.CreateDefaultClient());
+        admin.LoginAsync("sadmin", "sad", "PC", "M-a").GetAwaiter().GetResult();
+        VaultPush.RunAsync(session, admin, null, default, null, "sad").GetAwaiter().GetResult();
+        admin.LogoutAsync().GetAwaiter().GetResult();
+    }
+
+    public void Dispose() { _f.Dispose(); try { Directory.Delete(_base, true); } catch { } }
+
+    byte[] Pub => Convert.FromBase64String(_pubB64);
+    ServerVault Vault => _f.Services.GetRequiredService<ServerVault>();
+
+    string Source(string id, string version)
+    {
+        var pkg = Path.Combine(_base, "src", id + "-" + version);
+        Directory.CreateDirectory(Path.Combine(pkg, "installer")); Directory.CreateDirectory(Path.Combine(pkg, "docs"));
+        File.WriteAllText(Path.Combine(pkg, "manifest.json"),
+            $$"""{ "id": "{{id}}", "name": "Phần mềm {{id}}", "version": "{{version}}", "installer_type": "exe", "installer_file": "setup.exe", "silent_args": "/S", "docs": ["HuongDan.txt"] }""");
+        File.WriteAllBytes(Path.Combine(pkg, "installer", "setup.exe"), _setup);
+        File.WriteAllText(Path.Combine(pkg, "docs", "HuongDan.txt"), "huong dan " + version);
+        return pkg;
+    }
+
+    async Task<(ServerAdminBackend B, ServerClient C)> Backend(params DelegatingHandler[] handlers)
+    {
+        var c = new ServerClient(_f.CreateDefaultClient(handlers));
+        var login = await c.LoginAsync("sadmin", "sad", "PC", "M-a");
+        var key = AdminKey.Unwrap(login.WrappedSigningKeyB64, login.SigningSaltB64, "sad", Pub);
+        Assert.NotNull(key);
+        return (new ServerAdminBackend(c, _vaultId, _pubB64, key!, null, () => TempWorkspace.Create(Path.Combine(_base, "work"), () => false)), c);
+    }
+
+    async Task<ServerClient> Centre()
+    {
+        var c = new ServerClient(_f.CreateDefaultClient());
+        await c.LoginAsync("centre", "cen", "PC-c", "M-c");
+        return c;
+    }
+
+    Catalog Published(ServerClient c) => CatalogHeader.Open(c.GetCatalogAsync().GetAwaiter().GetResult(), Pub);
+
+    /// <summary>Decrypts a published blob with the key the server hands out and returns the installer bytes. Never executed.</summary>
+    static async Task<byte[]> InstallerOf(ServerClient c, PackageEntry e)
+    {
+        var key = Convert.FromBase64String(await c.GetKeyAsync(e.Id, e.Version));
+        var blob = await c.Http.GetByteArrayAsync($"api/packages/{e.Id}/{e.Version}/blob");
+        using var zip = new MemoryStream();
+        PackageCrypto.Decrypt(new MemoryStream(blob), zip, key);
+        using var za = new ZipArchive(new MemoryStream(zip.ToArray()));
+        using var s = za.GetEntry("installer/setup.exe")!.Open();
+        using var m = new MemoryStream();
+        s.CopyTo(m);
+        return m.ToArray();
+    }
+
+    static async Task<string> DocOf(ServerClient c, PackageEntry e, string name)
+    {
+        var key = Convert.FromBase64String(await c.GetDocsKeyAsync(e.Id, e.Version));
+        using var enc = new MemoryStream();
+        await c.OpenDocAsync(e.Id, e.Version, name, enc);
+        using var plain = new MemoryStream();
+        PackageCrypto.Decrypt(new MemoryStream(enc.ToArray()), plain, key);
+        return System.Text.Encoding.UTF8.GetString(plain.ToArray());
+    }
+
+    /// <summary>Answers 500 to the requests <paramref name="match"/> picks, <paramref name="times"/> times (−1 = always).</summary>
+    sealed class Fail(Func<HttpRequestMessage, bool> match, int times = -1) : DelegatingHandler
+    {
+        int _left = times;
+        public int Hits;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+        {
+            if (match(r) && _left != 0)
+            {
+                if (_left > 0) _left--;
+                Hits++;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
+            }
+            return base.SendAsync(r, ct);
+        }
+    }
+
+    [Fact]
+    public async Task Add_package_publishes_blob_and_signed_catalog_and_a_centre_client_can_install_it()
+    {
+        var (b, c) = await Backend();
+        using var _ = c;
+        var v = b.Catalog.Version;
+        var dir = b.DuLieuDir("demo2");
+        Directory.CreateDirectory(Path.Combine(dir, "sub"));
+        File.WriteAllText(Path.Combine(dir, "sub", "LamThao.xml"), "<x/>");
+
+        var added = b.AddPackage(Source("demo2", "1.0"));
+
+        Assert.Equal(v + 1, b.Catalog.Version);
+        Assert.True(File.Exists(Path.Combine(_srv, "DuLieu", "demo2", "sub", "LamThao.xml")));
+        Assert.Empty(Directory.GetFileSystemEntries(Path.GetDirectoryName(dir)!));   // staged files go once published
+        using var centre = await Centre();
+        var cat = Published(centre);
+        Assert.Equal(v + 1, cat.Version);
+        var e = Assert.Single(cat.Packages, p => p.Id == "demo2");
+        Assert.Equal(added.BlobFile, e.BlobFile);
+        Assert.Equal(_setup, await InstallerOf(centre, e));
+        Assert.Equal("huong dan 1.0", await DocOf(centre, e, "HuongDan.txt"));
+        Assert.Contains(cat.Packages, p => p.Id == "demo");   // the other package keeps its key
+        Assert.Equal(_setup, await InstallerOf(centre, cat.Packages.Single(p => p.Id == "demo")));
+    }
+
+    [Fact]
+    public async Task Removing_a_version_deletes_its_unreferenced_blob_but_keep_old_keeps_it()
+    {
+        var (b, c) = await Backend();
+        using var _ = c;
+        var v1 = b.Catalog.Packages.Single().BlobFile;
+        var v2 = b.UpdatePackage("demo", Source("demo", "2.0"), keepOld: true).BlobFile;
+        Assert.True(File.Exists(Vault.BlobPath(v1)));
+        Assert.Equal(["1.0", "2.0"], b.Catalog.Packages.Select(p => p.Version).Order());
+
+        b.RemovePackage("demo", "1.0");
+        Assert.False(File.Exists(Vault.BlobPath(v1)));
+        Assert.True(File.Exists(Vault.BlobPath(v2)));
+
+        var v3 = b.UpdatePackage("demo", Source("demo", "3.0"), keepOld: false).BlobFile;
+        Assert.False(File.Exists(Vault.BlobPath(v2)));
+        Assert.True(File.Exists(Vault.BlobPath(v3)));
+        using var centre = await Centre();
+        Assert.Equal("3.0", Assert.Single(Published(centre).Packages).Version);
+    }
+
+    [Fact]
+    public async Task Repack_downloads_the_stored_blob_and_docs_and_publishes_the_new_package()
+    {
+        var (b, c) = await Backend();
+        using var _ = c;
+        var e = b.Catalog.Packages.Single();
+        var draft = new PackageDraft(e.Id, e.Name, e.Version, e.InstallerType, null, "/VERYSILENT", e.TargetDir, e.TimeoutSec, e.Detect,
+            new(), new(), null, null, null, 600, new(), null, null, e.IconPngB64, e.Kind, null, null,
+            new PackageEdit(e, new KeptFiles("setup.exe", null, ["HuongDan.txt"], null, null, null), true));
+
+        var u = await b.UpdatePackageFilesAsync(draft, false, () => TempWorkspace.Create(Path.Combine(_base, "work"), () => false));
+
+        Assert.NotEqual(e.BlobFile, u.BlobFile);
+        Assert.False(File.Exists(Vault.BlobPath(e.BlobFile)));
+        using var centre = await Centre();
+        var p = Assert.Single(Published(centre).Packages);
+        Assert.Equal("/VERYSILENT", p.SilentArgs);
+        Assert.Equal(_setup, await InstallerOf(centre, p));
+        Assert.Equal("huong dan 1.0", await DocOf(centre, p, "HuongDan.txt"));
+    }
+
+    [Fact]
+    public async Task A_failed_catalog_push_leaves_the_old_catalog_and_can_be_repeated()
+    {
+        var fail = new Fail(r => r.Method == HttpMethod.Put && r.RequestUri!.AbsolutePath.EndsWith("/api/admin/catalog"), times: 1);
+        var (b, c) = await Backend(fail);
+        using var _ = c;
+        var v = b.Catalog.Version;
+        Assert.ThrowsAny<Exception>(() => b.AddPackage(Source("demo2", "1.0")));
+        Assert.Equal(1, fail.Hits);
+        using var centre = await Centre();
+        Assert.Equal(v, Published(centre).Version);
+        Assert.DoesNotContain(b.Catalog.Packages, p => p.Id == "demo2");
+
+        b.AddPackage(Source("demo2", "1.0"));
+        Assert.Contains(Published(centre).Packages, p => p.Id == "demo2");
+    }
+
+    [Fact]
+    public async Task A_failed_blob_delete_does_not_fail_the_removal()
+    {
+        var (b, c) = await Backend(new Fail(r => r.Method == HttpMethod.Delete && r.RequestUri!.AbsolutePath.Contains("/api/admin/blobs/")));
+        using var _ = c;
+        var blob = b.Catalog.Packages.Single().BlobFile;
+        b.RemovePackage("demo", null);
+        Assert.Empty(b.Catalog.Packages);
+        Assert.True(File.Exists(Vault.BlobPath(blob)));   // left on the server, unreferenced
+    }
+
+    [Fact]
+    public async Task A_second_admin_is_refused_through_the_backend()
+    {
+        var (b, c) = await Backend();
+        using var _ = c;
+        Assert.Throws<UserMessageException>(() => b.SaveUser("admin2", AccountRole.Admin, null, "x"));
+        Assert.Throws<UserMessageException>(() => b.AddUser("admin2", "x", UserRole.Admin));
+        Assert.Throws<UserMessageException>(() => b.SetPassword("sadmin", "x"));
+        Assert.Equal(AccountRefused(), Assert.Throws<UserMessageException>(() => b.SaveUser("sadmin", AccountRole.Centre, null, "x")).Message);
+        Assert.Throws<UserMessageException>(() => b.RemoveUser("sadmin"));
+        Assert.Equal("sadmin", Assert.Single(b.Users(), u => u.Role == AccountRole.Admin).Username);
+
+        b.AddUser("bob", "pw-bob", UserRole.User);
+        Assert.Equal(AccountRole.Centre, b.Users().Single(u => u.Username == "bob").Role);
+        b.SetPassword("bob", "pw-moi");
+        b.RemoveUser("bob");
+        Assert.DoesNotContain(b.Users(), u => u.Username == "bob");
+    }
+
+    static string AccountRefused() => Installer.Core.Strings.AccountRefused;
+
+    [Fact]
+    public async Task Own_password_change_rewraps_the_key_old_password_no_longer_unwraps_it()
+    {
+        var (b, c) = await Backend();
+        b.ChangeOwnPassword("sad", "sad-moi");
+        await c.LogoutAsync();
+        c.Dispose();
+
+        using var other = new ServerClient(_f.CreateDefaultClient());
+        await Assert.ThrowsAsync<BadCredentialsException>(() => other.LoginAsync("sadmin", "sad", "PC-2", "M-2"));
+        var login = await other.LoginAsync("sadmin", "sad-moi", "PC-2", "M-2");
+        Assert.NotNull(AdminKey.Unwrap(login.WrappedSigningKeyB64, login.SigningSaltB64, "sad-moi", Pub));
+        Assert.Null(AdminKey.Unwrap(login.WrappedSigningKeyB64, login.SigningSaltB64, "sad", Pub));
+    }
+
+    [Fact]
+    public async Task Own_password_change_whose_key_upload_fails_puts_the_old_password_back()
+    {
+        var fail = new Fail(r => r.Method == HttpMethod.Put && r.RequestUri!.AbsolutePath.EndsWith("/signing-key"));
+        var (b, c) = await Backend(fail);
+        var ex = Assert.Throws<UserMessageException>(() => b.ChangeOwnPassword("sad", "sad-moi"));
+        Assert.Equal(Installer.Core.Strings.SigningKeyNotSaved, ex.Message);
+        Assert.Equal(2, fail.Hits);   // retried once
+        await c.LogoutAsync();
+        c.Dispose();
+
+        using var other = new ServerClient(_f.CreateDefaultClient());
+        var login = await other.LoginAsync("sadmin", "sad", "PC-2", "M-2");
+        Assert.NotNull(AdminKey.Unwrap(login.WrappedSigningKeyB64, login.SigningSaltB64, "sad", Pub));
+    }
+
+    [Fact]
+    public async Task Own_password_change_with_a_wrong_current_password_changes_nothing()
+    {
+        var (b, c) = await Backend();
+        using var _ = c;
+        Assert.Throws<BadCredentialsException>(() => b.ChangeOwnPassword("sai", "sad-moi"));
+        using var again = new ServerClient(_f.CreateDefaultClient());
+        var login = await again.LoginAsync("sadmin", "sad", "PC", "M-a");
+        Assert.NotNull(AdminKey.Unwrap(login.WrappedSigningKeyB64, login.SigningSaltB64, "sad", Pub));
+    }
+
+    [Fact]
+    public async Task Bulk_unit_accounts_through_the_backend()
+    {
+        var (b, c) = await Backend();
+        using var _ = c;
+        b.UpdateUnits(["LamThao", "UBND"]);
+        Assert.Equal(["LamThao", "UBND"], b.CreateUnitAccounts("chung").Order());
+        Assert.Empty(b.CreateUnitAccounts("chung"));
+        var lt = b.Users().Single(u => u.Username == "LamThao");
+        Assert.Equal((AccountRole.Unit, "LamThao", true), (lt.Role, lt.Unit, lt.MustChange));
+
+        using var unit = new ServerClient(_f.CreateDefaultClient());
+        var login = await unit.LoginAsync("LamThao", "chung", "PC-u", "M-u");
+        Assert.True(login.MustChangePassword);
+        Assert.Equal(AccountRole.Unit, login.Role);
+    }
+
+    [Fact]
+    public async Task Read_logs_pages_past_the_server_cap()
+    {
+        var (b, c) = await Backend();
+        using var _ = c;
+        var t0 = DateTimeOffset.UtcNow;
+        var logs = Enumerable.Range(0, 1205).Select(i => new LogUpload("t" + i,
+            new LogEntry(t0.AddSeconds(i), "", "PC", null, "test", null, null, "ok", null, null))).ToArray();
+        await c.SendLogsAsync(logs);
+
+        Assert.Equal(1205, b.ReadLogs(new LogQuery(Action: "test", Take: 5000)).Count);
+        var page = b.ReadLogs(new LogQuery(Action: "test", Skip: 5, Take: 1100));
+        Assert.Equal(1100, page.Count);
+        Assert.Equal(t0.AddSeconds(1199), page[0].Ts);   // newest first, 5 skipped
+    }
+}

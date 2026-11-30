@@ -98,6 +98,9 @@ public sealed class VaultAdmin
         return entry;
     }
 
+    internal static bool NeedsIcon(PackageEntry p) => p.IconPngB64 is null && !string.IsNullOrWhiteSpace(p.InstallerFile)
+        && p.InstallerType is InstallerType.Exe or InstallerType.Msi or InstallerType.Zip;
+
     /// <summary>
     /// Packages stored without an icon (added before .msi/.zip icons were read): each one is unpacked into a protected workspace
     /// just long enough to read its installer's icon, then the catalog is signed once. Returns how many got an icon.
@@ -107,8 +110,7 @@ public sealed class VaultAdmin
         if (_iconFromExe is null) return 0;
         var found = new Dictionary<PackageEntry, string>();
         var pkgDir = Path.Combine(_s.Store.Root, "vault", "packages");
-        foreach (var p in _s.Catalog.Packages.Where(p => p.IconPngB64 is null && !string.IsNullOrWhiteSpace(p.InstallerFile)
-                     && p.InstallerType is InstallerType.Exe or InstallerType.Msi or InstallerType.Zip))
+        foreach (var p in _s.Catalog.Packages.Where(NeedsIcon))
         {
             ct.ThrowIfCancellationRequested();
             try

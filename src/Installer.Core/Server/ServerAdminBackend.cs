@@ -1,0 +1,280 @@
+using System.Net;
+using Installer.Core.Crypto;
+using Installer.Core.Errors;
+using Installer.Core.Install;
+using Installer.Core.Logging;
+using Installer.Core.Model;
+using Installer.Core.Scanning;
+using Installer.Core.Vault;
+
+namespace Installer.Core.Server;
+
+/// <summary>Quản trị over the server. A catalog change runs VaultAdmin on a scratch vault inside a protected workspace, uploads the
+/// new blobs, docs and staged DuLieu files, and pushes the catalog signed on this PC as the last step, so a failure before it leaves the
+/// old catalog valid. The signing key never leaves this PC in clear. Members block on async calls (all ConfigureAwait(false));
+/// the App calls them off the UI thread.</summary>
+public sealed class ServerAdminBackend : IAdminBackend, IDisposable
+{
+    static readonly TimeSpan Bound = TimeSpan.FromSeconds(30);
+    const int LogPage = 1000;   // the server's cap on Take
+
+    readonly ServerClient _client;
+    readonly Guid _vaultId;
+    readonly string _pubB64;
+    readonly byte[] _pub, _key;
+    readonly Func<string, byte[]?>? _iconFromExe;
+    readonly Func<TempWorkspace> _workspace;
+    Catalog? _catalog;
+    bool _hasKeys;
+    TempWorkspace? _stage;
+
+    /// <param name="workspace">Where scratch vaults and staged DuLieu files go; default %ProgramData%\SecureInstaller\work\&lt;guid&gt;.</param>
+    public ServerAdminBackend(ServerClient client, Guid vaultId, string signingPublicKeyB64, byte[] signingPrivateKey,
+        Func<string, byte[]?>? iconFromExe, Func<TempWorkspace>? workspace = null)
+    {
+        _client = client; _vaultId = vaultId; _pubB64 = signingPublicKeyB64; _pub = Convert.FromBase64String(signingPublicKeyB64);
+        _key = signingPrivateKey; _iconFromExe = iconFromExe; _workspace = workspace ?? (() => TempWorkspace.Create());
+    }
+
+    public string Username => _client.User ?? "";
+    /// <summary>The published catalog, checked against the signing key. Package keys are fetched only when a change needs them.</summary>
+    public Catalog Catalog => _catalog ??= CatalogHeader.Open(Run(Call(ct => _client.GetCatalogAsync(ct))), _pub);
+    public bool IsServer => true;
+    public bool IsReadOnly => false;
+    public string Fingerprint => VaultStore.Fingerprint(_pubB64);
+    public bool GuestEnabled => Run(_client.GetGuestAsync());
+    public List<SystemMachine> ReadMaster() => new ServerMachineData(_client, _pub, null).ReadMaster();
+
+    // ---- Catalog ----
+
+    public PackageEntry AddPackage(string sourceFolder) => Write((a, _) => Task.FromResult(a.AddPackage(sourceFolder)));
+    public PackageEntry UpdatePackage(string id, string sourceFolder, bool keepOld, string? replaceVersion = null) =>
+        Write((a, _) => Task.FromResult(a.UpdatePackage(id, sourceFolder, keepOld, replaceVersion)));
+    public PackageEntry UpdatePackageInfo(string id, string version, PackageEntry updated) =>
+        Write((a, _) => Task.FromResult(a.UpdatePackageInfo(id, version, updated)));
+    public void RemovePackage(string id, string? version) => Write((a, _) => { a.RemovePackage(id, version); return Done; });
+    public void UpdateUnits(List<string> units) => Write((a, _) => { a.UpdateUnits(units); return Done; });
+    public void UpdateSettings(KeywordScanConfig keywordScan, List<CrackSignature> signatures,
+        bool disableBitLocker, SecureBootPolicy secureBoot, bool disableIpv6) =>
+        Write((a, _) => { a.UpdateSettings(keywordScan, signatures, disableBitLocker, secureBoot, disableIpv6); return Done; });
+    public bool HasBundle(string id) => Catalog.Bundles?.Any(b => string.Equals(b.Id, id, StringComparison.OrdinalIgnoreCase)) == true;
+    public Bundle AddBundle(Bundle b) => Write((a, _) => Task.FromResult(a.AddBundle(b)));
+    public Bundle UpdateBundle(Bundle b) => Write((a, _) => Task.FromResult(a.UpdateBundle(b)));
+    public void RemoveBundle(string id) => Write((a, _) => { a.RemoveBundle(id); return Done; });
+
+    /// <summary>The stored blob and the kept docs are downloaded into the scratch vault first; VaultAdmin then repacks as in folder mode.</summary>
+    public Task<PackageEntry> UpdatePackageFilesAsync(PackageDraft d, bool keepOld, Func<TempWorkspace> workspaceFactory, CancellationToken ct = default) =>
+        WriteAsync(async (a, s) =>
+        {
+            if (d.Edit is { } edit && s.Catalog.Packages.FirstOrDefault(p => Same(p.Id, edit.Existing.Id) && Same(p.Version, edit.Existing.Version)) is { } ex)
+            {
+                await FetchBlobAsync(ex, s.Store.Root, ct).ConfigureAwait(false);
+                foreach (var name in edit.Kept.Docs.Where(VaultStore.IsSafeFileName))
+                {
+                    var file = PackageBuilder.DocFileFor(ex, s.Store.Root, name);
+                    Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                    await Call(async c2 =>
+                    {
+                        await using var f = new FileStream(file, FileMode.Create, FileAccess.Write);
+                        await _client.OpenDocAsync(ex.Id, ex.Version, name, f, c2).ConfigureAwait(false);
+                    }).ConfigureAwait(false);
+                }
+            }
+            return await a.UpdatePackageFilesAsync(d, keepOld, workspaceFactory, ct).ConfigureAwait(false);
+        });
+
+    public int FillMissingIcons(Func<TempWorkspace> workspaceFactory, CancellationToken ct = default)
+    {
+        if (_iconFromExe is null || !Catalog.Packages.Any(VaultAdmin.NeedsIcon)) return 0;
+        return Write(async (a, s) =>
+        {
+            foreach (var p in s.Catalog.Packages.Where(VaultAdmin.NeedsIcon))
+                try { await FetchBlobAsync(p, s.Store.Root, ct).ConfigureAwait(false); }
+                catch (Exception e) when (e is not OperationCanceledException) { }   // as in folder mode: a package that cannot be read keeps the default icon
+            return a.FillMissingIcons(workspaceFactory, ct);
+        });
+    }
+
+    static readonly Task<bool> Done = Task.FromResult(true);
+
+    T Write<T>(Func<VaultAdmin, VaultSession, Task<T>> change) => Run(WriteAsync(change));
+
+    async Task<T> WriteAsync<T>(Func<VaultAdmin, VaultSession, Task<T>> change)
+    {
+        var before = await FullAsync().ConfigureAwait(false);
+        using var ws = _workspace();
+        var s = new VaultSession(Username, true, KeyDerivation.NewKey(), _key, before, VaultStore.Scratch(ws.Path, _vaultId, _pubB64));
+        var result = await change(new VaultAdmin(s, _iconFromExe), s).ConfigureAwait(false);
+        var after = s.Catalog;
+        if (ReferenceEquals(after, before)) return result;   // nothing changed (no icon found)
+
+        var had = before.Packages.Select(p => p.BlobFile).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var e in after.Packages.Where(p => !had.Contains(p.BlobFile)))
+        {
+            await UploadAsync(Path.Combine(ws.Path, "vault", "packages", e.BlobFile),
+                (f, ct) => _client.UploadBlobAsync(e.BlobFile, e.Sha256.ToLowerInvariant(), f, ct)).ConfigureAwait(false);
+            foreach (var name in e.Docs)
+            {
+                var file = PackageBuilder.DocFileFor(e, ws.Path, name);
+                if (File.Exists(file)) await UploadAsync(file, (f, ct) => _client.UploadDocAsync(e.Id, e.Version, name, f, ct)).ConfigureAwait(false);
+            }
+        }
+        if (_stage is not null)
+            foreach (var dir in Directory.GetDirectories(_stage.Path))
+                foreach (var file in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))
+                    await UploadAsync(file, (f, ct) => _client.UploadDataFileAsync(Path.GetFileName(dir), Path.GetRelativePath(dir, file), f, ct)).ConfigureAwait(false);
+
+        var (json, sig) = CatalogHeader.Sign(CatalogHeader.Build(after, _vaultId), _key);
+        try { await Call(ct => _client.PushCatalogAsync(new CatalogPush(json, sig, _pubB64, after), ct)).ConfigureAwait(false); }
+        catch
+        {
+            // The push may still have landed (lost reply): read the server's catalog again rather than trust the local copy.
+            _catalog = null; _hasKeys = false;
+            throw;
+        }
+        _catalog = after;
+
+        if (_stage is not null)
+            foreach (var dir in Directory.GetDirectories(_stage.Path))
+                try { Directory.Delete(dir, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        var kept = after.Packages.Select(p => p.BlobFile).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var blob in had.Where(b => !kept.Contains(b)))
+            try { await _client.DeleteBlobAsync(blob).ConfigureAwait(false); }
+            catch (Exception) { }   // an unreferenced blob left behind costs disk only; the change itself is published
+        return result;
+    }
+
+    /// <summary>The catalog with every package key (admins get every key); the server hands them out one by one.</summary>
+    async Task<Catalog> FullAsync()
+    {
+        if (_hasKeys) return _catalog!;
+        var c = _catalog ?? CatalogHeader.Open(await Call(ct => _client.GetCatalogAsync(ct)).ConfigureAwait(false), _pub);
+        var pkgs = new List<PackageEntry>();
+        foreach (var p in c.Packages)
+        {
+            var key = await Call(ct => _client.GetKeyAsync(p.Id, p.Version, ct)).ConfigureAwait(false);
+            // The server answers DocsKeyB64 ?? KeyB64; the entry hash ignores keys, so null for "same as the package key" is exact.
+            var docs = p.Docs.Count == 0 ? null : await Call(ct => _client.GetDocsKeyAsync(p.Id, p.Version, ct)).ConfigureAwait(false);
+            pkgs.Add(p with { KeyB64 = key, DocsKeyB64 = docs == key ? null : docs });
+        }
+        _catalog = c with { Packages = pkgs };
+        _hasKeys = true;
+        return _catalog;
+    }
+
+    async Task FetchBlobAsync(PackageEntry e, string vaultRoot, CancellationToken ct)
+    {
+        // Bounded by ResumableDownload's stall timeout and retries rather than a fixed total: installers run to several GB.
+        var done = await ResumableDownload.FetchAsync(_client.Http, $"api/packages/{Uri.EscapeDataString(e.Id)}/{Uri.EscapeDataString(e.Version)}/blob",
+            Path.Combine(vaultRoot, "part"), e.Sha256, e.BlobSize, null, ct).ConfigureAwait(false);
+        File.Move(done, Path.Combine(vaultRoot, "vault", "packages", e.BlobFile), true);
+    }
+
+    Task UploadAsync(string file, Func<Stream, CancellationToken, Task> put) => Call(async ct =>
+    {
+        await using var f = File.OpenRead(file);
+        await put(f, ct).ConfigureAwait(false);
+    }, new FileInfo(file).Length);
+
+    // ---- Users, sessions, guest ----
+
+    public IReadOnlyList<AdminUser> Users() =>
+        Run(_client.ListAccountsAsync()).Select(a => new AdminUser(a.Username, a.Role, a.Unit, a.MustChange, a.Session)).ToList();
+
+    /// <summary>A new or reset password always has to be changed at the next login.</summary>
+    public void SaveUser(string username, AccountRole role, string? unit, string? newPassword)
+    {
+        // Exactly one Admin (user decision 2026-11-30): it is never created, promoted, demoted or reset here.
+        if (role == AccountRole.Admin) throw new UserMessageException(Strings.OneAdminOnly);
+        if (string.IsNullOrEmpty(newPassword)) throw new UserMessageException("Mật khẩu mới không được để trống");
+        Refused(() => Run(_client.SaveAccountAsync(new AccountPush(username, role, unit, newPassword, true))), Strings.AccountRefused);
+    }
+
+    public IReadOnlyList<string> CreateUnitAccounts(string password) => Run(_client.CreateUnitAccountsAsync(password));
+
+    /// <summary>A staging folder: its files are uploaded with the next catalog change and removed once it is published.</summary>
+    public string DuLieuDir(string packageId) => Path.Combine((_stage ??= _workspace()).Path, packageId);
+
+    public void AddUser(string username, string password, UserRole role) =>
+        SaveUser(username, role == UserRole.Admin ? AccountRole.Admin : AccountRole.Centre, null, password);
+
+    public void SetPassword(string username, string newPassword, UserRole? role = null)
+    {
+        var current = Users().FirstOrDefault(u => Same(u.Username, username)) ?? throw new UserMessageException("Không tìm thấy người dùng");
+        if (current.Role == AccountRole.Admin) throw new UserMessageException(Strings.OneAdminOnly);   // own password: ChangeOwnPassword
+        SaveUser(username, role switch { UserRole.Admin => AccountRole.Admin, UserRole.User => AccountRole.Centre, _ => current.Role },
+            current.Unit, newPassword);
+    }
+
+    public void RemoveUser(string username) => Refused(() => Run(_client.DeleteAccountAsync(username)), Strings.OneAdminOnly);
+    public void ReleaseSession(string username) => Run(_client.ReleaseSessionAsync(username));
+    public void SetGuest(bool enabled) => Run(_client.SetGuestAsync(enabled));
+
+    /// <summary>The admin changes its own password and the signing key is re-wrapped with it. Order: password first (a wrong current
+    /// password changes nothing), then the key, retried once; if the key still cannot be stored the old password is put back, because
+    /// the stored wrap opens only with it. Wrong current password: BadCredentialsException.</summary>
+    public void ChangeOwnPassword(string current, string next) => Run(ChangeOwnPasswordAsync(current, next));
+
+    async Task ChangeOwnPasswordAsync(string current, string next)
+    {
+        await Call(ct => _client.ChangePasswordAsync(current, next, ct)).ConfigureAwait(false);
+        var (w, salt) = AdminKey.Wrap(_key, next);
+        if (await TwiceAsync(() => _client.PutSigningKeyAsync(Username, w, salt)).ConfigureAwait(false)) return;
+        if (await TwiceAsync(() => Call(ct => _client.ChangePasswordAsync(next, current, ct))).ConfigureAwait(false))
+            throw new UserMessageException(Strings.SigningKeyNotSaved);
+        throw new UserMessageException(Strings.SigningKeyMismatch);
+    }
+
+    static async Task<bool> TwiceAsync(Func<Task> call)
+    {
+        for (var i = 0; i < 2; i++)
+            try { await call().ConfigureAwait(false); return true; }
+            catch (Exception e) when (e is HttpRequestException or ServerUnreachableException or SessionExpiredException
+                                          or BadCredentialsException or UnauthorizedAccessException) { }
+        return false;
+    }
+
+    // ---- Logs ----
+
+    public IReadOnlyList<LogEntry> ReadLogs(LogQuery q)
+    {
+        var all = new List<LogEntry>();
+        while (all.Count < q.Take)
+        {
+            var take = Math.Min(LogPage, q.Take - all.Count);
+            var page = Run(_client.ReadLogsAsync(q with { Skip = q.Skip + all.Count, Take = take }));
+            all.AddRange(page);
+            if (page.Length < take) break;
+        }
+        return all;
+    }
+
+    public void Dispose() => _stage?.Dispose();
+
+    // ---- helpers ----
+
+    static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+    static T Run<T>(Task<T> t) => t.GetAwaiter().GetResult();
+    static void Run(Task t) => t.GetAwaiter().GetResult();
+
+    /// <summary>The server refuses an account change with 400 (one Admin, self-demotion, unit not listed): shown as <paramref name="message"/>.</summary>
+    static void Refused(Action call, string message)
+    {
+        try { call(); }
+        catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.BadRequest) { throw new UserMessageException(message); }
+        catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.NotFound) { throw new UserMessageException("Không tìm thấy người dùng"); }
+    }
+
+    /// <summary>Every server call ends: 30 s, plus one second per MB sent.</summary>
+    // shortcut: assumes uploads run at 1 MB/s or faster; raise the allowance if admins publish over slow links.
+    static async Task<T> Call<T>(Func<CancellationToken, Task<T>> call, long bytes = 0)
+    {
+        using var cts = new CancellationTokenSource(Bound + TimeSpan.FromSeconds(bytes / 1_000_000));
+        try { return await call(cts.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested) { throw new ServerUnreachableException(Strings.ServerUnreachable); }
+    }
+
+    static Task Call(Func<CancellationToken, Task> call, long bytes = 0) =>
+        Call<bool>(async ct => { await call(ct).ConfigureAwait(false); return true; }, bytes);
+}

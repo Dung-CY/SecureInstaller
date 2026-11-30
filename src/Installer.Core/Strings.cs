@@ -42,4 +42,8 @@ public static class Strings
     public const string MustChangePassword = "Bạn cần đổi mật khẩu trước khi tiếp tục.";
     public const string SessionLost = "Phiên làm việc đã kết thúc (tài khoản vừa đăng nhập ở máy khác hoặc mất kết nối quá lâu). Hãy đăng nhập lại.";
     public const string ServerAdminLater = "Quản trị qua máy chủ sẽ có ở bản cập nhật sau.";
+    public const string OneAdminOnly = "Máy chủ chỉ có một tài khoản quản trị — không tạo, đổi quyền hay đặt lại mật khẩu quản trị ở đây.";
+    public const string AccountRefused = "Máy chủ từ chối thay đổi tài khoản này (đơn vị không có trong danh sách, hoặc thay đổi không được phép).";
+    public const string SigningKeyNotSaved = "Không cập nhật được khóa ký trên máy chủ nên mật khẩu chưa được đổi. Hãy thử lại.";
+    public const string SigningKeyMismatch = "Mật khẩu đã đổi nhưng khóa ký trên máy chủ vẫn theo mật khẩu cũ. Hãy đổi mật khẩu về mật khẩu cũ (mật khẩu hiện tại là mật khẩu mới vừa đặt) rồi thử lại khi mạng ổn định.";
 }

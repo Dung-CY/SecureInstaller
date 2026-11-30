@@ -71,6 +71,14 @@ public sealed class VaultStore
         return store;
     }
 
+    /// <summary>A vault folder with no accounts that packages are built into before they are uploaded (server admin). Never logged into.</summary>
+    internal static VaultStore Scratch(string root, Guid vaultId, string signingPublicKeyB64)
+    {
+        Directory.CreateDirectory(Path.Combine(root, "vault", "packages"));
+        Directory.CreateDirectory(Path.Combine(root, "vault", "docs"));
+        return new VaultStore(root, new VaultMeta(1, vaultId, signingPublicKeyB64, new()));
+    }
+
     public static VaultStore Open(string root)
     {
         var metaPath = Path.Combine(root, "vault", "vault.meta");
