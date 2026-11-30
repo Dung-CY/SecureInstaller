@@ -15,6 +15,23 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-29-secureinstaller-server-design.md` (§5.3–5.4 keys and catalog, §6 roles, §7 UI items 3–4). It builds on Plans 2a/2b (`docs/superpowers/plans/2026-11-29-secureinstaller-server-2a-foundation.md`, `docs/superpowers/plans/2026-11-30-secureinstaller-server-2b-shared-data.md`). The must-do items come from `docs/superpowers/backlog-server-2b.md`. Branch: `feat/server-2a`.
 
+## Amendment 2026-11-30 (user: "a chỉ để một admin thôi") — overrides the text below
+
+- **Exactly one Admin account.** The server refuses to create or promote a second Admin (400). Quản trị › Người dùng offers only Cán bộ trung tâm / Cán bộ đơn vị.
+- **Dropped:** creating admins, demoting or deleting the admin, resetting another admin's password and wrapping the key for a new admin.
+- **Signing key wraps:** made only by `VaultPush` and by the admin changing its own password.
+- **Optimistic check on Dữ liệu tổng dropped.** The session lock already prevents two admin sessions at once, so it goes:
+  - from Global Constraints;
+  - from Review Focus 1;
+  - from Task 1 (`MasterSave`/409);
+  - from Task 2 (`BasedOnSavedAt`, `MasterChangedException`, `Strings.MasterChanged`);
+  - from Task 5 (conflict handling and its test).
+- **Tests and test names drop accordingly:**
+  - `Demoting_an_admin_drops_its_key_and_ends_its_sessions` → `A_second_admin_is_refused`.
+  - `New_admin_created_by_an_admin_can_unwrap_the_key_and_publish` is removed.
+  - `Concurrent_approvals_second_gets_master_changed_and_keeps_its_pending_rows` is removed.
+- **Task 5 still keeps:** async server commands, the safe write orders and their tests.
+
 ## Scope decisions (made while planning)
 
 - **Moved to 2d:** "app-version upload" and "server.json editing". Both exist only to feed the client self-update and anti-rollback of 2d.
