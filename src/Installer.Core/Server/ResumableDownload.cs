@@ -12,8 +12,9 @@ public static class ResumableDownload
     /// <summary>Downloads <paramref name="url"/> into <c>partDir\&lt;sha&gt;.part</c>, resuming with Range after a dropped stream or a busy
     /// server (503), then returns <c>partDir\&lt;sha&gt;.done</c> once its SHA-256 matches. <paramref name="size"/> 0 = unknown.</summary>
     public static async Task<string> FetchAsync(HttpClient http, string url, string partDir, string sha256Hex, long size,
-        IProgress<long>? progress, CancellationToken ct, Func<int, TimeSpan>? backoff = null)
+        IProgress<long>? progress, CancellationToken ct, Func<int, TimeSpan>? backoff = null, TimeSpan? stall = null)
     {
+        stall ??= TimeSpan.FromSeconds(60);
         backoff ??= i => TimeSpan.FromSeconds(WaitSeconds[i]);
         sha256Hex = sha256Hex.ToLowerInvariant();
         Directory.CreateDirectory(partDir);
@@ -30,11 +31,13 @@ public static class ResumableDownload
         {
             try
             {
-                if (await Pull(http, url, part, size, progress, ct).ConfigureAwait(false)) break;
-                throw new IOException("busy");
+                if (await Pull(http, url, part, size, progress, stall.Value, ct).ConfigureAwait(false)) break;
+                throw new BusyException();
             }
-            catch (Exception ex) when ((ex is IOException or HttpRequestException { StatusCode: null }) && attempt < WaitSeconds.Length)
+            catch (Exception ex) when (ex is IOException or HttpRequestException { StatusCode: null })
             {
+                if (attempt >= WaitSeconds.Length)
+                    throw ex is BusyException ? new ServerUnreachableException(Strings.ServerBusy) : ex;
                 await Task.Delay(backoff(attempt), ct).ConfigureAwait(false);
             }
         }
@@ -49,14 +52,26 @@ public static class ResumableDownload
     }
 
     /// <summary>True when the file is complete; false on 503 (caller waits and retries); a dropped stream throws IOException.</summary>
-    static async Task<bool> Pull(HttpClient http, string url, string part, long size, IProgress<long>? progress, CancellationToken ct)
+    sealed class BusyException : IOException { }
+
+    static async Task<bool> Pull(HttpClient http, string url, string part, long size, IProgress<long>? progress, TimeSpan stall, CancellationToken ct)
+    {
+        // A stalled connection (no header or byte for `stall`) counts as a dropped stream, not a cancel.
+        using var timer = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        try { return await PullCore(http, url, part, size, progress, stall, timer, ct).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new IOException("stalled"); }
+    }
+
+    static async Task<bool> PullCore(HttpClient http, string url, string part, long size, IProgress<long>? progress, TimeSpan stall,
+        CancellationTokenSource timer, CancellationToken ct)
     {
         var have = File.Exists(part) ? new FileInfo(part).Length : 0;
         if (size > 0 && have > size) { File.Delete(part); have = 0; }
         if (size > 0 && have == size) return true;
         using var req = new HttpRequestMessage(HttpMethod.Get, url);
         if (have > 0) req.Headers.Range = new RangeHeaderValue(have, null);
-        using var r = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        timer.CancelAfter(stall);
+        using var r = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, timer.Token).ConfigureAwait(false);
         if (r.StatusCode == HttpStatusCode.ServiceUnavailable) return false;
         if (r.StatusCode == HttpStatusCode.Unauthorized) throw new SessionExpiredException();
         if (r.StatusCode == HttpStatusCode.Forbidden) throw new UnauthorizedAccessException();
@@ -65,16 +80,19 @@ public static class ResumableDownload
         // 200 to a ranged request: the server sent everything again.
         var append = have > 0 && r.StatusCode == HttpStatusCode.PartialContent;
         if (!append) have = 0;
-        await using var src = await r.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        await using var src = await r.Content.ReadAsStreamAsync(timer.Token).ConfigureAwait(false);
         await using var dst = new FileStream(part, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.None, 81920, true);
         var buf = new byte[81920];
         int n;
-        while ((n = await src.ReadAsync(buf, ct).ConfigureAwait(false)) > 0)
+        timer.CancelAfter(stall);
+        while ((n = await src.ReadAsync(buf, timer.Token).ConfigureAwait(false)) > 0)
         {
+            timer.CancelAfter(stall);
             await dst.WriteAsync(buf.AsMemory(0, n), ct).ConfigureAwait(false);
             have += n;
             progress?.Report(have);
         }
+        if (size > 0 && have < size) throw new IOException("short body"); // resume from the byte reached
         return true;
     }
 

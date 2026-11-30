@@ -14,7 +14,7 @@ public class ResumableDownloadTests : IDisposable
     string Sha => Convert.ToHexString(SHA256.HashData(_data)).ToLowerInvariant();
     public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
 
-    sealed class DropStream(byte[] data, int dropAt) : Stream
+    class DropStream(byte[] data, int dropAt) : Stream
     {
         int _pos;
         public override int Read(byte[] b, int o, int c) => throw new NotSupportedException();
@@ -33,6 +33,18 @@ public class ResumableDownloadTests : IDisposable
         public override long Seek(long o, SeekOrigin s) => throw new NotSupportedException();
         public override void SetLength(long v) => throw new NotSupportedException();
         public override void Write(byte[] b, int o, int c) => throw new NotSupportedException();
+    }
+
+    sealed class StallStream(byte[] data, int stallAt) : DropStream(data, int.MaxValue)
+    {
+        int _got;
+        public override async ValueTask<int> ReadAsync(Memory<byte> m, CancellationToken ct = default)
+        {
+            if (_got >= stallAt) { await Task.Delay(Timeout.Infinite, ct); }
+            var n = await base.ReadAsync(m.Length > stallAt - _got ? m[..(stallAt - _got)] : m, ct);
+            _got += n;
+            return n;
+        }
     }
 
     sealed class Handler(Func<HttpRequestMessage, HttpResponseMessage> f) : HttpMessageHandler
@@ -83,5 +95,51 @@ public class ResumableDownloadTests : IDisposable
         Assert.Equal(32, a.Length);
         Assert.Equal(a, MachineKey.Get(_dir));
         Assert.NotEqual(a, File.ReadAllBytes(Path.Combine(_dir, "machine.key")));
+    }
+
+    static HttpResponseMessage Rest(HttpRequestMessage r, byte[] d) =>
+        new(HttpStatusCode.PartialContent) { Content = new ByteArrayContent(d[(int)r.Headers.Range!.Ranges.First().From!.Value..]) };
+
+    [Fact]
+    public async Task A_short_clean_body_resumes_instead_of_restarting()
+    {
+        var h = new Handler(r => r.Headers.Range is null
+            ? new(HttpStatusCode.OK) { Content = new ByteArrayContent(_data[..30_000]) }
+            : Rest(r, _data));
+        var path = await ResumableDownload.FetchAsync(new HttpClient(h), "http://x/blob", _dir, Sha, _data.Length, null, default, Fast);
+        Assert.Equal(30_000, h.Ranges[1]!.Ranges.First().From);
+        Assert.Equal(_data, File.ReadAllBytes(path));
+    }
+
+    [Fact]
+    public async Task A_200_to_a_range_request_restarts_the_file_cleanly()
+    {
+        var h = new Handler(r => r.Headers.Range is null
+            ? new(HttpStatusCode.OK) { Content = new StreamContent(new DropStream(_data, 40_000)) }
+            : new(HttpStatusCode.OK) { Content = new ByteArrayContent(_data) });
+        var path = await ResumableDownload.FetchAsync(new HttpClient(h), "http://x/blob", _dir, Sha, _data.Length, null, default, Fast);
+        Assert.Equal(_data, File.ReadAllBytes(path));
+    }
+
+    [Fact]
+    public async Task Stalled_body_times_out_and_resumes()
+    {
+        var h = new Handler(r => r.Headers.Range is null
+            ? new(HttpStatusCode.OK) { Content = new StreamContent(new StallStream(_data, 10_000)) }
+            : Rest(r, _data));
+        var path = await ResumableDownload.FetchAsync(new HttpClient(h), "http://x/blob", _dir, Sha, _data.Length, null, default, Fast,
+            TimeSpan.FromMilliseconds(300));
+        Assert.Equal(10_000, h.Ranges[1]!.Ranges.First().From);
+        Assert.Equal(_data, File.ReadAllBytes(path));
+    }
+
+    [Fact]
+    public async Task Busy_too_long_gives_the_vietnamese_message()
+    {
+        var h = new Handler(_ => new(HttpStatusCode.ServiceUnavailable));
+        var ex = await Assert.ThrowsAsync<ServerUnreachableException>(() =>
+            ResumableDownload.FetchAsync(new HttpClient(h), "http://x/blob", _dir, Sha, 0, null, default, Fast));
+        Assert.Equal(Strings.ServerBusy, ex.Message);
+        Assert.Equal(6, h.Ranges.Count);
     }
 }
