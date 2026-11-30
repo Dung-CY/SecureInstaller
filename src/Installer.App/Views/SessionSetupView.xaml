@@ -10,18 +10,20 @@
                 <TextBlock Text="Lần đầu đăng nhập trên máy này. Lần sau sẽ dùng lại thông tin này." Style="{StaticResource Muted}" FontSize="13.5" Margin="0,4,0,20"/>
 
                 <TextBlock Text="Đơn vị" Style="{StaticResource FieldLabel}"/>
-                <TextBox x:Name="UnitBox" Text="{Binding Unit, UpdateSourceTrigger=PropertyChanged}" Margin="0,6,0,4" AutomationProperties.Name="Đơn vị"
-                         IsReadOnly="{Binding IsUnitLocked}">
+                <TextBox x:Name="UnitBox" Text="{Binding Unit, UpdateSourceTrigger=PropertyChanged}" Margin="0,6,0,4" AutomationProperties.Name="Đơn vị">
                     <TextBox.Style>
                         <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
                             <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsUnitLocked}" Value="True">
-                                    <Setter Property="Focusable" Value="False"/><Setter Property="IsTabStop" Value="False"/>
-                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsUnitLocked}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </TextBox.Style>
                 </TextBox>
+                <!-- locked to the account: a grey, unfocusable box with the TextBox's size -->
+                <Border Background="{StaticResource SubtleBrush}" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1.2" CornerRadius="12" Padding="11,9" Margin="0,6,0,4"
+                        Visibility="{Binding IsUnitLocked, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="{Binding LockedUnit}" FontSize="14"/>
+                </Border>
                 <TextBlock Text="Đơn vị gắn với tài khoản — không đổi được." Style="{StaticResource Muted}"
                            Visibility="{Binding IsUnitLocked, Converter={StaticResource BoolToVisibility}}"/>
                 <StackPanel>
