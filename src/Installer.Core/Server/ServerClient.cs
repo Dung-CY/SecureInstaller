@@ -151,6 +151,52 @@ public sealed class ServerClient : IDisposable
         await Check(r, ct).ConfigureAwait(false);
     }
 
+    // ---- Machine data (Plan 2b). Each call is bounded by 30 s so the synchronous IMachineData members cannot hang the UI. ----
+
+    public sealed record MasterBackupInfoReply(DateTimeOffset SavedAt, int Count);
+
+    static async Task<T> Bounded<T>(Func<CancellationToken, Task<T>> call)
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        try { return await call(cts.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested) { throw new ServerUnreachableException(Strings.ServerUnreachable); }
+    }
+
+    static Task Bounded(Func<CancellationToken, Task> call) => Bounded<object?>(async ct => { await call(ct).ConfigureAwait(false); return null; });
+
+    Task<T[]> List<T>(string path) => Bounded(async ct => (await Get<T[]>(path, ct).ConfigureAwait(false))!);
+
+    Task PostJson<T>(string path, T body) => Bounded(ct => Ok(() => Http.PostAsJsonAsync(path, body, ct), ct));
+
+    public Task<PendingDto[]> GetPendingAsync() => List<PendingDto>("api/machines/pending");
+    public Task AddPendingAsync(PendingDto[] add) => PostJson("api/machines/pending", add);
+    public Task RemovePendingAsync(string[] ids) => PostJson("api/machines/pending/remove", ids);
+    public Task<IgnoredDto[]> GetIgnoredAsync() => List<IgnoredDto>("api/machines/ignored");
+    public Task AppendIgnoredAsync(IgnoredDto[] add) => PostJson("api/machines/ignored", add);
+    public Task<RemovedDto[]> GetRemovedAsync() => List<RemovedDto>("api/machines/removed");
+    public Task AppendRemovedAsync(RemovedDto[] add) => PostJson("api/machines/removed", add);
+    public Task<Installer.Core.Scanning.RepairRecord[]> GetRepairsAsync() => List<Installer.Core.Scanning.RepairRecord>("api/repairs");
+    public Task UpsertRepairAsync(Installer.Core.Scanning.RepairRecord r) =>
+        Bounded(ct => Ok(() => Http.PutAsJsonAsync($"api/repairs/{Uri.EscapeDataString(r.Id)}", r, ct), ct));
+    public Task DeleteRepairAsync(string id) =>
+        Bounded(ct => Ok(() => Http.DeleteAsync($"api/repairs/{Uri.EscapeDataString(id)}", ct), ct));
+    public Task<Installer.Core.Scanning.ScanBookEntry[]> GetScanBookAsync() => List<Installer.Core.Scanning.ScanBookEntry>("api/scanbook");
+    public Task AppendScanBookAsync(Installer.Core.Scanning.ScanBookEntry e) => PostJson("api/scanbook", e);
+
+    /// <summary>null when the server holds no Dữ liệu tổng yet (404).</summary>
+    public Task<MasterBlob?> GetMasterAsync() => GetOr404<MasterBlob>("api/master");
+    public Task PutMasterAsync(MasterBlob b) => Bounded(ct => Ok(() => Http.PutAsJsonAsync("api/master", b, ct), ct));
+    public Task<MasterBackupInfoReply?> GetMasterBackupInfoAsync() => GetOr404<MasterBackupInfoReply>("api/master/backup-info");
+    public Task RestoreMasterAsync() => Bounded(ct => Ok(() => Http.PostAsync("api/master/restore", null, ct), ct));
+
+    Task<T?> GetOr404<T>(string path) where T : class => Bounded(async ct =>
+    {
+        using var r = await Send(() => Http.GetAsync(path, ct)).ConfigureAwait(false);
+        if (r.StatusCode == HttpStatusCode.NotFound) return null;
+        await Check(r, ct).ConfigureAwait(false);
+        return await r.Content.ReadFromJsonAsync<T>(ct).ConfigureAwait(false);
+    });
+
     static string Pkg(string id, string version) => $"api/packages/{Uri.EscapeDataString(id)}/{Uri.EscapeDataString(version)}";
 
     sealed record KeyReply(string KeyB64);
@@ -170,7 +216,7 @@ public sealed class ServerClient : IDisposable
         await r.Content.CopyToAsync(to, ct).ConfigureAwait(false);
     }
 
-    async Task Ok(Func<Task<HttpResponseMessage>> call) { using var r = await Send(call).ConfigureAwait(false); await Check(r, default).ConfigureAwait(false); }
+    async Task Ok(Func<Task<HttpResponseMessage>> call, CancellationToken ct = default) { using var r = await Send(call).ConfigureAwait(false); await Check(r, ct).ConfigureAwait(false); }
 
     /// <summary>A connection failure is "server unreachable" whatever the call.</summary>
     static async Task<HttpResponseMessage> Send(Func<Task<HttpResponseMessage>> call)
