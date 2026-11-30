@@ -48,3 +48,19 @@ public class MasterTamperedException : Exception
 {
     public MasterTamperedException() : base("Dữ liệu tổng bị sửa ngoài phần mềm hoặc bị hỏng — đang không dùng. Quản trị khôi phục bản sao lưu ở tab Danh sách máy.") { }
 }
+
+public class SessionBusyException : Exception
+{
+    public SessionBusyException(string message) : base(message) { }
+}
+
+public class ServerUnreachableException : Exception
+{
+    public ServerUnreachableException(string message) : base(message) { }
+}
+
+/// <summary>The server no longer knows the token (expired, ended, or the session lock was lost).</summary>
+public class SessionExpiredException : Exception
+{
+    public SessionExpiredException() : base("Phiên làm việc đã hết hạn.") { }
+}

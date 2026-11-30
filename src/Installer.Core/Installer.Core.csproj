@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Installer.Core.Tests" />
+    <InternalsVisibleTo Include="Installer.Server.Tests" />
   </ItemGroup>
 
   <ItemGroup>

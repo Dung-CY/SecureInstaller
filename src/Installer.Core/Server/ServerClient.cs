@@ -1,0 +1,151 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using Installer.Core.Vault;
+
+namespace Installer.Core.Server;
+
+/// <summary>Talks to the LAN server over HTTPS pinned to the configured certificate. The wire format is the server's web-default JSON.</summary>
+public sealed class ServerClient : IDisposable
+{
+    public HttpClient Http { get; }
+    public string? Token { get; private set; }
+
+    internal ServerClient(HttpClient http) => Http = http;
+
+    public static ServerClient Connect(ServerConfig cfg)
+    {
+        var mismatch = false;
+        var handler = new HttpClientHandler
+        {
+            ServerCertificateCustomValidationCallback = (_, cert, _, _) =>
+            {
+                var ok = cert is not null && CertificatePin.Matches(new(cert), cfg.PinSha256B64);
+                if (!ok) mismatch = true;
+                return ok;
+            }
+        };
+        var http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        string Uri(string a) => $"https://{a}:{cfg.Port}/";
+        var chosen = FirstAnswering(cfg.Addresses, async a =>
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            try { return (await http.GetAsync(Uri(a) + "api/ping", cts.Token)).IsSuccessStatusCode; }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { return false; }
+        }).GetAwaiter().GetResult();
+        if (chosen is null)
+        {
+            http.Dispose();
+            throw new ServerUnreachableException(mismatch ? Strings.ServerCertMismatch : Strings.ServerUnreachable);
+        }
+        http.BaseAddress = new Uri(Uri(chosen));
+        return new ServerClient(http);
+    }
+
+    internal static async Task<string?> FirstAnswering(IEnumerable<string> addresses, Func<string, Task<bool>> probe)
+    {
+        foreach (var a in addresses) if (await probe(a)) return a;
+        return null;
+    }
+
+    public Task<LoginResponse> LoginAsync(string username, string password, string machine, string machineId, CancellationToken ct = default) =>
+        Login("api/login", new LoginRequest(username, password, machine, machineId), ct);
+
+    public Task<LoginResponse> GuestLoginAsync(string machine, string machineId, CancellationToken ct = default) =>
+        Login("api/login/guest", new GuestLoginRequest(machine, machineId), ct);
+
+    async Task<LoginResponse> Login<T>(string path, T body, CancellationToken ct)
+    {
+        using var r = await Send(() => Http.PostAsJsonAsync(path, body, ct));
+        if (r.StatusCode == HttpStatusCode.Forbidden)
+            throw path.EndsWith("guest") ? new GuestDisabledException() : new UnauthorizedAccessException();
+        if (!r.IsSuccessStatusCode)
+        {
+            LoginRefusal? f = null;
+            try { f = await r.Content.ReadFromJsonAsync<LoginRefusal>(ct); }
+            catch (Exception ex) when (ex is System.Text.Json.JsonException or NotSupportedException) { }
+            throw f?.Code switch
+            {
+                "locked" => new AccountLockedException(f.Until ?? DateTimeOffset.Now),
+                "busy" => new SessionBusyException(f.Message),
+                "bad" => new BadCredentialsException(Strings.BadCredentials),
+                _ => new HttpRequestException($"HTTP {(int)r.StatusCode}"),
+            };
+        }
+        var resp = (await r.Content.ReadFromJsonAsync<LoginResponse>(ct))!;
+        Token = resp.Token;
+        Http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token);
+        return resp;
+    }
+
+    public async Task LogoutAsync(CancellationToken ct = default)
+    {
+        try { (await Send(() => Http.PostAsync("api/logout", null, ct))).Dispose(); }
+        finally { Token = null; Http.DefaultRequestHeaders.Authorization = null; }
+    }
+
+    public Task HeartbeatAsync(CancellationToken ct = default) => Ok(() => Http.PostAsync("api/heartbeat", null, ct));
+
+    /// <summary>A refused change (400: wrong current password or unacceptable new one) becomes BadCredentialsException.</summary>
+    public async Task ChangePasswordAsync(string current, string next, CancellationToken ct = default)
+    {
+        using var r = await Send(() => Http.PostAsJsonAsync("api/password", new ChangePasswordRequest(current, next), ct));
+        if (r.StatusCode == HttpStatusCode.BadRequest) throw new BadCredentialsException(Strings.BadCredentials);
+        Check(r);
+    }
+
+    public async Task<CatalogView> GetCatalogAsync(CancellationToken ct = default) => (await Get<CatalogView>("api/catalog", ct))!;
+
+    public Task<string> GetKeyAsync(string id, string version, CancellationToken ct = default) => Key(Pkg(id, version) + "/key", ct);
+
+    public Task<string> GetDocsKeyAsync(string id, string version, CancellationToken ct = default) => Key(Pkg(id, version) + "/docskey", ct);
+
+    /// <summary>Downloads a documentation file into <paramref name="to"/> (still encrypted with the docs key).</summary>
+    public Task OpenDocAsync(string id, string version, string name, Stream to, CancellationToken ct = default) =>
+        Download($"{Pkg(id, version)}/docs/{Uri.EscapeDataString(name)}", to, ct);
+
+    public async Task<string[]> GetDataFilesAsync(string id, string? unit, CancellationToken ct = default) =>
+        (await Get<string[]>($"api/packages/{Uri.EscapeDataString(id)}/data/files?unit={Uri.EscapeDataString(unit ?? "")}", ct))!;
+
+    public Task DownloadDataFileAsync(string id, string path, string? unit, Stream to, CancellationToken ct = default) =>
+        Download($"api/packages/{Uri.EscapeDataString(id)}/data/file?path={Uri.EscapeDataString(path)}&unit={Uri.EscapeDataString(unit ?? "")}", to, ct);
+
+    public Task SendLogsAsync(LogUpload[] logs, CancellationToken ct = default) => Ok(() => Http.PostAsJsonAsync("api/logs", logs, ct));
+
+    static string Pkg(string id, string version) => $"api/packages/{Uri.EscapeDataString(id)}/{Uri.EscapeDataString(version)}";
+
+    sealed record KeyReply(string KeyB64);
+    async Task<string> Key(string path, CancellationToken ct) => (await Get<KeyReply>(path, ct))!.KeyB64;
+
+    async Task<T?> Get<T>(string path, CancellationToken ct)
+    {
+        using var r = await Send(() => Http.GetAsync(path, ct));
+        Check(r);
+        return await r.Content.ReadFromJsonAsync<T>(ct);
+    }
+
+    async Task Download(string path, Stream to, CancellationToken ct)
+    {
+        using var r = await Send(() => Http.GetAsync(path, HttpCompletionOption.ResponseHeadersRead, ct));
+        Check(r);
+        await r.Content.CopyToAsync(to, ct);
+    }
+
+    async Task Ok(Func<Task<HttpResponseMessage>> call) { using var r = await Send(call); Check(r); }
+
+    /// <summary>A connection failure is "server unreachable" whatever the call.</summary>
+    static async Task<HttpResponseMessage> Send(Func<Task<HttpResponseMessage>> call)
+    {
+        try { return await call(); }
+        catch (HttpRequestException) { throw new ServerUnreachableException(Strings.ServerUnreachable); }
+    }
+
+    static void Check(HttpResponseMessage r)
+    {
+        if (r.StatusCode == HttpStatusCode.Unauthorized) throw new SessionExpiredException();
+        if (r.StatusCode == HttpStatusCode.Forbidden) throw new UnauthorizedAccessException();
+        r.EnsureSuccessStatusCode();
+    }
+
+    public void Dispose() => Http.Dispose();
+}
