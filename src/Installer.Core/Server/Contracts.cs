@@ -14,3 +14,4 @@ public sealed record LogUpload(string Id, LogEntry Entry);
 public sealed record PendingDto(DateTimeOffset At, string Source, Installer.Core.Scanning.SystemMachine Machine, bool Edited);
 public sealed record IgnoredDto(string Ids, DateTimeOffset At);
 public sealed record RemovedDto(DateTimeOffset At, Installer.Core.Scanning.SystemMachine Machine);
+public sealed record MasterBlob(string Json, string SigB64);

@@ -48,6 +48,7 @@ app.MapAdminUploads();
 app.MapClientEndpoints();
 app.MapLogEndpoints();
 app.MapMachineEndpoints();
+app.MapMasterEndpoints();
 
 app.Run();
 return 0;

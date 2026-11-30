@@ -14,7 +14,7 @@ public sealed class MasterDb(string vaultDir, byte[] vaultKey, byte[] signingPub
 {
     public const string FileName = "du-lieu-tong.enc";
 
-    sealed record Payload(DateTimeOffset SavedAt, List<SystemMachine> Machines);
+    internal sealed record Payload(DateTimeOffset SavedAt, List<SystemMachine> Machines);
 
     public static MasterDb For(VaultSession s) => new(Path.Combine(s.Store.Root, "vault"), s.VaultKey,
         Convert.FromBase64String(s.Store.Meta.SigningPublicKeyB64), s.SigningPrivateKey);
