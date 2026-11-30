@@ -34,6 +34,7 @@ public sealed class ServerDb
             CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, username TEXT, role INT, unit TEXT, machine TEXT, machine_id TEXT, last_seen TEXT);
             CREATE TABLE IF NOT EXISTS session_locks(username TEXT PRIMARY KEY COLLATE NOCASE, machine TEXT, machine_id TEXT, since TEXT, beat TEXT);
             CREATE TABLE IF NOT EXISTS logs(id TEXT PRIMARY KEY, ts TEXT, username TEXT, json TEXT);
+            CREATE INDEX IF NOT EXISTS logs_ts ON logs(ts);
             CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
             CREATE TABLE IF NOT EXISTS pending(json TEXT, ids TEXT, at TEXT);
             CREATE TABLE IF NOT EXISTS ignored(ids TEXT, at TEXT);

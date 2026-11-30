@@ -28,7 +28,8 @@ public static class LogEndpoints
                 var entry = u.Entry with { Username = s.Username };
                 cmd.Parameters.Clear();
                 cmd.Parameters.AddWithValue("$i", u.Id);
-                cmd.Parameters.AddWithValue("$t", entry.Ts.ToString("o"));
+                // UTC: clients send their own offsets, and the log reader filters and sorts ts as text.
+                cmd.Parameters.AddWithValue("$t", entry.Ts.ToUniversalTime().ToString("o"));
                 cmd.Parameters.AddWithValue("$u", entry.Username);
                 cmd.Parameters.AddWithValue("$j", JsonSerializer.Serialize(entry, Json.Options));
                 accepted += cmd.ExecuteNonQuery();

@@ -4,10 +4,12 @@ using Installer.Core;
 using Installer.Core.Crypto;
 using Installer.Core.Server;
 using Installer.Server.Data;
+using Microsoft.Data.Sqlite;
 
 namespace Installer.Server.Auth;
 
-public sealed record AccountRow(string Username, AccountRole Role, string? Unit, bool MustChange);
+public sealed record AccountRow(string Username, AccountRole Role, string? Unit, bool MustChange,
+    string? WrappedSigningKeyB64 = null, string? SigningSaltB64 = null);
 
 /// <summary>A refused login; Code is "bad", "locked" or "busy".</summary>
 public sealed class LoginException(LoginRefusal refusal) : Exception(refusal.Message)
@@ -38,28 +40,114 @@ public sealed class Accounts(ServerDb db)
         cmd.ExecuteNonQuery();
     }
 
-    /// <summary>Creates the account, or updates its role, unit, password and must_change when the name exists.</summary>
+    /// <summary>Creates the account, or updates its role, unit, password and must_change when the name exists.
+    /// The signing key wrap goes with the old password (and with a role change away from Admin).</summary>
     public void Upsert(string username, AccountRole role, string? unit, string password, bool mustChange)
     {
         var salt = KeyDerivation.NewSalt();
+        var hash = KeyDerivation.DeriveKek(password, salt);
         using var c = db.Open();
+        using var tx = c.BeginTransaction(deferred: false);
         using var cmd = c.CreateCommand();
-        cmd.CommandText = "INSERT INTO accounts(username, role, unit, pw_salt, pw_hash, must_change) VALUES($u,$r,$n,$s,$h,$m) ON CONFLICT(username) DO UPDATE SET role=$r, unit=$n, pw_salt=$s, pw_hash=$h, must_change=$m";
+        cmd.Transaction = tx;
+        cmd.CommandText = "INSERT INTO accounts(username, role, unit, pw_salt, pw_hash, must_change) VALUES($u,$r,$n,$s,$h,$m) ON CONFLICT(username) DO UPDATE SET role=$r, unit=$n, pw_salt=$s, pw_hash=$h, must_change=$m, wrapped_signing_key=NULL, signing_salt=NULL";
         cmd.Parameters.AddWithValue("$u", username);
         cmd.Parameters.AddWithValue("$r", (int)role);
         cmd.Parameters.AddWithValue("$n", (object?)unit ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$s", salt);
-        cmd.Parameters.AddWithValue("$h", KeyDerivation.DeriveKek(password, salt));
+        cmd.Parameters.AddWithValue("$h", hash);
         cmd.Parameters.AddWithValue("$m", mustChange ? 1 : 0);
         cmd.ExecuteNonQuery();
         // Old tokens carry the old role, so they end with the change.
-        foreach (var t in new[] { "sessions", "session_locks" })
+        DeleteRows(c, tx, username, "sessions", "session_locks");
+        tx.Commit();
+    }
+
+    static void DeleteRows(SqliteConnection c, SqliteTransaction tx, string username, params string[] tables)
+    {
+        foreach (var t in tables)
         {
             using var d = c.CreateCommand();
+            d.Transaction = tx;
             d.CommandText = $"DELETE FROM {t} WHERE username=$u";
             d.Parameters.AddWithValue("$u", username);
             d.ExecuteNonQuery();
         }
+    }
+
+    /// <summary>Removes the account with its sessions, lock and lockout counters; false when there is no such account.</summary>
+    public bool Delete(string username)
+    {
+        using var c = db.Open();
+        using var tx = c.BeginTransaction(deferred: false);
+        DeleteRows(c, tx, username, "sessions", "session_locks", "lockouts");
+        using var d = c.CreateCommand();
+        d.Transaction = tx;
+        d.CommandText = "DELETE FROM accounts WHERE username=$u";
+        d.Parameters.AddWithValue("$u", username);
+        var gone = d.ExecuteNonQuery() > 0;
+        tx.Commit();
+        return gone;
+    }
+
+    /// <summary>Creates a Unit account named after each unit that has no account yet (names are case-insensitive), all with
+    /// <paramref name="password"/> and must_change. Returns the names created.</summary>
+    public List<string> CreateUnits(IEnumerable<string> units, string password)
+    {
+        // One salt for the whole batch: the accounts share the password anyway, and one Argon2 run keeps the write lock short.
+        var salt = KeyDerivation.NewSalt();
+        var hash = KeyDerivation.DeriveKek(password, salt);
+        var created = new List<string>();
+        using var c = db.Open();
+        using var tx = c.BeginTransaction(deferred: false);
+        using var cmd = c.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "INSERT OR IGNORE INTO accounts(username, role, unit, pw_salt, pw_hash, must_change) VALUES($u,$r,$u,$s,$h,1)";
+        foreach (var u in units.Where(u => !string.IsNullOrWhiteSpace(u)))
+        {
+            cmd.Parameters.Clear();
+            cmd.Parameters.AddWithValue("$u", u);
+            cmd.Parameters.AddWithValue("$r", (int)AccountRole.Unit);
+            cmd.Parameters.AddWithValue("$s", salt);
+            cmd.Parameters.AddWithValue("$h", hash);
+            if (cmd.ExecuteNonQuery() > 0) created.Add(u);
+        }
+        tx.Commit();
+        return created;
+    }
+
+    /// <summary>Stores the signing key wrapped with the account's password; false unless the account is an Admin.</summary>
+    public bool SetSigningKey(string username, string wrappedB64, string saltB64)
+    {
+        using var c = db.Open();
+        using var tx = c.BeginTransaction(deferred: false);
+        using var w = c.CreateCommand();
+        w.Transaction = tx;
+        w.CommandText = "UPDATE accounts SET wrapped_signing_key=$w, signing_salt=$s WHERE username=$u AND role=" + (int)AccountRole.Admin;
+        w.Parameters.AddWithValue("$w", wrappedB64);
+        w.Parameters.AddWithValue("$s", saltB64);
+        w.Parameters.AddWithValue("$u", username);
+        var ok = w.ExecuteNonQuery() > 0;
+        tx.Commit();
+        return ok;
+    }
+
+    /// <summary>Every account with its live session lock (a lock without a heartbeat for <see cref="Sessions.LockExpiry"/> is not live).</summary>
+    public List<AccountInfo> List(DateTimeOffset now)
+    {
+        using var c = db.Open();
+        using var q = c.CreateCommand();
+        q.CommandText = "SELECT a.username, a.role, a.unit, a.must_change, a.wrapped_signing_key IS NOT NULL, l.machine, l.since, l.beat FROM accounts a LEFT JOIN session_locks l ON l.username = a.username ORDER BY a.username";
+        using var r = q.ExecuteReader();
+        var all = new List<AccountInfo>();
+        while (r.Read())
+        {
+            LiveSessionInfo? s = null;
+            if (!r.IsDBNull(7) && now - ParseTs(r.GetString(7)) < Sessions.LockExpiry)
+                s = new(r.GetString(5), ParseTs(r.GetString(6)), ParseTs(r.GetString(7)));
+            all.Add(new(r.GetString(0), (AccountRole)r.GetInt32(1), r.IsDBNull(2) ? null : r.GetString(2), r.GetInt32(3) != 0, r.GetInt32(4) != 0, s));
+        }
+        return all;
     }
 
     public AccountRole? RoleOf(string username)
@@ -114,12 +202,15 @@ public sealed class Accounts(ServerDb db)
         AccountRow? row = null; byte[]? salt = null, hash = null;
         using (var q = c.CreateCommand())
         {
-            q.CommandText = "SELECT username, role, unit, must_change, pw_salt, pw_hash FROM accounts WHERE username=$u";
+            q.CommandText = "SELECT username, role, unit, must_change, pw_salt, pw_hash, wrapped_signing_key, signing_salt FROM accounts WHERE username=$u";
             q.Parameters.AddWithValue("$u", username);
             using var r = q.ExecuteReader();
             if (r.Read())
             {
-                row = new(r.GetString(0), (AccountRole)r.GetInt32(1), r.IsDBNull(2) ? null : r.GetString(2), r.GetInt32(3) != 0);
+                var role = (AccountRole)r.GetInt32(1);
+                var key = role == AccountRole.Admin && !r.IsDBNull(6) && !r.IsDBNull(7);
+                row = new(r.GetString(0), role, r.IsDBNull(2) ? null : r.GetString(2), r.GetInt32(3) != 0,
+                    key ? r.GetString(6) : null, key ? r.GetString(7) : null);
                 salt = (byte[])r[4]; hash = (byte[])r[5];
             }
         }
@@ -186,5 +277,19 @@ public sealed class Accounts(ServerDb db)
         using var q = c.CreateCommand();
         q.CommandText = "SELECT value FROM settings WHERE key='guest'";
         return q.ExecuteScalar() as string == "1";
+    }
+
+    /// <summary>Turns guest login on or off; off also ends the guest sessions still open.</summary>
+    public void SetGuest(bool enabled)
+    {
+        using var c = db.Open();
+        using var tx = c.BeginTransaction(deferred: false);
+        using var w = c.CreateCommand();
+        w.Transaction = tx;
+        w.CommandText = "INSERT INTO settings(key, value) VALUES('guest', $v) ON CONFLICT(key) DO UPDATE SET value=$v";
+        if (!enabled) w.CommandText += "; DELETE FROM sessions WHERE role=" + (int)AccountRole.Guest;
+        w.Parameters.AddWithValue("$v", enabled ? "1" : "0");
+        w.ExecuteNonQuery();
+        tx.Commit();
     }
 }

@@ -9,6 +9,7 @@ using Installer.Core.Vault;
 namespace Installer.Server.Vault;
 
 public enum PushResult { Ok, Bad, Conflict }
+public enum BlobDelete { Deleted, Missing, Referenced }
 
 /// <summary>The server's copy of the vault: the full catalog (with package keys, DPAPI-protected on disk), its signed header,
 /// and the folders for blobs, docs and DuLieu. Readers get an immutable snapshot.</summary>
@@ -101,6 +102,20 @@ public sealed class ServerVault
             WriteAtomic(P("catalog.dat"), ProtectedData.Protect(plain, null, DataProtectionScope.LocalMachine));
             _snap = s;
             return PushResult.Ok;
+        }
+    }
+
+    /// <summary>Deletes a blob no entry of the stored catalog references. A referenced one stays, so a client still downloading
+    /// an old version finishes; the write lock keeps a catalog push from slipping in between the check and the delete.</summary>
+    public BlobDelete DeleteBlob(string blobFile)
+    {
+        lock (_write)
+        {
+            if (_snap?.Full.Packages.Any(p => string.Equals(p.BlobFile, blobFile, StringComparison.OrdinalIgnoreCase)) == true) return BlobDelete.Referenced;
+            var path = BlobPath(blobFile);
+            if (!File.Exists(path)) return BlobDelete.Missing;
+            File.Delete(path);
+            return BlobDelete.Deleted;
         }
     }
 

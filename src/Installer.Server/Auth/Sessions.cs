@@ -116,6 +116,16 @@ public sealed class Sessions(ServerDb db)
         return w.ExecuteNonQuery() > 0;
     }
 
+    /// <summary>Gỡ khóa: frees the account's lock and ends its sessions, so it can log in from any machine at once.</summary>
+    public void Release(string username)
+    {
+        using var c = db.Open();
+        using var w = c.CreateCommand();
+        w.CommandText = "DELETE FROM session_locks WHERE username=$u; DELETE FROM sessions WHERE username=$u;";
+        w.Parameters.AddWithValue("$u", username);
+        w.ExecuteNonQuery();
+    }
+
     /// <summary>Ends the session and frees the lock of its machine (another machine's lock stays).</summary>
     public void End(SessionRow s)
     {

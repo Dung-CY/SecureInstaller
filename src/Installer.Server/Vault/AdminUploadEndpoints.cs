@@ -9,9 +9,7 @@ public static class AdminUploadEndpoints
 {
     public static void MapAdminUploads(this WebApplication app)
     {
-        var g = app.MapAuthorized().MapGroup("/admin");
-        g.AddEndpointFilter(async (ctx, next) =>
-            ctx.HttpContext.CurrentSession().Role == AccountRole.Admin ? await next(ctx) : Results.StatusCode(StatusCodes.Status403Forbidden));
+        var g = app.MapAdmin();
 
         g.MapGet("/state", (ServerVault v) => Results.Ok(new { hasCatalog = v.Full != null, vaultId = v.VaultId }));
 
@@ -41,16 +39,13 @@ public static class AdminUploadEndpoints
                 ? Results.BadRequest() : await Save(ctx, dest, null);
         });
 
-        g.MapPost("/accounts", (AccountPush a, HttpContext ctx, Accounts accounts) =>
-        {
-            if (string.IsNullOrWhiteSpace(a.Username) || string.IsNullOrEmpty(a.Password)) return Results.BadRequest();
-            // Like the portable vault: no self-demotion, and at least one admin always remains.
-            if (a.Role != AccountRole.Admin && accounts.RoleOf(a.Username) == AccountRole.Admin
-                && (string.Equals(a.Username, ctx.CurrentSession().Username, StringComparison.OrdinalIgnoreCase) || accounts.AdminCount() <= 1))
-                return Results.BadRequest();
-            accounts.Upsert(a.Username, a.Role, a.Unit, a.Password, a.MustChange);
-            return Results.NoContent();
-        });
+        g.MapDelete("/blobs/{blobFile}", (string blobFile, ServerVault v) =>
+            !VaultStore.IsSafeFileName(blobFile) ? Results.BadRequest() : v.DeleteBlob(blobFile) switch
+            {
+                BlobDelete.Deleted => Results.NoContent(),
+                BlobDelete.Referenced => Results.StatusCode(StatusCodes.Status409Conflict),
+                _ => Results.NotFound(),
+            });
     }
 
     static async Task<IResult> Save(HttpContext ctx, string dest, string? sha256)

@@ -1,6 +1,7 @@
 using System.Security.Cryptography.X509Certificates;
 using Installer.Core.Platform;
 using Installer.Server;
+using Installer.Server.Admin;
 using Installer.Server.Auth;
 using Installer.Server.Data;
 using Installer.Server.Logging;
@@ -49,6 +50,8 @@ app.MapClientEndpoints();
 app.MapLogEndpoints();
 app.MapMachineEndpoints();
 app.MapMasterEndpoints();
+app.MapAccountAdmin();
+app.MapLogRead();
 
 app.Run();
 return 0;

@@ -185,4 +185,25 @@ public class AdminUploadTests : IDisposable
         // admin is now the only admin
         Assert.Equal(HttpStatusCode.BadRequest, (await a1.PostAsJsonAsync("/api/admin/accounts", new AccountPush("admin", AccountRole.Centre, null, "x", false))).StatusCode);
     }
+
+    [Fact]
+    public async Task Referenced_blob_cannot_be_deleted()
+    {
+        var c = await As("admin", "adm");
+        var vault = _f.Services.GetRequiredService<ServerVault>();
+        foreach (var name in new[] { "7zip.pkg.enc", "old.pkg.enc" })
+        {
+            var data = Encoding.UTF8.GetBytes(name);
+            await c.PutAsync($"/api/admin/blobs/{name}?sha256=" + Convert.ToHexString(SHA256.HashData(data)), new ByteArrayContent(data));
+        }
+        await c.PutAsJsonAsync("/api/admin/catalog", Push(1));
+
+        // A client may still be downloading a blob the catalog lists, so it stays.
+        Assert.Equal(HttpStatusCode.Conflict, (await c.DeleteAsync("/api/admin/blobs/7ZIP.pkg.enc")).StatusCode);
+        Assert.True(File.Exists(vault.BlobPath("7zip.pkg.enc")));
+        Assert.Equal(HttpStatusCode.NoContent, (await c.DeleteAsync("/api/admin/blobs/old.pkg.enc")).StatusCode);
+        Assert.False(File.Exists(vault.BlobPath("old.pkg.enc")));
+        Assert.Equal(HttpStatusCode.NotFound, (await c.DeleteAsync("/api/admin/blobs/old.pkg.enc")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.DeleteAsync("/api/admin/blobs/..%5Cx")).StatusCode);
+    }
 }

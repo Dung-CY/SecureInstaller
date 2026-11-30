@@ -30,6 +30,15 @@ public static class AuthEndpoints
         return g;
     }
 
+    /// <summary>The /api/admin group: a live Admin session, 403 for every other role.</summary>
+    public static RouteGroupBuilder MapAdmin(this IEndpointRouteBuilder app)
+    {
+        var g = app.MapAuthorized().MapGroup("/admin");
+        g.AddEndpointFilter(async (ctx, next) =>
+            ctx.HttpContext.CurrentSession().Role == AccountRole.Admin ? await next(ctx) : Results.StatusCode(StatusCodes.Status403Forbidden));
+        return g;
+    }
+
     static IResult Refused(LoginException e) => Results.Json(e.Refusal, statusCode: e.Refusal.Code switch
     {
         "locked" => StatusCodes.Status423Locked,
@@ -46,7 +55,7 @@ public static class AuthEndpoints
             {
                 var a = accounts.Verify(r.Username, r.Password, r.MachineId, now);
                 var token = sessions.Start(a.Username, a.Role, a.Unit, r.Machine, r.MachineId, now);
-                return Results.Ok(new LoginResponse(token, a.Role, a.Unit, a.MustChange));
+                return Results.Ok(new LoginResponse(token, a.Role, a.Unit, a.MustChange, a.WrappedSigningKeyB64, a.SigningSaltB64));
             }
             catch (LoginException e) { return Refused(e); }
         });

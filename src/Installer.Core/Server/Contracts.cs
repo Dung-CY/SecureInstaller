@@ -4,7 +4,9 @@ namespace Installer.Core.Server;
 
 public sealed record LoginRequest(string Username, string Password, string Machine, string MachineId);
 public sealed record GuestLoginRequest(string Machine, string MachineId);
-public sealed record LoginResponse(string Token, AccountRole Role, string? Unit, bool MustChangePassword);
+/// <summary>WrappedSigningKeyB64/SigningSaltB64: only for the Admin account once it has a key (wrapped with its password; the server never sees it in clear).</summary>
+public sealed record LoginResponse(string Token, AccountRole Role, string? Unit, bool MustChangePassword,
+    string? WrappedSigningKeyB64 = null, string? SigningSaltB64 = null);
 /// <summary>Code is "bad", "locked" or "busy".</summary>
 public sealed record LoginRefusal(string Code, string Message, DateTimeOffset? Until);
 public sealed record ChangePasswordRequest(string Current, string Next);
@@ -15,3 +17,9 @@ public sealed record PendingDto(DateTimeOffset At, string Source, Installer.Core
 public sealed record IgnoredDto(string Ids, DateTimeOffset At);
 public sealed record RemovedDto(DateTimeOffset At, Installer.Core.Scanning.SystemMachine Machine);
 public sealed record MasterBlob(string Json, string SigB64);
+public sealed record LiveSessionInfo(string Machine, DateTimeOffset Since, DateTimeOffset Beat);
+public sealed record AccountInfo(string Username, AccountRole Role, string? Unit, bool MustChange, bool HasSigningKey, LiveSessionInfo? Session);
+public sealed record SigningKeyPush(string WrappedB64, string SaltB64);
+public sealed record UnitAccountsRequest(string Password);
+public sealed record UnitAccountsResult(string[] Created);
+public sealed record GuestSetting(bool Enabled);
