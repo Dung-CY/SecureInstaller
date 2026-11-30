@@ -78,7 +78,7 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
                 <!-- Header: title + who receives on the left, history on the right -->
@@ -98,22 +98,17 @@
                                Visibility="{Binding Status, Converter={StaticResource NullToCollapsed}}"/>
                 </StackPanel>
 
-                <!-- ===== Intake on top: the phiếu on the left, its machines on the right; Lưu at the top right ===== -->
-                <Border x:Name="IntakeCard" Grid.Row="2" Style="{StaticResource Card}" Margin="0,0,0,14" Panel.ZIndex="10"
-                        IsKeyboardFocusWithinChanged="IntakeCard_FocusWithinChanged">
+                <!-- ===== Intake on top (always open, half the height): the six shared fields on one row, then the machines, one row each ===== -->
+                <Border x:Name="IntakeCard" Grid.Row="2" Style="{StaticResource Card}" Margin="0,0,0,14" Panel.ZIndex="10">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
-                        <DockPanel Margin="0,0,0,2" Background="Transparent" MouseLeftButtonUp="IntakeHeader_Click">
-                            <!-- folded: one bar with its way in -->
-                            <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Padding="16,9" VerticalAlignment="Center" Click="OpenIntake_Click"
-                                    ctl:Reveal.IsOpen="{Binding IsIntakeOpen, Converter={StaticResource Not}}" AutomationProperties.Name="Tiếp nhận máy sửa">
-                                <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                    <TextBlock Text="Tiếp nhận máy"/></StackPanel>
-                            </Button>
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" ctl:Reveal.IsOpen="{Binding IsIntakeOpen}">
+                        <DockPanel Margin="0,0,0,10">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button Content="Hủy sửa" Command="{Binding CancelEditCommand}" Style="{StaticResource SecondaryButton}" Padding="14,9"
                                         Margin="0,0,8,0" Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}"/>
                                 <Button Command="{Binding SaveIntakeCommand}" Padding="18,9">
@@ -121,208 +116,206 @@
                                         <TextBlock Text="{Binding SaveLabel}"/></StackPanel>
                                 </Button>
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal">
-                                <ctl:Heading Style="{StaticResource SectionBand}" Text="{Binding FormTitle}" Glyph="&#xE8A5;"/>
-                                <TextBlock Text="Chưa có phiếu đang nhập — bấm để tiếp nhận máy sửa" Style="{StaticResource Muted}" FontSize="13"
-                                           VerticalAlignment="Center" Margin="16,0,0,0" ctl:Reveal.IsOpen="{Binding IsIntakeOpen, Converter={StaticResource Not}}"/>
-                            </StackPanel>
+                            <ctl:Heading Style="{StaticResource SectionBand}" Text="{Binding FormTitle}" Glyph="&#xE8A5;"/>
                         </DockPanel>
 
-                        <Grid Grid.Row="1" ctl:Reveal.IsOpen="{Binding IsIntakeOpen}">
+                        <!-- Thông tin: shared by every machine of this intake, one row of six -->
+                        <Grid Grid.Row="1" Panel.ZIndex="20">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="1.25*"/>
-                                <ColumnDefinition Width="24"/>
-                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/>
+                                <ColumnDefinition Width="10"/><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/>
                             </Grid.ColumnDefinitions>
-
-                            <!-- Thông tin: shared by every machine of this intake, two rows of three -->
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/>
-                                </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                                <!-- Đơn vị: pick from the list, typing filters it; the list floats over the row below -->
-                                <StackPanel Panel.ZIndex="20">
-                                    <TextBlock Text="Đơn vị" Style="{StaticResource Small}"/>
-                                    <TextBox x:Name="UnitBox" Text="{Binding IntakeUnit, UpdateSourceTrigger=PropertyChanged}"
-                                             AutomationProperties.Name="Đơn vị" IsReadOnly="{Binding IsEditing}"
-                                             PreviewKeyDown="UnitBox_PreviewKeyDown" GotKeyboardFocus="UnitBox_GotKeyboardFocus"/>
-                                    <TextBlock Text="{Binding UnitWarning}" Foreground="{StaticResource PendingBrush}" FontSize="12" Margin="0,3,0,0"
-                                               TextWrapping="Wrap" Visibility="{Binding UnitWarning, Converter={StaticResource NullToCollapsed}}"/>
-                                    <Canvas Height="0">
-                                        <Border Canvas.Top="4" Width="{Binding ActualWidth, ElementName=UnitBox}" Background="{StaticResource CardBrush}"
-                                                BorderBrush="{StaticResource AccentBrush}" BorderThickness="1" CornerRadius="10"
-                                                Visibility="{Binding IsUnitDropOpen, Converter={StaticResource BoolToVisibility}}">
-                                            <Border.Effect><DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.22"/></Border.Effect>
-                                            <ListBox x:Name="UnitList" ItemsSource="{Binding UnitChoices}" MaxHeight="180" BorderThickness="0"
-                                                     Background="Transparent" PreviewMouseLeftButtonUp="UnitList_PreviewMouseLeftButtonUp"
-                                                     AutomationProperties.Name="Chọn đơn vị">
-                                                <ListBox.ItemContainerStyle>
-                                                    <Style TargetType="ListBoxItem">
-                                                        <Setter Property="Padding" Value="10,6"/>
-                                                    </Style>
-                                                </ListBox.ItemContainerStyle>
-                                            </ListBox>
-                                        </Border>
-                                    </Canvas>
-                                </StackPanel>
-                                <StackPanel Grid.Column="2" Grid.Row="0" GotKeyboardFocus="Form_GotKeyboardFocus">
-                                    <TextBlock Text="Ngày nhận" Style="{StaticResource Small}"/>
-                                    <DatePicker Style="{StaticResource AppDatePicker}" SelectedDate="{Binding ReceivedDate}" AutomationProperties.Name="Ngày nhận"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="4" Grid.Row="0" GotKeyboardFocus="Form_GotKeyboardFocus">
-                                    <TextBlock Text="Người tiếp nhận" Style="{StaticResource Small}"/>
-                                    <TextBox Text="{Binding Receiver, Mode=OneWay}" IsReadOnly="True" Background="{StaticResource SubtleBrush}" AutomationProperties.Name="Người tiếp nhận"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="0" Grid.Row="1" GotKeyboardFocus="Form_GotKeyboardFocus">
-                                    <TextBlock Text="Người sửa chữa" Style="{StaticResource Small}"/>
-                                    <TextBox Text="{Binding Repairer, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Người sửa chữa"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="2" Grid.Row="1" GotKeyboardFocus="Form_GotKeyboardFocus">
-                                    <TextBlock Text="Số điện thoại" Style="{StaticResource Small}"/>
-                                    <TextBox Text="{Binding Phone, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Số điện thoại"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="4" Grid.Row="1" GotKeyboardFocus="Form_GotKeyboardFocus">
-                                    <TextBlock Text="Chú thích" Style="{StaticResource Small}"/>
-                                    <TextBox Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Chú thích"/>
-                                </StackPanel>
-                            </Grid>
-
-                            <!-- Máy tiếp nhận: search, then the machines of this intake (the matches float over the overview) -->
-                            <StackPanel Grid.Column="2">
-                                <TextBlock Text="{Binding CardsHeader}" Style="{StaticResource Small}"/>
-                                <StackPanel Visibility="{Binding CanAddMachines, Converter={StaticResource BoolToVisibility}}">
-                                    <DockPanel>
-                                        <Button DockPanel.Dock="Right" Content="Tìm kiếm" Command="{Binding SearchCommand}"
-                                                Style="{StaticResource SecondaryButton}" Padding="14,9" Margin="8,0,0,0"/>
-                                        <TextBox x:Name="SearchBox" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                                                 AutomationProperties.Name="Tìm máy: đơn vị, tên máy, seri máy, MAC hoặc seri ổ cứng"
-                                                 ToolTip="Gõ bất kỳ: đơn vị, tên máy, seri máy, MAC hoặc seri ổ cứng — bấm vào máy để thêm vào phiếu. Đơn vị mang nhiều máy: thêm lần lượt."
-                                                 PreviewKeyDown="SearchBox_PreviewKeyDown" GotKeyboardFocus="SearchBox_GotKeyboardFocus"/>
-                                    </DockPanel>
-                                    <TextBlock Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"
-                                               Text="Gõ tên máy, seri, MAC… rồi bấm vào máy để thêm."/>
-                                </StackPanel>
-                                <Canvas Height="0" Panel.ZIndex="10">
-                                    <!-- Live drop-down over the form -->
-                                    <Border Width="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=StackPanel}}" Background="{StaticResource CardBrush}"
+                            <!-- Đơn vị: pick from the list, typing filters it; the list floats over the rows below -->
+                            <StackPanel Panel.ZIndex="20">
+                                <TextBlock Text="Đơn vị" Style="{StaticResource Small}"/>
+                                <TextBox x:Name="UnitBox" Text="{Binding IntakeUnit, UpdateSourceTrigger=PropertyChanged}"
+                                         AutomationProperties.Name="Đơn vị" IsReadOnly="{Binding IsEditing}"
+                                         PreviewKeyDown="UnitBox_PreviewKeyDown" GotKeyboardFocus="UnitBox_GotKeyboardFocus"/>
+                                <TextBlock Text="{Binding UnitWarning}" Foreground="{StaticResource PendingBrush}" FontSize="12" Margin="0,3,0,0"
+                                           TextWrapping="Wrap" Visibility="{Binding UnitWarning, Converter={StaticResource NullToCollapsed}}"/>
+                                <Canvas Height="0">
+                                    <Border Canvas.Top="4" Width="{Binding ActualWidth, ElementName=UnitBox}" Background="{StaticResource CardBrush}"
                                             BorderBrush="{StaticResource AccentBrush}" BorderThickness="1" CornerRadius="10"
-                                            Visibility="{Binding IsDropOpen, Converter={StaticResource BoolToVisibility}}">
+                                            Visibility="{Binding IsUnitDropOpen, Converter={StaticResource BoolToVisibility}}">
                                         <Border.Effect><DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.22"/></Border.Effect>
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding HitsHeader}" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="12,6,12,2"
-                                                       Visibility="{Binding HitsHeader, Converter={StaticResource NullToCollapsed}}"/>
-                                            <ListBox x:Name="HitList" ItemsSource="{Binding Hits}" SelectedItem="{Binding Highlighted}" MaxHeight="300"
-                                                     BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                                     PreviewMouseLeftButtonUp="HitList_PreviewMouseLeftButtonUp" AutomationProperties.Name="Máy khớp">
-                                                <ListBox.ItemContainerStyle>
-                                                    <Style TargetType="ListBoxItem">
-                                                        <Setter Property="Padding" Value="12,8"/>
-                                                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                                                        <Setter Property="BorderThickness" Value="0,0,0,1"/>
-                                                        <Setter Property="BorderBrush" Value="{StaticResource SubtleBrush}"/>
-                                                        <Setter Property="Template">
-                                                            <Setter.Value>
-                                                                <ControlTemplate TargetType="ListBoxItem">
-                                                                    <Border x:Name="Bd" Background="Transparent" Padding="{TemplateBinding Padding}"
-                                                                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
-                                                                        <ContentPresenter/>
-                                                                    </Border>
-                                                                    <ControlTemplate.Triggers>
-                                                                        <Trigger Property="IsMouseOver" Value="True">
-                                                                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource WindowBrush}"/>
-                                                                        </Trigger>
-                                                                        <Trigger Property="IsSelected" Value="True">
-                                                                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentSoftBrush}"/>
-                                                                        </Trigger>
-                                                                    </ControlTemplate.Triggers>
-                                                                </ControlTemplate>
-                                                            </Setter.Value>
-                                                        </Setter>
-                                                    </Style>
-                                                </ListBox.ItemContainerStyle>
-                                                <ListBox.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <StackPanel>
-                                                            <DockPanel Margin="0,0,0,2">
-                                                                <TextBlock DockPanel.Dock="Right" Text="＋ Thêm" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" Margin="10,0,0,0"/>
-                                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                                            </DockPanel>
-                                                            <TextBlock Text="{Binding Badge}" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6" TextWrapping="Wrap"/>
-                                                            <Grid>
-                                                                <Grid.ColumnDefinitions>
-                                                                    <ColumnDefinition Width="0.8*"/>
-                                                                    <ColumnDefinition Width="1.2*"/>
-                                                                    <ColumnDefinition Width="1*"/>
-                                                                </Grid.ColumnDefinitions>
-                                                                <ContentPresenter Content="{Binding Serial}" ContentTemplate="{StaticResource IdCellTemplate}"/>
-                                                                <ContentPresenter Grid.Column="1" Content="{Binding Mac}" ContentTemplate="{StaticResource IdCellTemplate}"/>
-                                                                <ContentPresenter Grid.Column="2" Content="{Binding Disk}" ContentTemplate="{StaticResource IdCellTemplate}"/>
-                                                            </Grid>
-                                                        </StackPanel>
-                                                    </DataTemplate>
-                                                </ListBox.ItemTemplate>
-                                            </ListBox>
-                                            <Button Command="{Binding StartManualCommand}" HorizontalContentAlignment="Left" Padding="12,9"
-                                                    Background="Transparent" BorderThickness="0" Cursor="Hand">
-                                                <TextBlock Text="＋  Nhập bằng tay (máy chưa có trong Dữ liệu tổng)" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"/>
-                                            </Button>
-                                        </StackPanel>
+                                        <ListBox x:Name="UnitList" ItemsSource="{Binding UnitChoices}" MaxHeight="180" BorderThickness="0"
+                                                 Background="Transparent" PreviewMouseLeftButtonUp="UnitList_PreviewMouseLeftButtonUp"
+                                                 AutomationProperties.Name="Chọn đơn vị">
+                                            <ListBox.ItemContainerStyle>
+                                                <Style TargetType="ListBoxItem">
+                                                    <Setter Property="Padding" Value="10,6"/>
+                                                </Style>
+                                            </ListBox.ItemContainerStyle>
+                                        </ListBox>
                                     </Border>
                                 </Canvas>
-                                <ScrollViewer MaxHeight="150" Margin="0,8,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                                              GotKeyboardFocus="Form_GotKeyboardFocus">
-                                    <StackPanel>
-                                        <TextBlock Text="Chưa có máy nào trong phiếu." Style="{StaticResource Muted}" FontStyle="Italic" Margin="2,2,0,2"
-                                                   Visibility="{Binding NoCards, Converter={StaticResource BoolToVisibility}}"/>
-                                        <ItemsControl ItemsSource="{Binding Cards}">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <Border BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,8">
-                                                        <Border.Style>
-                                                            <Style TargetType="Border">
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsManual}" Value="True">
-                                                                        <Setter Property="Background" Value="{StaticResource AccentSoftBrush}"/>
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </Border.Style>
-                                                        <StackPanel>
-                                                            <DockPanel>
-                                                                <Button DockPanel.Dock="Right" Content="✕" Command="{Binding RemoveCommand}" ToolTip="Bỏ máy này khỏi phiếu"
-                                                                        Style="{StaticResource SecondaryButton}" Padding="7,1" VerticalAlignment="Top"
-                                                                        Visibility="{Binding DataContext.CanAddMachines, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVisibility}}"/>
-                                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                                                            </DockPanel>
-                                                            <StackPanel Visibility="{Binding IsKnown, Converter={StaticResource BoolToVisibility}}">
-                                                                <TextBlock Text="{Binding IdsText}" FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
-                                                                <TextBlock Text="{Binding HistoryText}" FontSize="12" Foreground="{StaticResource MutedBrush}"/>
-                                                            </StackPanel>
-                                                            <StackPanel Visibility="{Binding IsManual, Converter={StaticResource BoolToVisibility}}">
-                                                                <Grid>
-                                                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                                                    <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-                                                                    <StackPanel><TextBlock Text="Tên máy" Style="{StaticResource Small}"/><TextBox Text="{Binding ManualHost, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
-                                                                    <StackPanel Grid.Column="2"><TextBlock Text="Seri máy" Style="{StaticResource Small}"/><TextBox Text="{Binding ManualSerial, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
-                                                                    <StackPanel Grid.Row="1"><TextBlock Text="MAC vật lý" Style="{StaticResource Small}"/><TextBox Text="{Binding ManualMac, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
-                                                                    <StackPanel Grid.Row="1" Grid.Column="2"><TextBlock Text="Seri ổ cứng" Style="{StaticResource Small}"/><TextBox Text="{Binding ManualDisk, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
-                                                                </Grid>
-                                                                <TextBlock Text="Cần ít nhất 1 trong 3 thông số. Đơn vị lấy theo ô Đơn vị; lưu sẽ thêm máy vào Dữ liệu tổng."
-                                                                           FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
-                                                            </StackPanel>
-                                                            <TextBlock Text="Lý do sửa chữa" Style="{StaticResource Small}"/>
-                                                            <TextBox Text="{Binding Reason, UpdateSourceTrigger=PropertyChanged}" Height="44" AcceptsReturn="True" TextWrapping="Wrap"
-                                                                     VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Lý do sửa chữa"/>
-                                                        </StackPanel>
-                                                    </Border>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </StackPanel>
-                                </ScrollViewer>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" GotKeyboardFocus="Form_GotKeyboardFocus">
+                                <TextBlock Text="Ngày nhận" Style="{StaticResource Small}"/>
+                                <DatePicker Style="{StaticResource AppDatePicker}" SelectedDate="{Binding ReceivedDate}" AutomationProperties.Name="Ngày nhận"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="4" GotKeyboardFocus="Form_GotKeyboardFocus">
+                                <TextBlock Text="Người tiếp nhận" Style="{StaticResource Small}"/>
+                                <TextBox Text="{Binding Receiver, Mode=OneWay}" IsReadOnly="True" Background="{StaticResource SubtleBrush}" AutomationProperties.Name="Người tiếp nhận"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="6" GotKeyboardFocus="Form_GotKeyboardFocus">
+                                <TextBlock Text="Người sửa chữa" Style="{StaticResource Small}"/>
+                                <TextBox Text="{Binding Repairer, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Người sửa chữa"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="8" GotKeyboardFocus="Form_GotKeyboardFocus">
+                                <TextBlock Text="Số điện thoại" Style="{StaticResource Small}"/>
+                                <TextBox Text="{Binding Phone, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Số điện thoại"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="10" GotKeyboardFocus="Form_GotKeyboardFocus">
+                                <TextBlock Text="Chú thích" Style="{StaticResource Small}"/>
+                                <TextBox Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Chú thích"/>
                             </StackPanel>
                         </Grid>
+
+                        <!-- Máy tiếp nhận: search over the full width (the matches float over the machines and the overview) -->
+                        <StackPanel Grid.Row="2" Margin="0,12,0,0" Panel.ZIndex="15">
+                            <TextBlock Text="{Binding CardsHeader}" Style="{StaticResource Small}"/>
+                            <StackPanel Visibility="{Binding CanAddMachines, Converter={StaticResource BoolToVisibility}}">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Tìm kiếm" Command="{Binding SearchCommand}"
+                                            Style="{StaticResource SecondaryButton}" Padding="14,9" Margin="8,0,0,0"/>
+                                    <TextBox x:Name="SearchBox" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                             AutomationProperties.Name="Tìm máy: đơn vị, tên máy, seri máy, MAC hoặc seri ổ cứng"
+                                             ToolTip="Gõ bất kỳ: đơn vị, tên máy, seri máy, MAC hoặc seri ổ cứng — bấm vào máy để thêm vào phiếu. Đơn vị mang nhiều máy: thêm lần lượt."
+                                             PreviewKeyDown="SearchBox_PreviewKeyDown" GotKeyboardFocus="SearchBox_GotKeyboardFocus"/>
+                                </DockPanel>
+                                <TextBlock Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"
+                                           Text="Gõ tên máy, seri, MAC… rồi bấm vào máy để thêm."/>
+                            </StackPanel>
+                            <Canvas Height="0" Panel.ZIndex="10">
+                                <!-- Live drop-down over the form -->
+                                <Border Width="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=StackPanel}}" Background="{StaticResource CardBrush}"
+                                        BorderBrush="{StaticResource AccentBrush}" BorderThickness="1" CornerRadius="10"
+                                        Visibility="{Binding IsDropOpen, Converter={StaticResource BoolToVisibility}}">
+                                    <Border.Effect><DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.22"/></Border.Effect>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding HitsHeader}" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="12,6,12,2"
+                                                   Visibility="{Binding HitsHeader, Converter={StaticResource NullToCollapsed}}"/>
+                                        <ListBox x:Name="HitList" ItemsSource="{Binding Hits}" SelectedItem="{Binding Highlighted}" MaxHeight="300"
+                                                 BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                 PreviewMouseLeftButtonUp="HitList_PreviewMouseLeftButtonUp" AutomationProperties.Name="Máy khớp">
+                                            <ListBox.ItemContainerStyle>
+                                                <Style TargetType="ListBoxItem">
+                                                    <Setter Property="Padding" Value="12,8"/>
+                                                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                                    <Setter Property="BorderThickness" Value="0,0,0,1"/>
+                                                    <Setter Property="BorderBrush" Value="{StaticResource SubtleBrush}"/>
+                                                    <Setter Property="Template">
+                                                        <Setter.Value>
+                                                            <ControlTemplate TargetType="ListBoxItem">
+                                                                <Border x:Name="Bd" Background="Transparent" Padding="{TemplateBinding Padding}"
+                                                                        BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+                                                                    <ContentPresenter/>
+                                                                </Border>
+                                                                <ControlTemplate.Triggers>
+                                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource WindowBrush}"/>
+                                                                    </Trigger>
+                                                                    <Trigger Property="IsSelected" Value="True">
+                                                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentSoftBrush}"/>
+                                                                    </Trigger>
+                                                                </ControlTemplate.Triggers>
+                                                            </ControlTemplate>
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                </Style>
+                                            </ListBox.ItemContainerStyle>
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel>
+                                                        <DockPanel Margin="0,0,0,2">
+                                                            <TextBlock DockPanel.Dock="Right" Text="＋ Thêm" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" Margin="10,0,0,0"/>
+                                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                        </DockPanel>
+                                                        <TextBlock Text="{Binding Badge}" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="0.8*"/>
+                                                                <ColumnDefinition Width="1.2*"/>
+                                                                <ColumnDefinition Width="1*"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <ContentPresenter Content="{Binding Serial}" ContentTemplate="{StaticResource IdCellTemplate}"/>
+                                                            <ContentPresenter Grid.Column="1" Content="{Binding Mac}" ContentTemplate="{StaticResource IdCellTemplate}"/>
+                                                            <ContentPresenter Grid.Column="2" Content="{Binding Disk}" ContentTemplate="{StaticResource IdCellTemplate}"/>
+                                                        </Grid>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
+                                        <Button Command="{Binding StartManualCommand}" HorizontalContentAlignment="Left" Padding="12,9"
+                                                Background="Transparent" BorderThickness="0" Cursor="Hand">
+                                            <TextBlock Text="＋  Nhập bằng tay (máy chưa có trong Dữ liệu tổng)" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"/>
+                                        </Button>
+                                    </StackPanel>
+                                </Border>
+                            </Canvas>
+                        </StackPanel>
+
+                        <!-- The machines of this intake: one row each — the machine on the left, its reason on the right -->
+                        <ScrollViewer Grid.Row="3" Margin="0,8,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                      GotKeyboardFocus="Form_GotKeyboardFocus">
+                            <StackPanel>
+                                <TextBlock Text="Chưa có máy nào trong phiếu." Style="{StaticResource Muted}" FontStyle="Italic" Margin="2,2,0,2"
+                                           Visibility="{Binding NoCards, Converter={StaticResource BoolToVisibility}}"/>
+                                <ItemsControl ItemsSource="{Binding Cards}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border CornerRadius="14" Padding="14,10" Margin="0,0,0,8" Background="{StaticResource WindowBrush}">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsManual}" Value="True">
+                                                                <Setter Property="Background" Value="{StaticResource AccentSoftBrush}"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="5*"/>
+                                                        <ColumnDefinition Width="16"/>
+                                                        <ColumnDefinition Width="6*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="14.5" TextWrapping="Wrap"/>
+                                                        <StackPanel Visibility="{Binding IsKnown, Converter={StaticResource BoolToVisibility}}">
+                                                            <TextBlock Text="{Binding IdsText}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+                                                            <TextBlock Text="{Binding HistoryText}" FontSize="12.5" Foreground="{StaticResource MutedBrush}"/>
+                                                        </StackPanel>
+                                                        <StackPanel Visibility="{Binding IsManual, Converter={StaticResource BoolToVisibility}}">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                                                <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                                                <StackPanel><TextBlock Text="Tên máy" Style="{StaticResource Small}"/><TextBox Text="{Binding ManualHost, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                                                                <StackPanel Grid.Column="2"><TextBlock Text="Seri máy" Style="{StaticResource Small}"/><TextBox Text="{Binding ManualSerial, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                                                                <StackPanel Grid.Row="1"><TextBlock Text="MAC vật lý" Style="{StaticResource Small}"/><TextBox Text="{Binding ManualMac, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                                                                <StackPanel Grid.Row="1" Grid.Column="2"><TextBlock Text="Seri ổ cứng" Style="{StaticResource Small}"/><TextBox Text="{Binding ManualDisk, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                                                            </Grid>
+                                                            <TextBlock Text="Cần ít nhất 1 trong 3 thông số. Đơn vị lấy theo ô Đơn vị; lưu sẽ thêm máy vào Dữ liệu tổng."
+                                                                       FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                        <TextBlock Text="Lý do sửa chữa" Style="{StaticResource Small}"/>
+                                                        <TextBox Text="{Binding Reason, UpdateSourceTrigger=PropertyChanged}" MinHeight="38" AcceptsReturn="True" TextWrapping="Wrap"
+                                                                 VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Lý do sửa chữa"/>
+                                                    </StackPanel>
+                                                    <Button Grid.Column="3" Content="✕" Command="{Binding RemoveCommand}" ToolTip="Bỏ máy này khỏi phiếu"
+                                                            Style="{StaticResource SecondaryButton}" Padding="10,4" Margin="12,0,0,0" VerticalAlignment="Center"
+                                                            Visibility="{Binding DataContext.CanAddMachines, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVisibility}}"/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </ScrollViewer>
                     </Grid>
                 </Border>
 

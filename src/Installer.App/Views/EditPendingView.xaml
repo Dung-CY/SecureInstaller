@@ -1,0 +1,44 @@
+<UserControl x:Class="Installer.App.Views.EditPendingView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Sửa thông tin máy chờ duyệt (approved shot 152): six details, Lưu needs one identifier -->
+    <StackPanel Margin="6,4">
+        <TextBlock Text="Sửa thông tin máy chờ duyệt" FontSize="18" FontWeight="Bold"/>
+        <TextBlock Text="{Binding SourceText}" Style="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,4,0,16"/>
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+            <StackPanel Margin="0,0,0,12">
+                <TextBlock Text="Đơn vị" Style="{StaticResource FieldLabel}"/>
+                <TextBox Text="{Binding Unit, UpdateSourceTrigger=PropertyChanged}" Margin="0,6,0,0" AutomationProperties.Name="Đơn vị"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2" Margin="0,0,0,12">
+                <TextBlock Text="Tên máy" Style="{StaticResource FieldLabel}"/>
+                <TextBox Text="{Binding Hostname, UpdateSourceTrigger=PropertyChanged}" Margin="0,6,0,0" AutomationProperties.Name="Tên máy"/>
+            </StackPanel>
+            <StackPanel Grid.Row="1" Margin="0,0,0,12">
+                <TextBlock Text="Hãng / Model" Style="{StaticResource FieldLabel}"/>
+                <TextBox Text="{Binding Maker, UpdateSourceTrigger=PropertyChanged}" Margin="0,6,0,0" AutomationProperties.Name="Hãng / Model"/>
+            </StackPanel>
+            <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,0,0,12">
+                <TextBlock Text="Seri máy" Style="{StaticResource FieldLabel}"/>
+                <TextBox Text="{Binding Serial, UpdateSourceTrigger=PropertyChanged}" Margin="0,6,0,0" AutomationProperties.Name="Seri máy"/>
+            </StackPanel>
+            <StackPanel Grid.Row="2" Margin="0,0,0,12">
+                <TextBlock Text="MAC vật lý" Style="{StaticResource FieldLabel}"/>
+                <TextBox Text="{Binding Mac, UpdateSourceTrigger=PropertyChanged}" Margin="0,6,0,0" AutomationProperties.Name="MAC vật lý"/>
+            </StackPanel>
+            <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,0,0,12">
+                <TextBlock Text="Seri ổ cứng" Style="{StaticResource FieldLabel}"/>
+                <TextBox Text="{Binding Disk, UpdateSourceTrigger=PropertyChanged}" Margin="0,6,0,0" AutomationProperties.Name="Seri ổ cứng"/>
+            </StackPanel>
+        </Grid>
+        <TextBlock Text="Cần ít nhất 1 trong 3 thông số: seri máy, MAC, seri ổ cứng. Nhiều ổ cứng: cách nhau bằng dấu phẩy." TextWrapping="Wrap" Style="{StaticResource Muted}" FontSize="12.5"/>
+        <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,8,0,0" TextWrapping="Wrap"
+                   Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+            <Button Content="Hủy" Command="{Binding CancelCommand}" Style="{StaticResource SecondaryButton}" Width="140" Margin="0,0,10,0" IsCancel="True"/>
+            <Button Content="Lưu" Command="{Binding SaveCommand}" Width="140" IsDefault="True"/>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

@@ -133,12 +133,13 @@ public static class MasterStore
         if (rows.Count == 0) return new();
         var h = rows[0];
         int at = Csv.Col(h, "Thời gian"), src = Csv.Col(h, "Nguồn"), unit = Csv.Col(h, "Đơn vị"), host = Csv.Col(h, "Tên máy"),
-            maker = Csv.Col(h, "Hãng"), ids = Csv.Col(h, "Thông tin");
+            maker = Csv.Col(h, "Hãng"), ids = Csv.Col(h, "Thông tin"), edited = Csv.Col(h, "Đã sửa");
         var list = new List<PendingEntry>();
         foreach (var r in rows.Skip(1))
             if (Csv.Cell(r, ids) is { Length: > 0 } id)
                 list.Add(new PendingEntry(DateTimeOffset.TryParse(Csv.Cell(r, at), CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? t : default,
-                    Csv.Cell(r, src), new SystemMachine(Blank(Csv.Cell(r, unit)), Blank(Csv.Cell(r, host)), id, Blank(Csv.Cell(r, maker)))));
+                    Csv.Cell(r, src), new SystemMachine(Blank(Csv.Cell(r, unit)), Blank(Csv.Cell(r, host)), id, Blank(Csv.Cell(r, maker))),
+                    Csv.Cell(r, edited) == "1"));
         return list;
     }
 
@@ -163,10 +164,10 @@ public static class MasterStore
 
     static void SavePending(string path, IEnumerable<PendingEntry> all)
     {
-        var sb = new StringBuilder("Thời gian,Nguồn,Đơn vị,Tên máy,Hãng,Thông tin máy tính\r\n");
+        var sb = new StringBuilder("Thời gian,Nguồn,Đơn vị,Tên máy,Hãng,Thông tin máy tính,Đã sửa\r\n");
         foreach (var e in all)
             sb.Append(string.Join(",", new[] { Csv.Esc(e.At.ToString("o", CultureInfo.InvariantCulture)), Csv.Esc(e.Source), Csv.Esc(e.Machine.Unit),
-                Csv.Esc(e.Machine.Hostname), Csv.Esc(e.Machine.Maker), Csv.Esc(e.Machine.Ids) })).Append("\r\n");
+                Csv.Esc(e.Machine.Hostname), Csv.Esc(e.Machine.Maker), Csv.Esc(e.Machine.Ids), e.Edited ? "1" : "" })).Append("\r\n");
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         Csv.WriteAtomic(path, sb.ToString());
     }

@@ -1396,3 +1396,9 @@ real screenshots; the user approved the whole release on 2026-11-29. Behaviour i
   "Đã hiểu, cài tiếp"; the queue waits until it is closed. The failed row shows the label in its pill ("✕ File đang
   mở"), the explanation in red and "Xem cách khắc phục" to reopen the box. Labels and steps come from Core `ErrorHelp`;
   the tray is written "góc dưới cùng bên tay phải (mũi tên ^ lên)".
+- 10j (approved shots 150/152, 2026-11-30): Sửa chữa — the intake card no longer folds; it and the overview share the height
+  equally; the six shared fields sit on one row and each machine of the intake is one row (machine left, "Lý do sửa chữa"
+  right, ✕ at the end). Duyệt máy — a pencil at the end of each pending row (admin only) opens "Sửa thông tin máy chờ
+  duyệt" (Đơn vị, Tên máy, Hãng / Model, Seri máy, MAC vật lý, Seri ổ cứng; one identifier required); the edit is stored in
+  may-cho-duyet.csv (column "Đã sửa"), the row shows "đã sửa", and approving writes the corrected machine; a scanned row is
+  hidden until its next scan.
