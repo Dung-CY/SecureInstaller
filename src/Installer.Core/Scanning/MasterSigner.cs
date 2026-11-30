@@ -7,7 +7,7 @@ using Installer.Core.Vault;
 namespace Installer.Core.Scanning;
 
 /// <summary>"Dữ liệu tổng" on the server: the same <c>{ savedAt, machines }</c> payload as <see cref="MasterDb"/>, signed (over the exact UTF-8 bytes of the JSON) with the admin key.</summary>
-public static class MasterBlob
+public static class MasterSigner
 {
     public static (string Json, string SigB64) Sign(IEnumerable<SystemMachine> machines, DateTimeOffset savedAt, byte[] signingPrivatePkcs8)
     {

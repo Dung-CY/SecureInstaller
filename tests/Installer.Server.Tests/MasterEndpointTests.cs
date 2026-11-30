@@ -4,8 +4,6 @@ using System.Net.Http.Json;
 using Installer.Core.Crypto;
 using Installer.Core.Model;
 using Installer.Core.Scanning;
-using Signed = Installer.Core.Scanning.MasterBlob;
-using MasterBlob = Installer.Core.Server.MasterBlob;
 using Installer.Core.Server;
 using Installer.Server.Auth;
 using Installer.Server.Data;
@@ -49,11 +47,11 @@ public class MasterEndpointTests : IDisposable
 
     MasterBlob Blob(params string[] ids)
     {
-        var (j, s) = Signed.Sign(ids.Select(i => new SystemMachine("LamThao", "PC-" + i, i, "Dell")), T0, _key.Priv);
+        var (j, s) = MasterSigner.Sign(ids.Select(i => new SystemMachine("LamThao", "PC-" + i, i, "Dell")), T0, _key.Priv);
         return new(j, s);
     }
 
-    static List<SystemMachine> Machines(MasterBlob b, byte[] pub) => Signed.Open(b.Json, b.SigB64, pub).Machines;
+    static List<SystemMachine> Machines(MasterBlob b, byte[] pub) => MasterSigner.Open(b.Json, b.SigB64, pub).Machines;
 
     [Fact]
     public async Task Admin_saves_master_and_the_previous_version_becomes_the_backup()
@@ -79,7 +77,7 @@ public class MasterEndpointTests : IDisposable
         var good = Blob("S1");
         await admin.PutAsJsonAsync("/api/master", good);
         var other = CatalogSigner.NewKeyPair();
-        var (j, s) = Signed.Sign(new[] { new SystemMachine("U", "H", "EVIL") }, T0, other.PrivatePkcs8);
+        var (j, s) = MasterSigner.Sign(new[] { new SystemMachine("U", "H", "EVIL") }, T0, other.PrivatePkcs8);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync("/api/master", new MasterBlob(j, s))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync("/api/master", good with { Json = good.Json.Replace("S1", "S9") })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync("/api/master", good with { SigB64 = "###" })).StatusCode);

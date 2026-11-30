@@ -1,4 +1,4 @@
-using Blob = Installer.Core.Scanning.MasterBlob;
+using Installer.Core.Scanning;
 using Installer.Core.Server;
 using Installer.Core.Vault;
 using Installer.Server.Auth;
@@ -35,7 +35,7 @@ public static class MasterEndpoints
     static bool Valid(MasterBlob? b, byte[] pub)
     {
         if (b is null) return false;
-        try { Blob.Open(b.Json, b.SigB64, pub); return true; } catch (MasterTamperedException) { return false; }
+        try { MasterSigner.Open(b.Json, b.SigB64, pub); return true; } catch (MasterTamperedException) { return false; }
     }
 
     // The new blob becomes current; the old current moves to the backup only while it still verifies.
@@ -78,7 +78,7 @@ public static class MasterEndpoints
             if (!Reads(ctx)) return forbidden;
             using var c = db.Open();
             if (vault.SigningPublicSpki is not { } pub || Slot(c, null, "backup") is not { } b || !Valid(b, pub)) return Results.NotFound();
-            var (at, machines) = Blob.Open(b.Json, b.SigB64, pub);
+            var (at, machines) = MasterSigner.Open(b.Json, b.SigB64, pub);
             return Results.Ok(new { savedAt = at, count = machines.Count });
         });
 
