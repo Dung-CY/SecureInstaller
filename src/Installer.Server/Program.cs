@@ -3,6 +3,7 @@ using Installer.Core.Platform;
 using Installer.Server;
 using Installer.Server.Auth;
 using Installer.Server.Data;
+using Installer.Server.Logging;
 using Installer.Server.Vault;
 
 if (args.Length > 0 && args[0] == "setup") return SetupCommand.Run(args);
@@ -40,6 +41,7 @@ app.MapGet("/api/ping", () => Results.Ok(new { ok = true }));
 app.MapAuth();
 app.MapAdminUploads();
 app.MapClientEndpoints();
+app.MapLogEndpoints();
 
 app.Run();
 return 0;
