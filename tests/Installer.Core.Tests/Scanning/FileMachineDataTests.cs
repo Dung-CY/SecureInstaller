@@ -63,6 +63,39 @@ public class FileMachineDataTests : IDisposable
     }
 
     [Fact]
+    public void Scan_book_is_filled_once_from_the_scans_of_the_old_full_logs()
+    {
+        var s = Admin;
+        var hw = new HardwareInfo("PC-OLD", "Dell", null, "OLDSER", new() { new DiskInfo("SSD", "OLDDISK", "SCSI") },
+            new() { new NicInfo("E", "FC:9D:05:25:A9:CB", @"PCI\1") }, new(), new());
+        var lic = new Installer.Core.Licensing.LicenseInfo("Windows", "Pro", Installer.Core.Licensing.LicenseChannel.Retail, true, null, null,
+            Installer.Core.Licensing.LicenseVerdict.Genuine, new());
+        var report = new ScanReport(T0, hw, new(new(), true), lic, lic, new(new(), false, false), Unit: "KeToan");
+        new Installer.Core.Logging.EncryptedLog(_root, s.Store.Meta.VaultId, s.VaultKey, false, Path.Combine(_tmp, "fallback"))
+            .Append(new Installer.Core.Logging.LogEntry(T0, "admin", "PC-OLD", "OLDSER", "scan", null, null, "ok", null, null,
+                System.Text.Json.JsonSerializer.Serialize(report, Json.Options)));
+        var d = Data(s);
+
+        Assert.Equal("PC-OLD", Assert.Single(d.ReadScanBook()).Host);
+        Assert.True(ScanBook.IsBuilt(Path.Combine(_root, "logs"), s.Store.Meta.VaultId));
+        Assert.Equal(("PC-OLD", "KeToan"), Assert.Single(d.ReadScanBook()) is var e ? (e.Host, e.Unit) : default);   // copied once, not again
+    }
+
+    [Fact]
+    public void Scan_book_goes_to_the_fallback_folder_when_the_logs_folder_cannot_be_written()
+    {
+        var s = Admin;
+        var blocked = Path.Combine(_tmp, "logs-is-a-file");
+        File.WriteAllText(blocked, "");                                  // a file where the logs folder should be
+        var fallback = Path.Combine(_tmp, "fallback");
+        var d = new FileMachineData(s, _root, blocked, fallback);
+        d.AppendScanBook(new ScanBookEntry(T0, "admin", "KeToan", "PC-1", "Dell", "X1", "ADF4122", new(), new()));
+
+        Assert.NotEmpty(ScanBook.ReadAll(fallback, s.Store.Meta.VaultId, s.VaultKey));
+        Assert.Equal("PC-1", Assert.Single(d.ReadScanBook()).Host);
+    }
+
+    [Fact]
     public void Master_save_needs_the_admin_key_and_keeps_a_backup()
     {
         var admin = Data(Admin);

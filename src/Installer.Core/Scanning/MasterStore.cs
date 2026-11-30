@@ -97,7 +97,14 @@ public static class MasterStore
     /// tổng itself is never written here. An unknown machine is left to the scan history (source "Quét").
     /// Returns true when a proposal was queued; never throws.
     /// </summary>
-    public static bool ProposeFromLogin(IReadOnlyList<SystemMachine> master, string pendingPath, SystemMachine me)
+    public static bool ProposeFromLogin(IReadOnlyList<SystemMachine> master, IMachineData data, SystemMachine me) =>
+        Propose(master, data.AddPending, me);
+
+    /// <summary>The same, straight into a may-cho-duyet.csv file.</summary>
+    public static bool ProposeFromLogin(IReadOnlyList<SystemMachine> master, string pendingPath, SystemMachine me) =>
+        Propose(master, add => AddPending(pendingPath, add), me);
+
+    static bool Propose(IReadOnlyList<SystemMachine> master, Action<IEnumerable<PendingEntry>> addPending, SystemMachine me)
     {
         try
         {
@@ -105,7 +112,7 @@ public static class MasterStore
             if (master.FirstOrDefault(m => MachineSystemCompare.Compatible(m.Ids, me.Ids)) is not { } row) return false;
             var (proposed, change) = MachineSystemCompare.Merge(row, me);
             if (change is null) return false;
-            AddPending(pendingPath, new[] { new PendingEntry(DateTimeOffset.Now, "Đăng nhập", proposed) });
+            addPending(new[] { new PendingEntry(DateTimeOffset.Now, "Đăng nhập", proposed) });
             return true;
         }
         catch (Exception) { return false; }

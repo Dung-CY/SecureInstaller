@@ -89,15 +89,14 @@ public sealed partial class RemovedRow : ObservableObject, ITickRow
 /// </summary>
 public sealed partial class RemovedMachinesViewModel : DialogViewModel
 {
-    private readonly string _path;
-    private readonly MasterDb _db;
+    private readonly IMachineData _data;
     private readonly Func<string, string?> _pickSaveAs;
     private readonly Func<string, bool> _confirm;
     private List<RemovedRow> _all = new();
 
-    public RemovedMachinesViewModel(string removedPath, MasterDb db, bool isAdmin, Func<string, string?> pickSaveAs, Func<string, bool> confirm)
+    public RemovedMachinesViewModel(IMachineData data, bool isAdmin, Func<string, string?> pickSaveAs, Func<string, bool> confirm)
     {
-        _path = removedPath; _db = db; IsAdmin = isAdmin; _pickSaveAs = pickSaveAs; _confirm = confirm;
+        _data = data; IsAdmin = isAdmin; _pickSaveAs = pickSaveAs; _confirm = confirm;
         _to = DateTime.Today; _from = DateTime.Today.AddMonths(-3);
         Reload();
     }
@@ -120,12 +119,12 @@ public sealed partial class RemovedMachinesViewModel : DialogViewModel
     private void Reload()
     {
         List<SystemMachine> master;
-        try { master = _db.Read(); } catch (Exception ex) { Error = ErrorText.ForUser(ex); master = new(); }
+        try { master = _data.ReadMaster(); } catch (Exception ex) { Error = ErrorText.ForUser(ex); master = new(); }
         var ix = new MachineIndex(master);
         string Now(SystemMachine m) => ix.FindCompatible(m.Ids) is var i and >= 0 && master[i] is var cur
             ? (cur == m ? "Đang dùng đúng dòng này" : $"{cur.Unit} · {cur.Hostname ?? "(chưa có tên máy)"}")
             : "Không còn — khôi phục sẽ thêm lại máy";
-        _all = MasterStore.ReadRemoved(_path).OrderByDescending(r => r.At).Select(r => new RemovedRow(r.At, r.Machine, Now(r.Machine))).ToList();
+        _all = _data.ReadRemoved().OrderByDescending(r => r.At).Select(r => new RemovedRow(r.At, r.Machine, Now(r.Machine))).ToList();
         foreach (var r in _all) r.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(RemovedRow.IsChecked)) Ticked(); };
         UnitFilters = new[] { MachinesViewModel.AllUnitsText }.Concat(_all.Select(r => r.Machine.Unit).OfType<string>().Where(u => u.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(u => u)).ToList();
@@ -158,10 +157,10 @@ public sealed partial class RemovedMachinesViewModel : DialogViewModel
         Error = null; Status = null;
         try
         {
-            var master = _db.Read();
+            var master = _data.ReadMaster();
             var displaced = picked.Select(r => MasterStore.Restore(master, r.Machine)).OfType<SystemMachine>().ToList();
-            _db.Save(master);
-            MasterStore.AppendRemoved(_path, displaced);
+            _data.SaveMaster(master);
+            _data.AppendRemoved(displaced);
             Restored += picked.Count;
             Status = $"Đã khôi phục {picked.Count} máy vào Dữ liệu tổng";
         }
@@ -208,12 +207,13 @@ public sealed partial class TransferRow : ObservableObject, ITickRow
 public sealed partial class TransferToRepairViewModel : DialogViewModel
 {
     private readonly List<TransferRow> _all;
-    private readonly string _receiver, _repairPath;
+    private readonly string _receiver;
+    private readonly IMachineData _data;
 
-    public TransferToRepairViewModel(IEnumerable<PendingMachineRow> pending, IReadOnlyList<string> units, string receiver, string repairPath,
+    public TransferToRepairViewModel(IReadOnlyList<PendingMachineRow> pending, IReadOnlyList<string> units, string receiver, IMachineData data,
         Func<DateTime> today)
     {
-        _receiver = receiver; _repairPath = repairPath;
+        _receiver = receiver; _data = data;
         _all = pending.Select(p => new TransferRow(p, Ticked)).ToList();
         Units = _all.Select(r => r.Unit).Where(u => u.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(u => u).ToList();
         _receivedDate = today().Date;
@@ -264,7 +264,7 @@ public sealed partial class TransferToRepairViewModel : DialogViewModel
         try
         {
             foreach (var r in picked)
-                RepairStore.Upsert(_repairPath, new RepairRecord(Guid.NewGuid().ToString("N"), Unit, r.Hostname, r.Ids, date.Date, _receiver,
+                _data.UpsertRepair(new RepairRecord(Guid.NewGuid().ToString("N"), Unit, r.Hostname, r.Ids, date.Date, _receiver,
                     r.Reason.Trim(), Opt(Repairer), Opt(Phone), Opt(Note), null, null, r.Maker));
         }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }

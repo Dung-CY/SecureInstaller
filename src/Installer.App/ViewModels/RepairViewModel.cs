@@ -79,7 +79,7 @@ public partial class RepairViewModel : ObservableObject
     public static readonly string[] HistoryStatuses = { "Mọi trạng thái", "Đang sửa", "Đã xong" };
     public const string AllUnits = "Tất cả đơn vị";
 
-    private readonly string _masterPath, _repairPath;
+    private readonly IMachineData _data;
     private readonly SystemMachine? _thisMachine;
     private readonly Func<DateTime> _today;
     private readonly Func<string, string?> _pickSaveAs;
@@ -91,13 +91,11 @@ public partial class RepairViewModel : ObservableObject
     private bool _settingSearch;
 
     /// <param name="units">The official unit list (Catalog.Units); empty or null = no check, units come from the data.</param>
-    public RepairViewModel(string masterPath, string repairPath, string receiver, SystemMachine? thisMachine,
+    public RepairViewModel(IMachineData data, string receiver, SystemMachine? thisMachine,
         Func<DateTime> today, Func<string, string?> pickSaveAs, Func<string, bool> confirm, Action onBack,
-        IReadOnlyList<string>? units = null, Func<List<SystemMachine>>? readMaster = null)
+        IReadOnlyList<string>? units = null)
     {
-        // masterPath's folder holds may-cho-duyet.csv; Dữ liệu tổng itself comes from readMaster (the signed vault copy).
-        _readMaster = readMaster ?? (() => MasterStore.Read(masterPath));
-        _masterPath = masterPath; _repairPath = repairPath; _thisMachine = thisMachine; _today = today;
+        _data = data; _thisMachine = thisMachine; _today = today;
         _pickSaveAs = pickSaveAs; _confirm = confirm; _onBack = onBack;
         _units = units is { Count: > 0 } ? units : null;
         Receiver = receiver;
@@ -116,19 +114,17 @@ public partial class RepairViewModel : ObservableObject
     [ObservableProperty] private string? _error;
     [ObservableProperty] private string? _status;
 
-    private readonly Func<List<SystemMachine>> _readMaster;
-
     /// <summary>Dữ liệu tổng, or empty with the reason in Error when it failed its check (the admin restores it).</summary>
     private List<SystemMachine> ReadMaster()
     {
-        try { return _readMaster(); }
+        try { return _data.ReadMaster(); }
         catch (Installer.Core.Vault.MasterTamperedException ex) { Error = ex.Message; return new(); }
     }
 
     private void Reload()
     {
         _master = ReadMaster();
-        _records = RepairStore.Read(_repairPath);
+        _records = _data.ReadRepairs();
         UnitOptions = new[] { AllUnits }.Concat(_records.Select(r => r.Unit).Concat(_master.Select(m => m.Unit))
             .OfType<string>().Where(u => u.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(u => u)).ToList();
         OnPropertyChanged(nameof(UnitOptions));
@@ -323,7 +319,7 @@ public partial class RepairViewModel : ObservableObject
         if (Cards.Count == 0) { Error = "Thêm ít nhất 1 máy: tìm trong ô tìm máy, hoặc \"Nhập bằng tay\""; return; }
 
         List<SystemMachine> master;
-        try { master = _readMaster(); }
+        try { master = _data.ReadMaster(); }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
         var machines = new List<(IntakeCard Card, SystemMachine M)>();
         foreach (var c in Cards)
@@ -353,11 +349,10 @@ public partial class RepairViewModel : ObservableObject
             // Machines typed by hand (or "this machine" when it was never scanned) wait for the admin in Chờ duyệt.
             var added = machines.Select(x => x.M).Where(m => !master.Any(y => MachineSystemCompare.Compatible(y.Ids, m.Ids))).ToList();
             if (added.Count > 0)
-                MasterStore.AddPending(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(_masterPath))!, MasterStore.PendingFileName),
-                    added.Select(m => new PendingEntry(DateTimeOffset.Now, "Sổ sửa chữa", m)));
+                _data.AddPending(added.Select(m => new PendingEntry(DateTimeOffset.Now, "Sổ sửa chữa", m)));
             _queued = added.Count;
             foreach (var (c, m) in machines)
-                RepairStore.Upsert(_repairPath, new RepairRecord(Editing?.Id ?? Guid.NewGuid().ToString("N"), unit, m.Hostname, m.Ids,
+                _data.UpsertRepair(new RepairRecord(Editing?.Id ?? Guid.NewGuid().ToString("N"), unit, m.Hostname, m.Ids,
                     received.Date, Editing?.Receiver ?? Receiver, c.Reason.Trim(), Opt(Repairer), Opt(Phone), Opt(Note), Editing?.Returned, Editing?.PickedUpBy,
                     m.Maker ?? Editing?.Maker));
         }
@@ -537,7 +532,7 @@ public partial class RepairViewModel : ObservableObject
             return;
         }
         if (back.Date > Today) { Error = "Ngày trả không được sau hôm nay"; return; }
-        try { foreach (var r in rows) RepairStore.Upsert(_repairPath, r.Record with { Returned = back.Date, PickedUpBy = Opt(PickedUpBy) }); }
+        try { foreach (var r in rows) _data.UpsertRepair(r.Record with { Returned = back.Date, PickedUpBy = Opt(PickedUpBy) }); }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); Reload(); return; }
         Status = rows.Count == 1 ? $"Đã trả máy {Or(rows[0].Record.Hostname, rows[0].Unit)}" : $"Đã trả {rows.Count} máy";
         ReturnDate = Today; PickedUpBy = ""; IsCompleteOpen = false;
@@ -568,7 +563,7 @@ public partial class RepairViewModel : ObservableObject
             : $"Xóa {rows.Count} lần sửa chữa đang chọn?";
         if (!_confirm(ask)) return;
         Error = null;
-        try { foreach (var r in rows) RepairStore.Delete(_repairPath, r.Record.Id); }
+        try { foreach (var r in rows) _data.DeleteRepair(r.Record.Id); }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); Reload(); return; }
         if (Editing is { } e && rows.Any(r => r.Record.Id == e.Id)) ClearForm();
         Status = rows.Count == 1 ? "Đã xóa lần sửa chữa" : $"Đã xóa {rows.Count} lần sửa chữa";

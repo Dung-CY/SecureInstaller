@@ -25,7 +25,31 @@ public class RepairViewModelTests : IDisposable
     public void Dispose() { try { Directory.Delete(Path.GetDirectoryName(_dir)!, true); } catch { } }
 
     RepairViewModel Make(SystemMachine? me = null) =>
-        new(Master, Repairs, "nv01", me, () => Today, _ => _saveAs, _ => _confirm, () => { });
+        new(new CsvMachineData(_dir), "nv01", me, () => Today, _ => _saveAs, _ => _confirm, () => { });
+
+    /// <summary>The repair screen over the plain files of a folder: Dữ liệu tổng from du-lieu-tong.csv (no vault needed here).</summary>
+    sealed class CsvMachineData(string dir) : IMachineData
+    {
+        string P(string name) => Path.Combine(dir, name);
+        public bool CanWriteMaster => false;
+        public List<SystemMachine> ReadMaster() => MasterStore.Read(P(MasterStore.FileName));
+        public List<PendingEntry> ReadPending() => MasterStore.ReadPending(P(MasterStore.PendingFileName));
+        public void AddPending(IEnumerable<PendingEntry> add) => MasterStore.AddPending(P(MasterStore.PendingFileName), add);
+        public List<RepairRecord> ReadRepairs() => RepairStore.Read(P(RepairStore.FileName));
+        public void UpsertRepair(RepairRecord record) => RepairStore.Upsert(P(RepairStore.FileName), record);
+        public void DeleteRepair(string id) => RepairStore.Delete(P(RepairStore.FileName), id);
+        public void SaveMaster(IEnumerable<SystemMachine> machines) => throw new NotSupportedException();
+        public (DateTimeOffset SavedAt, int Count)? MasterBackupInfo() => null;
+        public void RestoreMasterBackup() => throw new NotSupportedException();
+        public bool MigrateMasterFromCsv(string csvPath) => false;
+        public void RemovePending(IEnumerable<string> ids) => throw new NotSupportedException();
+        public List<(string Ids, DateTimeOffset At)> ReadIgnored() => new();
+        public void AppendIgnored(IEnumerable<string> ids, DateTimeOffset at) => throw new NotSupportedException();
+        public List<(DateTimeOffset At, SystemMachine Machine)> ReadRemoved() => new();
+        public void AppendRemoved(IEnumerable<SystemMachine> removed) => throw new NotSupportedException();
+        public List<ScanBookEntry> ReadScanBook() => new();
+        public void AppendScanBook(ScanBookEntry entry) => throw new NotSupportedException();
+    }
 
     static RepairRecord Rec(string id, SystemMachine m, DateTime received, DateTime? returned = null, string phone = "0912 345 678") =>
         new(id, m.Unit, m.Hostname, m.Ids, received, "admin", "Không lên nguồn", "Nguyễn Văn An", phone, null, returned);
@@ -107,7 +131,7 @@ public class RepairViewModelTests : IDisposable
     [Fact]
     public void Unit_picker_filters_the_official_list_and_warns_on_an_unknown_unit()
     {
-        var vm = new RepairViewModel(Master, Repairs, "nv01", null, () => Today, _ => null, _ => true, () => { },
+        var vm = new RepairViewModel(new CsvMachineData(_dir), "nv01", null, () => Today, _ => null, _ => true, () => { },
             new[] { "KeToan", "TaiChinh", "VanThu" });
         vm.IntakeUnit = "tai";
         Assert.Equal(new[] { "TaiChinh" }, vm.UnitChoices);

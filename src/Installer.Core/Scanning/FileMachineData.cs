@@ -16,7 +16,8 @@ public sealed class FileMachineData(VaultSession session, string root, string lo
     public void SaveMaster(IEnumerable<SystemMachine> machines) => _master.Save(machines);
     public (DateTimeOffset SavedAt, int Count)? MasterBackupInfo() => _master.BackupInfo();
     public void RestoreMasterBackup() => _master.RestoreBackup();
-    public bool MigrateMasterFromCsv(string csvPath) => _master.MigrateFromCsv(csvPath);
+    /// <param name="csvPath">A relative path (e.g. <see cref="MasterStore.FileName"/>) is taken next to the exe.</param>
+    public bool MigrateMasterFromCsv(string csvPath) => _master.MigrateFromCsv(P(csvPath));
 
     public List<PendingEntry> ReadPending() => MasterStore.ReadPending(P(MasterStore.PendingFileName));
     public void AddPending(IEnumerable<PendingEntry> add) => MasterStore.AddPending(P(MasterStore.PendingFileName), add);

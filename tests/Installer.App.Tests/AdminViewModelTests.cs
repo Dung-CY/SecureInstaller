@@ -922,7 +922,9 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
 
     MachinesViewModel Mv(VaultSession s, string dir, Func<string?>? pickFile = null, Func<string, string?>? pickSaveAs = null,
         Func<object, bool>? showDialog = null) =>
-        new(s, dir, _logs, _fallback, pickFile ?? (() => null), pickSaveAs ?? (_ => null), _ => true, () => { }, showDialog, () => new DateTime(2026, 11, 26));
+        new(new FileMachineData(s, dir, _logs, _fallback), s.Username, s.IsAdmin, s.Catalog.Units ?? new List<string>(),
+            s.IsAdmin ? units => { try { new VaultAdmin(s).UpdateUnits(units); return null; } catch (Exception ex) { return Installer.Core.Errors.ErrorText.ForUser(ex); } } : null,
+            pickFile ?? (() => null), pickSaveAs ?? (_ => null), _ => true, () => { }, showDialog, () => new DateTime(2026, 11, 26));
 
     void AppendScan(VaultSession s, string host, string unit, string serial, string mac, string disk)
     {

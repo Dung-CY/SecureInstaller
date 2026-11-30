@@ -1,5 +1,6 @@
 using Installer.Core.Model;
 using Installer.Core.Repository;
+using Installer.Core.Scanning;
 using Installer.Core.Server;
 using Installer.Core.Vault;
 
@@ -13,6 +14,9 @@ public sealed record ClientSession(string Username, AccountRole Role, string? Un
     // folder mode: the admin edits the vault's catalog in place, so the live one is read from the vault
     public Catalog Catalog { get => Vault?.Catalog ?? _catalog; init => _catalog = value; }
     private readonly Catalog _catalog = Catalog;
+
+    /// <summary>Dữ liệu tổng, the queues, Sổ sửa chữa and the sổ máy quét; null when the session has none (server mode until it is wired).</summary>
+    public IMachineData? Data { get; init; }
 
     public bool IsAdmin => Vault?.IsAdmin ?? Role == AccountRole.Admin;
     public bool IsGuest => Role == AccountRole.Guest;

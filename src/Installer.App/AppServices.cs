@@ -68,7 +68,11 @@ public sealed class AppServices
     {
         var log = new EncryptedLog(_root, session.Store.Meta.VaultId, session.VaultKey, session.Store.IsReadOnly);
         log.SyncFallbackIntoVault();
-        return ClientSession.FromVault(session, new PortableRepositorySource(session, log));
+        // a guest gets it too: its scans go to the sổ máy quét as before; the machine screens stay closed to it (ShowPackages)
+        return ClientSession.FromVault(session, new PortableRepositorySource(session, log)) with
+        {
+            Data = new FileMachineData(session, _root, Path.Combine(_root, "logs"), EncryptedLog.DefaultFallbackDir()),
+        };
     }
 
     /// <summary>The connection check behind the login screen (background thread): null when connected, else the message.</summary>
@@ -309,17 +313,17 @@ public sealed class AppServices
             },
             bitLocker is { } b ? () => b : null,
             ipv6 is { } i ? () => i : null,
-            session.Catalog.Units, session.IsAdmin, session.Vault is { } v ? NameCheck(v, cached) : null, session.LockedUnit));
+            session.Catalog.Units, session.IsAdmin, session.Data is { } d ? NameCheck(d, cached) : null, session.LockedUnit));
     }
 
     /// <summary>For the rename box: machines of Dữ liệu tổng already named so (this machine excluded); read once.</summary>
-    private static Func<string, IReadOnlyList<SystemMachine>> NameCheck(VaultSession session, ScanReport? cached)
+    private static Func<string, IReadOnlyList<SystemMachine>> NameCheck(IMachineData data, ScanReport? cached)
     {
         List<SystemMachine>? master = null;
         var self = cached is null ? null : MachineSystemCompare.PositionalIds(cached.Hardware);
         return name =>
         {
-            if (master is null) try { master = MasterDb.For(session).Read(); } catch (Exception) { master = new(); }
+            if (master is null) try { master = data.ReadMaster(); } catch (Exception) { master = new(); }
             return MachineSystemCompare.NameTakenBy(master, name, self);
         };
     }
@@ -365,12 +369,12 @@ public sealed class AppServices
     /// <summary>Secure Boot gate before the install list; passes straight through when the check is off or Secure Boot is off/legacy.</summary>
     private void EnterInstall(ClientSession session, ScanReport report)
     {
-        // Anything this login knows that the machine's Dữ liệu tổng row lacks waits in Chờ duyệt for the admin (folder vault; server in 2b).
-        if (session.Vault is { } vault && (_info?.Unit ?? report.Unit) is { Length: > 0 } unit)
+        // Anything this login knows that the machine's Dữ liệu tổng row lacks waits in Chờ duyệt for the admin.
+        if (session.Data is { } data && (_info?.Unit ?? report.Unit) is { Length: > 0 } unit)
         {
             List<SystemMachine> master;
-            try { master = MasterDb.For(vault).Read(); } catch (Exception) { master = new(); }
-            MasterStore.ProposeFromLogin(master, Path.Combine(_root, MasterStore.PendingFileName),
+            try { master = data.ReadMaster(); } catch (Exception) { master = new(); }
+            MasterStore.ProposeFromLogin(master, data,
                 new SystemMachine(unit, Named(report).Hardware.Hostname, MachineSystemCompare.PositionalIds(report.Hardware), MachineSystemCompare.Maker(report.Hardware.Manufacturer, report.Hardware.Model)));
         }
         if (session.Catalog.SecureBoot is { Require: true } p && new SecureBootInfo().Enabled == true)
@@ -398,9 +402,9 @@ public sealed class AppServices
     internal void ShowPackages(ClientSession session, ScanReport report)
     {
         Main.SetVault(session.Catalog, session.Vault?.Store.IsReadOnly == true);
-        // the machine books, repair book, admin and dashboard read the folder vault; server mode (2a) has none of them
+        // the machine books and repair book go through session.Data; admin and dashboard are folder-vault only for now
         var vault = session.Vault;
-        var books = vault != null && !session.IsGuest;
+        var books = session.Data != null && !session.IsGuest;
         // One marker over the real HKLM registry: InstallService writes it, the scanner reads it as a fallback,
         // UninstallService removes it.
         var marker = new InstallMarker(new RegistryReader(), new RegistryWriter());
@@ -442,14 +446,14 @@ public sealed class AppServices
         {
             AccountRole.Admin => "Quản trị", AccountRole.Centre => "Cán bộ trung tâm", AccountRole.Unit => "Cán bộ đơn vị", _ => "Khách",
         };
-        if (vault is { IsAdmin: true }) list.OpenDashboard = () => ShowDashboard(vault, list);
+        if (vault is { IsAdmin: true }) list.OpenDashboard = () => ShowDashboard(session.Data!, list);
         Main.Home = list;                                        // the side panel follows this session's list
         list.ShowInBackground = q => Main.BackgroundQueue = q;   // "Thu nhỏ": the corner card
         list.ShowDialog = Views.DialogWindow.Show;               // "Thêm phần mềm…" while installing
         Main.NavigateTo(list);
         // an admin opens on "Tổng quan" once per login; every later return lands on the software list
-        if (vault is { IsAdmin: true } && !ReferenceEquals(_dashboardShownFor, vault)) { _dashboardShownFor = vault; ShowDashboard(vault, list); }
-        if (books) _ = CountPendingAsync(vault!, list);
+        if (vault is { IsAdmin: true } && !ReferenceEquals(_dashboardShownFor, vault)) { _dashboardShownFor = vault; ShowDashboard(session.Data!, list); }
+        if (books) _ = CountPendingAsync(session, list);
     }
 
     private VaultSession? _dashboardShownFor;
@@ -467,10 +471,10 @@ public sealed class AppServices
 
     /// <summary>"Tổng quan" (admins): Dữ liệu tổng, the repair book and the software list are read at once; the scan-book
     /// figures come from the background count.</summary>
-    private void ShowDashboard(VaultSession session, PackageListViewModel list)
+    private void ShowDashboard(IMachineData data, PackageListViewModel list)
     {
-        List<SystemMachine> master; try { master = MasterDb.For(session).Read(); } catch (Exception) { master = new(); }
-        List<RepairRecord> repairs; try { repairs = RepairStore.Read(Path.Combine(_root, RepairStore.FileName)); } catch (Exception) { repairs = new(); }
+        List<SystemMachine> master; try { master = data.ReadMaster(); } catch (Exception) { master = new(); }
+        List<RepairRecord> repairs; try { repairs = data.ReadRepairs(); } catch (Exception) { repairs = new(); }
         var d = new DashboardViewModel(master, repairs, DateTime.Today, list.Rows.Count, list.CountNotInstalled, list.CountOlder)
         {
             OpenMachinesCommand = list.OpenMachinesCommand, OpenApprovalCommand = list.OpenApprovalCommand, OpenRepairCommand = list.OpenRepairCommand,
@@ -484,7 +488,7 @@ public sealed class AppServices
 
     /// <summary>The "Duyệt máy" badge: counted once per session in the background (the scan history must be decrypted),
     /// then kept up to date by the machine screens.</summary>
-    private async Task CountPendingAsync(VaultSession session, PackageListViewModel list)
+    private async Task CountPendingAsync(ClientSession session, PackageListViewModel list)
     {
         if (_pendingCount is null)
         {
@@ -494,15 +498,20 @@ public sealed class AppServices
         list.PendingBadge = _pendingCount > 0 ? _pendingCount.ToString() : null;
     }
 
-    private MachinesViewModel NewMachines(VaultSession session, Action onBack, bool approval = false) =>
-        new(session, _root, Path.Combine(_root, "logs"), EncryptedLog.DefaultFallbackDir(), PickFile, PickSaveAs, ConfirmYesNo, onBack,
-            Views.DialogWindow.Show) { IsApprovalPage = approval };
+    private MachinesViewModel NewMachines(ClientSession session, Action onBack, bool approval = false) =>
+        new(session.Data!, session.Username, session.IsAdmin, session.Catalog.Units ?? new List<string>(), UnitUpdater(session),
+            PickFile, PickSaveAs, ConfirmYesNo, onBack, Views.DialogWindow.Show) { IsApprovalPage = approval };
+
+    /// <summary>"Thêm đơn vị" of Duyệt máy: a folder-vault admin saves the unit list into the catalog; nobody else can.</summary>
+    private static Func<List<string>, string?>? UnitUpdater(ClientSession session) => session.Vault is { IsAdmin: true } v
+        ? units => { try { new VaultAdmin(v).UpdateUnits(units); return null; } catch (Exception ex) { return Installer.Core.Errors.ErrorText.ForUser(ex); } }
+        : null;
 
     /// <summary>"Danh sách máy" (the list loads on demand) or "Duyệt máy" (loads at once).</summary>
     private void ShowMachines(ClientSession session, ScanReport report, bool approval)
     {
         MachinesViewModel? vm = null;
-        vm = NewMachines(session.Vault!, () => { Remember(vm!); ShowPackages(session, report); }, approval);
+        vm = NewMachines(session, () => { Remember(vm!); ShowPackages(session, report); }, approval);
         Main.NavigateTo(vm);
         _ = vm.LoadCommand.ExecuteAsync(null);   // both screens load at once (the scan book makes it quick)
     }
@@ -510,12 +519,10 @@ public sealed class AppServices
     /// <summary>Sổ sửa chữa máy: files next to the exe (central when run from the server share); this machine is offered first.</summary>
     private void ShowRepair(ClientSession s, ScanReport report)
     {
-        var session = s.Vault!;
         var hw = Named(report).Hardware;
         var me = new SystemMachine(_info?.Unit ?? report.Unit, hw.Hostname, MachineSystemCompare.PositionalIds(hw), MachineSystemCompare.Maker(hw.Manufacturer, hw.Model));
-        Main.NavigateTo(new RepairViewModel(Path.Combine(_root, MasterStore.FileName), Path.Combine(_root, RepairStore.FileName),
-            session.Username, me, () => DateTime.Today, PickSaveAs, ConfirmYesNo, () => ShowPackages(s, report),
-            session.Catalog.Units, MasterDb.For(session).Read));
+        Main.NavigateTo(new RepairViewModel(s.Data!, s.Username, me, () => DateTime.Today, PickSaveAs, ConfirmYesNo, () => ShowPackages(s, report),
+            s.Catalog.Units));
     }
 
     private void ShowAdmin(ClientSession s, ScanReport report)
@@ -573,13 +580,8 @@ public sealed class AppServices
     private void LogScan(ClientSession session, ScanReport r)
     {
         r = Named(r);
-        // The short line the machine screens read (sổ máy quét; folder vault only until 2b); the full report goes to the log below.
-        if (session.Vault is { } v)
-        {
-            var line = new[] { ScanBookEntry.From(DateTimeOffset.Now, session.Username, r) };
-            if (!ScanBook.Append(Path.Combine(_root, "logs"), v.Store.Meta.VaultId, v.VaultKey, line))
-                ScanBook.Append(EncryptedLog.DefaultFallbackDir(), v.Store.Meta.VaultId, v.VaultKey, line);
-        }
+        // The short line the machine screens read (sổ máy quét); the full report goes to the log below.
+        session.Data?.AppendScanBook(ScanBookEntry.From(DateTimeOffset.Now, session.Username, r));
         session.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, session.Username, r.Hardware.Hostname, r.Hardware.BiosSerial,
             "scan", null, null, "ok", null,
             $"Windows: {DisplayText.Of(r.Windows.Verdict)}; Office: {DisplayText.Of(r.Office.Verdict)}; File từ khóa: {r.Keywords.MatchedFiles.Count}",

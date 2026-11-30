@@ -24,9 +24,10 @@ public sealed partial class MachinesViewModel : ObservableObject
     public static readonly string[] PendingStates = { "Tất cả trạng thái", "Máy mới", "Trùng", "Chuyển đơn vị", "Bổ sung" };
     public const string AdminOnly = "Chỉ quản trị thực hiện được";
 
-    private readonly VaultSession _session;
-    private readonly MasterDb _db;
-    private readonly string _root, _logsDir, _fallbackDir;
+    private readonly IMachineData _data;
+    private readonly string _username;
+    private IReadOnlyList<string> _units;
+    private readonly Func<List<string>, string?>? _updateUnits;
     private readonly Func<string?> _pickFile;
     private readonly Func<string, string?> _pickSaveAs;
     private readonly Func<string, bool> _confirm;
@@ -34,24 +35,25 @@ public sealed partial class MachinesViewModel : ObservableObject
     private readonly Func<object, bool> _showDialog;
     private readonly Func<DateTime> _today;
 
-    /// <param name="root">The folder next to the exe (pending, ignored, removed and repair files live there).</param>
+    /// <param name="units">The official unit list (Catalog.Units).</param>
+    /// <param name="updateUnits">Saves a new unit list and returns null or an error; null disables "Thêm đơn vị".</param>
     /// <param name="showDialog">Opens a dialog view model modally; true when it was confirmed.</param>
-    public MachinesViewModel(VaultSession session, string root, string logsDir, string fallbackDir, Func<string?> pickFile,
-        Func<string, string?> pickSaveAs, Func<string, bool> confirm, Action onBack, Func<object, bool>? showDialog = null,
-        Func<DateTime>? today = null)
+    public MachinesViewModel(IMachineData data, string username, bool isAdmin, IReadOnlyList<string> units,
+        Func<List<string>, string?>? updateUnits, Func<string?> pickFile, Func<string, string?> pickSaveAs, Func<string, bool> confirm,
+        Action onBack, Func<object, bool>? showDialog = null, Func<DateTime>? today = null)
     {
-        _session = session; _db = MasterDb.For(session); _root = root; _logsDir = logsDir; _fallbackDir = fallbackDir;
+        _data = data; _username = username; IsAdmin = isAdmin; _units = units; _updateUnits = updateUnits;
         _pickFile = pickFile; _pickSaveAs = pickSaveAs; _confirm = confirm; _onBack = onBack;
         _showDialog = showDialog ?? (_ => false); _today = today ?? (() => DateTime.Today);
         ReadMaster();
     }
 
-    public bool IsAdmin => _session.IsAdmin;
+    public bool IsAdmin { get; }
     /// <summary>Which of the two screens shows this view model: "Duyệt máy" (true) or "Danh sách máy".</summary>
     public bool IsApprovalPage { get; init; }
     /// <summary>Tooltip of the admin-only buttons for an ordinary account.</summary>
     public string? AdminOnlyTip => IsAdmin ? null : AdminOnly;
-    public IReadOnlyList<string> AllUnits => _session.Catalog.Units ?? new List<string>();
+    public IReadOnlyList<string> AllUnits => _units;
     public IReadOnlyList<string> StatusFilterOptions => StatusFilters;
     public IReadOnlyList<string> PendingSourceOptions => PendingSources;
     public IReadOnlyList<string> PendingStateOptions => PendingStates;
@@ -59,12 +61,6 @@ public sealed partial class MachinesViewModel : ObservableObject
     [ObservableProperty] private string? _error;
     [ObservableProperty] private string? _status;
     [RelayCommand] private void Back() => _onBack();
-
-    string MasterCsvPath => Path.Combine(_root, MasterStore.FileName);
-    string IgnoredPath => Path.Combine(_root, MasterStore.IgnoredFileName);
-    string PendingPath => Path.Combine(_root, MasterStore.PendingFileName);
-    string RemovedPath => Path.Combine(_root, "danh-sach-bi-xoa.csv");
-    string RepairPath => Path.Combine(_root, RepairStore.FileName);
 
     // ---------- Dữ liệu tổng ----------
     private List<SystemMachine> _master = new();
@@ -75,15 +71,15 @@ public sealed partial class MachinesViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(RestoreMasterBackupCommand), nameof(ApprovePendingCommand))]
     private string? _masterError;
     public string? BackupText => MasterError is null ? null
-        : _db.BackupInfo() is { } b ? $"Bản sao lưu gần nhất: {b.SavedAt.ToLocalTime():dd/MM/yyyy HH:mm} ({b.Count} máy)" : "Không có bản sao lưu hợp lệ.";
+        : _data.MasterBackupInfo() is { } b ? $"Bản sao lưu gần nhất: {b.SavedAt.ToLocalTime():dd/MM/yyyy HH:mm} ({b.Count} máy)" : "Không có bản sao lưu hợp lệ.";
 
     private void ReadMaster()
     {
         try
         {
-            if (IsAdmin && _db.MigrateFromCsv(MasterCsvPath))
+            if (IsAdmin && _data.MigrateMasterFromCsv(MasterStore.FileName))
                 Status = "Đã chuyển du-lieu-tong.csv vào Dữ liệu tổng mã hóa; file cũ đổi tên thành du-lieu-tong.csv.da-chuyen (xóa đi khi đã kiểm tra)";
-            _master = _db.Read();
+            _master = _data.ReadMaster();
             MasterError = null;
         }
         catch (MasterTamperedException ex) { MasterError = ex.Message; _master = new(); }
@@ -91,13 +87,13 @@ public sealed partial class MachinesViewModel : ObservableObject
         OnPropertyChanged(nameof(MasterCount));
     }
 
-    private bool CanRestoreMaster() => IsAdmin && MasterError != null && _db.BackupInfo() != null;
+    private bool CanRestoreMaster() => IsAdmin && MasterError != null && _data.MasterBackupInfo() != null;
 
     [RelayCommand(CanExecute = nameof(CanRestoreMaster))]
     private void RestoreMasterBackup()
     {
         if (!_confirm("Khôi phục Dữ liệu tổng từ bản sao lưu gần nhất? Bản đang hỏng sẽ bị thay.")) return;
-        try { _db.RestoreBackup(); }
+        try { _data.RestoreMasterBackup(); }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
         Rebuild();
         Status = "Đã khôi phục Dữ liệu tổng từ bản sao lưu";
@@ -116,10 +112,10 @@ public sealed partial class MachinesViewModel : ObservableObject
     {
         try
         {
-            var master = _db.Read();
+            var master = _data.ReadMaster();
             var removed = machines.Where(master.Remove).ToList();   // value equality: the first equal row each time
-            _db.Save(master);
-            MasterStore.AppendRemoved(RemovedPath, removed);
+            _data.SaveMaster(master);
+            _data.AppendRemoved(removed);
         }
         catch (Exception ex) { return ErrorText.ForUser(ex); }
         Rebuild();
@@ -145,21 +141,7 @@ public sealed partial class MachinesViewModel : ObservableObject
         List<ScanHistoryItem> history;
         try
         {
-            var id = _session.Store.Meta.VaultId; var vk = _session.VaultKey;
-            history = await Task.Run(() =>
-            {
-                var book = ScanBook.ReadAll(_logsDir, id, vk).Concat(ScanBook.ReadAll(_fallbackDir, id, vk)).ToList();
-                if (!ScanBook.IsBuilt(_logsDir, id) && !ScanBook.IsBuilt(_fallbackDir, id))
-                {
-                    var old = ScanHistory.From(EncryptedLog.ReadAll(_logsDir, id, vk).Concat(EncryptedLog.ReadAll(_fallbackDir, id, vk)))
-                        .Select(h => ScanBookEntry.From(h.Ts, h.Username, h.Report)).ToList();
-                    var dir = ScanBook.Append(_logsDir, id, vk, old, "nhat-ky-cu") ? _logsDir
-                        : ScanBook.Append(_fallbackDir, id, vk, old, "nhat-ky-cu") ? _fallbackDir : null;
-                    if (dir != null) ScanBook.MarkBuilt(dir, id);
-                    book.AddRange(old);
-                }
-                return book.Select(e => e.ToItem()).OrderByDescending(h => h.Ts).ToList();
-            });
+            history = await Task.Run(() => _data.ReadScanBook().Select(e => e.ToItem()).OrderByDescending(h => h.Ts).ToList());
         }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); history = new(); }
         if (seq != _loadSeq) return;
@@ -224,7 +206,7 @@ public sealed partial class MachinesViewModel : ObservableObject
     {
         ReadMaster();
         var res = MachineSystemCompare.Run(_master, _history);
-        var ignored = MasterStore.ReadIgnored(IgnoredPath);
+        var ignored = _data.ReadIgnored();
         _pendingScans = res.New.Where(n => !MasterStore.IsIgnored(ignored, n.Machine.Ids, n.Ts)).ToList();
         MachineRows = res.Report.ToList();
         _machineItems = MachineRows.Select(r => new MachineRowItem(r, this)).ToList();
@@ -274,7 +256,7 @@ public sealed partial class MachinesViewModel : ObservableObject
             }
             // Machines already in Dữ liệu tổng are not imported (listed in "Máy trùng"); every other machine waits in Chờ duyệt
             // (source "Nhập file") until an admin approves it — an import never writes Dữ liệu tổng directly.
-            var master = _db.Read();
+            var master = _data.ReadMaster();
             var masterIx = new MachineIndex(master);
             var dup = new List<DuplicateRow>();
             var fresh = new List<SystemMachine>();
@@ -284,7 +266,7 @@ public sealed partial class MachinesViewModel : ObservableObject
                 if (i >= 0) dup.Add(new DuplicateRow(im, $"{master[i].Unit ?? "—"} · {master[i].Hostname ?? "—"}"));
                 else fresh.Add(im);
             }
-            if (fresh.Count > 0) MasterStore.AddPending(PendingPath, fresh.Select(h => new PendingEntry(DateTimeOffset.Now, "Nhập file", h)));
+            if (fresh.Count > 0) _data.AddPending(fresh.Select(h => new PendingEntry(DateTimeOffset.Now, "Nhập file", h)));
             Rebuild();
             Status = $"Đọc {read.Count + blank} dòng: {fresh.Count} máy mới vào Chờ duyệt (Duyệt máy)"
                 + (dup.Count > 0 ? $"; {dup.Count} máy đã có trong Dữ liệu tổng nên không nhập" : "")
@@ -299,7 +281,7 @@ public sealed partial class MachinesViewModel : ObservableObject
     [RelayCommand]
     private void OpenRemoved()
     {
-        var dlg = new RemovedMachinesViewModel(RemovedPath, _db, IsAdmin, _pickSaveAs, _confirm);
+        var dlg = new RemovedMachinesViewModel(_data, IsAdmin, _pickSaveAs, _confirm);
         _showDialog(dlg);
         if (dlg.Restored > 0) { Rebuild(); Status = dlg.Status; }
     }
@@ -366,7 +348,7 @@ public sealed partial class MachinesViewModel : ObservableObject
         foreach (var p in _pendingScans)
             Add(p.Machine, "Quét", StateOf(p.FromUnit, p.Change, p.Note, p.Machine.Unit), p.Ts, true);
         var queued = new List<PendingEntry>();
-        try { queued = MasterStore.ReadPending(PendingPath); } catch (Exception) { }
+        try { queued = _data.ReadPending(); } catch (Exception) { }
         var scanIx = new MachineIndex(_pendingScans.Select(p => p.Machine).ToList());
         var masterIx = new MachineIndex(_master.ToList());
         foreach (var e in queued)
@@ -418,7 +400,7 @@ public sealed partial class MachinesViewModel : ObservableObject
 
     private bool CanApprovePending() => IsAdmin && MasterError is null && Ticked is { Count: > 0 } t && t.All(r => r.IsOk);
     private bool CanDiscardPending() => IsAdmin && Ticked.Count > 0;
-    private bool CanAddPendingUnits() => IsAdmin && PendingImport.Any(r => !r.IsOk && Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit).Length > 0);
+    private bool CanAddPendingUnits() => _updateUnits != null && PendingImport.Any(r => !r.IsOk && Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit).Length > 0);
     private bool CanTransfer() => VisiblePending.Count > 0;
 
     [RelayCommand(CanExecute = nameof(CanAddPendingUnits))]
@@ -427,8 +409,9 @@ public sealed partial class MachinesViewModel : ObservableObject
         var add = PendingImport.Where(r => !r.IsOk).Select(r => Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit)).Where(u => u.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(u => u).ToList();
         Error = null; Status = null;
-        try { new VaultAdmin(_session).UpdateUnits(UnitList.Merge(AllUnits, add)); Status = $"Đã thêm {add.Count} đơn vị vào danh sách đơn vị"; }
-        catch (Exception ex) { Error = ErrorText.ForUser(ex); }
+        var merged = UnitList.Merge(AllUnits, add);
+        if (_updateUnits!(merged) is { } err) Error = err;
+        else { _units = merged; Status = $"Đã thêm {add.Count} đơn vị vào danh sách đơn vị"; }
         OnPropertyChanged(nameof(AllUnits));
         RefreshPending();
     }
@@ -439,8 +422,8 @@ public sealed partial class MachinesViewModel : ObservableObject
     {
         var ticked = Ticked;
         if (!_confirm($"Bỏ {ticked.Count} máy khỏi danh sách chờ duyệt? Máy quét sẽ hiện lại khi được quét lần sau.")) return;
-        MasterStore.AppendIgnored(IgnoredPath, ticked.Where(r => r.FromScan).Select(r => r.Ids), DateTimeOffset.Now);
-        try { MasterStore.RemovePending(PendingPath, ticked.Where(r => !r.FromScan).Select(r => r.Ids)); }
+        _data.AppendIgnored(ticked.Where(r => r.FromScan).Select(r => r.Ids), DateTimeOffset.Now);
+        try { _data.RemovePending(ticked.Where(r => !r.FromScan).Select(r => r.Ids)); }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
         Rebuild();
         Status = $"Đã bỏ {ticked.Count} máy khỏi danh sách chờ";
@@ -453,7 +436,7 @@ public sealed partial class MachinesViewModel : ObservableObject
         Error = null; Status = null;
         var ticked = Ticked;
         List<SystemMachine> master;
-        try { master = _db.Read(); } catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
+        try { master = _data.ReadMaster(); } catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
         var removed = new List<SystemMachine>();
         int added = 0, moved = 0, updated = 0;
         var ix = new MachineIndex(master);
@@ -469,9 +452,9 @@ public sealed partial class MachinesViewModel : ObservableObject
             ix.Replace(i, now);
             if (!string.Equals(old.Unit, now.Unit, StringComparison.OrdinalIgnoreCase)) moved++; else updated++;
         }
-        try { _db.Save(master); } catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
-        MasterStore.AppendRemoved(RemovedPath, removed);
-        try { MasterStore.RemovePending(PendingPath, ticked.Where(r => !r.FromScan).Select(r => r.Ids)); } catch (Exception) { }
+        try { _data.SaveMaster(master); } catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
+        _data.AppendRemoved(removed);
+        try { _data.RemovePending(ticked.Where(r => !r.FromScan).Select(r => r.Ids)); } catch (Exception) { }
         Rebuild();
         Status = $"Đã đưa {added} máy vào Dữ liệu tổng" + (moved > 0 ? $", chuyển đơn vị {moved} máy" : "") + (updated > 0 ? $", bổ sung thông tin {updated} máy" : "");
     }
@@ -501,9 +484,9 @@ public sealed partial class MachinesViewModel : ObservableObject
         Error = null; Status = null;
         try
         {
-            if (row.FromScan) MasterStore.AppendIgnored(IgnoredPath, new[] { row.Ids }, DateTimeOffset.Now);
-            else MasterStore.RemovePending(PendingPath, new[] { row.Ids });
-            MasterStore.AddPending(PendingPath, new[] { new PendingEntry(DateTimeOffset.Now, row.Source, m, Edited: true) });
+            if (row.FromScan) _data.AppendIgnored(new[] { row.Ids }, DateTimeOffset.Now);
+            else _data.RemovePending(new[] { row.Ids });
+            _data.AddPending(new[] { new PendingEntry(DateTimeOffset.Now, row.Source, m, Edited: true) });
         }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
         Rebuild();
@@ -514,7 +497,7 @@ public sealed partial class MachinesViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanTransfer))]
     private void TransferToRepair()
     {
-        var dlg = new TransferToRepairViewModel(VisiblePending, AllUnits, _session.Username, RepairPath, _today);
+        var dlg = new TransferToRepairViewModel(VisiblePending, AllUnits, _username, _data, _today);
         if (_showDialog(dlg) && dlg.Saved > 0) Status = dlg.Status;
     }
 }
