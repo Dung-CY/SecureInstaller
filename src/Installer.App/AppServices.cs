@@ -127,8 +127,12 @@ public sealed class AppServices
     {
         // A temporary password opens only the password change on the server (403 must_change): the catalog comes after it.
         var catalog = r.MustChangePassword ? Installer.Core.Model.Catalog.Empty() : ServerCatalog();
+        // Centre reads and writes the machine books through it; a unit or guest session only appends its scans to the sổ máy quét
         return new ClientSession(r.Role == AccountRole.Guest ? Strings.GuestName : user, r.Role, r.Unit, r.MustChangePassword, catalog,
-            _cfg!.VaultId, new ServerRepositorySource(_client!, catalog, DownloadDir), null);
+            _cfg!.VaultId, new ServerRepositorySource(_client!, catalog, DownloadDir), null)
+        {
+            Data = new ServerMachineData(_client!, Convert.FromBase64String(_cfg.SigningPublicKeyB64), null),
+        };
     }
 
     private static readonly string DownloadDir =
@@ -370,7 +374,8 @@ public sealed class AppServices
     private void EnterInstall(ClientSession session, ScanReport report)
     {
         // Anything this login knows that the machine's Dữ liệu tổng row lacks waits in Chờ duyệt for the admin.
-        if (session.Data is { } data && (_info?.Unit ?? report.Unit) is { Length: > 0 } unit)
+        // (on a server only Cán bộ trung tâm reads Dữ liệu tổng, so only its logins propose)
+        if (session.Data is { } data && (session.Vault != null || session.Role == AccountRole.Centre) && (_info?.Unit ?? report.Unit) is { Length: > 0 } unit)
         {
             List<SystemMachine> master;
             try { master = data.ReadMaster(); } catch (Exception) { master = new(); }
@@ -402,9 +407,10 @@ public sealed class AppServices
     internal void ShowPackages(ClientSession session, ScanReport report)
     {
         Main.SetVault(session.Catalog, session.Vault?.Store.IsReadOnly == true);
-        // the machine books and repair book go through session.Data; admin and dashboard are folder-vault only for now
+        // the machine books and repair book go through session.Data: every non-guest in folder mode, Cán bộ trung tâm on a
+        // server (a unit or guest session has Data only for the sổ máy quét); the admin screens are folder-vault only for now
         var vault = session.Vault;
-        var books = session.Data != null && !session.IsGuest;
+        var books = session.Data != null && (vault != null ? !session.IsGuest : session.Role == AccountRole.Centre);
         // One marker over the real HKLM registry: InstallService writes it, the scanner reads it as a fallback,
         // UninstallService removes it.
         var marker = new InstallMarker(new RegistryReader(), new RegistryWriter());
@@ -446,13 +452,14 @@ public sealed class AppServices
         {
             AccountRole.Admin => "Quản trị", AccountRole.Centre => "Cán bộ trung tâm", AccountRole.Unit => "Cán bộ đơn vị", _ => "Khách",
         };
-        if (vault is { IsAdmin: true }) list.OpenDashboard = () => ShowDashboard(session.Data!, list);
+        if (session.Data is { } data && (vault is { IsAdmin: true } || (vault is null && books)))
+            list.OpenDashboard = () => ShowDashboard(data, list);
         Main.Home = list;                                        // the side panel follows this session's list
         list.ShowInBackground = q => Main.BackgroundQueue = q;   // "Thu nhỏ": the corner card
         list.ShowDialog = Views.DialogWindow.Show;               // "Thêm phần mềm…" while installing
         Main.NavigateTo(list);
         // an admin opens on "Tổng quan" once per login; every later return lands on the software list
-        if (vault is { IsAdmin: true } && !ReferenceEquals(_dashboardShownFor, vault)) { _dashboardShownFor = vault; ShowDashboard(session.Data!, list); }
+        if (vault is { IsAdmin: true } && session.Data is { } d && !ReferenceEquals(_dashboardShownFor, vault)) { _dashboardShownFor = vault; ShowDashboard(d, list); }
         if (books) _ = CountPendingAsync(session, list);
     }
 
@@ -577,11 +584,17 @@ public sealed class AppServices
     private static ScanReport Named(ScanReport r) =>
         ComputerName.PendingName() is { Length: > 0 } n ? r with { Hardware = r.Hardware with { Hostname = n } } : r;
 
-    private void LogScan(ClientSession session, ScanReport r)
+    internal void LogScan(ClientSession session, ScanReport r)
     {
         r = Named(r);
         // The short line the machine screens read (sổ máy quét); the full report goes to the log below.
-        session.Data?.AppendScanBook(ScanBookEntry.From(DateTimeOffset.Now, session.Username, r));
+        // A book that cannot be written (server unreachable) never fails the scan.
+        try { session.Data?.AppendScanBook(ScanBookEntry.From(DateTimeOffset.Now, session.Username, r)); }
+        catch (Exception ex)
+        {
+            session.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, session.Username, r.Hardware.Hostname, r.Hardware.BiosSerial,
+                "scanbook", null, null, "failed", null, Installer.Core.Errors.ErrorText.ForUser(ex)));
+        }
         session.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, session.Username, r.Hardware.Hostname, r.Hardware.BiosSerial,
             "scan", null, null, "ok", null,
             $"Windows: {DisplayText.Of(r.Windows.Verdict)}; Office: {DisplayText.Of(r.Office.Verdict)}; File từ khóa: {r.Keywords.MatchedFiles.Count}",

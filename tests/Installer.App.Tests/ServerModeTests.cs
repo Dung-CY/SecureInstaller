@@ -262,4 +262,145 @@ public class ServerModeTests : IDisposable
         await login.RetryCommand.ExecuteAsync(null);
         Assert.Equal(3, connects);
     }
+
+    /// <summary>The server's machine data in memory; <see cref="Down"/> makes every call fail as "server unreachable".</summary>
+    sealed class MemData : IMachineData
+    {
+        public bool Down, FailScanBook;
+        public List<SystemMachine> Master = new();
+        public List<RepairRecord> Repairs = new();
+        public List<ScanBookEntry> Book = new();
+        T Up<T>(Func<T> f) => Down ? throw new ServerUnreachableException(Strings.ServerUnreachable) : f();
+        void Up(Action f) => Up(() => { f(); return 0; });
+        public bool CanWriteMaster => false;
+        public List<SystemMachine> ReadMaster() => Up(() => Master.ToList());
+        public void SaveMaster(IEnumerable<SystemMachine> machines) => throw new UnauthorizedAccessException();
+        public (DateTimeOffset SavedAt, int Count)? MasterBackupInfo() => Up<(DateTimeOffset, int)?>(() => null);
+        public void RestoreMasterBackup() => throw new UnauthorizedAccessException();
+        public bool MigrateMasterFromCsv(string csvPath) => false;
+        public List<PendingEntry> ReadPending() => Up(() => new List<PendingEntry>());
+        public void AddPending(IEnumerable<PendingEntry> add) => Up(() => { });
+        public void RemovePending(IEnumerable<string> ids) => Up(() => { });
+        public List<(string Ids, DateTimeOffset At)> ReadIgnored() => Up(() => new List<(string, DateTimeOffset)>());
+        public void AppendIgnored(IEnumerable<string> ids, DateTimeOffset at) => Up(() => { });
+        public List<(DateTimeOffset At, SystemMachine Machine)> ReadRemoved() => Up(() => new List<(DateTimeOffset, SystemMachine)>());
+        public void AppendRemoved(IEnumerable<SystemMachine> removed) => Up(() => { });
+        public List<RepairRecord> ReadRepairs() => Up(() => Repairs.ToList());
+        public void UpsertRepair(RepairRecord record) => Up(() => { });
+        public void DeleteRepair(string id) => Up(() => { });
+        public List<ScanBookEntry> ReadScanBook() => Up(() => Book.ToList());
+        public void AppendScanBook(ScanBookEntry entry)
+        {
+            if (FailScanBook) throw new ServerUnreachableException(Strings.ServerUnreachable);
+            Up(() => Book.Add(entry));
+        }
+    }
+
+    sealed class LogRepo : IRepositorySource
+    {
+        public List<LogEntry> Logged = new();
+        public Catalog Catalog => Catalog.Empty();
+        public Task<Stream> OpenPackageBlobAsync(PackageEntry pkg, CancellationToken ct) => throw new NotSupportedException();
+        public Task<Stream> OpenDocBlobAsync(PackageEntry pkg, string docName, CancellationToken ct) => throw new NotSupportedException();
+        public Task<byte[]> GetPackageKeyAsync(PackageEntry pkg, CancellationToken ct) => throw new NotSupportedException();
+        public Task<byte[]> GetDocsKeyAsync(PackageEntry pkg, CancellationToken ct) => throw new NotSupportedException();
+        public void WriteLog(LogEntry entry) => Logged.Add(entry);
+    }
+
+    [Fact]
+    public async Task Centre_server_session_shows_the_machine_and_repair_items_with_admin_actions_disabled()
+    {
+        var app = new AppServices(_root);
+        var data = new MemData();
+        app.ShowPackages(Session(AccountRole.Centre) with { Data = data }, Report());
+        var home = app.Main.Home!;
+        Assert.True(home.CanOpenMachines);
+        Assert.True(home.CanOpenRepair);
+        Assert.True(home.CanOpenDashboard);
+        Assert.False(home.CanOpenAdmin);
+        Assert.True(home.CanRescan);
+        Assert.True(home.CanChangePassword);
+        Assert.Same(home, app.Main.Current);                  // reachable from the side panel, not landed on
+
+        home.OpenDashboardCommand.Execute(null);
+        Assert.IsType<DashboardViewModel>(app.Main.Current);
+
+        home.OpenMachinesCommand.Execute(null);
+        var machines = Assert.IsType<MachinesViewModel>(app.Main.Current);
+        await machines.LoadCommand.ExecuteAsync(null);
+        Assert.False(machines.IsAdmin);
+        Assert.False(machines.ApprovePendingCommand.CanExecute(null));
+        Assert.False(machines.DiscardPendingCommand.CanExecute(null));
+        Assert.False(machines.EditPendingCommand.CanExecute(null));
+        Assert.False(machines.RestoreMasterBackupCommand.CanExecute(null));
+        Assert.False(machines.AddPendingUnitsCommand.CanExecute(null));
+
+        machines.BackCommand.Execute(null);
+        home = app.Main.Home!;
+        home.OpenRepairCommand.Execute(null);
+        Assert.IsType<RepairViewModel>(app.Main.Current);
+    }
+
+    [Fact]
+    public void Unit_and_guest_server_sessions_hide_them_but_their_scans_reach_the_scan_book()
+    {
+        var app = new AppServices(_root);
+        foreach (var role in new[] { AccountRole.Unit, AccountRole.Guest })
+        {
+            var data = new MemData();
+            var repo = new LogRepo();
+            var s = Session(role, unit: role == AccountRole.Unit ? "LamThao" : null) with { Data = data, Repo = repo };
+            app.ShowPackages(s, Report());
+            var home = app.Main.Home!;
+            Assert.False(home.CanOpenMachines);
+            Assert.False(home.CanOpenRepair);
+            Assert.False(home.CanOpenDashboard);
+            Assert.False(home.CanOpenAdmin);
+
+            app.LogScan(s, Report());
+            Assert.Equal(s.Username, Assert.Single(data.Book).User);
+
+            // the server refusing it never fails the scan: the failure is logged and the scan line still written
+            data.FailScanBook = true;
+            app.LogScan(s, Report());
+            Assert.Single(data.Book);
+            Assert.Contains(repo.Logged, e => e.Action == "scanbook" && e.Status == "failed");
+            Assert.Equal(2, repo.Logged.Count(e => e.Action == "scan"));
+        }
+    }
+
+    [Fact]
+    public async Task Machine_screen_keeps_its_rows_and_shows_the_message_when_the_server_is_unreachable()
+    {
+        var known = new SystemMachine("LamThao", "PC1", "SN1 |  | ");
+        var data = new MemData { Master = { known } };
+        data.Book.Add(new ScanBookEntry(DateTimeOffset.Now, "nv1", "LamThao", "PC1", "Dell", "Opti", "SN1", new(), new()));
+        data.Book.Add(new ScanBookEntry(DateTimeOffset.Now, "nv1", "HoaBinh", "PC2", "HP", "Pro", "SN2", new(), new()));
+        var vm = new MachinesViewModel(data, "nv1", false, new[] { "LamThao", "HoaBinh" }, null, () => null, _ => null, _ => true, () => { });
+        await vm.LoadCommand.ExecuteAsync(null);
+        Assert.Null(vm.Error);
+        Assert.Equal(2, vm.MachineRows.Count);
+        var pending = vm.PendingImport.Count;
+        Assert.True(pending > 0);
+
+        data.Down = true;
+        await vm.LoadCommand.ExecuteAsync(null);
+        Assert.Equal(Strings.ServerUnreachable, vm.Error);
+        Assert.Equal(2, vm.MachineRows.Count);
+        Assert.Equal(2, vm.VisibleMachines.Count);
+        Assert.Equal(pending, vm.PendingImport.Count);
+        Assert.Equal(1, vm.MasterCount);
+        Assert.False(vm.IsLoading);
+
+        // Sổ sửa chữa: a failed save keeps the overview and says why
+        data.Down = false;
+        data.Repairs.Add(new RepairRecord("r1", "LamThao", "PC1", known.Ids, DateTime.Today, "nv1", "Hỏng nguồn", null, null, null, null));
+        var repair = new RepairViewModel(data, "nv1", null, () => DateTime.Today, _ => null, _ => true, () => { });
+        Assert.Single(repair.Rows);
+        repair.Rows[0].IsChecked = true;
+        data.Down = true;
+        repair.DeleteRowCommand.Execute(null);
+        Assert.Equal(Strings.ServerUnreachable, repair.Error);
+        Assert.Single(repair.Rows);
+    }
 }

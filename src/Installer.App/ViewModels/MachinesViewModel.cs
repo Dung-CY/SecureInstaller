@@ -45,7 +45,7 @@ public sealed partial class MachinesViewModel : ObservableObject
         _data = data; _username = username; IsAdmin = isAdmin; _units = units; _updateUnits = updateUnits;
         _pickFile = pickFile; _pickSaveAs = pickSaveAs; _confirm = confirm; _onBack = onBack;
         _showDialog = showDialog ?? (_ => false); _today = today ?? (() => DateTime.Today);
-        ReadMaster();
+        try { ReadMaster(); } catch (Exception ex) { Error = ErrorText.ForUser(ex); }
     }
 
     public bool IsAdmin { get; }
@@ -71,8 +71,11 @@ public sealed partial class MachinesViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(RestoreMasterBackupCommand), nameof(ApprovePendingCommand))]
     private string? _masterError;
     public string? BackupText => MasterError is null ? null
-        : _data.MasterBackupInfo() is { } b ? $"Bản sao lưu gần nhất: {b.SavedAt.ToLocalTime():dd/MM/yyyy HH:mm} ({b.Count} máy)" : "Không có bản sao lưu hợp lệ.";
+        : Backup() is { } b ? $"Bản sao lưu gần nhất: {b.SavedAt.ToLocalTime():dd/MM/yyyy HH:mm} ({b.Count} máy)" : "Không có bản sao lưu hợp lệ.";
 
+    private (DateTimeOffset SavedAt, int Count)? Backup() { try { return _data.MasterBackupInfo(); } catch (Exception) { return null; } }
+
+    /// <summary>Throws only ServerUnreachableException: the caller keeps what is on screen and shows the message.</summary>
     private void ReadMaster()
     {
         try
@@ -83,11 +86,11 @@ public sealed partial class MachinesViewModel : ObservableObject
             MasterError = null;
         }
         catch (MasterTamperedException ex) { MasterError = ex.Message; _master = new(); }
-        catch (Exception ex) { MasterError = ErrorText.ForUser(ex); _master = new(); }
+        catch (Exception ex) when (ex is not ServerUnreachableException) { MasterError = ErrorText.ForUser(ex); _master = new(); }
         OnPropertyChanged(nameof(MasterCount));
     }
 
-    private bool CanRestoreMaster() => IsAdmin && MasterError != null && _data.MasterBackupInfo() != null;
+    private bool CanRestoreMaster() => IsAdmin && MasterError != null && Backup() != null;
 
     [RelayCommand(CanExecute = nameof(CanRestoreMaster))]
     private void RestoreMasterBackup()
@@ -103,7 +106,7 @@ public sealed partial class MachinesViewModel : ObservableObject
     [RelayCommand]
     private void OpenMaster()
     {
-        ReadMaster();
+        try { ReadMaster(); } catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
         _showDialog(new MasterDataViewModel(_master, _pickSaveAs, _confirm, IsAdmin ? DeleteFromMaster : null));
     }
 
@@ -143,12 +146,18 @@ public sealed partial class MachinesViewModel : ObservableObject
         {
             history = await Task.Run(() => _data.ReadScanBook().Select(e => e.ToItem()).OrderByDescending(h => h.Ts).ToList());
         }
-        catch (Exception ex) { Error = ErrorText.ForUser(ex); history = new(); }
+        catch (Exception ex)
+        {
+            if (seq != _loadSeq) return;
+            Error = ErrorText.ForUser(ex);   // the rows already on screen stay
+            IsLoading = false;
+            return;
+        }
         if (seq != _loadSeq) return;
         _history = history;
-        Rebuild();
+        Error = null;
+        if (Rebuild()) IsLoaded = true;
         IsLoading = false;
-        IsLoaded = true;
     }
 
     // ---------- Danh sách máy ----------
@@ -201,12 +210,20 @@ public sealed partial class MachinesViewModel : ObservableObject
         MachineTicked();
     }
 
-    /// <summary>Re-reads Dữ liệu tổng and compares it with the loaded history; nothing is written here.</summary>
-    private void Rebuild()
+    /// <summary>Re-reads Dữ liệu tổng and compares it with the loaded history; nothing is written here. When the data
+    /// cannot be read, the rows on screen stay, the reason goes to Error and false is returned.</summary>
+    private bool Rebuild()
     {
-        ReadMaster();
+        List<(string Ids, DateTimeOffset At)> ignored;
+        List<PendingEntry> queued;
+        try
+        {
+            ignored = _data.ReadIgnored();
+            queued = ReadQueued();
+            ReadMaster();
+        }
+        catch (Exception ex) { Error = ErrorText.ForUser(ex); return false; }
         var res = MachineSystemCompare.Run(_master, _history);
-        var ignored = _data.ReadIgnored();
         _pendingScans = res.New.Where(n => !MasterStore.IsIgnored(ignored, n.Machine.Ids, n.Ts)).ToList();
         MachineRows = res.Report.ToList();
         _machineItems = MachineRows.Select(r => new MachineRowItem(r, this)).ToList();
@@ -215,7 +232,14 @@ public sealed partial class MachinesViewModel : ObservableObject
         OnPropertyChanged(nameof(MachineRows)); OnPropertyChanged(nameof(UnitFilters));
         OnPropertyChanged(nameof(ScannedText)); OnPropertyChanged(nameof(NotOnSystemText));
         FilterMachines();
-        RebuildPending();
+        RebuildPending(queued);
+        return true;
+    }
+
+    /// <summary>The queued entries; a folder file that cannot be read counts as none, as before.</summary>
+    private List<PendingEntry> ReadQueued()
+    {
+        try { return _data.ReadPending(); } catch (Exception ex) when (ex is not ServerUnreachableException) { return new(); }
     }
 
     [RelayCommand]
@@ -333,7 +357,7 @@ public sealed partial class MachinesViewModel : ObservableObject
     public string ApprovePendingLabel => $"Đưa {Ticked.Count} máy đã tích vào Dữ liệu tổng";
 
     /// <summary>Scans first, then queued entries; a row the user already edited keeps its unit and tick.</summary>
-    private void RebuildPending()
+    private void RebuildPending(List<PendingEntry> queued)
     {
         var old = PendingImport.ToList();
         var oldIx = new MachineIndex(old.Select(o => new SystemMachine(null, null, o.Ids)).ToList());
@@ -347,8 +371,6 @@ public sealed partial class MachinesViewModel : ObservableObject
         }
         foreach (var p in _pendingScans)
             Add(p.Machine, "Quét", StateOf(p.FromUnit, p.Change, p.Note, p.Machine.Unit), p.Ts, true);
-        var queued = new List<PendingEntry>();
-        try { queued = _data.ReadPending(); } catch (Exception) { }
         var scanIx = new MachineIndex(_pendingScans.Select(p => p.Machine).ToList());
         var masterIx = new MachineIndex(_master.ToList());
         foreach (var e in queued)
@@ -422,8 +444,11 @@ public sealed partial class MachinesViewModel : ObservableObject
     {
         var ticked = Ticked;
         if (!_confirm($"Bỏ {ticked.Count} máy khỏi danh sách chờ duyệt? Máy quét sẽ hiện lại khi được quét lần sau.")) return;
-        _data.AppendIgnored(ticked.Where(r => r.FromScan).Select(r => r.Ids), DateTimeOffset.Now);
-        try { _data.RemovePending(ticked.Where(r => !r.FromScan).Select(r => r.Ids)); }
+        try
+        {
+            _data.AppendIgnored(ticked.Where(r => r.FromScan).Select(r => r.Ids), DateTimeOffset.Now);
+            _data.RemovePending(ticked.Where(r => !r.FromScan).Select(r => r.Ids));
+        }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
         Rebuild();
         Status = $"Đã bỏ {ticked.Count} máy khỏi danh sách chờ";
@@ -453,7 +478,7 @@ public sealed partial class MachinesViewModel : ObservableObject
             if (!string.Equals(old.Unit, now.Unit, StringComparison.OrdinalIgnoreCase)) moved++; else updated++;
         }
         try { _data.SaveMaster(master); } catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
-        _data.AppendRemoved(removed);
+        try { _data.AppendRemoved(removed); } catch (Exception ex) { Error = ErrorText.ForUser(ex); }   // saved already: carry on
         try { _data.RemovePending(ticked.Where(r => !r.FromScan).Select(r => r.Ids)); } catch (Exception) { }
         Rebuild();
         Status = $"Đã đưa {added} máy vào Dữ liệu tổng" + (moved > 0 ? $", chuyển đơn vị {moved} máy" : "") + (updated > 0 ? $", bổ sung thông tin {updated} máy" : "");

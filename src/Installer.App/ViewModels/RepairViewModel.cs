@@ -121,10 +121,16 @@ public partial class RepairViewModel : ObservableObject
         catch (Installer.Core.Vault.MasterTamperedException ex) { Error = ex.Message; return new(); }
     }
 
+    /// <summary>Re-reads both lists; when they cannot be read (server unreachable) the rows on screen stay and Error says why.</summary>
     private void Reload()
     {
-        _master = ReadMaster();
-        _records = _data.ReadRepairs();
+        try
+        {
+            var master = ReadMaster();
+            _records = _data.ReadRepairs();
+            _master = master;
+        }
+        catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
         UnitOptions = new[] { AllUnits }.Concat(_records.Select(r => r.Unit).Concat(_master.Select(m => m.Unit))
             .OfType<string>().Where(u => u.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(u => u)).ToList();
         OnPropertyChanged(nameof(UnitOptions));

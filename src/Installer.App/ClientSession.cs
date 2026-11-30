@@ -15,7 +15,7 @@ public sealed record ClientSession(string Username, AccountRole Role, string? Un
     public Catalog Catalog { get => Vault?.Catalog ?? _catalog; init => _catalog = value; }
     private readonly Catalog _catalog = Catalog;
 
-    /// <summary>Dữ liệu tổng, the queues, Sổ sửa chữa and the sổ máy quét; null when the session has none (server mode until it is wired).</summary>
+    /// <summary>Dữ liệu tổng, the queues, Sổ sửa chữa and the sổ máy quét (folder files or the server API); null when the session has none.</summary>
     public IMachineData? Data { get; init; }
 
     public bool IsAdmin => Vault?.IsAdmin ?? Role == AccountRole.Admin;

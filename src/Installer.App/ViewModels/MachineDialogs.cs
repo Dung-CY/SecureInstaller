@@ -124,7 +124,9 @@ public sealed partial class RemovedMachinesViewModel : DialogViewModel
         string Now(SystemMachine m) => ix.FindCompatible(m.Ids) is var i and >= 0 && master[i] is var cur
             ? (cur == m ? "Đang dùng đúng dòng này" : $"{cur.Unit} · {cur.Hostname ?? "(chưa có tên máy)"}")
             : "Không còn — khôi phục sẽ thêm lại máy";
-        _all = _data.ReadRemoved().OrderByDescending(r => r.At).Select(r => new RemovedRow(r.At, r.Machine, Now(r.Machine))).ToList();
+        List<(DateTimeOffset At, SystemMachine Machine)> removed;
+        try { removed = _data.ReadRemoved(); } catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }   // the rows on screen stay
+        _all = removed.OrderByDescending(r => r.At).Select(r => new RemovedRow(r.At, r.Machine, Now(r.Machine))).ToList();
         foreach (var r in _all) r.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(RemovedRow.IsChecked)) Ticked(); };
         UnitFilters = new[] { MachinesViewModel.AllUnitsText }.Concat(_all.Select(r => r.Machine.Unit).OfType<string>().Where(u => u.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(u => u)).ToList();
