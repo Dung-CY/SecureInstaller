@@ -35,6 +35,11 @@ public sealed class ServerDb
             CREATE TABLE IF NOT EXISTS session_locks(username TEXT PRIMARY KEY COLLATE NOCASE, machine TEXT, machine_id TEXT, since TEXT, beat TEXT);
             CREATE TABLE IF NOT EXISTS logs(id TEXT PRIMARY KEY, ts TEXT, username TEXT, json TEXT);
             CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
+            CREATE TABLE IF NOT EXISTS pending(json TEXT, ids TEXT, at TEXT);
+            CREATE TABLE IF NOT EXISTS ignored(ids TEXT, at TEXT);
+            CREATE TABLE IF NOT EXISTS removed(at TEXT, json TEXT);
+            CREATE TABLE IF NOT EXISTS repairs(id TEXT PRIMARY KEY, json TEXT);
+            CREATE TABLE IF NOT EXISTS scanbook(ts TEXT, username TEXT, json TEXT);
             """;
         cmd.ExecuteNonQuery();
     }

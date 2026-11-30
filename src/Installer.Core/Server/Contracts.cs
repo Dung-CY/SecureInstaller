@@ -11,3 +11,6 @@ public sealed record ChangePasswordRequest(string Current, string Next);
 public sealed record CatalogPush(string HeaderJson, string HeaderSigB64, string SigningPublicKeyB64, Installer.Core.Model.Catalog Full);
 public sealed record AccountPush(string Username, AccountRole Role, string? Unit, string Password, bool MustChange);
 public sealed record LogUpload(string Id, LogEntry Entry);
+public sealed record PendingDto(DateTimeOffset At, string Source, Installer.Core.Scanning.SystemMachine Machine, bool Edited);
+public sealed record IgnoredDto(string Ids, DateTimeOffset At);
+public sealed record RemovedDto(DateTimeOffset At, Installer.Core.Scanning.SystemMachine Machine);
