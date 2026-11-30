@@ -1,0 +1,87 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using Installer.Core.Server;
+using Installer.Core.Platform;
+using Installer.Core.Vault;
+
+namespace Installer.Core.Tests.Server;
+
+public class ResumableDownloadTests : IDisposable
+{
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "Dự án 1", Guid.NewGuid().ToString("N"));
+    readonly byte[] _data = RandomNumberGenerator.GetBytes(100_000);
+    string Sha => Convert.ToHexString(SHA256.HashData(_data)).ToLowerInvariant();
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
+
+    sealed class DropStream(byte[] data, int dropAt) : Stream
+    {
+        int _pos;
+        public override int Read(byte[] b, int o, int c) => throw new NotSupportedException();
+        public override ValueTask<int> ReadAsync(Memory<byte> m, CancellationToken ct = default)
+        {
+            if (_pos >= dropAt) throw new IOException("dropped");
+            var n = Math.Min(Math.Min(m.Length, 7000), dropAt - _pos);
+            data.AsSpan(_pos, n).CopyTo(m.Span);
+            _pos += n;
+            return ValueTask.FromResult(n);
+        }
+        public override bool CanRead => true; public override bool CanSeek => false; public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long o, SeekOrigin s) => throw new NotSupportedException();
+        public override void SetLength(long v) => throw new NotSupportedException();
+        public override void Write(byte[] b, int o, int c) => throw new NotSupportedException();
+    }
+
+    sealed class Handler(Func<HttpRequestMessage, HttpResponseMessage> f) : HttpMessageHandler
+    {
+        public List<RangeHeaderValue?> Ranges { get; } = new();
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+        { Ranges.Add(r.Headers.Range); return Task.FromResult(f(r)); }
+    }
+
+    static readonly Func<int, TimeSpan> Fast = _ => TimeSpan.Zero;
+
+    [Fact]
+    public async Task Cut_mid_stream_resumes_from_the_byte_reached()
+    {
+        var cut = 40_000;
+        var h = new Handler(r => r.Headers.Range is null
+            ? new(HttpStatusCode.OK) { Content = new StreamContent(new DropStream(_data, cut)) }
+            : new(HttpStatusCode.PartialContent) { Content = new ByteArrayContent(_data[(int)r.Headers.Range.Ranges.First().From!.Value..]) });
+        var path = await ResumableDownload.FetchAsync(new HttpClient(h), "http://x/blob", _dir, Sha, _data.Length, null, default, Fast);
+        Assert.Equal(2, h.Ranges.Count);
+        Assert.Equal(cut, h.Ranges[1]!.Ranges.First().From);
+        Assert.Equal(_data, File.ReadAllBytes(path));
+        Assert.EndsWith(Sha + ".done", path);
+    }
+
+    [Fact]
+    public async Task Busy_503_is_retried()
+    {
+        var n = 0;
+        var h = new Handler(_ => n++ == 0 ? new(HttpStatusCode.ServiceUnavailable) : new(HttpStatusCode.OK) { Content = new ByteArrayContent(_data) });
+        var path = await ResumableDownload.FetchAsync(new HttpClient(h), "http://x/blob", _dir, Sha, 0, null, default, Fast);
+        Assert.Equal(_data, File.ReadAllBytes(path));
+    }
+
+    [Fact]
+    public async Task Wrong_sha_deletes_the_file_and_throws()
+    {
+        var h = new Handler(_ => new(HttpStatusCode.OK) { Content = new ByteArrayContent(_data) });
+        await Assert.ThrowsAsync<PackageCorruptException>(() =>
+            ResumableDownload.FetchAsync(new HttpClient(h), "http://x/blob", _dir, new string('a', 64), _data.Length, null, default, Fast));
+        Assert.Empty(Directory.GetFiles(_dir));
+    }
+
+    [Fact]
+    public void MachineKey_is_stable_between_calls()
+    {
+        var a = MachineKey.Get(_dir);
+        Assert.Equal(32, a.Length);
+        Assert.Equal(a, MachineKey.Get(_dir));
+        Assert.NotEqual(a, File.ReadAllBytes(Path.Combine(_dir, "machine.key")));
+    }
+}

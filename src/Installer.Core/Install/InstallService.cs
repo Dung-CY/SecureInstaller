@@ -68,22 +68,29 @@ public sealed class InstallService
             catch (Exception ex) { markerError = "Không ghi được dấu cài đặt: " + ex.Message; }
         }
 
-        if (DataRoot != null && pkg.Data is { } data && outcome.Status is InstallStatus.Success or InstallStatus.RebootRequired)
+        if (pkg.Data is { } data && outcome.Status is InstallStatus.Success or InstallStatus.RebootRequired)
         {
+            string? prepared = null;
             try
             {
                 var unit = Unit?.Invoke();
-                var r = DataCopier.Copy(Path.Combine(DataRoot, pkg.Id), data, unit);
-                var msg = outcome.Message;
-                if (r.Copied > 0) msg += $". Đã chép {r.Copied} file dữ liệu";
-                if (r.Missing.Count > 0) msg += $". Không có file dữ liệu cho đơn vị {unit}: {string.Join(", ", r.Missing)}";
-                outcome = outcome with { Message = msg };
+                prepared = await _repo.PrepareDataAsync(pkg, unit, ct).ConfigureAwait(false);
+                var source = prepared ?? (DataRoot == null ? null : Path.Combine(DataRoot, pkg.Id));
+                if (source != null)
+                {
+                    var r = DataCopier.Copy(source, data, unit);
+                    var msg = outcome.Message;
+                    if (r.Copied > 0) msg += $". Đã chép {r.Copied} file dữ liệu";
+                    if (r.Missing.Count > 0) msg += $". Không có file dữ liệu cho đơn vị {unit}: {string.Join(", ", r.Missing)}";
+                    outcome = outcome with { Message = msg };
+                }
             }
             catch (Exception ex)
             {
                 outcome = outcome with { Message = outcome.Message + ". Không chép được dữ liệu: " + ErrorText.ForUser(ex) };
                 detail = detail == null ? ex.ToString() : detail + "; " + ex;
             }
+            finally { if (prepared != null) try { Directory.Delete(prepared, true); } catch { } }
         }
 
         var parts = new List<string>();
