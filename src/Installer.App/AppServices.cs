@@ -29,12 +29,19 @@ public sealed class AppServices
     /// <summary>Null in server mode when server.json is broken or incomplete: the login screen says so (never portable mode).</summary>
     private readonly ServerConfig? _cfg;
     private ServerClient? _client;
+    private readonly Func<ServerConfig, ServerClient> _connect;
+    /// <summary>Bumped when a session ends: closures built for an older session do nothing.</summary>
+    private int _gen;
+
+    /// <summary>Bound on every non-download server call (ServerClient itself has no overall timeout).</summary>
+    internal static readonly TimeSpan ServerCallTimeout = TimeSpan.FromSeconds(30);
 
     public AppServices() : this(AppContext.BaseDirectory) { }
 
-    internal AppServices(string root)
+    internal AppServices(string root, Func<ServerConfig, ServerClient>? connect = null)
     {
         _root = root;
+        _connect = connect ?? ServerClient.Connect;
         _serverMode = File.Exists(Path.Combine(root, ServerConfig.FileName));
         if (_serverMode && ServerConfig.TryLoad(root) is { Addresses.Count: > 0, Port: > 0 } c && c.VaultId != Guid.Empty
             && !string.IsNullOrWhiteSpace(c.PinSha256B64) && !string.IsNullOrWhiteSpace(c.SigningPublicKeyB64)) _cfg = c;
@@ -44,6 +51,8 @@ public sealed class AppServices
     private void ShowLogin(string? message = null)
     {
         _beat?.Dispose(); _beat = null;
+        _gen++;
+        DropClient();       // the next connection check really probes the server again (and may fail over)
         Main.Home = null;   // after a lost session the old side panel must not show over the next login's screens
         if (!_serverMode)
         {
@@ -66,29 +75,55 @@ public sealed class AppServices
     {
         if (_cfg is null) return Strings.ServerConfigBroken;
         if (_client is not null) return null;
-        try { _client = ServerClient.Connect(_cfg); return null; }
+        try { _client = _connect(_cfg); return null; }
         catch (ServerUnreachableException ex) { return ex.Message; }
     }
 
-    private ClientSession SignIn(string user, string password)
+    private void DropClient() => Interlocked.Exchange(ref _client, null)?.Dispose();
+
+    /// <summary>A server call bounded by <paramref name="timeout"/>; running out of time counts as "server unreachable".</summary>
+    internal static T Bounded<T>(Func<CancellationToken, Task<T>> call, TimeSpan timeout)
     {
-        var (host, id) = Machine();
-        return OpenServer(user, _client!.LoginAsync(user, password, host, id).GetAwaiter().GetResult());
+        using var cts = new CancellationTokenSource(timeout);
+        try { return call(cts.Token).GetAwaiter().GetResult(); }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested) { throw new ServerUnreachableException(Strings.ServerUnreachable); }
     }
 
-    private ClientSession GuestSignIn()
+    private T Call<T>(Func<ServerClient, CancellationToken, Task<T>> call)
+    {
+        var client = _client ?? throw new ServerUnreachableException(Strings.ServerUnreachable);
+        return Bounded(ct => call(client, ct), ServerCallTimeout);
+    }
+
+    private void Call(Func<ServerClient, CancellationToken, Task> call) =>
+        Call<bool>(async (c, ct) => { await call(c, ct).ConfigureAwait(false); return true; });
+
+    /// <summary>Login-phase calls: a lost connection drops the client so "Thử lại" reconnects for real.</summary>
+    private ClientSession Admitting(Func<ClientSession> login)
+    {
+        try { return login(); }
+        catch (ServerUnreachableException) { DropClient(); throw; }
+    }
+
+    private ClientSession SignIn(string user, string password) => Admitting(() =>
     {
         var (host, id) = Machine();
-        return OpenServer(Strings.GuestName, _client!.GuestLoginAsync(host, id).GetAwaiter().GetResult());
-    }
+        return OpenServer(user, Call((c, ct) => c.LoginAsync(user, password, host, id, ct)));
+    });
+
+    private ClientSession GuestSignIn() => Admitting(() =>
+    {
+        var (host, id) = Machine();
+        return OpenServer(Strings.GuestName, Call((c, ct) => c.GuestLoginAsync(host, id, ct)));
+    });
 
     /// <summary>After the server let the account in: its catalog, checked against the signing key of server.json.</summary>
     private ClientSession OpenServer(string user, LoginResponse r)
     {
-        var catalog = CatalogHeader.Open(_client!.GetCatalogAsync().GetAwaiter().GetResult(), Convert.FromBase64String(_cfg!.SigningPublicKeyB64));
+        var catalog = CatalogHeader.Open(Call((c, ct) => c.GetCatalogAsync(ct)), Convert.FromBase64String(_cfg!.SigningPublicKeyB64));
         var download = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SecureInstaller", "download");
         return new ClientSession(r.Role == AccountRole.Guest ? Strings.GuestName : user, r.Role, r.Unit, r.MustChangePassword, catalog,
-            _cfg.VaultId, new ServerRepositorySource(_client, catalog, download), null);
+            _cfg.VaultId, new ServerRepositorySource(_client!, catalog, download), null);
     }
 
     private void OnServerLoggedIn(ClientSession s)
@@ -101,22 +136,42 @@ public sealed class AppServices
     /// <summary>Server heartbeat (timer thread). A lost lock or token sends the user back to the login screen.</summary>
     private void Beat()
     {
-        try
-        {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            _client?.HeartbeatAsync(cts.Token).GetAwaiter().GetResult();
-        }
+        if (_client is null) return;
+        try { Call((c, ct) => c.HeartbeatAsync(ct)); }
         catch (SessionExpiredException)
         {
             _beat?.Dispose();
-            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => ShowLogin(Strings.SessionLost));
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(LoseSession);
         }
         catch (Exception) { }   // unreachable for a while: the next beat tells whether the session survived
     }
 
+    /// <summary>The server ended the session (UI thread): stop any install queue, drop its corner card, back to login.</summary>
+    internal void LoseSession()
+    {
+        foreach (var q in new[] { Main.BackgroundQueue, Main.Current as QueueInstallViewModel })
+            if (q is { IsDone: false } && q.CancelCommand.CanExecute(null)) q.CancelCommand.Execute(null);
+        Main.BackgroundQueue = null;
+        Main.Current = null;   // else NavigateTo would minimise a running queue into the corner card again
+        ShowLogin(Strings.SessionLost);
+    }
+
+    /// <summary>For closures kept by screens: runs <paramref name="go"/> only while the session that built it is the live one.</summary>
+    private Action Live(Action go)
+    {
+        var gen = _gen;
+        return () => { if (gen == _gen) go(); };
+    }
+
+    private Action<T> Live<T>(Action<T> go)
+    {
+        var gen = _gen;
+        return x => { if (gen == _gen) go(x); };
+    }
+
     private string? ChangeOnServer(string current, string next)
     {
-        try { _client!.ChangePasswordAsync(current, next).GetAwaiter().GetResult(); return null; }
+        try { Call((c, ct) => c.ChangePasswordAsync(current, next, ct)); return null; }
         catch (BadCredentialsException) { return "Mật khẩu hiện tại không đúng"; }
         catch (ServerUnreachableException ex) { return ex.Message; }
         catch (Exception ex) { return Installer.Core.Errors.ErrorText.ForUser(ex); }
@@ -133,7 +188,7 @@ public sealed class AppServices
                 changed |= err is null;
                 return err;
             },
-            () => { if (changed) OnLoggedIn(s with { MustChangePassword = false }); else ShowLogin(); }));
+            Live(() => { if (changed) OnLoggedIn(s with { MustChangePassword = false }); else ShowLogin(); })));
     }
 
     /// <summary>This machine's name and id for the session lock: the BIOS serial, else the host name.</summary>
@@ -169,8 +224,8 @@ public sealed class AppServices
         _beat?.Dispose();
         if (_locks != null && _lockUser != null && _machineId != null) _locks.Release(_lockUser, _machineId);
         // server: free the account's lock at once (bounded wait, the client has no overall timeout)
-        if (_client?.Token != null)
-            try { using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3)); _client.LogoutAsync(cts.Token).GetAwaiter().GetResult(); } catch (Exception) { }
+        if (_client is { Token: not null } client)
+            try { Bounded(async ct => { await client.LogoutAsync(ct).ConfigureAwait(false); return true; }, TimeSpan.FromSeconds(3)); } catch (Exception) { }
     }
 
     /// <summary>The scan cache: under the vault key in folder mode, under this machine's DPAPI key in server mode.</summary>
@@ -337,7 +392,7 @@ public sealed class AppServices
             (pkg, doc, ct) => installService.ExtractDocAsync(pkg, doc, ct),
             ConfirmYesNo,
             path => Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }),
-            Main.NavigateTo,
+            Live<object>(Main.NavigateTo),
             // `matches` is FindForPackage(pkg) for this package only (captured by the row).
             (pkg, matches, progress, ct) => uninstallService.UninstallAsync(pkg, matches, session.Username, report.Hardware, progress, ct),
             uninstallService.CanUninstall,
@@ -354,7 +409,7 @@ public sealed class AppServices
                     catch (AccountLockedException ex) { return string.Format(Strings.AccountLocked, ex.Until.ToLocalTime()); }
                     catch (Exception ex) { return Installer.Core.Errors.ErrorText.ForUser(ex); }
                 },
-                () => ShowPackages(session, report))),
+                Live(() => ShowPackages(session, report)))),
             books ? () => ShowMachines(session, report, false) : null,
             books ? () => ShowMachines(session, report, true) : null);
         list.PendingName = _info?.PendingComputerName;

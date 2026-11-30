@@ -113,7 +113,7 @@ public partial class LoginViewModel : ObservableObject
             if (_admit is not null && await Task.Run(() => _admit(session)) is { } refused) { Error = refused; return; }
             _onSuccess!(session);
         }
-        catch (Exception ex) { Error = Describe(ex); }
+        catch (Exception ex) { Error = Describe(ex); CanRetry |= ex is ServerUnreachableException; }
         finally { IsBusy = false; }
     }
 
@@ -127,7 +127,7 @@ public partial class LoginViewModel : ObservableObject
             if (_guest is not null) { if (await RetryAsync()) _onServer!(await Task.Run(_guest)); }
             else _onSuccess!(await Task.Run(() => EnsureStore().UnlockGuest()));
         }
-        catch (Exception ex) { Error = Describe(ex); }
+        catch (Exception ex) { Error = Describe(ex); CanRetry |= ex is ServerUnreachableException; }
         finally { IsBusy = false; }
     }
 }

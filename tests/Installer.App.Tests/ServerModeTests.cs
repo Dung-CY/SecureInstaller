@@ -7,6 +7,7 @@ using Installer.Core.Model;
 using Installer.Core.Repository;
 using Installer.Core.Scanning;
 using Installer.Core.Server;
+using Installer.Core.Vault;
 
 namespace Installer.App.Tests;
 
@@ -158,5 +159,86 @@ public class ServerModeTests : IDisposable
 
         app.ShowPackages(Session(AccountRole.Guest), Report());
         Assert.False(app.Main.Home!.CanChangePassword);
+    }
+
+    static PackageEntry Pkg() => new("id-a", "A", "1.0", InstallerType.Zip, "a.zip", "", null, 60,
+        new DetectRule(null, "^A$"), new(), new(), new(), "b.enc", "00", "AA==");
+
+    [Fact]
+    public void Lost_session_stops_the_queue_and_stale_screens_cannot_resume_it()
+    {
+        var app = new AppServices(_root);
+        app.ShowPackages(Session(AccountRole.Centre), Report());
+        app.Main.Home!.ChangePasswordCommand.Execute(null);
+        var stale = Assert.IsType<ChangePasswordViewModel>(app.Main.Current);
+        var never = new TaskCompletionSource<Installer.Core.Install.InstallOutcome>();
+        var queue = new QueueInstallViewModel("Cài đặt", new[] { Pkg() }, (_, _, _) => never.Task, () => { });
+        app.Main.BackgroundQueue = queue;                       // minimised into the corner card
+
+        app.LoseSession();
+        Assert.Null(app.Main.BackgroundQueue);
+        Assert.Equal(QueueInstallViewModel.CancellingText, queue.Step);
+        Assert.Equal(Strings.SessionLost, Assert.IsType<LoginViewModel>(app.Main.Current).Error);
+        Assert.Null(app.Main.Home);
+
+        stale.BackCommand.Execute(null);                        // the old session's Back rebuilds nothing
+        Assert.IsType<LoginViewModel>(app.Main.Current);
+        Assert.Null(app.Main.Home);
+        never.SetResult(new(Installer.Core.Install.InstallStatus.Failed, null, "x"));
+    }
+
+    [Fact]
+    public async Task A_server_call_that_never_answers_times_out_as_unreachable()
+    {
+        var ex = Assert.Throws<ServerUnreachableException>(() =>
+            AppServices.Bounded<int>(async ct => { await Task.Delay(Timeout.Infinite, ct); return 0; }, TimeSpan.FromMilliseconds(50)));
+        Assert.Equal(Strings.ServerUnreachable, ex.Message);
+        Assert.Equal(TimeSpan.FromSeconds(30), AppServices.ServerCallTimeout);
+
+        // the change screen stays usable: busy while the call runs, then the error and a free button
+        var gate = new TaskCompletionSource();
+        var vm = new ChangePasswordViewModel("nv1", (_, _) => { gate.Task.Wait(); return Strings.ServerUnreachable; }, () => { });
+        vm.Current = "cu"; vm.Next = "moi"; vm.Confirm = "moi";
+        var saving = vm.SaveCommand.ExecuteAsync(null);
+        Assert.True(vm.IsBusy);
+        gate.SetResult();
+        await saving;
+        Assert.False(vm.IsBusy);
+        Assert.Equal(Strings.ServerUnreachable, vm.Error);
+    }
+
+    [Fact]
+    public async Task Unreachable_sign_in_offers_retry()
+    {
+        var vm = new LoginViewModel((_, _) => throw new ServerUnreachableException(Strings.ServerUnreachable), null, _ => { }, () => null);
+        await vm.Connecting;
+        Assert.False(vm.CanRetry);
+        await vm.LoginCommand.ExecuteAsync(null);
+        Assert.Equal(Strings.ServerUnreachable, vm.Error);
+        Assert.True(vm.CanRetry);
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task Retry_really_reconnects_after_a_lost_session_or_an_unreachable_sign_in()
+    {
+        var connects = 0;
+        // a client whose every call is refused (loopback port 1)
+        var app = new AppServices(_root, _ => { connects++; return new ServerClient(new System.Net.Http.HttpClient { BaseAddress = new Uri("https://127.0.0.1:1/") }); });
+        var login = Assert.IsType<LoginViewModel>(app.Main.Current);
+        await login.Connecting;
+        Assert.Equal(1, connects);
+
+        app.LoseSession();
+        login = Assert.IsType<LoginViewModel>(app.Main.Current);
+        await login.Connecting;
+        Assert.Equal(2, connects);
+
+        login.Username = "nv1"; login.Password = "pw";
+        await login.LoginCommand.ExecuteAsync(null);          // connected, but the sign-in itself cannot reach the server
+        Assert.Equal(Strings.ServerUnreachable, login.Error);
+        Assert.True(login.CanRetry);
+        await login.RetryCommand.ExecuteAsync(null);
+        Assert.Equal(3, connects);
     }
 }
