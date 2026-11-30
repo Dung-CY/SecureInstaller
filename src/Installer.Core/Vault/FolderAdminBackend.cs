@@ -57,6 +57,16 @@ public sealed class FolderAdminBackend : IAdminBackend
             u.WrappedSigningKeyB64 != null ? AccountRole.Admin : AccountRole.Centre, null, false,
             live.TryGetValue(u.Username, out var l) ? new LiveSessionInfo(l.Machine, l.Since, l.Beat) : null)).ToList();
     }
+    public void SaveUser(string username, AccountRole role, string? unit, string? newPassword)
+    {
+        if (role is AccountRole.Unit or AccountRole.Guest) throw new NotSupportedException("Chế độ thư mục chỉ có quản trị viên và người dùng");
+        var r = role == AccountRole.Admin ? UserRole.Admin : UserRole.User;
+        if (_s.Store.Meta.Users.Any(u => string.Equals(u.Username, username, StringComparison.OrdinalIgnoreCase)))
+            Admin.SetPassword(username, newPassword ?? "", r);
+        else Admin.AddUser(username, newPassword ?? "", r);
+    }
+    public IReadOnlyList<string> CreateUnitAccounts(string password) => throw new NotSupportedException();
+    public string DuLieuDir(string packageId) => Path.Combine(_s.Store.Root, DataCopier.FolderName, packageId);
     public void AddUser(string username, string password, UserRole role) => Admin.AddUser(username, password, role);
     public void SetPassword(string username, string newPassword, UserRole? role = null) => Admin.SetPassword(username, newPassword, role);
     public void RemoveUser(string username) => Admin.RemoveUser(username);

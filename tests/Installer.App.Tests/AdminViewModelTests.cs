@@ -8,6 +8,7 @@ using Installer.Core.Install;
 using Installer.Core.Logging;
 using Installer.Core.Model;
 using Installer.Core.Scanning;
+using Installer.Core.Server;
 using Installer.Core.Vault;
 
 namespace Installer.App.Tests;
@@ -333,6 +334,21 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         tcs.SetResult(new(InstallStatus.Success, 0, "ok"));
         await inst.Completion;
         Assert.Null(main.CloseBlockedMessage);
+    }
+
+    [Fact]
+    public void Folder_SaveUser_maps_Centre_to_user_and_refuses_Unit_and_Guest()
+    {
+        var b = Backend(Login());
+        b.SaveUser("an", AccountRole.Centre, null, "pw-an-1");
+        Assert.Equal(AccountRole.Centre, b.Users().Single(u => u.Username == "an").Role);
+        Assert.False(VaultStore.Open(_root).Unlock("an", "pw-an-1", T0).IsAdmin);
+        b.SaveUser("an", AccountRole.Centre, null, "pw-an-2");   // existing account: password reset
+        Assert.NotNull(VaultStore.Open(_root).Unlock("an", "pw-an-2", T0));
+        Assert.Throws<NotSupportedException>(() => b.SaveUser("dv", AccountRole.Unit, "A", "pw"));
+        Assert.Throws<NotSupportedException>(() => b.SaveUser("kh", AccountRole.Guest, null, "pw"));
+        Assert.Throws<NotSupportedException>(() => b.CreateUnitAccounts("pw"));
+        Assert.Equal(Path.Combine(_root, "DuLieu", "x"), b.DuLieuDir("x"));
     }
 
     [Fact]

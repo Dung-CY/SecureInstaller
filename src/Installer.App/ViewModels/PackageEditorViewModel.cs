@@ -162,8 +162,10 @@ public partial class PackageEditorViewModel : ObservableObject
     public PackageEditorViewModel(PackageEntry? existing, Func<string?> pickFile, Func<IReadOnlyList<string>> pickFiles,
         Func<PackageDraft, Task> save, Action onCancel,
         Func<string, (string?, string?, string?)>? readInfo = null, Func<string, InstallerKind>? detectKind = null,
-        Func<string?>? pickFolder = null, string? dataRoot = null, Action<string>? openFolder = null)
+        Func<string?>? pickFolder = null, string? dataRoot = null, Action<string>? openFolder = null,
+        Func<string, string>? dataDirFor = null)
     {
+        _dataDirFor = dataDirFor;
         _pickFolder = pickFolder;
         _dataRoot = dataRoot;
         _openFolder = openFolder ?? (d => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(d) { UseShellExecute = true }));
@@ -298,10 +300,11 @@ public partial class PackageEditorViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(DataPreview))] private string _dataFilesText = "";
 
     private readonly string? _dataRoot;
+    private readonly Func<string, string>? _dataDirFor;
     private readonly Action<string> _openFolder;
     /// <summary>DuLieu\&lt;id&gt; next to the exe; null without an id that is a plain folder name.</summary>
-    string? DataDir => _dataRoot is null || Id.Trim() is not { Length: > 0 } id || Path.GetFileName(id) != id
-        || id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ? null : Path.Combine(_dataRoot, id);
+    string? DataDir => (_dataRoot is null && _dataDirFor is null) || Id.Trim() is not { Length: > 0 } id || Path.GetFileName(id) != id
+        || id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ? null : _dataDirFor?.Invoke(id) ?? Path.Combine(_dataRoot!, id);
     bool HasDataDir() => DataDir != null;
     string[] DataDirFiles() => DataDir is { } d && Directory.Exists(d)
         ? Directory.GetFiles(d).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToArray() : Array.Empty<string>();

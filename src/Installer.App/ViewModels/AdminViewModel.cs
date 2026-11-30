@@ -429,7 +429,7 @@ public partial class AdminViewModel : ObservableObject
         PackageEditorViewModel? editor = null;
         editor = new PackageEditorViewModel(existing, _pickFile, _pickFiles,
             draft => SaveDraft(draft, existing?.Id, editor!.KeepOld), () => _navigate(this), pickFolder: _pickFolder,
-            dataRoot: _masterDir is null ? null : Path.Combine(_masterDir, Installer.Core.Install.DataCopier.FolderName));
+            dataDirFor: _masterDir is null ? null : _backend.DuLieuDir);
         _navigate(editor);
     }
 

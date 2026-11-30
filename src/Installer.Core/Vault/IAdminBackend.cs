@@ -36,12 +36,18 @@ public interface IAdminBackend
     void RemoveBundle(string id);
 
     IReadOnlyList<AdminUser> Users();
+    /// <summary>Add or update one account. Folder mode: Centre = ordinary user, Admin as VaultAdmin allows, Unit/Guest throw NotSupportedException.</summary>
+    void SaveUser(string username, AccountRole role, string? unit, string? newPassword);
+    /// <summary>Server only; folder mode throws NotSupportedException.</summary>
+    IReadOnlyList<string> CreateUnitAccounts(string password);
+    /// <summary>Folder where the editor keeps a package's data files: folder mode DuLieu\id next to the exe; a server backend gives a staging folder.</summary>
+    string DuLieuDir(string packageId);
     void AddUser(string username, string password, UserRole role);
     void SetPassword(string username, string newPassword, UserRole? role = null);
     void RemoveUser(string username);
     void ReleaseSession(string username);
     void SetGuest(bool enabled);
 
-    /// <summary>Newest first. Folder mode returns every entry (the screen filters); Skip/Take are applied.</summary>
+    /// <summary>The server caps Take at 1000, so a server backend must page through the results. Newest first. Folder mode returns every entry (the screen filters); Skip/Take are applied.</summary>
     IReadOnlyList<LogEntry> ReadLogs(LogQuery q);
 }
