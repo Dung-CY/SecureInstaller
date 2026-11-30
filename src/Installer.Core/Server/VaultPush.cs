@@ -25,14 +25,14 @@ public static class VaultPush
             await using (var f = File.OpenRead(Path.Combine(root, "vault", "packages", e.BlobFile)))
                 await admin.UploadBlobAsync(e.BlobFile, e.Sha256.ToLowerInvariant(), f, ct).ConfigureAwait(false);
             blobs++;
-            var docDir = PackageBuilder.DocsDirFor(e, root);
-            if (Directory.Exists(docDir))
-                foreach (var file in Directory.GetFiles(docDir))
-                {
-                    await using var f = File.OpenRead(file);
-                    await admin.UploadDocAsync(e.Id, e.Version, Path.GetFileName(file), f, ct).ConfigureAwait(false);
-                    docs++;
-                }
+            foreach (var name in e.Docs)
+            {
+                var file = PackageBuilder.DocFileFor(e, root, name);
+                if (!File.Exists(file)) continue;
+                await using var f = File.OpenRead(file);
+                await admin.UploadDocAsync(e.Id, e.Version, name, f, ct).ConfigureAwait(false);
+                docs++;
+            }
         }
 
         foreach (var id in cat.Packages.Select(p => p.Id).Distinct(StringComparer.OrdinalIgnoreCase))

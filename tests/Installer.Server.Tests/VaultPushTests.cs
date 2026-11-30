@@ -66,6 +66,15 @@ public class VaultPushTests : IDisposable
         var cat = CatalogHeader.Open(await bob.GetCatalogAsync(), Convert.FromBase64String(_session.Store.Meta.SigningPublicKeyB64));
         Assert.Equal("demo", Assert.Single(cat.Packages).Id);
         Assert.Equal(_session.Catalog.Version, cat.Version);
+
+        var e = cat.Packages[0];
+        var name = Assert.Single(e.Docs);
+        using var got = new MemoryStream();
+        await bob.OpenDocAsync(e.Id, e.Version, name, got);
+        var stored = _session.Catalog.Packages[0];
+        Assert.Equal(File.ReadAllBytes(PackageBuilder.DocFileFor(stored, _old, name)), got.ToArray());
+        var key = Convert.FromBase64String(await bob.GetDocsKeyAsync(e.Id, e.Version));
+        Assert.Equal("huong dan", Encoding.UTF8.GetString(Installer.Core.Crypto.PackageCrypto.DecryptBytes(got.ToArray(), key)));
     }
 
     [Fact]
