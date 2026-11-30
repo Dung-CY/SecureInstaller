@@ -348,6 +348,8 @@
                                                 <DataTrigger Binding="{Binding Status}" Value="{x:Static ver:VersionStatus.NotInstalled}"><Setter Property="Background" Value="{StaticResource AccentSoftBrush}"/></DataTrigger>
                                                 <DataTrigger Binding="{Binding Status}" Value="{x:Static ver:VersionStatus.Older}"><Setter Property="Background" Value="{StaticResource WarnBgBrush}"/></DataTrigger>
                                                 <DataTrigger Binding="{Binding Status}" Value="{x:Static ver:VersionStatus.Equal}"><Setter Property="Background" Value="{StaticResource SuccessBgBrush}"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding Status}" Value="{x:Static ver:VersionStatus.Newer}"><Setter Property="Background" Value="{StaticResource BorderBrushSoft}"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding Status}" Value="{x:Static ver:VersionStatus.Incomparable}"><Setter Property="Background" Value="{StaticResource BorderBrushSoft}"/></DataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </Border.Style>
@@ -364,7 +366,7 @@
                                         </TextBlock.Style>
                                     </TextBlock>
                                 </Border>
-                                <TextBlock Text="{Binding InstalledVersion}" FontSize="12.5" Margin="2,3,0,0" TextWrapping="NoWrap"
+                                <TextBlock Text="{Binding InstalledVersion}" FontSize="12.5" Margin="10,3,0,0" TextWrapping="NoWrap"
                                            TextTrimming="CharacterEllipsis" ToolTip="{Binding InstalledVersion}">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
