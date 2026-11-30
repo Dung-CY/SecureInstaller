@@ -93,7 +93,7 @@ public partial class RepairViewModel : ObservableObject
     /// <param name="units">The official unit list (Catalog.Units); empty or null = no check, units come from the data.</param>
     public RepairViewModel(IMachineData data, string receiver, SystemMachine? thisMachine,
         Func<DateTime> today, Func<string, string?> pickSaveAs, Func<string, bool> confirm, Action onBack,
-        IReadOnlyList<string>? units = null)
+        IReadOnlyList<string>? units = null, bool deferLoad = false)
     {
         _data = data; _thisMachine = thisMachine; _today = today;
         _pickSaveAs = pickSaveAs; _confirm = confirm; _onBack = onBack;
@@ -101,7 +101,7 @@ public partial class RepairViewModel : ObservableObject
         Receiver = receiver;
         var t = Today;
         _receivedDate = t; _returnDate = t; _historyFrom = t.AddMonths(-3); _historyTo = t;
-        Reload();
+        if (!deferLoad) Reload();   // deferLoad: the caller runs LoadAsync once the screen is shown
     }
 
     private DateTime Today => _today().Date;
@@ -114,23 +114,34 @@ public partial class RepairViewModel : ObservableObject
     [ObservableProperty] private string? _error;
     [ObservableProperty] private string? _status;
 
-    /// <summary>Dữ liệu tổng, or empty with the reason in Error when it failed its check (the admin restores it).</summary>
-    private List<SystemMachine> ReadMaster()
+    /// <summary>Both lists, read without touching the screen (safe on a worker thread): Dữ liệu tổng is empty with the reason
+    /// when it failed its check (the admin restores it); any other failure throws.</summary>
+    private (List<SystemMachine> Master, string? MasterError, List<RepairRecord> Records) Fetch()
     {
-        try { return _data.ReadMaster(); }
-        catch (Installer.Core.Vault.MasterTamperedException ex) { Error = ex.Message; return new(); }
+        List<SystemMachine> master; string? masterError = null;
+        try { master = _data.ReadMaster(); }
+        catch (Installer.Core.Vault.MasterTamperedException ex) { master = new(); masterError = ex.Message; }
+        return (master, masterError, _data.ReadRepairs());
     }
 
     /// <summary>Re-reads both lists; when they cannot be read (server unreachable) the rows on screen stay and Error says why.</summary>
     private void Reload()
     {
-        try
-        {
-            var master = ReadMaster();
-            _records = _data.ReadRepairs();
-            _master = master;
-        }
-        catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
+        try { Apply(Fetch()); }
+        catch (Exception ex) { Error = ErrorText.ForUser(ex); }
+    }
+
+    /// <summary>The first read when the screen opens (deferLoad): on a worker thread, so a slow server never freezes the window.</summary>
+    public async Task LoadAsync()
+    {
+        try { Apply(await Task.Run(Fetch)); }
+        catch (Exception ex) { Error = ErrorText.ForUser(ex); }
+    }
+
+    private void Apply((List<SystemMachine> Master, string? MasterError, List<RepairRecord> Records) f)
+    {
+        (_master, _records) = (f.Master, f.Records);
+        if (f.MasterError is { } err) Error = err;
         UnitOptions = new[] { AllUnits }.Concat(_records.Select(r => r.Unit).Concat(_master.Select(m => m.Unit))
             .OfType<string>().Where(u => u.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(u => u)).ToList();
         OnPropertyChanged(nameof(UnitOptions));

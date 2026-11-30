@@ -267,10 +267,18 @@ public class ServerModeTests : IDisposable
     sealed class MemData : IMachineData
     {
         public bool Down, FailScanBook;
+        /// <summary>When set, every call waits for it (a slow server); <see cref="Calls"/> counts the calls that got through.</summary>
+        public ManualResetEventSlim? Gate;
+        public int Calls;
         public List<SystemMachine> Master = new();
         public List<RepairRecord> Repairs = new();
         public List<ScanBookEntry> Book = new();
-        T Up<T>(Func<T> f) => Down ? throw new ServerUnreachableException(Strings.ServerUnreachable) : f();
+        T Up<T>(Func<T> f)
+        {
+            Gate?.Wait();
+            Interlocked.Increment(ref Calls);
+            return Down ? throw new ServerUnreachableException(Strings.ServerUnreachable) : f();
+        }
         void Up(Action f) => Up(() => { f(); return 0; });
         public bool CanWriteMaster => false;
         public List<SystemMachine> ReadMaster() => Up(() => Master.ToList());
@@ -323,6 +331,7 @@ public class ServerModeTests : IDisposable
         Assert.Same(home, app.Main.Current);                  // reachable from the side panel, not landed on
 
         home.OpenDashboardCommand.Execute(null);
+        await Until(() => app.Main.Current is DashboardViewModel);
         Assert.IsType<DashboardViewModel>(app.Main.Current);
 
         home.OpenMachinesCommand.Execute(null);
@@ -342,7 +351,7 @@ public class ServerModeTests : IDisposable
     }
 
     [Fact]
-    public void Unit_and_guest_server_sessions_hide_them_but_their_scans_reach_the_scan_book()
+    public async Task Unit_and_guest_server_sessions_hide_them_but_their_scans_reach_the_scan_book()
     {
         var app = new AppServices(_root);
         foreach (var role in new[] { AccountRole.Unit, AccountRole.Guest })
@@ -357,12 +366,12 @@ public class ServerModeTests : IDisposable
             Assert.False(home.CanOpenDashboard);
             Assert.False(home.CanOpenAdmin);
 
-            app.LogScan(s, Report());
+            await app.LogScan(s, Report());
             Assert.Equal(s.Username, Assert.Single(data.Book).User);
 
             // the server refusing it never fails the scan: the failure is logged and the scan line still written
             data.FailScanBook = true;
-            app.LogScan(s, Report());
+            await app.LogScan(s, Report());
             Assert.Single(data.Book);
             Assert.Contains(repo.Logged, e => e.Action == "scanbook" && e.Status == "failed");
             Assert.Equal(2, repo.Logged.Count(e => e.Action == "scan"));
@@ -402,5 +411,43 @@ public class ServerModeTests : IDisposable
         repair.DeleteRowCommand.Execute(null);
         Assert.Equal(Strings.ServerUnreachable, repair.Error);
         Assert.Single(repair.Rows);
+    }
+
+    static async Task Until(Func<bool> done)
+    {
+        for (var i = 0; i < 500 && !done(); i++) await Task.Delay(10);
+    }
+
+    [Fact]
+    public async Task A_slow_or_unreachable_server_never_holds_up_the_window_and_a_failed_badge_count_is_not_retried()
+    {
+        var data = new MemData { Down = true, Gate = new(false) };
+        _ = Task.Delay(TimeSpan.FromSeconds(10)).ContinueWith(_ => data.Gate.Set());   // safety: a regression fails instead of hanging
+        var app = new AppServices(_root);
+        var s = Session(AccountRole.Centre) with { Data = data };
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        app.ShowPackages(s, Report());                          // the Duyệt máy badge is counted in the background
+        app.Main.Home!.OpenMachinesCommand.Execute(null);
+        var machines = Assert.IsType<MachinesViewModel>(app.Main.Current);
+        Assert.True(machines.IsLoading);
+        machines.BackCommand.Execute(null);                     // home again while the server still has not answered
+        Assert.Same(app.Main.Home, app.Main.Current);
+        app.Main.Home!.OpenRepairCommand.Execute(null);
+        Assert.IsType<RepairViewModel>(app.Main.Current);
+        var scan = app.LogScan(s, Report());
+        Assert.False(scan.IsCompleted);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), clock.Elapsed.ToString());
+
+        data.Gate.Set();                                        // the server answers: unreachable
+        await scan;
+        await Until(() => data.Calls >= 4 && !machines.IsLoading);
+        Assert.Equal(Strings.ServerUnreachable, machines.Error);
+        await Task.Delay(100);
+        var calls = data.Calls;
+        app.ShowPackages(s, Report());                          // the failed count is not tried again on every return home
+        await Task.Delay(200);
+        Assert.Equal(calls, data.Calls);
+        Assert.Null(app.Main.Home!.PendingBadge);
     }
 }

@@ -53,6 +53,7 @@ public sealed class AppServices
         _beat?.Dispose(); _beat = null;
         _gen++;
         DropClient();       // the next connection check really probes the server again (and may fail over)
+        _counting = null;   // the next login counts the Duyệt máy badge again
         Main.Home = null;   // after a lost session the old side panel must not show over the next login's screens
         if (!_serverMode)
         {
@@ -312,7 +313,7 @@ public sealed class AppServices
                 // Same machine already scanned: reuse it; only a different unit is worth a new history line.
                 var report = cached with { Unit = info.Unit };
                 // A different unit or a rename just made is worth a new history line (the admin compares the newest scan).
-                if (cached.Unit != info.Unit || Named(report).Hardware.Hostname != report.Hardware.Hostname) { LogScan(session, report); cache.Save(report); }
+                if (cached.Unit != info.Unit || Named(report).Hardware.Hostname != report.Hardware.Hostname) { _ = LogScan(session, report); cache.Save(report); }
                 EnterInstall(session, report);
             },
             bitLocker is { } b ? () => b : null,
@@ -350,7 +351,7 @@ public sealed class AppServices
             async (progress, ct) =>
             {
                 var report = await scanner.ScanAsync(session.Catalog, progress, ct) with { Unit = _info?.Unit };
-                LogScan(session, report);
+                _ = LogScan(session, report);
                 cache.Save(report);
                 return report;
             },
@@ -453,13 +454,13 @@ public sealed class AppServices
             AccountRole.Admin => "Quản trị", AccountRole.Centre => "Cán bộ trung tâm", AccountRole.Unit => "Cán bộ đơn vị", _ => "Khách",
         };
         if (session.Data is { } data && (vault is { IsAdmin: true } || (vault is null && books)))
-            list.OpenDashboard = () => ShowDashboard(data, list);
+            list.OpenDashboard = () => _ = ShowDashboard(data, list);
         Main.Home = list;                                        // the side panel follows this session's list
         list.ShowInBackground = q => Main.BackgroundQueue = q;   // "Thu nhỏ": the corner card
         list.ShowDialog = Views.DialogWindow.Show;               // "Thêm phần mềm…" while installing
         Main.NavigateTo(list);
         // an admin opens on "Tổng quan" once per login; every later return lands on the software list
-        if (vault is { IsAdmin: true } && session.Data is { } d && !ReferenceEquals(_dashboardShownFor, vault)) { _dashboardShownFor = vault; ShowDashboard(d, list); }
+        if (vault is { IsAdmin: true } && session.Data is { } d && !ReferenceEquals(_dashboardShownFor, vault)) { _dashboardShownFor = vault; _ = ShowDashboard(d, list); }
         if (books) _ = CountPendingAsync(session, list);
     }
 
@@ -478,10 +479,17 @@ public sealed class AppServices
 
     /// <summary>"Tổng quan" (admins): Dữ liệu tổng, the repair book and the software list are read at once; the scan-book
     /// figures come from the background count.</summary>
-    private void ShowDashboard(IMachineData data, PackageListViewModel list)
+    private async Task ShowDashboard(IMachineData data, PackageListViewModel list)
     {
-        List<SystemMachine> master; try { master = data.ReadMaster(); } catch (Exception) { master = new(); }
-        List<RepairRecord> repairs; try { repairs = data.ReadRepairs(); } catch (Exception) { repairs = new(); }
+        var from = Main.Current;
+        // read off the UI thread: a slow server never freezes the window
+        var (master, repairs) = await Task.Run(() =>
+        {
+            List<SystemMachine> m; try { m = data.ReadMaster(); } catch (Exception) { m = new(); }
+            List<RepairRecord> r; try { r = data.ReadRepairs(); } catch (Exception) { r = new(); }
+            return (m, r);
+        });
+        if (!ReferenceEquals(Main.Current, from)) return;   // the user went elsewhere meanwhile
         var d = new DashboardViewModel(master, repairs, DateTime.Today, list.Rows.Count, list.CountNotInstalled, list.CountOlder)
         {
             OpenMachinesCommand = list.OpenMachinesCommand, OpenApprovalCommand = list.OpenApprovalCommand, OpenRepairCommand = list.OpenRepairCommand,
@@ -497,12 +505,17 @@ public sealed class AppServices
     /// then kept up to date by the machine screens.</summary>
     private async Task CountPendingAsync(ClientSession session, PackageListViewModel list)
     {
-        if (_pendingCount is null)
-        {
-            var vm = NewMachines(session, () => { });
-            try { await vm.LoadCommand.ExecuteAsync(null); Remember(vm); } catch (Exception) { return; }
-        }
+        // one try per login: a count that failed (server down) is not retried on every return home
+        if (_pendingCount is null) { _counting ??= CountAsync(session); await _counting; }
         list.PendingBadge = _pendingCount > 0 ? _pendingCount.ToString() : null;
+    }
+
+    private Task? _counting;
+
+    private async Task CountAsync(ClientSession session)
+    {
+        var vm = NewMachines(session, () => { });
+        try { await vm.LoadCommand.ExecuteAsync(null); Remember(vm); } catch (Exception) { }   // the reads run off the UI thread
     }
 
     private MachinesViewModel NewMachines(ClientSession session, Action onBack, bool approval = false) =>
@@ -528,8 +541,10 @@ public sealed class AppServices
     {
         var hw = Named(report).Hardware;
         var me = new SystemMachine(_info?.Unit ?? report.Unit, hw.Hostname, MachineSystemCompare.PositionalIds(hw), MachineSystemCompare.Maker(hw.Manufacturer, hw.Model));
-        Main.NavigateTo(new RepairViewModel(s.Data!, s.Username, me, () => DateTime.Today, PickSaveAs, ConfirmYesNo, () => ShowPackages(s, report),
-            s.Catalog.Units));
+        var vm = new RepairViewModel(s.Data!, s.Username, me, () => DateTime.Today, PickSaveAs, ConfirmYesNo, () => ShowPackages(s, report),
+            s.Catalog.Units, deferLoad: true);
+        Main.NavigateTo(vm);
+        _ = vm.LoadAsync();   // read off the UI thread; later saves are one bounded call each and stay synchronous
     }
 
     private void ShowAdmin(ClientSession s, ScanReport report)
@@ -584,20 +599,26 @@ public sealed class AppServices
     private static ScanReport Named(ScanReport r) =>
         ComputerName.PendingName() is { Length: > 0 } n ? r with { Hardware = r.Hardware with { Hostname = n } } : r;
 
-    internal void LogScan(ClientSession session, ScanReport r)
+    /// <returns>The sổ máy quét append, running off the UI thread (tests wait on it; the app does not).</returns>
+    internal Task LogScan(ClientSession session, ScanReport r)
     {
         r = Named(r);
         // The short line the machine screens read (sổ máy quét); the full report goes to the log below.
-        // A book that cannot be written (server unreachable) never fails the scan.
-        try { session.Data?.AppendScanBook(ScanBookEntry.From(DateTimeOffset.Now, session.Username, r)); }
-        catch (Exception ex)
+        // A book that cannot be written (server unreachable) never fails or holds up the scan.
+        var entry = ScanBookEntry.From(DateTimeOffset.Now, session.Username, r);
+        var book = Task.Run(() =>
         {
-            session.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, session.Username, r.Hardware.Hostname, r.Hardware.BiosSerial,
-                "scanbook", null, null, "failed", null, Installer.Core.Errors.ErrorText.ForUser(ex)));
-        }
+            try { session.Data?.AppendScanBook(entry); }
+            catch (Exception ex)
+            {
+                session.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, session.Username, r.Hardware.Hostname, r.Hardware.BiosSerial,
+                    "scanbook", null, null, "failed", null, Installer.Core.Errors.ErrorText.ForUser(ex)));
+            }
+        });
         session.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, session.Username, r.Hardware.Hostname, r.Hardware.BiosSerial,
             "scan", null, null, "ok", null,
             $"Windows: {DisplayText.Of(r.Windows.Verdict)}; Office: {DisplayText.Of(r.Office.Verdict)}; File từ khóa: {r.Keywords.MatchedFiles.Count}",
             System.Text.Json.JsonSerializer.Serialize(r, Installer.Core.Model.Json.Options)));
+        return book;
     }
 }

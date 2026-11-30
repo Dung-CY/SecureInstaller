@@ -45,7 +45,7 @@ public sealed partial class MachinesViewModel : ObservableObject
         _data = data; _username = username; IsAdmin = isAdmin; _units = units; _updateUnits = updateUnits;
         _pickFile = pickFile; _pickSaveAs = pickSaveAs; _confirm = confirm; _onBack = onBack;
         _showDialog = showDialog ?? (_ => false); _today = today ?? (() => DateTime.Today);
-        try { ReadMaster(); } catch (Exception ex) { Error = ErrorText.ForUser(ex); }
+        // nothing is read here: Dữ liệu tổng come with LoadCommand (off the UI thread), so a slow server never freezes the window
     }
 
     public bool IsAdmin { get; }
@@ -71,26 +71,39 @@ public sealed partial class MachinesViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(RestoreMasterBackupCommand), nameof(ApprovePendingCommand))]
     private string? _masterError;
     public string? BackupText => MasterError is null ? null
-        : Backup() is { } b ? $"Bản sao lưu gần nhất: {b.SavedAt.ToLocalTime():dd/MM/yyyy HH:mm} ({b.Count} máy)" : "Không có bản sao lưu hợp lệ.";
+        : _backup is { } b ? $"Bản sao lưu gần nhất: {b.SavedAt.ToLocalTime():dd/MM/yyyy HH:mm} ({b.Count} máy)" : "Không có bản sao lưu hợp lệ.";
+    /// <summary>Read with a failed Dữ liệu tổng only, together with it (never from a getter).</summary>
+    private (DateTimeOffset SavedAt, int Count)? _backup;
 
-    private (DateTimeOffset SavedAt, int Count)? Backup() { try { return _data.MasterBackupInfo(); } catch (Exception) { return null; } }
+    /// <summary>Dữ liệu tổng as read (safe on a worker thread, touches nothing on screen): a failed check gives an empty list
+    /// and the reason; only ServerUnreachableException is thrown, so the caller keeps what is on screen.</summary>
+    private sealed record MasterRead(List<SystemMachine> Machines, string? Error, (DateTimeOffset SavedAt, int Count)? Backup, string? Migrated);
 
-    /// <summary>Throws only ServerUnreachableException: the caller keeps what is on screen and shows the message.</summary>
-    private void ReadMaster()
+    private MasterRead FetchMaster()
     {
+        string? migrated = null, error;
         try
         {
             if (IsAdmin && _data.MigrateMasterFromCsv(MasterStore.FileName))
-                Status = "Đã chuyển du-lieu-tong.csv vào Dữ liệu tổng mã hóa; file cũ đổi tên thành du-lieu-tong.csv.da-chuyen (xóa đi khi đã kiểm tra)";
-            _master = _data.ReadMaster();
-            MasterError = null;
+                migrated = "Đã chuyển du-lieu-tong.csv vào Dữ liệu tổng mã hóa; file cũ đổi tên thành du-lieu-tong.csv.da-chuyen (xóa đi khi đã kiểm tra)";
+            return new(_data.ReadMaster(), null, null, migrated);
         }
-        catch (MasterTamperedException ex) { MasterError = ex.Message; _master = new(); }
-        catch (Exception ex) when (ex is not ServerUnreachableException) { MasterError = ErrorText.ForUser(ex); _master = new(); }
-        OnPropertyChanged(nameof(MasterCount));
+        catch (MasterTamperedException ex) { error = ex.Message; }
+        catch (Exception ex) when (ex is not ServerUnreachableException) { error = ErrorText.ForUser(ex); }
+        (DateTimeOffset, int)? backup;
+        try { backup = _data.MasterBackupInfo(); } catch (Exception) { backup = null; }
+        return new(new(), error, backup, migrated);
     }
 
-    private bool CanRestoreMaster() => IsAdmin && MasterError != null && Backup() != null;
+    private void ApplyMaster(MasterRead m)
+    {
+        _master = m.Machines; _backup = m.Backup;
+        if (m.Migrated != null) Status = m.Migrated;
+        MasterError = m.Error;
+        OnPropertyChanged(nameof(MasterCount)); OnPropertyChanged(nameof(BackupText)); RestoreMasterBackupCommand.NotifyCanExecuteChanged();
+    }
+
+    private bool CanRestoreMaster() => IsAdmin && MasterError != null && _backup != null;
 
     [RelayCommand(CanExecute = nameof(CanRestoreMaster))]
     private void RestoreMasterBackup()
@@ -106,7 +119,7 @@ public sealed partial class MachinesViewModel : ObservableObject
     [RelayCommand]
     private void OpenMaster()
     {
-        try { ReadMaster(); } catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
+        try { ApplyMaster(FetchMaster()); } catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
         _showDialog(new MasterDataViewModel(_master, _pickSaveAs, _confirm, IsAdmin ? DeleteFromMaster : null));
     }
 
@@ -142,9 +155,11 @@ public sealed partial class MachinesViewModel : ObservableObject
         var seq = ++_loadSeq;
         IsLoading = true;
         List<ScanHistoryItem> history;
+        Snapshot snap;
         try
         {
-            history = await Task.Run(() => _data.ReadScanBook().Select(e => e.ToItem()).OrderByDescending(h => h.Ts).ToList());
+            // every read on a worker thread; only the comparison below runs on the UI thread
+            (history, snap) = await Task.Run(() => (_data.ReadScanBook().Select(e => e.ToItem()).OrderByDescending(h => h.Ts).ToList(), Fetch()));
         }
         catch (Exception ex)
         {
@@ -156,7 +171,8 @@ public sealed partial class MachinesViewModel : ObservableObject
         if (seq != _loadSeq) return;
         _history = history;
         Error = null;
-        if (Rebuild()) IsLoaded = true;
+        Apply(snap);
+        IsLoaded = true;
         IsLoading = false;
     }
 
@@ -214,15 +230,22 @@ public sealed partial class MachinesViewModel : ObservableObject
     /// cannot be read, the rows on screen stay, the reason goes to Error and false is returned.</summary>
     private bool Rebuild()
     {
-        List<(string Ids, DateTimeOffset At)> ignored;
-        List<PendingEntry> queued;
-        try
-        {
-            ignored = _data.ReadIgnored();
-            queued = ReadQueued();
-            ReadMaster();
-        }
+        Snapshot snap;
+        try { snap = Fetch(); }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); return false; }
+        Apply(snap);
+        return true;
+    }
+
+    /// <summary>What a rebuild reads; throws (ServerUnreachableException) with nothing changed.</summary>
+    private sealed record Snapshot(List<(string Ids, DateTimeOffset At)> Ignored, List<PendingEntry> Queued, MasterRead Master);
+
+    private Snapshot Fetch() => new(_data.ReadIgnored(), ReadQueued(), FetchMaster());
+
+    private void Apply(Snapshot snap)
+    {
+        var ignored = snap.Ignored;
+        ApplyMaster(snap.Master);
         var res = MachineSystemCompare.Run(_master, _history);
         _pendingScans = res.New.Where(n => !MasterStore.IsIgnored(ignored, n.Machine.Ids, n.Ts)).ToList();
         MachineRows = res.Report.ToList();
@@ -232,8 +255,7 @@ public sealed partial class MachinesViewModel : ObservableObject
         OnPropertyChanged(nameof(MachineRows)); OnPropertyChanged(nameof(UnitFilters));
         OnPropertyChanged(nameof(ScannedText)); OnPropertyChanged(nameof(NotOnSystemText));
         FilterMachines();
-        RebuildPending(queued);
-        return true;
+        RebuildPending(snap.Queued);
     }
 
     /// <summary>The queued entries; a folder file that cannot be read counts as none, as before.</summary>
