@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Installer.Core;
 using Installer.Core.Model;
@@ -14,6 +15,13 @@ public static class MachineEndpoints
 {
     static readonly JsonSerializerOptions J = Json.Options;
     static readonly IResult Forbidden = Results.StatusCode(StatusCodes.Status403Forbidden);
+
+    const int MaxBatch = 500, MaxScanBytes = 16 * 1024, MaxScanList = 32;
+    static readonly IResult Bad = Results.BadRequest();
+
+    static bool BadBatch<T>(T[]? a) => a is null || a.Length > MaxBatch || a.Any(x => x is null);
+    static bool BadMachine(SystemMachine? m) => m is null || string.IsNullOrWhiteSpace(m.Ids);
+    static DateTimeOffset Date(string s) => DateTimeOffset.Parse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
 
     static bool Reads(SessionRow s) => s.Role is AccountRole.Admin or AccountRole.Centre;
     static bool Admin(SessionRow s) => s.Role == AccountRole.Admin;
@@ -56,9 +64,10 @@ public static class MachineEndpoints
         var g = app.MapAuthorized();
 
         g.MapGet("/machines/pending", (HttpContext ctx, ServerDb db) => Get<PendingEntry>(db, ctx, "pending", "json"));
-        g.MapPost("/machines/pending", (PendingDto[] add, HttpContext ctx, ServerDb db) =>
+        g.MapPost("/machines/pending", (PendingDto[]? add, HttpContext ctx, ServerDb db) =>
         {
             if (ctx.CurrentSession().Role is AccountRole.Guest) return Forbidden;
+            if (BadBatch(add) || add!.Any(d => BadMachine(d.Machine))) return Bad;
             using var c = db.Open();
             using var tx = c.BeginTransaction(deferred: false);
             var all = MasterStore.MergePending(Read<PendingEntry>(c, tx, "pending", "json"),
@@ -67,9 +76,10 @@ public static class MachineEndpoints
             tx.Commit();
             return Results.NoContent();
         });
-        g.MapPost("/machines/pending/remove", (string[] ids, HttpContext ctx, ServerDb db) =>
+        g.MapPost("/machines/pending/remove", (string[]? ids, HttpContext ctx, ServerDb db) =>
         {
             if (!Admin(ctx.CurrentSession())) return Forbidden;
+            if (BadBatch(ids) || ids!.Any(string.IsNullOrWhiteSpace)) return Bad;
             using var c = db.Open();
             using var tx = c.BeginTransaction(deferred: false);
             var all = Read<PendingEntry>(c, tx, "pending", "json");
@@ -85,12 +95,13 @@ public static class MachineEndpoints
             using var cmd = Cmd(c, null, "SELECT ids, at FROM ignored ORDER BY rowid");
             using var r = cmd.ExecuteReader();
             var l = new List<IgnoredDto>();
-            while (r.Read()) l.Add(new(r.GetString(0), DateTimeOffset.Parse(r.GetString(1))));
+            while (r.Read()) l.Add(new(r.GetString(0), Date(r.GetString(1))));
             return Results.Ok(l);
         });
-        g.MapPost("/machines/ignored", (IgnoredDto[] add, HttpContext ctx, ServerDb db) =>
+        g.MapPost("/machines/ignored", (IgnoredDto[]? add, HttpContext ctx, ServerDb db) =>
         {
             if (!Admin(ctx.CurrentSession())) return Forbidden;
+            if (BadBatch(add) || add!.Any(d => string.IsNullOrWhiteSpace(d.Ids))) return Bad;
             using var c = db.Open();
             using var tx = c.BeginTransaction(deferred: false);
             foreach (var d in add)
@@ -105,9 +116,10 @@ public static class MachineEndpoints
             using var c = db.Open();
             return Results.Ok(Read<RemovedDto>(c, null, "removed", "json"));
         });
-        g.MapPost("/machines/removed", (RemovedDto[] add, HttpContext ctx, ServerDb db) =>
+        g.MapPost("/machines/removed", (RemovedDto[]? add, HttpContext ctx, ServerDb db) =>
         {
             if (!Admin(ctx.CurrentSession())) return Forbidden;
+            if (BadBatch(add) || add!.Any(d => BadMachine(d.Machine))) return Bad;
             using var c = db.Open();
             using var tx = c.BeginTransaction(deferred: false);
             foreach (var d in add)
@@ -117,10 +129,10 @@ public static class MachineEndpoints
         });
 
         g.MapGet("/repairs", (HttpContext ctx, ServerDb db) => Get<RepairRecord>(db, ctx, "repairs", "json"));
-        g.MapPut("/repairs/{id}", (string id, RepairRecord rec, HttpContext ctx, ServerDb db) =>
+        g.MapPut("/repairs/{id}", (string id, RepairRecord? rec, HttpContext ctx, ServerDb db) =>
         {
             if (!Reads(ctx.CurrentSession())) return Forbidden;
-            if (rec.Id != id) return Results.BadRequest();
+            if (rec is null || rec.Id != id) return Results.BadRequest();
             using var c = db.Open();
             using var tx = c.BeginTransaction(deferred: false);
             Cmd(c, tx, "INSERT INTO repairs(id, json) VALUES($i, $j) ON CONFLICT(id) DO UPDATE SET json=$j",
@@ -139,14 +151,18 @@ public static class MachineEndpoints
         });
 
         g.MapGet("/scanbook", (HttpContext ctx, ServerDb db) => Get<ScanBookEntry>(db, ctx, "scanbook", "json"));
-        g.MapPost("/scanbook", (ScanBookEntry e, HttpContext ctx, ServerDb db) =>
+        g.MapPost("/scanbook", (ScanBookEntry? e, HttpContext ctx, ServerDb db) =>
         {
             var s = ctx.CurrentSession();
-            e = e with { User = s.Username };
+            if (e is null || string.IsNullOrWhiteSpace(e.Host)
+                || (e.Macs?.Count ?? 0) > MaxScanList || (e.Disks?.Count ?? 0) > MaxScanList) return Bad;
+            e = e with { User = s.Username, Macs = e.Macs ?? new(), Disks = e.Disks ?? new() };
+            var json = JsonSerializer.Serialize(e, J);
+            if (json.Length > MaxScanBytes) return Bad;
             using var c = db.Open();
             using var tx = c.BeginTransaction(deferred: false);
             Cmd(c, tx, "INSERT INTO scanbook(ts, username, json) VALUES($t, $u, $j)",
-                ("$t", e.Ts.ToString("o")), ("$u", s.Username), ("$j", JsonSerializer.Serialize(e, J))).ExecuteNonQuery();
+                ("$t", e.Ts.ToString("o")), ("$u", s.Username), ("$j", json)).ExecuteNonQuery();
             tx.Commit();
             return Results.NoContent();
         });

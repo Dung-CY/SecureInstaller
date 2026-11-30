@@ -139,4 +139,45 @@ public class MachineEndpointTests : IDisposable
         await c.DeleteAsync("/api/repairs/R1");
         Assert.Empty((await c.GetFromJsonAsync<List<RepairRecord>>("/api/repairs"))!);
     }
+
+    static StringContent Raw(string json) => new(json, System.Text.Encoding.UTF8, "application/json");
+
+    [Fact]
+    public async Task Oversized_batch_is_400()
+    {
+        var admin = await Admin();
+        var big = Enumerable.Range(0, 501).Select(i => P("S" + i)).ToArray();
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync("/api/machines/pending", big)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync("/api/machines/pending/remove", Enumerable.Range(0, 501).Select(i => "S" + i))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PostAsJsonAsync("/api/machines/pending", big.Take(500))).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/api/machines/pending", "[null]")]
+    [InlineData("/api/machines/pending", "[{\"at\":\"2026-11-30T08:00:00+00:00\",\"source\":\"x\",\"machine\":null}]")]
+    [InlineData("/api/machines/pending", "[{\"at\":\"2026-11-30T08:00:00+00:00\",\"source\":\"x\",\"machine\":{\"ids\":\" \"}}]")]
+    [InlineData("/api/machines/pending/remove", "[null]")]
+    [InlineData("/api/machines/pending/remove", "[\" \"]")]
+    [InlineData("/api/machines/ignored", "[null]")]
+    [InlineData("/api/machines/removed", "[{\"at\":\"2026-11-30T08:00:00+00:00\",\"machine\":null}]")]
+    [InlineData("/api/scanbook", "null")]
+    public async Task Null_element_is_400(string url, string body)
+    {
+        var admin = await Admin();
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsync(url, Raw(body))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsync("/api/repairs/R1", Raw("null"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Scan_book_without_host_or_oversized_is_400_and_null_lists_are_stored_empty()
+    {
+        var g = await As("guest");
+        Assert.Equal(HttpStatusCode.BadRequest, (await g.PostAsJsonAsync("/api/scanbook", Scan("x") with { Host = " " })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await g.PostAsJsonAsync("/api/scanbook", Scan("x") with { Macs = Enumerable.Range(0, 33).Select(i => "M" + i).ToList() })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await g.PostAsJsonAsync("/api/scanbook", Scan("x") with { Model = new string('a', 20000) })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await g.PostAsync("/api/scanbook", Raw("{\"ts\":\"2026-11-30T08:00:00+00:00\",\"host\":\"PC\"}"))).StatusCode);
+        var row = (await (await Centre()).GetFromJsonAsync<List<ScanBookEntry>>("/api/scanbook"))!.Single();
+        Assert.Empty(row.Macs);
+        Assert.Empty(row.Disks);
+    }
 }
