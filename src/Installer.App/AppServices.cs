@@ -340,9 +340,9 @@ public sealed class AppServices
             session.Catalog.Units, session.IsAdmin, NameCheckFor(session, cached), session.LockedUnit));
     }
 
-    /// <summary>On a server only Cán bộ trung tâm reads Dữ liệu tổng; Unit and Guest sessions get no check (no server call).</summary>
+    /// <summary>On a server only Cán bộ trung tâm and the admin read Dữ liệu tổng; Unit and Guest sessions get no check (no server call).</summary>
     internal static Func<string, IReadOnlyList<SystemMachine>>? NameCheckFor(ClientSession session, ScanReport? cached) =>
-        session.Data is { } d && (session.Vault != null || session.Role == AccountRole.Centre) ? NameCheck(d, cached) : null;
+        session.Data is { } d && (session.Vault != null || session.Role == AccountRole.Centre || session.Admin != null) ? NameCheck(d, cached) : null;
 
     /// <summary>For the rename box: machines of Dữ liệu tổng already named so (this machine excluded); read once.</summary>
     private static Func<string, IReadOnlyList<SystemMachine>> NameCheck(IMachineData data, ScanReport? cached)
@@ -398,8 +398,8 @@ public sealed class AppServices
     private void EnterInstall(ClientSession session, ScanReport report)
     {
         // Anything this login knows that the machine's Dữ liệu tổng row lacks waits in Chờ duyệt for the admin.
-        // (on a server only Cán bộ trung tâm reads Dữ liệu tổng, so only its logins propose)
-        if (session.Data is { } data && (session.Vault != null || session.Role == AccountRole.Centre) && (_info?.Unit ?? report.Unit) is { Length: > 0 } unit)
+        // (on a server only Cán bộ trung tâm and the admin read Dữ liệu tổng, so only their logins propose)
+        if (session.Data is { } data && (session.Vault != null || session.Role == AccountRole.Centre || session.Admin != null) && (_info?.Unit ?? report.Unit) is { Length: > 0 } unit)
         {
             List<SystemMachine> master;
             try { master = data.ReadMaster(); } catch (Exception) { master = new(); }
@@ -580,10 +580,11 @@ public sealed class AppServices
     private void ShowAdmin(ClientSession s, ScanReport report)
     {
         // Back rebuilds the package list from the current catalog, which the admin may have changed
-        // (a server backend keeps the catalog it last published; it is read again only after a failed publish).
+        // (a server backend's catalog is a cached read; a screen that never loaded keeps the session's catalog).
         var backend = s.Admin ?? new FolderAdminBackend(s.Vault!, p => Installer.Core.Platform.IconExtractor.FromInstaller(p), Path.Combine(_root, "logs"), EncryptedLog.DefaultFallbackDir());
-        Main.NavigateTo(new AdminViewModel(backend,
-            PickFolder, PickSavePath, ConfirmYesNo, () => ShowPackages(s.Vault is null ? s with { Catalog = backend.Catalog } : s, report),
+        AdminViewModel? vm = null;
+        Main.NavigateTo(vm = new AdminViewModel(backend,
+            PickFolder, PickSavePath, ConfirmYesNo, () => ShowPackages(s.Vault is null && vm!.IsLoaded ? s with { Catalog = backend.Catalog } : s, report),
             Main.NavigateTo, PickFile, PickFiles, pickSaveAs: PickSaveAs,
             masterDir: _root, deferLoad: s.Vault is null) { ShowDialog = Views.DialogWindow.Show });
     }

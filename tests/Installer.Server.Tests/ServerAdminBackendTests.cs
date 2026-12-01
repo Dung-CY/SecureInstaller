@@ -268,6 +268,37 @@ public class ServerAdminBackendTests : IDisposable
         Assert.Contains(Published(centre).Packages, p => p.Id == "demo2");
     }
 
+    /// <summary>Counts the catalog reads (GET /api/catalog).</summary>
+    sealed class CountCatalogReads : DelegatingHandler
+    {
+        public int Reads;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+        {
+            if (r.Method == HttpMethod.Get && r.RequestUri!.AbsolutePath.EndsWith("/api/catalog")) Interlocked.Increment(ref Reads);
+            return base.SendAsync(r, ct);
+        }
+    }
+
+    [Fact]
+    public async Task After_a_failed_publish_reading_the_catalog_makes_no_server_call_and_the_next_change_reads_it_again()
+    {
+        var count = new CountCatalogReads();
+        var fail = new Fail(r => r.Method == HttpMethod.Put && r.RequestUri!.AbsolutePath.EndsWith("/api/admin/catalog"), times: 1, Mode.DropAfter);
+        var (b, c) = await Backend(count, fail);
+        using var _ = c;
+        var v = b.Catalog.Version;
+        Assert.ThrowsAny<Exception>(() => b.AddPackage(Source("demo2", "1.0")));   // landed, reply lost
+        var reads = count.Reads;
+        Assert.Equal(v, b.Catalog.Version);                                         // the last good copy, from memory
+        Assert.Equal(reads, count.Reads);
+
+        b.AddPackage(Source("demo3", "1.0"));                                       // the change reads the server's catalog first
+        Assert.True(count.Reads > reads);
+        using var centre = await Centre();
+        Assert.Contains(Published(centre).Packages, p => p.Id == "demo2");          // the lost-reply change is not undone
+        Assert.Contains(Published(centre).Packages, p => p.Id == "demo3");
+    }
+
     [Fact]
     public async Task A_failed_blob_delete_does_not_fail_the_removal()
     {

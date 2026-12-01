@@ -37,7 +37,8 @@ internal sealed class FakeServerAdmin : IAdminBackend
     public Bundle UpdateBundle(Bundle b) => throw new NotSupportedException();
     public void RemoveBundle(string id) => throw new NotSupportedException();
 
-    public IReadOnlyList<AdminUser> Users() => Accounts.ToList();
+    public bool FailUsers { get; set; }
+    public IReadOnlyList<AdminUser> Users() => FailUsers ? throw new ServerUnreachableException(Strings.ServerUnreachable) : Accounts.ToList();
 
     static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 

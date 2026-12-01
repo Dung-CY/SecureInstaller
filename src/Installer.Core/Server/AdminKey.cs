@@ -22,7 +22,9 @@ public static class AdminKey
             var key = KeyWrap.Unwrap(Convert.FromBase64String(wrappedB64), KeyDerivation.DeriveKek(password, Convert.FromBase64String(saltB64)));
             using var ec = ECDsa.Create();
             ec.ImportPkcs8PrivateKey(key, out _);
-            return CryptographicOperations.FixedTimeEquals(ec.ExportSubjectPublicKeyInfo(), signingPublicSpki) ? key : null;
+            if (CryptographicOperations.FixedTimeEquals(ec.ExportSubjectPublicKeyInfo(), signingPublicSpki)) return key;
+            CryptographicOperations.ZeroMemory(key);   // a key that is not this vault's is not kept in memory
+            return null;
         }
         catch (Exception e) when (e is BadCredentialsException or CryptographicException or FormatException or ArgumentException) { return null; }
     }

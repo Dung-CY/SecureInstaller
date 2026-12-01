@@ -236,9 +236,9 @@ public partial class AdminViewModel : ObservableObject
             _loadingGuest = true; GuestEnabled = guest; _loadingGuest = false;
             LoadSettingsFromCatalog();
         }
-        catch (Exception ex) { Error = ErrorText.ForUser(ex); }
+        catch (Exception ex) { Error = string.Format(LoadFailed, ErrorText.ForUser(ex)); }   // _ready stays false: nothing can be changed
         finally { IsBusy = false; }
-        await LoadLogsAsync();
+        if (_ready) await LoadLogsAsync();   // a failed load keeps its message (the log load would clear it)
     }
 
     /// <summary>A server call runs off the UI thread; folder mode stays synchronous (a completed task), so its behaviour is unchanged.</summary>
@@ -247,6 +247,9 @@ public partial class AdminViewModel : ObservableObject
     public bool IsServer => _backend.IsServer;
     /// <summary>False until a deferred load has read the catalog: bound getters must not call the server on the UI thread.</summary>
     private bool _ready = true;
+    /// <summary>False until the screen has its data (a failed server load leaves it read-only); Back and re-opening retry.</summary>
+    internal bool IsLoaded => _ready;
+    public const string LoadFailed = "Không tải được dữ liệu quản trị từ máy chủ: {0} Bấm Quay lại rồi mở lại Quản trị để thử lại.";
 
     /// <summary>Selected tab; kept on the instance so returning from a history report lands on the same tab.</summary>
     [ObservableProperty] private int _selectedTabIndex;
@@ -265,13 +268,13 @@ public partial class AdminViewModel : ObservableObject
         nameof(NewPackageCommand), nameof(EditPackageCommand),
         nameof(RemovePackageCommand), nameof(AddUserCommand), nameof(RemoveUserCommand),
         nameof(ResetPasswordCommand), nameof(SaveSettingsCommand), nameof(SaveBundleCommand), nameof(RemoveBundleCommand),
-        nameof(OpenScanCommand), nameof(ToggleVisibleCommand), nameof(SaveUserCommand), nameof(CreateUnitAccountsCommand), nameof(UnlockSessionCommand))]
+        nameof(OpenScanCommand), nameof(ToggleVisibleCommand), nameof(SaveUserCommand), nameof(CreateUnitAccountsCommand), nameof(UnlockSessionCommand), nameof(AddUnitCommand), nameof(ImportUnitsCommand))]
     [NotifyPropertyChangedFor(nameof(BusyMessage))]
     private bool _isBusy;
 
     public string? BusyMessage => IsBusy ? BusyText : null;
 
-    private bool CanMutate() => !IsReadOnly && !IsBusy;
+    private bool CanMutate() => _ready && !IsReadOnly && !IsBusy;
     private bool CanMutatePackage() => CanMutate() && SelectedPackage != null;
     private bool CanMutateUser() => CanMutate() && SelectedUser != null;
     /// <summary>The server has exactly one admin: its row is never deleted, demoted or reset from here (own password: Đổi mật khẩu).</summary>
@@ -763,10 +766,16 @@ public partial class AdminViewModel : ObservableObject
         OnPropertyChanged(nameof(Users));
     }
 
+    private int _usersSeq;
     /// <summary>Reads the accounts again (off the UI thread on a server); a failed read keeps the list and shows the error.</summary>
     private async Task RefreshUsersAsync()
     {
-        try { ShowUsers(await Off(() => _backend.Users())); }
+        var seq = ++_usersSeq;
+        try
+        {
+            var users = await Off(() => _backend.Users());
+            if (seq == _usersSeq) ShowUsers(users);   // an older read finishing after a newer one (e.g. after a save) is dropped
+        }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); }
     }
 
@@ -816,11 +825,12 @@ public partial class AdminViewModel : ObservableObject
     private static bool SameName(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Folder mode "Thêm": an ordinary user or an admin.</summary>
-    [RelayCommand(CanExecute = nameof(CanMutate))]
+    [RelayCommand(CanExecute = nameof(CanFolderUser))]
     private async Task AddUser()
     {
         var name = NewUsername.Trim();
         Error = null; Status = null;
+        if (IsServer) return;   // the server form saves through SaveUser (roles and units)
         if (!PasswordsMatch()) return;
         // SaveUser adds or updates: an existing name must not reset that account's password
         if (Users.Any(u => SameName(u.Username, name))) { Error = "Tên đăng nhập đã tồn tại"; return; }
@@ -838,8 +848,9 @@ public partial class AdminViewModel : ObservableObject
     {
         Error = null; Status = null;
         var editing = SelectedUser;
-        var name = NewUsername.Trim();
+        var name = editing?.Username ?? NewUsername.Trim();
         if (name.Length == 0) { Error = "Nhập tên đăng nhập"; return; }
+        if (editing is null && Users.Any(u => SameName(u.Username, name))) { Error = "Tên đăng nhập đã tồn tại"; return; }   // never overwrite an account
         var role = NewAccountRole;
         string? unit = null;
         if (role == AccountRole.Unit && (unit = UnitList.Match(AllUnits, UserUnit.Trim())) is null) { Error = UnitRequired; return; }
@@ -853,6 +864,9 @@ public partial class AdminViewModel : ObservableObject
     }
 
     private bool CanSaveUser() => CanMutate() && !IsRoleLocked;
+    /// <summary>The folder form's "Thêm" and "Đặt lại mật khẩu" (admin / user); a server account goes through SaveUser.</summary>
+    private bool CanFolderUser() => CanMutate() && !IsServer;
+    private bool CanFolderReset() => CanMutateUser() && !IsServer;
 
     /// <summary>"Tạo tài khoản cho các đơn vị": one Cán bộ đơn vị account per listed unit that has none, all with the one
     /// typed password, to be changed at first login.</summary>
@@ -882,10 +896,10 @@ public partial class AdminViewModel : ObservableObject
     }
 
     /// <summary>Folder mode: a new password, with the role change (admin / user) it carries.</summary>
-    [RelayCommand(CanExecute = nameof(CanMutateUser))]
+    [RelayCommand(CanExecute = nameof(CanFolderReset))]
     private async Task ResetPassword()
     {
-        if (SelectedUser is not { } sel) return;
+        if (IsServer || SelectedUser is not { } sel) return;   // server: SaveUser keeps a Cán bộ đơn vị's role and unit
         Error = null; Status = null;
         if (!PasswordsMatch()) return;
         var role = NewRole;
@@ -1255,7 +1269,7 @@ public partial class AdminViewModel : ObservableObject
         if (ok && IsServer) await RefreshUsersAsync();   // the "unit left the list" flags follow the new list
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanMutate))]
     private async Task AddUnit()
     {
         if (!CanMutate()) return;
@@ -1266,7 +1280,7 @@ public partial class AdminViewModel : ObservableObject
         if (Error is null) NewUnit = "";
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanMutate))]
     private async Task ImportUnits()
     {
         if (!CanMutate() || _pickFile?.Invoke() is not { Length: > 0 } path) return;

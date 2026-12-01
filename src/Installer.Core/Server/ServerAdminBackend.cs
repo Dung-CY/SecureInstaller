@@ -27,6 +27,8 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
     // Not thread-safe: the App runs admin commands one at a time.
     Catalog? _catalog;
     bool _hasKeys;
+    /// <summary>A push failed (its reply may have been lost): reads keep the last good catalog, the next change reads the server's again.</summary>
+    bool _stale;
     TempWorkspace? _stage;
 
     /// <param name="workspace">Where scratch vaults and staged DuLieu files go; default %ProgramData%\SecureInstaller\work\&lt;guid&gt;.</param>
@@ -38,7 +40,8 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
     }
 
     public string Username => _client.User ?? "";
-    /// <summary>The published catalog, checked against the signing key. Package keys are fetched only when a change needs them.</summary>
+    /// <summary>The published catalog, checked against the signing key. Read from the server only the first time; after that a cache
+    /// read (a failed publish marks it stale, and the next change, which runs off the UI thread, reads the server again).</summary>
     public Catalog Catalog => _catalog ??= CatalogHeader.Open(Run(Call(ct => _client.GetCatalogAsync(ct))), _pub);
     public bool IsServer => true;
     public bool IsReadOnly => false;
@@ -129,8 +132,8 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
         try { await Call(ct => _client.PushCatalogAsync(new CatalogPush(json, sig, _pubB64, after), ct)).ConfigureAwait(false); }
         catch
         {
-            // The push may still have landed (lost reply): read the server's catalog again rather than trust the local copy.
-            _catalog = null; _hasKeys = false;
+            // The push may still have landed (lost reply): the next change reads the server's catalog again; reads keep the old one.
+            _stale = true; _hasKeys = false;
             throw;
         }
         _catalog = after;
@@ -148,8 +151,8 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
     /// <summary>The catalog with every package key (admins get every key); the server hands them out one by one.</summary>
     async Task<Catalog> FullAsync()
     {
-        if (_hasKeys) return _catalog!;
-        var c = _catalog ?? CatalogHeader.Open(await Call(ct => _client.GetCatalogAsync(ct)).ConfigureAwait(false), _pub);
+        if (_hasKeys && !_stale) return _catalog!;
+        var c = _catalog is null || _stale ? CatalogHeader.Open(await Call(ct => _client.GetCatalogAsync(ct)).ConfigureAwait(false), _pub) : _catalog;
         var pkgs = new List<PackageEntry>();
         foreach (var p in c.Packages)
         {
@@ -159,7 +162,7 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
             pkgs.Add(p with { KeyB64 = key, DocsKeyB64 = docs == key ? null : docs });
         }
         _catalog = c with { Packages = pkgs };
-        _hasKeys = true;
+        _hasKeys = true; _stale = false;
         return _catalog;
     }
 
@@ -258,7 +261,7 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
         return all;
     }
 
-    public void Dispose() => _stage?.Dispose();
+    public void Dispose() { _stage?.Dispose(); System.Security.Cryptography.CryptographicOperations.ZeroMemory(_key); }
 
     // ---- helpers ----
 

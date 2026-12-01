@@ -1585,4 +1585,42 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         Assert.Equal("CreateUnitAccounts Bd-2026", Assert.Single(b.Calls));
         Assert.True(vm.Users.Single(u => u.Username == "PhuNinh").MustChange);
     }
+
+    [Fact]
+    public async Task A_failed_server_load_leaves_the_screen_read_only()
+    {
+        var b = new FakeServerAdmin { FailUsers = true };
+        var vm = await ServerVm(b);
+        Assert.StartsWith("Không tải được dữ liệu quản trị từ máy chủ", vm.Error);
+        Assert.False(vm.IsLoaded);
+        Assert.False(vm.AddUnitCommand.CanExecute(null));
+        Assert.False(vm.SaveSettingsCommand.CanExecute(null));
+        Assert.False(vm.SaveUserCommand.CanExecute(null));
+        vm.NewUnit = "PhuNinh";
+        await vm.AddUnitCommand.ExecuteAsync(null);
+        Assert.Equal(new[] { "LamThao", "HoaBinh" }, b.Catalog.Units);   // the server's list is untouched
+    }
+
+    [Fact]
+    public async Task Server_mode_folder_user_commands_are_off_and_an_existing_name_is_not_overwritten()
+    {
+        var b = new FakeServerAdmin();
+        b.Accounts.Add(new("lt", AccountRole.Unit, "LamThao", false, null));
+        var vm = await ServerVm(b);
+        vm.SelectedUser = vm.Users.Single(u => u.Username == "lt");
+        Assert.False(vm.ResetPasswordCommand.CanExecute(null));   // would turn a Cán bộ đơn vị into Cán bộ trung tâm
+        Assert.False(vm.AddUserCommand.CanExecute(null));
+
+        vm.NewUserFormCommand.Execute(null);
+        vm.NewUsername = "LT"; vm.NewAccountRole = AccountRole.Centre; vm.NewPassword = "pw-1"; vm.NewPasswordConfirm = "pw-1";
+        await vm.SaveUserCommand.ExecuteAsync(null);
+        Assert.Equal("Tên đăng nhập đã tồn tại", vm.Error);
+        Assert.Empty(b.Calls);
+
+        // an edit saves under the row's own name, whatever the name box holds
+        vm.SelectedUser = vm.Users.Single(u => u.Username == "lt");
+        vm.NewUsername = "khac"; vm.NewPassword = "pw-2"; vm.NewPasswordConfirm = "pw-2";
+        await vm.SaveUserCommand.ExecuteAsync(null);
+        Assert.Equal("SaveUser lt Unit LamThao", Assert.Single(b.Calls));
+    }
 }
