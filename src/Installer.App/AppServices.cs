@@ -550,7 +550,7 @@ public sealed class AppServices
         var vm = new RepairViewModel(s.Data!, s.Username, me, () => DateTime.Today, PickSaveAs, ConfirmYesNo, () => ShowPackages(s, report),
             s.Catalog.Units, deferLoad: true);
         Main.NavigateTo(vm);
-        _ = vm.LoadAsync();   // read off the UI thread; later saves are one bounded call each and stay synchronous
+        _ = vm.LoadAsync();   // read off the UI thread; saves, returns and deletes run off the UI thread too (RepairViewModel.IsBusy)
     }
 
     private void ShowAdmin(ClientSession s, ScanReport report)

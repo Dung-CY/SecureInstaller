@@ -94,11 +94,12 @@ public sealed partial class RemovedMachinesViewModel : DialogViewModel
     private readonly Func<string, bool> _confirm;
     private List<RemovedRow> _all = new();
 
-    public RemovedMachinesViewModel(IMachineData data, bool isAdmin, Func<string, string?> pickSaveAs, Func<string, bool> confirm)
+    /// <param name="deferLoad">The caller reads with <see cref="Fetch"/> off the UI thread and shows it with <see cref="Apply"/>.</param>
+    public RemovedMachinesViewModel(IMachineData data, bool isAdmin, Func<string, string?> pickSaveAs, Func<string, bool> confirm, bool deferLoad = false)
     {
         _data = data; IsAdmin = isAdmin; _pickSaveAs = pickSaveAs; _confirm = confirm;
         _to = DateTime.Today; _from = DateTime.Today.AddMonths(-3);
-        Reload();
+        if (!deferLoad) Reload();
     }
 
     public bool IsAdmin { get; }
@@ -117,9 +118,9 @@ public sealed partial class RemovedMachinesViewModel : DialogViewModel
     public string RestoreLabel => $"Khôi phục {Rows.Count(r => r.IsChecked)} máy đã tích";
 
     /// <summary>What a reload reads (safe on a worker thread, touches nothing on screen).</summary>
-    private sealed record Read(List<SystemMachine> Master, string? MasterError, List<(DateTimeOffset At, SystemMachine Machine)>? Removed, string? RemovedError);
+    internal sealed record Read(List<SystemMachine> Master, string? MasterError, List<(DateTimeOffset At, SystemMachine Machine)>? Removed, string? RemovedError);
 
-    private Read Fetch()
+    internal Read Fetch()
     {
         List<SystemMachine> master; string? masterError = null;
         try { master = _data.ReadMaster(); } catch (Exception ex) { masterError = ErrorText.ForUser(ex); master = new(); }
@@ -130,7 +131,7 @@ public sealed partial class RemovedMachinesViewModel : DialogViewModel
     private void Reload() => Apply(Fetch());
     private async Task ReloadAsync() => Apply(await Task.Run(Fetch));
 
-    private void Apply(Read read)
+    internal void Apply(Read read)
     {
         var master = read.Master;
         if (read.MasterError != null) Error = read.MasterError;

@@ -116,7 +116,7 @@ public partial class RepairViewModel : ObservableObject
 
     /// <summary>A command that talks to the data (a server may take 30 s to answer) is running: the other commands wait.</summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(SaveIntakeCommand), nameof(CompleteCommand), nameof(DeleteRowCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveIntakeCommand), nameof(CompleteCommand), nameof(OpenCompleteCommand), nameof(DeleteRowCommand), nameof(EditRowCommand), nameof(CancelEditCommand))]
     private bool _isBusy;
     private bool NotBusy() => !IsBusy;
 
@@ -355,16 +355,18 @@ public partial class RepairViewModel : ObservableObject
     private async Task SaveIntakeCore(string unit, DateTime received0)
     {
         var received = received0;
+        // the form may change while the server answers: everything below works on this snapshot
+        var cards = Cards.ToList(); var editing = Editing; var (repairer, phone, note) = (Repairer, Phone, Note);
         List<SystemMachine> master;
         try { master = await Task.Run(_data.ReadMaster); }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
         var machines = new List<(IntakeCard Card, SystemMachine M)>();
-        foreach (var c in Cards)
+        foreach (var c in cards)
         {
             SystemMachine m;
             if (c.Machine is { } known)
             {
-                if (!IsEditing && master.FirstOrDefault(x => MachineSystemCompare.Compatible(x.Ids, known.Ids)) is { Unit: { Length: > 0 } own } && !SameUnit(own, unit))
+                if (editing is null && master.FirstOrDefault(x => MachineSystemCompare.Compatible(x.Ids, known.Ids)) is { Unit: { Length: > 0 } own } && !SameUnit(own, unit))
                 { Error = $"Máy {Title(known)} thuộc đơn vị {own} — chỉ tiếp nhận máy của {unit} (bỏ máy này hoặc chọn lại đơn vị)"; return; }
                 m = known with { Unit = unit };
             }
@@ -383,9 +385,9 @@ public partial class RepairViewModel : ObservableObject
         }
         // Machines typed by hand (or "this machine" when it was never scanned) wait for the admin in Chờ duyệt.
         var added = machines.Select(x => x.M).Where(m => !master.Any(y => MachineSystemCompare.Compatible(y.Ids, m.Ids))).ToList();
-        var records = machines.Select(x => new RepairRecord(Editing?.Id ?? Guid.NewGuid().ToString("N"), unit, x.M.Hostname, x.M.Ids,
-            received.Date, Editing?.Receiver ?? Receiver, x.Card.Reason.Trim(), Opt(Repairer), Opt(Phone), Opt(Note), Editing?.Returned, Editing?.PickedUpBy,
-            x.M.Maker ?? Editing?.Maker)).ToList();
+        var records = machines.Select(x => new RepairRecord(editing?.Id ?? Guid.NewGuid().ToString("N"), unit, x.M.Hostname, x.M.Ids,
+            received.Date, editing?.Receiver ?? Receiver, x.Card.Reason.Trim(), Opt(repairer), Opt(phone), Opt(note), editing?.Returned, editing?.PickedUpBy,
+            x.M.Maker ?? editing?.Maker)).ToList();
         try
         {
             await Task.Run(() =>
@@ -397,7 +399,7 @@ public partial class RepairViewModel : ObservableObject
             _queued = added.Count;
         }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
-        Status = (IsEditing ? $"Đã lưu thay đổi cho máy {Title(machines[0].M)}"
+        Status = (editing is not null ? $"Đã lưu thay đổi cho máy {Title(machines[0].M)}"
             : machines.Count == 1 ? $"Đã tiếp nhận máy {Title(machines[0].M)}" : $"Đã tiếp nhận {machines.Count} máy của {unit}")
             + (_queued > 0 ? $"; {_queued} máy mới chờ quản trị duyệt vào Dữ liệu tổng" : "");
         ClearForm();
@@ -406,7 +408,7 @@ public partial class RepairViewModel : ObservableObject
 
     private int _queued;
 
-    [RelayCommand] private void CancelEdit() { ClearForm(); Error = null; }
+    [RelayCommand(CanExecute = nameof(NotBusy))] private void CancelEdit() { if (IsBusy) return; ClearForm(); Error = null; }
 
     private void ClearForm()
     {
@@ -554,7 +556,7 @@ public partial class RepairViewModel : ObservableObject
     private void OpenComplete() { Error = null; ReturnDate ??= Today; IsCompleteOpen = true; }
 
     [RelayCommand] private void CancelComplete() => IsCompleteOpen = false;
-    private bool OneRow() => Targets.Count == 1;
+    private bool OneRow() => !IsBusy && Targets.Count == 1;
     private bool HasRow() => !IsBusy && Targets.Count > 0;
 
     /// <summary>Returns every selected machine still being repaired, all on the same date.</summary>
@@ -589,7 +591,7 @@ public partial class RepairViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(OneRow))]
     private void EditRow()
     {
-        if (Targets is not [var row]) return;
+        if (IsBusy || Targets is not [var row]) return;
         var r = row.Record;
         ClearForm();
         Editing = r;

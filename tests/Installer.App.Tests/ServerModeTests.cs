@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using Installer.App.ViewModels;
 using Installer.Core;
 using Installer.Core.Licensing;
@@ -472,6 +472,8 @@ public class ServerModeTests : IDisposable
         public List<SystemMachine> Removed = new();
         public List<string> Calls = new();
         public bool FailSave, FailRemovePending;
+        public List<RepairRecord> Repairs = new();
+        public ManualResetEventSlim? UpsertGate;
         public ManualResetEventSlim? SaveGate;
         void Log(string s) { lock (Calls) Calls.Add(s); }
         static ServerUnreachableException Down() => new(Strings.ServerUnreachable);
@@ -498,8 +500,8 @@ public class ServerModeTests : IDisposable
         public void AppendIgnored(IEnumerable<string> ids, DateTimeOffset at) => Log("AppendIgnored");
         public List<(DateTimeOffset At, SystemMachine Machine)> ReadRemoved() => Removed.Select(m => (DateTimeOffset.Now, m)).ToList();
         public void AppendRemoved(IEnumerable<SystemMachine> removed) { Log("AppendRemoved"); Removed.AddRange(removed); }
-        public List<RepairRecord> ReadRepairs() => new();
-        public void UpsertRepair(RepairRecord record) { }
+        public List<RepairRecord> ReadRepairs() => Repairs.ToList();
+        public void UpsertRepair(RepairRecord record) { Log("UpsertRepair"); UpsertGate?.Wait(); Repairs.Add(record); }
         public void DeleteRepair(string id) { }
         public List<ScanBookEntry> ReadScanBook() => new();
         public void AppendScanBook(ScanBookEntry entry) { }
@@ -584,5 +586,53 @@ public class ServerModeTests : IDisposable
         Assert.Empty(data.Master);
         Assert.Equal(0, rowsLeft);
         Assert.Equal(4, data.Removed.Count);                            // the failed attempt left stray entries: harmless, restorable
+    }
+
+    [Fact]
+    public async Task Edit_pending_into_compatible_ids_only_adds_and_the_edited_entry_survives()
+    {
+        var data = new RecData();
+        data.Pending.Add(new PendingEntry(DateTimeOffset.Now, "Nhập file", new SystemMachine("LamThao", "PC1", Ids1)));
+        var vm = AdminScreen(data, d =>
+        {
+            var e = Assert.IsType<EditPendingViewModel>(d);
+            e.Mac = ""; e.Disk = "";                                    // the serial stays: still the same machine
+            e.SaveCommand.Execute(null);
+            return e.Error is null;
+        });
+        await vm.LoadCommand.ExecuteAsync(null);
+        await vm.EditPendingCommand.ExecuteAsync(Assert.Single(vm.PendingImport));
+        Assert.Null(vm.Error);
+        Assert.Equal(new[] { "AddPending" }, data.Calls);               // a remove would drop the new entry too
+        var p = Assert.Single(data.Pending);
+        Assert.True(p.Edited);
+        Assert.StartsWith("SN1", p.Machine.Ids);
+        Assert.DoesNotContain("00:11", p.Machine.Ids);
+    }
+
+    [Fact]
+    public async Task Repair_form_cannot_be_changed_while_a_save_waits_for_the_server()
+    {
+        var data = new RecData();
+        data.Repairs.Add(new RepairRecord("r1", "KeToan", "PC1", Ids1, DateTime.Today, "nv1", "Hỏng nguồn", null, null, null, null));
+        var vm = new RepairViewModel(data, "nv1", null, () => DateTime.Today, _ => null, _ => true, () => { });
+        vm.SearchText = "3C-52-82-11-AB-09"; vm.AcceptCommand.Execute(null);
+        var card = Assert.Single(vm.Cards);
+        vm.IntakeUnit = "TaiChinh"; card.ManualHost = "PTH-TC-05"; card.ManualSerial = "8CG1234XYZ"; card.Reason = "Thay ổ cứng";
+        vm.Rows[0].IsChecked = true;
+        Assert.True(vm.EditRowCommand.CanExecute(null));
+
+        data.UpsertGate = new ManualResetEventSlim(false);
+        var run = vm.SaveIntakeCommand.ExecuteAsync(null);
+        Assert.False(run.IsCompleted);
+        Assert.False(vm.EditRowCommand.CanExecute(null));
+        Assert.False(vm.CancelEditCommand.CanExecute(null));
+        vm.EditRowCommand.Execute(null);                                // refused: the form must not change under the save
+        Assert.False(vm.IsEditing);
+        data.UpsertGate.Set();
+        await run;
+        Assert.Null(vm.Error);
+        Assert.Equal(new[] { "KeToan", "TaiChinh" }, data.Repairs.Select(r => r.Unit));
+        Assert.Equal("PTH-TC-05", data.Repairs[1].Hostname);
     }
 }

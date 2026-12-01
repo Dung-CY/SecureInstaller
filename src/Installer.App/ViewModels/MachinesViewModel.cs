@@ -68,7 +68,8 @@ public sealed partial class MachinesViewModel : ObservableObject
     /// <summary>A command that talks to the data (a server may take 30 s to answer) is running: the other commands wait.</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RestoreMasterBackupCommand), nameof(ApprovePendingCommand), nameof(DiscardPendingCommand),
-        nameof(EditPendingCommand), nameof(ImportMachineListCommand), nameof(OpenMasterCommand), nameof(OpenRemovedCommand))]
+        nameof(EditPendingCommand), nameof(ImportMachineListCommand), nameof(OpenMasterCommand), nameof(OpenRemovedCommand),
+        nameof(LoadCommand), nameof(TransferToRepairCommand), nameof(AddPendingUnitsCommand))]
     private bool _isBusy;
     private bool NotBusy() => !IsBusy;
 
@@ -178,7 +179,7 @@ public sealed partial class MachinesViewModel : ObservableObject
     /// Reads the sổ máy quét (one short line per scan, vault + fallback folders) on a worker thread and compares every
     /// scanned machine. The first time, the scans logged before the book existed are copied in from the full logs.
     /// </summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(NotBusy))]
     private async Task LoadAsync()
     {
         var seq = ++_loadSeq;
@@ -359,11 +360,17 @@ public sealed partial class MachinesViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(NotBusy))]
     private async Task OpenRemoved()
     {
-        var dlg = new RemovedMachinesViewModel(_data, IsAdmin, _pickSaveAs, _confirm);
-        _showDialog(dlg);
-        if (dlg.Restored == 0) return;
+        var dlg = new RemovedMachinesViewModel(_data, IsAdmin, _pickSaveAs, _confirm, deferLoad: true);
         IsBusy = true;
-        try { await RebuildAsync(); Status = dlg.Status; }
+        try
+        {
+            dlg.Apply(await Task.Run(dlg.Fetch));   // the two reads of the dialog, off the UI thread
+            IsBusy = false;
+            _showDialog(dlg);
+            if (dlg.Restored == 0) return;
+            IsBusy = true;
+            await RebuildAsync(); Status = dlg.Status;
+        }
         finally { IsBusy = false; }
     }
 
@@ -479,8 +486,8 @@ public sealed partial class MachinesViewModel : ObservableObject
 
     private bool CanApprovePending() => IsAdmin && !IsBusy && MasterError is null && Ticked is { Count: > 0 } t && t.All(r => r.IsOk);
     private bool CanDiscardPending() => IsAdmin && !IsBusy && Ticked.Count > 0;
-    private bool CanAddPendingUnits() => _updateUnits != null && PendingImport.Any(r => !r.IsOk && Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit).Length > 0);
-    private bool CanTransfer() => VisiblePending.Count > 0;
+    private bool CanAddPendingUnits() => !IsBusy && _updateUnits != null && PendingImport.Any(r => !r.IsOk && Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit).Length > 0);
+    private bool CanTransfer() => !IsBusy && VisiblePending.Count > 0;
 
     [RelayCommand(CanExecute = nameof(CanAddPendingUnits))]
     private void AddPendingUnits()
