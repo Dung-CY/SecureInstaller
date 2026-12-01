@@ -300,6 +300,32 @@ public class ServerAdminBackendTests : IDisposable
     }
 
     [Fact]
+    public async Task Set_visibility_no_op_pushes_nothing_and_a_failed_push_refetches_on_the_next_change()
+    {
+        var count = new CountCatalogReads();
+        var fail = new Fail(r => r.Method == HttpMethod.Put && r.RequestUri!.AbsolutePath.EndsWith("/api/admin/catalog"), times: 1, Mode.DropAfter);
+        var (b, c) = await Backend(count, fail);
+        using var _ = c;
+        using var centre = await Centre();
+        var v = Published(centre).Version;
+
+        Assert.Equal(0, b.SetVisibility(new[] { ("demo", "1.0") }, false, false));   // already both off
+        Assert.Equal(0, fail.Hits);                                                   // nothing pushed
+        Assert.Equal(v, Published(centre).Version);
+
+        Assert.ThrowsAny<Exception>(() => b.SetVisibility(new[] { ("demo", "1.0") }, true, null));   // landed, reply lost
+        Assert.Equal(1, fail.Hits);
+        var reads = count.Reads;
+        Assert.False(Assert.Single(b.Catalog.Packages).ForUnit);                      // stale: the last good copy, no server call
+        Assert.Equal(reads, count.Reads);
+
+        Assert.Equal(1, b.SetVisibility(new[] { ("demo", "1.0") }, null, true));     // reads the server's catalog first
+        Assert.True(count.Reads > reads);
+        var live = Assert.Single(Published(centre).Packages);
+        Assert.Equal((true, true), (live.ForUnit, live.ForGuest));                    // the lost-reply change is kept
+    }
+
+    [Fact]
     public async Task A_failed_blob_delete_does_not_fail_the_removal()
     {
         var (b, c) = await Backend(new Fail(r => r.Method == HttpMethod.Delete && r.RequestUri!.AbsolutePath.Contains("/api/admin/blobs/")));

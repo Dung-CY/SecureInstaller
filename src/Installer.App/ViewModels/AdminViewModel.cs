@@ -401,7 +401,7 @@ public partial class AdminViewModel : ObservableObject
     {
         var picked = rows.Select(r => (r.Id, r.Version)).ToList();
         var n = 0;
-        if (await Run(() => n = Admin.SetVisibility(picked, forUnit, forGuest))) Status = ok(n);
+        if (await Run(() => n = Admin.SetVisibility(picked, forUnit, forGuest)) && n > 0) Status = ok(n);   // nothing changed: no success line
         RefreshPackages();
     }
 

@@ -137,12 +137,12 @@
                                         <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE895;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="Cập nhật từ thư mục…"/></StackPanel>
                                     </Button>
                                 </StackPanel>
-                                <UniformGrid Rows="1" Margin="10,0,0,0" Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}">
-                                    <Button Command="{Binding ShowTickedToUnitCommand}" Content="Cho cán bộ đơn vị thấy" Style="{StaticResource SecondaryButton}" Padding="14,8" Margin="0,0,10,0"
+                                <UniformGrid Rows="1" Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}">
+                                    <Button Command="{Binding ShowTickedToUnitCommand}" Content="Cho cán bộ đơn vị thấy" Style="{StaticResource SecondaryButton}" Padding="14,8" Margin="10,0,0,0"
                                             ToolTip="Tài khoản cán bộ đơn vị thấy các gói đã tích (khi gói đang Hiện)"/>
-                                    <Button Command="{Binding ShowTickedToGuestCommand}" Content="Cho khách thấy" Style="{StaticResource SecondaryButton}" Padding="14,8" Margin="0,0,10,0"
+                                    <Button Command="{Binding ShowTickedToGuestCommand}" Content="Cho khách thấy" Style="{StaticResource SecondaryButton}" Padding="14,8" Margin="10,0,0,0"
                                             ToolTip="Khách thấy các gói đã tích (khi gói đang Hiện)"/>
-                                    <Button Command="{Binding ClearUnitAndGuestCommand}" Content="Bỏ đơn vị và khách" Style="{StaticResource SecondaryButton}" Padding="14,8"
+                                    <Button Command="{Binding ClearUnitAndGuestCommand}" Content="Bỏ đơn vị và khách" Style="{StaticResource SecondaryButton}" Padding="14,8" Margin="10,0,0,0"
                                             ToolTip="Chỉ cán bộ trung tâm thấy các gói đã tích"/>
                                 </UniformGrid>
                                 <Button Command="{Binding HideTickedCommand}" Style="{StaticResource SecondaryButton}" Padding="14,8" Margin="10,0,0,0"
