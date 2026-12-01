@@ -100,21 +100,87 @@ public class ServerAdminBackendTests : IDisposable
         return System.Text.Encoding.UTF8.GetString(plain.ToArray());
     }
 
-    /// <summary>Answers 500 to the requests <paramref name="match"/> picks, <paramref name="times"/> times (−1 = always).</summary>
-    sealed class Fail(Func<HttpRequestMessage, bool> match, int times = -1) : DelegatingHandler
+    enum Mode { Error500, DropBefore, DropAfter }
+
+    /// <summary>Fails the requests <paramref name="match"/> picks, <paramref name="times"/> times (−1 = always): with 500, or by dropping
+    /// the connection before the server sees the request or after it answered (reply lost).</summary>
+    sealed class Fail(Func<HttpRequestMessage, bool> match, int times = -1, Mode mode = Mode.Error500) : DelegatingHandler
     {
         int _left = times;
         public int Hits;
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
         {
-            if (match(r) && _left != 0)
-            {
-                if (_left > 0) _left--;
-                Hits++;
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
-            }
-            return base.SendAsync(r, ct);
+            if (!match(r) || _left == 0) return await base.SendAsync(r, ct);
+            if (_left > 0) _left--;
+            Hits++;
+            if (mode == Mode.Error500) return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+            if (mode == Mode.DropAfter) (await base.SendAsync(r, ct)).Dispose();
+            throw new HttpRequestException("dropped");
         }
+    }
+
+    static bool PasswordPost(HttpRequestMessage r) => r.Method == HttpMethod.Post && r.RequestUri!.AbsolutePath.EndsWith("/api/password");
+
+    async Task<byte[]?> KeyAfterLogin(string password)
+    {
+        using var other = new ServerClient(_f.CreateDefaultClient());
+        var login = await other.LoginAsync("sadmin", password, "PC", "M-a");
+        return AdminKey.Unwrap(login.WrappedSigningKeyB64, login.SigningSaltB64, password, Pub);
+    }
+
+    [Fact]
+    public async Task Own_password_change_whose_reply_is_lost_still_rewraps_the_key()
+    {
+        var (b, c) = await Backend(new Fail(PasswordPost, times: 1, Mode.DropAfter));
+        using var _ = c;
+        b.ChangeOwnPassword("sad", "sad-moi");
+        Assert.NotNull(await KeyAfterLogin("sad-moi"));
+    }
+
+    [Fact]
+    public async Task Own_password_change_that_never_reached_the_server_changes_nothing()
+    {
+        var (b, c) = await Backend(new Fail(PasswordPost, times: 1, Mode.DropBefore));
+        using var _ = c;
+        Assert.Throws<ServerUnreachableException>(() => b.ChangeOwnPassword("sad", "sad-moi"));
+        Assert.NotNull(await KeyAfterLogin("sad"));
+    }
+
+    [Fact]
+    public async Task Same_version_repack_whose_push_fails_leaves_the_live_docs_readable()
+    {
+        var fail = new Fail(r => r.Method == HttpMethod.Put && r.RequestUri!.AbsolutePath.EndsWith("/api/admin/catalog"), times: 1);
+        var (b, c) = await Backend(fail);
+        using var _ = c;
+        var e = b.Catalog.Packages.Single();
+        PackageDraft Draft(PackageEntry x) => new(x.Id, x.Name, x.Version, x.InstallerType, null, "/VERYSILENT", x.TargetDir, x.TimeoutSec, x.Detect,
+            new(), new(), null, null, null, 600, new(), null, null, x.IconPngB64, x.Kind, null, null,
+            new PackageEdit(x, new KeptFiles("setup.exe", null, ["HuongDan.txt"], null, null, null), true));
+        TempWorkspace Ws() => TempWorkspace.Create(Path.Combine(_base, "work"), () => false);
+
+        await Assert.ThrowsAnyAsync<Exception>(() => b.UpdatePackageFilesAsync(Draft(e), false, Ws));
+        Assert.Equal(1, fail.Hits);
+        using var centre = await Centre();
+        var live = Assert.Single(Published(centre).Packages);
+        Assert.Equal(e.BlobFile, live.BlobFile);
+        Assert.Equal("huong dan 1.0", await DocOf(centre, live, "HuongDan.txt"));   // the old catalog's docs key still opens the live doc
+
+        var u = await b.UpdatePackageFilesAsync(Draft(b.Catalog.Packages.Single()), false, Ws);
+        Assert.Equal("huong dan 1.0", await DocOf(centre, Assert.Single(Published(centre).Packages), "HuongDan.txt"));
+        Assert.False(Directory.Exists(Vault.DocsDir(e.BlobFile)));   // the old build's docs went with its blob
+        Assert.True(Directory.Exists(Vault.DocsDir(u.BlobFile)));
+    }
+
+    [Fact]
+    public async Task Resetting_a_unit_account_password_keeps_it_a_unit_account()
+    {
+        var (b, c) = await Backend();
+        using var _ = c;
+        b.UpdateUnits(["LamThao"]);
+        b.SaveUser("lt", AccountRole.Unit, "LamThao", "pw-1");
+        b.SetPassword("lt", "pw-2", UserRole.User);
+        var lt = b.Users().Single(u => u.Username == "lt");
+        Assert.Equal((AccountRole.Unit, "LamThao"), (lt.Role, lt.Unit));
     }
 
     [Fact]

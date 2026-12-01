@@ -26,9 +26,9 @@ public static class AdminUploadEndpoints
             return await Save(ctx, v.BlobPath(blobFile), sha256);
         });
 
-        g.MapPut("/docs/{packageId}/{version}/{name}", async (string packageId, string version, string name, HttpContext ctx, ServerVault v) =>
-            VaultStore.IsSafeFileName(packageId) && VaultStore.IsSafeFileName(version) && VaultStore.IsSafeFileName(name)
-                ? await Save(ctx, Path.Combine(v.DocsDir(packageId, version), name), null) : Results.BadRequest());
+        g.MapPut("/docs/{blobFile}/{name}", async (string blobFile, string name, HttpContext ctx, ServerVault v) =>
+            VaultStore.IsSafeFileName(blobFile) && VaultStore.IsSafeFileName(name)
+                ? await Save(ctx, Path.Combine(v.DocsDir(blobFile), name), null) : Results.BadRequest());
 
         g.MapPut("/data/{packageId}/{**relativePath}", async (string packageId, string? relativePath, HttpContext ctx, ServerVault v) =>
         {

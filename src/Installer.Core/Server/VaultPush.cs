@@ -60,7 +60,7 @@ public static class VaultPush
                 var file = PackageBuilder.DocFileFor(e, root, name);
                 if (!File.Exists(file)) continue;
                 await using var f = File.OpenRead(file);
-                await admin.UploadDocAsync(e.Id, e.Version, name, f, ct).ConfigureAwait(false);
+                await admin.UploadDocAsync(e.BlobFile, name, f, ct).ConfigureAwait(false);
                 docs++;
             }
         }

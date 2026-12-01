@@ -42,8 +42,10 @@ public sealed class ServerVault
     public Guid? VaultId => _snap?.VaultId;
 
     public string BlobPath(string blobFile) => Path.Combine(_vaultDir, "packages", blobFile);
-    public string DocsDir(PackageEntry e) => DocsDir(e.Id, e.Version);
-    public string DocsDir(string id, string version) => Path.Combine(_vaultDir, "docs", id, version);
+    public string DocsDir(PackageEntry e) => DocsDir(e.BlobFile);
+    /// <summary>One folder per build (blob), not per id/version: a same-version repack gets a new docs key, and its docs must not
+    /// replace the live ones before the catalog naming them is pushed.</summary>
+    public string DocsDir(string blobFile) => Path.Combine(_vaultDir, "docs", blobFile);
     public string DataDir(string packageId) => Path.Combine(_dataDir, "DuLieu", packageId);
 
     string P(string name) => Path.Combine(_vaultDir, name);
@@ -113,6 +115,9 @@ public sealed class ServerVault
         {
             if (_snap?.Full.Packages.Any(p => string.Equals(p.BlobFile, blobFile, StringComparison.OrdinalIgnoreCase)) == true) return BlobDelete.Referenced;
             var path = BlobPath(blobFile);
+            // The build's docs go with it (best effort: orphan docs cost disk only).
+            try { if (Directory.Exists(DocsDir(blobFile))) Directory.Delete(DocsDir(blobFile), true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             if (!File.Exists(path)) return BlobDelete.Missing;
             // A file still open (being read or scanned) cannot go yet: the caller may try again later.
             try { File.Delete(path); }

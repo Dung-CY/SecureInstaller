@@ -40,8 +40,8 @@ public class ClientEndpointTests : IDisposable
         foreach (var id in new[] { "shared", "centre-only" })
         {
             File.WriteAllBytes(_sv.BlobPath(id + ".pkg.enc"), _blob);
-            Directory.CreateDirectory(_sv.DocsDir(id, "1.0"));
-            File.WriteAllText(Path.Combine(_sv.DocsDir(id, "1.0"), "doc.txt"), "doc");
+            Directory.CreateDirectory(_sv.DocsDir(id + ".pkg.enc"));
+            File.WriteAllText(Path.Combine(_sv.DocsDir(id + ".pkg.enc"), "doc.txt"), "doc");
             Directory.CreateDirectory(_sv.DataDir(id));
             File.WriteAllText(Path.Combine(_sv.DataDir(id), "LamThao.ini"), "lt");
             File.WriteAllText(Path.Combine(_sv.DataDir(id), "UBND.ini"), "ubnd");

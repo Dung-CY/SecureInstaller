@@ -59,7 +59,7 @@ public class AdminUploadTests : IDisposable
         var c = await As("centre", "cen");
         Assert.Equal(HttpStatusCode.Forbidden, (await c.GetAsync("/api/admin/state")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await c.PutAsJsonAsync("/api/admin/catalog", Push(1))).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await c.PutAsync("/api/admin/docs/a/1/x.txt", new StringContent("x"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await c.PutAsync("/api/admin/docs/a.pkg.enc/x.txt", new StringContent("x"))).StatusCode);
     }
 
     [Fact]

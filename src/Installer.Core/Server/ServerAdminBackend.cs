@@ -24,6 +24,7 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
     readonly byte[] _pub, _key;
     readonly Func<string, byte[]?>? _iconFromExe;
     readonly Func<TempWorkspace> _workspace;
+    // Not thread-safe: the App runs admin commands one at a time.
     Catalog? _catalog;
     bool _hasKeys;
     TempWorkspace? _stage;
@@ -75,7 +76,7 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
                     Directory.CreateDirectory(Path.GetDirectoryName(file)!);
                     await Call(async c2 =>
                     {
-                        await using var f = new FileStream(file, FileMode.Create, FileAccess.Write);
+                        using var f = new FileStream(file, FileMode.Create, FileAccess.Write);
                         await _client.OpenDocAsync(ex.Id, ex.Version, name, f, c2).ConfigureAwait(false);
                     }).ConfigureAwait(false);
                 }
@@ -116,7 +117,7 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
             foreach (var name in e.Docs)
             {
                 var file = PackageBuilder.DocFileFor(e, ws.Path, name);
-                if (File.Exists(file)) await UploadAsync(file, (f, ct) => _client.UploadDocAsync(e.Id, e.Version, name, f, ct)).ConfigureAwait(false);
+                if (File.Exists(file)) await UploadAsync(file, (f, ct) => _client.UploadDocAsync(e.BlobFile, name, f, ct)).ConfigureAwait(false);
             }
         }
         if (_stage is not null)
@@ -172,7 +173,7 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
 
     Task UploadAsync(string file, Func<Stream, CancellationToken, Task> put) => Call(async ct =>
     {
-        await using var f = File.OpenRead(file);
+        using var f = File.OpenRead(file);
         await put(f, ct).ConfigureAwait(false);
     }, new FileInfo(file).Length);
 
@@ -202,8 +203,8 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
     {
         var current = Users().FirstOrDefault(u => Same(u.Username, username)) ?? throw new UserMessageException("Không tìm thấy người dùng");
         if (current.Role == AccountRole.Admin) throw new UserMessageException(Strings.OneAdminOnly);   // own password: ChangeOwnPassword
-        SaveUser(username, role switch { UserRole.Admin => AccountRole.Admin, UserRole.User => AccountRole.Centre, _ => current.Role },
-            current.Unit, newPassword);
+        // UserRole only knows admin/user: "user" keeps the account's role and unit (a Cán bộ đơn vị stays one).
+        SaveUser(username, role == UserRole.Admin ? AccountRole.Admin : current.Role, current.Unit, newPassword);
     }
 
     public void RemoveUser(string username) => Refused(() => Run(_client.DeleteAccountAsync(username)), Strings.OneAdminOnly);
@@ -217,12 +218,31 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
 
     async Task ChangeOwnPasswordAsync(string current, string next)
     {
-        await Call(ct => _client.ChangePasswordAsync(current, next, ct)).ConfigureAwait(false);
+        try { await Call(ct => _client.ChangePasswordAsync(current, next, ct)).ConfigureAwait(false); }
+        catch (ServerUnreachableException)
+        {
+            // The change may have landed with its reply lost: ask the server whether the new password is now the password.
+            switch (await AppliedAsync(next).ConfigureAwait(false))
+            {
+                case false: throw;   // not applied: nothing changed
+                case null: throw new UserMessageException(Strings.PasswordChangeUnknown);
+            }
+        }
         var (w, salt) = AdminKey.Wrap(_key, next);
         if (await TwiceAsync(() => _client.PutSigningKeyAsync(Username, w, salt)).ConfigureAwait(false)) return;
         if (await TwiceAsync(() => Call(ct => _client.ChangePasswordAsync(next, current, ct))).ConfigureAwait(false))
             throw new UserMessageException(Strings.SigningKeyNotSaved);
         throw new UserMessageException(Strings.SigningKeyMismatch);
+    }
+
+    /// <summary>true = the password is <paramref name="next"/> (setting it to itself succeeded), false = it is not, null = no answer.</summary>
+    async Task<bool?> AppliedAsync(string next)
+    {
+        for (var i = 0; i < 2; i++)
+            try { await Call(ct => _client.ChangePasswordAsync(next, next, ct)).ConfigureAwait(false); return true; }
+            catch (BadCredentialsException) { return false; }
+            catch (ServerUnreachableException) { }
+        return null;
     }
 
     static async Task<bool> TwiceAsync(Func<Task> call)

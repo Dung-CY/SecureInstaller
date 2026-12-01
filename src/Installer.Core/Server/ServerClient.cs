@@ -143,8 +143,9 @@ public sealed class ServerClient : IDisposable
     public Task UploadBlobAsync(string blobFile, string sha256Hex, Stream data, CancellationToken ct = default) =>
         Put($"api/admin/blobs/{Uri.EscapeDataString(blobFile)}?sha256={sha256Hex}", data, ct);
 
-    public Task UploadDocAsync(string id, string version, string name, Stream data, CancellationToken ct = default) =>
-        Put($"api/admin/docs/{Uri.EscapeDataString(id)}/{Uri.EscapeDataString(version)}/{Uri.EscapeDataString(name)}", data, ct);
+    /// <summary>Docs are stored per build (blob file), so a repack's docs never replace the live ones before its catalog is pushed.</summary>
+    public Task UploadDocAsync(string blobFile, string name, Stream data, CancellationToken ct = default) =>
+        Put($"api/admin/docs/{Uri.EscapeDataString(blobFile)}/{Uri.EscapeDataString(name)}", data, ct);
 
     public Task UploadDataFileAsync(string id, string relativePath, Stream data, CancellationToken ct = default) =>
         Put($"api/admin/data/{Uri.EscapeDataString(id)}/" + string.Join('/', relativePath.Split('\\', '/').Select(Uri.EscapeDataString)), data, ct);
