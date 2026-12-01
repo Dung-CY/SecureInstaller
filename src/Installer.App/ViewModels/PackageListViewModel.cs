@@ -187,6 +187,8 @@ public partial class PackageListViewModel : ObservableObject
     public bool CanRescan { get; }
     public IRelayCommand RescanCommand { get; }
 
+    /// <summary>"Cài phần mềm" in the side panel; false for a server admin, which never installs.</summary>
+    public bool CanInstall { get; set; } = true;
     public bool CanOpenAdmin { get; }
     public IRelayCommand OpenAdminCommand { get; }
 

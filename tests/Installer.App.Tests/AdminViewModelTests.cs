@@ -1496,4 +1496,93 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         vm.NewUserFormCommand.Execute(null);
         Assert.Equal(("", false, "Thêm người dùng mới"), (vm.NewUsername, vm.IsEditingUser, vm.UserFormTitle));
     }
+
+    static async Task<AdminViewModel> ServerVm(FakeServerAdmin b, Func<object, bool>? dialog = null)
+    {
+        var vm = new AdminViewModel(b, () => null, () => null, _ => true, () => { }, deferLoad: true) { ShowDialog = dialog };
+        await vm.InitialLoad;
+        return vm;
+    }
+
+    [Fact]
+    public async Task Users_tab_server_mode_saves_a_unit_account_and_requires_its_unit()
+    {
+        var b = new FakeServerAdmin();
+        var vm = await ServerVm(b);
+        Assert.True(vm.IsServer);
+        Assert.Equal(new[] { AccountRole.Centre, AccountRole.Unit }, vm.AccountRoles.Select(r => r.Role));   // one admin: never offered
+        var admin = Assert.Single(vm.Users);
+        Assert.Equal(("Quản trị", "—"), (admin.RoleText, admin.UnitText));
+
+        vm.NewUserFormCommand.Execute(null);
+        vm.NewUsername = "lt"; vm.NewAccountRole = AccountRole.Unit;
+        Assert.True(vm.IsUnitRole);
+        vm.NewPassword = "pw-1"; vm.NewPasswordConfirm = "pw-1";
+        await vm.SaveUserCommand.ExecuteAsync(null);
+        Assert.Equal(AdminViewModel.UnitRequired, vm.Error);
+        vm.UserUnit = "KhongCo";
+        await vm.SaveUserCommand.ExecuteAsync(null);
+        Assert.Equal(AdminViewModel.UnitRequired, vm.Error);
+        Assert.Empty(b.Calls);
+
+        vm.UserUnit = "lamthao";                          // snaps to the list's spelling
+        await vm.SaveUserCommand.ExecuteAsync(null);
+        Assert.Null(vm.Error);
+        Assert.Equal("Đã thêm tài khoản lt", vm.Status);
+        var lt = vm.Users.Single(u => u.Username == "lt");
+        Assert.Equal(("Cán bộ đơn vị", "LamThao", true, false), (lt.RoleText, lt.UnitText, lt.MustChange, lt.UnitMissing));
+
+        // a new account needs a password
+        vm.NewUserFormCommand.Execute(null);
+        vm.NewUsername = "tt"; vm.NewAccountRole = AccountRole.Centre;
+        await vm.SaveUserCommand.ExecuteAsync(null);
+        Assert.Equal("Mật khẩu mới không được để trống", vm.Error);
+
+        // editing: a blank password keeps it, but the server resets the password with a unit change, so one is asked for
+        vm.SelectedUser = vm.Users.Single(u => u.Username == "lt");
+        Assert.Equal((AccountRole.Unit, "LamThao", true, "Sửa tài khoản lt", false), (vm.NewAccountRole, vm.UserUnit, vm.IsEditingUser, vm.UserFormTitle, vm.IsRoleLocked));
+        vm.UserUnit = "HoaBinh";
+        await vm.SaveUserCommand.ExecuteAsync(null);
+        Assert.Equal(AdminViewModel.PasswordForRoleChange, vm.Error);
+        vm.NewPassword = "pw-2"; vm.NewPasswordConfirm = "pw-2";
+        await vm.SaveUserCommand.ExecuteAsync(null);
+        Assert.Equal("Đã lưu tài khoản lt", vm.Status);
+        Assert.Equal("HoaBinh", b.Accounts.Single(a => a.Username == "lt").Unit);
+
+        // the admin row: role shown locked, neither saved nor deleted from here
+        vm.SelectedUser = vm.Users.Single(u => u.Username == "sadmin");
+        Assert.True(vm.IsRoleLocked);
+        Assert.False(vm.SaveUserCommand.CanExecute(null));
+        Assert.False(vm.RemoveUserCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Bulk_dialog_requires_the_password_twice_and_reports_the_count()
+    {
+        var b = new FakeServerAdmin();
+        b.Catalog = b.Catalog with { Units = new() { "LamThao", "HoaBinh", "PhuNinh" } };
+        b.Accounts.Add(new("LamThao", AccountRole.Unit, "LamThao", false, null));
+        CreateUnitAccountsViewModel? seen = null;
+        var vm = await ServerVm(b, d =>
+        {
+            var dlg = seen = Assert.IsType<CreateUnitAccountsViewModel>(d);
+            var closed = (bool?)null;
+            dlg.Close = ok => closed = ok;
+            dlg.Password = "Bd-2026"; dlg.PasswordAgain = "";
+            dlg.ConfirmCommand.Execute(null);
+            Assert.Equal("Nhập lại mật khẩu", dlg.Error);
+            dlg.PasswordAgain = "Bd-2025";
+            dlg.ConfirmCommand.Execute(null);
+            Assert.Equal("Mật khẩu nhập lại không khớp", dlg.Error);
+            Assert.Null(closed);
+            dlg.PasswordAgain = "Bd-2026";
+            dlg.ConfirmCommand.Execute(null);
+            return closed == true;
+        });
+        await vm.CreateUnitAccountsCommand.ExecuteAsync(null);
+        Assert.Equal("Sẽ tạo 2 tài khoản · 1 đơn vị đã có tài khoản được giữ nguyên.", seen!.Summary);
+        Assert.Equal("Đã tạo 2 tài khoản đơn vị (mật khẩu ban đầu chung, phải đổi ở lần đăng nhập đầu).", vm.Status);
+        Assert.Equal("CreateUnitAccounts Bd-2026", Assert.Single(b.Calls));
+        Assert.True(vm.Users.Single(u => u.Username == "PhuNinh").MustChange);
+    }
 }

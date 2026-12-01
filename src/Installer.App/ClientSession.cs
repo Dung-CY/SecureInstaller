@@ -18,7 +18,10 @@ public sealed record ClientSession(string Username, AccountRole Role, string? Un
     /// <summary>Dữ liệu tổng, the queues, Sổ sửa chữa and the sổ máy quét (folder files or the server API); null when the session has none.</summary>
     public IMachineData? Data { get; init; }
 
-    public bool IsAdmin => Vault?.IsAdmin ?? Role == AccountRole.Admin;
+    /// <summary>Quản trị over the server, made only when the login unwrapped the signing key (admin = holds the key, as in folder mode).</summary>
+    public IAdminBackend? Admin { get; init; }
+
+    public bool IsAdmin => Vault?.IsAdmin ?? Admin != null;
     public bool IsGuest => Role == AccountRole.Guest;
 
     /// <summary>A unit account works only for its own unit: the setup screen shows it read-only.</summary>

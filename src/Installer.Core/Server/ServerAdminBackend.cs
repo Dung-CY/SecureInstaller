@@ -196,17 +196,6 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
     /// <summary>A staging folder: its files are uploaded with the next catalog change and removed once it is published.</summary>
     public string DuLieuDir(string packageId) => Path.Combine((_stage ??= _workspace()).Path, packageId);
 
-    public void AddUser(string username, string password, UserRole role) =>
-        SaveUser(username, role == UserRole.Admin ? AccountRole.Admin : AccountRole.Centre, null, password);
-
-    public void SetPassword(string username, string newPassword, UserRole? role = null)
-    {
-        var current = Users().FirstOrDefault(u => Same(u.Username, username)) ?? throw new UserMessageException("Không tìm thấy người dùng");
-        if (current.Role == AccountRole.Admin) throw new UserMessageException(Strings.OneAdminOnly);   // own password: ChangeOwnPassword
-        // UserRole only knows admin/user: "user" keeps the account's role and unit (a Cán bộ đơn vị stays one).
-        SaveUser(username, role == UserRole.Admin ? AccountRole.Admin : current.Role, current.Unit, newPassword);
-    }
-
     public void RemoveUser(string username) => Refused(() => Run(_client.DeleteAccountAsync(username)), Strings.OneAdminOnly);
     public void ReleaseSession(string username) => Run(_client.ReleaseSessionAsync(username));
     public void SetGuest(bool enabled) => Run(_client.SetGuestAsync(enabled));

@@ -52,6 +52,7 @@ public sealed class AppServices
     {
         _beat?.Dispose(); _beat = null;
         _gen++;
+        Interlocked.Exchange(ref _serverAdmin, null)?.Dispose();
         DropClient();       // the next connection check really probes the server again (and may fail over)
         _counting = null; _pendingCount = null;   // the next login counts the Duyệt máy badge again
         Main.Home = null;   // after a lost session the old side panel must not show over the next login's screens
@@ -114,27 +115,36 @@ public sealed class AppServices
     private ClientSession SignIn(string user, string password) => Admitting(() =>
     {
         var (host, id) = Machine();
-        return OpenServer(user, Call((c, ct) => c.LoginAsync(user, password, host, id, ct)));
+        return OpenServer(user, password, Call((c, ct) => c.LoginAsync(user, password, host, id, ct)));
     });
 
     private ClientSession GuestSignIn() => Admitting(() =>
     {
         var (host, id) = Machine();
-        return OpenServer(Strings.GuestName, Call((c, ct) => c.GuestLoginAsync(host, id, ct)));
+        return OpenServer(Strings.GuestName, null, Call((c, ct) => c.GuestLoginAsync(host, id, ct)));
     });
 
     /// <summary>After the server let the account in: its catalog, checked against the signing key of server.json.</summary>
-    private ClientSession OpenServer(string user, LoginResponse r)
+    private ClientSession OpenServer(string user, string? password, LoginResponse r)
     {
         // A temporary password opens only the password change on the server (403 must_change): the catalog comes after it.
         var catalog = r.MustChangePassword ? Installer.Core.Model.Catalog.Empty() : ServerCatalog();
+        var pub = Convert.FromBase64String(_cfg!.SigningPublicKeyB64);
+        // Admin = the login unwrapped the signing key; an Admin account without one (before the first push) gets the notice page
+        var key = r.Role == AccountRole.Admin && password is not null ? AdminKey.Unwrap(r.WrappedSigningKeyB64, r.SigningSaltB64, password, pub) : null;
+        if (key is not null)
+            _serverAdmin = new ServerAdminBackend(_client!, _cfg.VaultId, _cfg.SigningPublicKeyB64, key, p => Installer.Core.Platform.IconExtractor.FromInstaller(p));
         // Centre reads and writes the machine books through it; a unit or guest session only appends its scans to the sổ máy quét
         return new ClientSession(r.Role == AccountRole.Guest ? Strings.GuestName : user, r.Role, r.Unit, r.MustChangePassword, catalog,
-            _cfg!.VaultId, new ServerRepositorySource(_client!, catalog, DownloadDir), null)
+            _cfg.VaultId, new ServerRepositorySource(_client!, catalog, DownloadDir), null)
         {
-            Data = new ServerMachineData(_client!, Convert.FromBase64String(_cfg.SigningPublicKeyB64), null),
+            Data = new ServerMachineData(_client!, pub, key),
+            Admin = key is null ? null : _serverAdmin,
         };
     }
+
+    /// <summary>This login's Quản trị over the server (its staging folder is removed when the session ends).</summary>
+    private ServerAdminBackend? _serverAdmin;
 
     private static readonly string DownloadDir =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SecureInstaller", "download");
@@ -195,9 +205,15 @@ public sealed class AppServices
         return x => { if (gen == _gen) go(x); };
     }
 
-    private string? ChangeOnServer(string current, string next)
+    /// <summary>A server admin changes its own password through its backend, which re-wraps the signing key with the new password.</summary>
+    private string? ChangeOnServer(ClientSession s, string current, string next)
     {
-        try { Call((c, ct) => c.ChangePasswordAsync(current, next, ct)); return null; }
+        try
+        {
+            if (s.Admin is ServerAdminBackend admin) admin.ChangeOwnPassword(current, next);
+            else Call((c, ct) => c.ChangePasswordAsync(current, next, ct));
+            return null;
+        }
         catch (BadCredentialsException) { return "Mật khẩu hiện tại không đúng"; }
         catch (ServerUnreachableException ex) { return ex.Message; }
         catch (Exception ex) { return Installer.Core.Errors.ErrorText.ForUser(ex); }
@@ -210,7 +226,7 @@ public sealed class AppServices
         Main.NavigateTo(new ChangePasswordViewModel(s.Username,
             (current, next) =>
             {
-                var err = ChangeOnServer(current, next);
+                var err = ChangeOnServer(s, current, next);
                 changed |= err is null;
                 return err;
             },
@@ -265,11 +281,14 @@ public sealed class AppServices
     /// <summary>The scan cache: under the vault key in folder mode, under this machine's DPAPI key in server mode.</summary>
     private static LastScanCache Cache(ClientSession s) => new(s.VaultId, s.Vault?.VaultKey ?? MachineKey.Get());
 
+    /// <summary>A server Admin account whose login could not unwrap the signing key (none pushed yet).</summary>
+    internal static bool WaitsForKey(ClientSession s) => s.Vault is null && s.Role == AccountRole.Admin && s.Admin is null;
+
     internal void OnLoggedIn(ClientSession session)
     {
         if (session.MustChangePassword) { ForceChange(session); return; }
-        // shortcut: server administration comes in plan 2c; until then a server admin only sees this notice
-        if (_serverMode && session.IsAdmin) { Main.NavigateTo(new NoticeViewModel(Strings.ServerAdminLater, Logout)); return; }
+        // an Admin account whose login could not unwrap the signing key (none pushed yet) only sees this notice
+        if (_serverMode && WaitsForKey(session)) { Main.NavigateTo(new NoticeViewModel(Strings.ServerAdminLater, Logout)); return; }
         Main.SetVault(session.Catalog, session.Vault?.Store.IsReadOnly == true);
 
         var sys = new SystemInfo();
@@ -413,9 +432,10 @@ public sealed class AppServices
     {
         Main.SetVault(session.Catalog, session.Vault?.Store.IsReadOnly == true);
         // the machine books and repair book go through session.Data: every non-guest in folder mode, Cán bộ trung tâm on a
-        // server (a unit or guest session has Data only for the sổ máy quét); the admin screens are folder-vault only for now
+        // server, and a server admin holding the key (a unit or guest session has Data only for the sổ máy quét)
         var vault = session.Vault;
-        var books = session.Data != null && (vault != null ? !session.IsGuest : session.Role == AccountRole.Centre);
+        var books = session.Data != null && (vault != null ? !session.IsGuest : session.Role == AccountRole.Centre || session.Admin != null);
+        var serverAdmin = vault is null && session.Admin != null;
         // One marker over the real HKLM registry: InstallService writes it, the scanner reads it as a fallback,
         // UninstallService removes it.
         var marker = new InstallMarker(new RegistryReader(), new RegistryWriter());
@@ -436,13 +456,13 @@ public sealed class AppServices
             // `matches` is FindForPackage(pkg) for this package only (captured by the row).
             (pkg, matches, progress, ct) => uninstallService.UninstallAsync(pkg, matches, session.Username, report.Hardware, progress, ct),
             uninstallService.CanUninstall,
-            vault is { IsAdmin: true } ? () => ShowAdmin(session, report) : null,
+            session.IsAdmin ? () => ShowAdmin(session, report) : null,
             MachineText(report),
             () => Scan(session, Cache(session)),
             books ? () => ShowRepair(session, report) : null,
             session.IsGuest ? null : session.Username,
             session.IsGuest ? null : () => Main.NavigateTo(new ChangePasswordViewModel(session.Username,
-                vault is null ? ChangeOnServer : (current, next) =>
+                vault is null ? (current, next) => ChangeOnServer(session, current, next) : (current, next) =>
                 {
                     try { vault.Store.ChangeOwnPassword(vault, current, next, DateTimeOffset.UtcNow); return null; }
                     catch (BadCredentialsException) { return "Mật khẩu hiện tại không đúng"; }
@@ -457,18 +477,22 @@ public sealed class AppServices
         {
             AccountRole.Admin => "Quản trị", AccountRole.Centre => "Cán bộ trung tâm", AccountRole.Unit => "Cán bộ đơn vị", _ => "Khách",
         };
-        if (session.Data is { } data && (vault is { IsAdmin: true } || (vault is null && books)))
+        if (session.Data is { } data && (session.IsAdmin || (vault is null && books)))
             list.OpenDashboard = () => _ = ShowDashboard(data, list);
+        list.CanInstall = !serverAdmin;                          // a server admin never installs ("Cài phần mềm" hidden)
         Main.Home = list;                                        // the side panel follows this session's list
         list.ShowInBackground = q => Main.BackgroundQueue = q;   // "Thu nhỏ": the corner card
         list.ShowDialog = Views.DialogWindow.Show;               // "Thêm phần mềm…" while installing
-        Main.NavigateTo(list);
-        // an admin opens on "Tổng quan" once per login; every later return lands on the software list
-        if (vault is { IsAdmin: true } && session.Data is { } d && !ReferenceEquals(_dashboardShownFor, vault)) { _dashboardShownFor = vault; _ = ShowDashboard(d, list); }
+        if (!serverAdmin) Main.NavigateTo(list);
+        // an admin opens on "Tổng quan" once per login; every later return lands on the software list, which a server
+        // admin does not have: it returns to Tổng quan every time
+        object? login = (object?)vault ?? session.Admin;
+        if (session.IsAdmin && session.Data is { } d && (serverAdmin || !ReferenceEquals(_dashboardShownFor, login))) { _dashboardShownFor = login; _ = ShowDashboard(d, list); }
         if (books) _ = CountPendingAsync(session, list);
     }
 
-    private VaultSession? _dashboardShownFor;
+    /// <summary>The login (folder vault or server admin backend) that already landed on Tổng quan.</summary>
+    private object? _dashboardShownFor;
     /// <summary>Figures of the last loaded machine list (pending sources, scanned machines by status) for "Tổng quan".</summary>
     private (List<string> Sources, int On, int Incomplete, int Not)? _scanFigures;
 
@@ -497,7 +521,7 @@ public sealed class AppServices
         var d = new DashboardViewModel(master, repairs, DateTime.Today, list.Rows.Count, list.CountNotInstalled, list.CountOlder)
         {
             OpenMachinesCommand = list.OpenMachinesCommand, OpenApprovalCommand = list.OpenApprovalCommand, OpenRepairCommand = list.OpenRepairCommand,
-            OpenInstallCommand = Main.GoHomeCommand, OpenAdminCommand = list.OpenAdminCommand,
+            OpenInstallCommand = list.CanInstall ? Main.GoHomeCommand : list.OpenAdminCommand, OpenAdminCommand = list.OpenAdminCommand,
         };
         if (_scanFigures is { } s) d.SetScan(s.Sources, s.On, s.Incomplete, s.Not);
         Main.NavigateTo(d);
@@ -555,11 +579,13 @@ public sealed class AppServices
 
     private void ShowAdmin(ClientSession s, ScanReport report)
     {
-        // Back rebuilds the package list from the current catalog, which the admin may have changed.
-        Main.NavigateTo(new AdminViewModel(new FolderAdminBackend(s.Vault!, p => Installer.Core.Platform.IconExtractor.FromInstaller(p), Path.Combine(_root, "logs"), EncryptedLog.DefaultFallbackDir()),
-            PickFolder, PickSavePath, ConfirmYesNo, () => ShowPackages(s, report),
+        // Back rebuilds the package list from the current catalog, which the admin may have changed
+        // (a server backend keeps the catalog it last published; it is read again only after a failed publish).
+        var backend = s.Admin ?? new FolderAdminBackend(s.Vault!, p => Installer.Core.Platform.IconExtractor.FromInstaller(p), Path.Combine(_root, "logs"), EncryptedLog.DefaultFallbackDir());
+        Main.NavigateTo(new AdminViewModel(backend,
+            PickFolder, PickSavePath, ConfirmYesNo, () => ShowPackages(s.Vault is null ? s with { Catalog = backend.Catalog } : s, report),
             Main.NavigateTo, PickFile, PickFiles, pickSaveAs: PickSaveAs,
-            masterDir: _root) { ShowDialog = Views.DialogWindow.Show });
+            masterDir: _root, deferLoad: s.Vault is null) { ShowDialog = Views.DialogWindow.Show });
     }
 
     private static string? PickFile()

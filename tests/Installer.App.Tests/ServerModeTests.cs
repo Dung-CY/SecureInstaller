@@ -116,11 +116,68 @@ public class ServerModeTests : IDisposable
     }
 
     [Fact]
-    public void Server_admin_lands_on_the_later_notice()
+    public void Server_admin_without_key_gets_the_notice()
     {
         var app = new AppServices(_root);
         app.OnLoggedIn(Session(AccountRole.Admin));
         Assert.Equal(Strings.ServerAdminLater, Assert.IsType<NoticeViewModel>(app.Main.Current).Text);
+    }
+
+    [Fact]
+    public async Task Server_admin_with_key_lands_on_dashboard_with_admin_items_and_no_install_item()
+    {
+        var app = new AppServices(_root);
+        var s = Session(AccountRole.Admin) with { Data = new MemData(), Admin = new FakeServerAdmin() };
+        Assert.True(s.IsAdmin);
+        Assert.False(AppServices.WaitsForKey(s));                 // with the key: the normal login path, no notice
+        Assert.True(AppServices.WaitsForKey(Session(AccountRole.Admin)));
+
+        app.ShowPackages(s, Report());
+        await Until(() => app.Main.Current is DashboardViewModel);
+        Assert.IsType<DashboardViewModel>(app.Main.Current);
+        var home = app.Main.Home!;
+        Assert.True(home.CanOpenAdmin);
+        Assert.True(home.CanOpenMachines);
+        Assert.True(home.CanOpenRepair);
+        Assert.True(home.CanOpenDashboard);
+        Assert.False(home.CanInstall);
+
+        home.OpenAdminCommand.Execute(null);
+        var admin = Assert.IsType<AdminViewModel>(app.Main.Current);
+        await admin.InitialLoad;
+        Assert.True(admin.IsServer);
+        Assert.Equal("sadmin", Assert.Single(admin.Users).Username);
+
+        // the install list is not theirs: coming back lands on Tổng quan again
+        admin.BackCommand.Execute(null);
+        await Until(() => app.Main.Current is DashboardViewModel);
+        Assert.IsType<DashboardViewModel>(app.Main.Current);
+
+        app.Main.Home!.OpenMachinesCommand.Execute(null);
+        Assert.True(Assert.IsType<MachinesViewModel>(app.Main.Current).IsAdmin);
+    }
+
+    [Fact]
+    public async Task Unit_account_whose_unit_left_the_list_is_flagged_and_still_logs_in()
+    {
+        var b = new FakeServerAdmin();
+        b.Accounts.Add(new("cu", AccountRole.Unit, "ThanhCu", true, null));
+        var vm = new AdminViewModel(b, () => null, () => null, _ => true, () => { }, deferLoad: true);
+        await vm.InitialLoad;
+        var cu = vm.Users.Single(u => u.Username == "cu");
+        Assert.True(cu.UnitMissing);
+        Assert.Equal("⚠ Đơn vị đã bị xóa khỏi danh sách", AdminUserRow.UnitMissingText);
+        Assert.Equal(("ThanhCu", true), (cu.UnitText, cu.MustChange));
+        Assert.False(vm.Users.Single(u => u.Username == "sadmin").UnitMissing);
+
+        // login still works: the setup screen gets the account's own unit, locked, and continues with it although it left the list
+        Assert.Equal("ThanhCu", Session(AccountRole.Unit, unit: "ThanhCu").LockedUnit);
+        SessionInfo? done = null;
+        var setup = new SessionSetupViewModel("PC1", null, false, null, _ => { }, i => done = i, units: new[] { "LamThao" }, lockedUnit: "ThanhCu");
+        Assert.Equal(("ThanhCu", true), (setup.Unit, setup.IsUnitLocked));
+        setup.ContinueCommand.Execute(null);
+        Assert.Null(setup.Error);
+        Assert.Equal("ThanhCu", done!.Unit);
     }
 
     [Fact]

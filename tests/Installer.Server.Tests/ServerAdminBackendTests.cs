@@ -178,7 +178,7 @@ public class ServerAdminBackendTests : IDisposable
         using var _ = c;
         b.UpdateUnits(["LamThao"]);
         b.SaveUser("lt", AccountRole.Unit, "LamThao", "pw-1");
-        b.SetPassword("lt", "pw-2", UserRole.User);
+        b.SaveUser("lt", AccountRole.Unit, "LamThao", "pw-2");   // the users screen resends the role and unit with a reset
         var lt = b.Users().Single(u => u.Username == "lt");
         Assert.Equal((AccountRole.Unit, "LamThao"), (lt.Role, lt.Unit));
     }
@@ -285,15 +285,13 @@ public class ServerAdminBackendTests : IDisposable
         var (b, c) = await Backend();
         using var _ = c;
         Assert.Throws<UserMessageException>(() => b.SaveUser("admin2", AccountRole.Admin, null, "x"));
-        Assert.Throws<UserMessageException>(() => b.AddUser("admin2", "x", UserRole.Admin));
-        Assert.Throws<UserMessageException>(() => b.SetPassword("sadmin", "x"));
         Assert.Equal(AccountRefused(), Assert.Throws<UserMessageException>(() => b.SaveUser("sadmin", AccountRole.Centre, null, "x")).Message);
         Assert.Throws<UserMessageException>(() => b.RemoveUser("sadmin"));
         Assert.Equal("sadmin", Assert.Single(b.Users(), u => u.Role == AccountRole.Admin).Username);
 
-        b.AddUser("bob", "pw-bob", UserRole.User);
+        b.SaveUser("bob", AccountRole.Centre, null, "pw-bob");
         Assert.Equal(AccountRole.Centre, b.Users().Single(u => u.Username == "bob").Role);
-        b.SetPassword("bob", "pw-moi");
+        b.SaveUser("bob", AccountRole.Centre, null, "pw-moi");
         b.RemoveUser("bob");
         Assert.DoesNotContain(b.Users(), u => u.Username == "bob");
     }

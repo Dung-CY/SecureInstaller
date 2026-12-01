@@ -64,11 +64,30 @@ public sealed partial class BundlePickRow : ObservableObject
 }
 
 public sealed record RoleOption(UserRole Role, string Label);
+/// <summary>A role the server's Người dùng form offers (Cán bộ trung tâm / Cán bộ đơn vị; there is only one admin).</summary>
+public sealed record AccountRoleOption(AccountRole Role, string Label);
 
 /// <summary>Machine/Since: the account's live session ("—" when free); CanUnlock: open on another machine, so "Gỡ khóa" applies.</summary>
-public sealed record AdminUserRow(string Username, string RoleText, string Machine = "—", string Since = "—", bool CanUnlock = false)
+public sealed partial class AdminUserRow(string username, string roleText, string machine = "—", string since = "—", bool canUnlock = false)
+    : ObservableObject, ITickRow
 {
-    public int Stt { get; init; }
+    public const string MustChangeText = "Đổi mật khẩu lần đầu";
+    public const string UnitMissingText = "⚠ Đơn vị đã bị xóa khỏi danh sách";
+
+    public string Username => username;
+    public string RoleText => roleText;
+    public string Machine => machine;
+    public string Since => since;
+    public bool CanUnlock => canUnlock;
+    public AccountRole Role { get; init; }
+    public string? Unit { get; init; }
+    /// <summary>A password the admin set: the account must change it at its next login.</summary>
+    public bool MustChange { get; init; }
+    /// <summary>A Cán bộ đơn vị whose unit is no longer in Catalog.Units (it still logs in).</summary>
+    public bool UnitMissing { get; init; }
+    public string UnitText => Unit is { Length: > 0 } u ? u : "—";
+    [ObservableProperty] private int _stt;
+    [ObservableProperty] private bool _isChecked;
     public string Initial => Username.Length > 0 ? char.ToUpperInvariant(Username[0]).ToString() : "?";
     public bool IsAdmin => RoleText == "Quản trị";
     public bool IsOpen => Machine != "—";
@@ -172,7 +191,7 @@ public partial class AdminViewModel : ObservableObject
         Action<object>? navigate = null,
         Func<string?>? pickFile = null, Func<IReadOnlyList<string>>? pickFiles = null,
         Func<Installer.Core.Install.TempWorkspace>? workspaceFactory = null, Func<string, string?>? pickSaveAs = null,
-        string? masterDir = null)
+        string? masterDir = null, bool deferLoad = false)
     {
         _masterDir = masterDir;
         _pickSaveAs = pickSaveAs ?? (_ => pickSavePath());
@@ -186,18 +205,48 @@ public partial class AdminViewModel : ObservableObject
         LogTicks = new(() => OnPropertyChanged(nameof(ExportLogsLabel)));
         HistoryTicks = new(() => { OnPropertyChanged(nameof(ExportHistoryCsvLabel)); OnPropertyChanged(nameof(ExportHistoryTextLabel)); });
         UnitTicks = new(UnitsTicked);
+        UserTicks = new();
+        if (deferLoad) { _ready = false; InitialLoad = LoadDeferredAsync(); return; }
         RefreshUnitRows();
 
         RefreshPackages();
         RefreshBundles();
-        RefreshUsers();
+        ShowUsers(backend.Users());
         _loadingGuest = true; GuestEnabled = backend.GuestEnabled; _loadingGuest = false;
         LoadSettingsFromCatalog();
         InitialLoad = LoadLogsAsync();
     }
 
-    /// <summary>The first log/history load started by the constructor (runs off the UI thread; never faults).</summary>
+    /// <summary>The first load started by the constructor (runs off the UI thread; never faults).</summary>
     internal Task InitialLoad { get; }
+
+    /// <summary>Server: the catalog, accounts and guest switch are read off the UI thread (a call may wait up to 30 s); the screen
+    /// fills once they arrive.</summary>
+    private async Task LoadDeferredAsync()
+    {
+        IsBusy = true;
+        try
+        {
+            var (users, guest) = await Task.Run(() => { _ = _backend.Catalog; return (_backend.Users(), _backend.GuestEnabled); });
+            _ready = true;
+            RefreshUnitRows();
+            RefreshPackages();
+            RefreshBundles();
+            ShowUsers(users);
+            _loadingGuest = true; GuestEnabled = guest; _loadingGuest = false;
+            LoadSettingsFromCatalog();
+        }
+        catch (Exception ex) { Error = ErrorText.ForUser(ex); }
+        finally { IsBusy = false; }
+        await LoadLogsAsync();
+    }
+
+    /// <summary>A server call runs off the UI thread; folder mode stays synchronous (a completed task), so its behaviour is unchanged.</summary>
+    private Task<T> Off<T>(Func<T> call) => _backend.IsServer ? Task.Run(call) : Task.FromResult(call());
+
+    public bool IsServer => _backend.IsServer;
+    /// <summary>False until a deferred load has read the catalog: bound getters must not call the server on the UI thread.</summary>
+    private bool _ready = true;
 
     /// <summary>Selected tab; kept on the instance so returning from a history report lands on the same tab.</summary>
     [ObservableProperty] private int _selectedTabIndex;
@@ -216,7 +265,7 @@ public partial class AdminViewModel : ObservableObject
         nameof(NewPackageCommand), nameof(EditPackageCommand),
         nameof(RemovePackageCommand), nameof(AddUserCommand), nameof(RemoveUserCommand),
         nameof(ResetPasswordCommand), nameof(SaveSettingsCommand), nameof(SaveBundleCommand), nameof(RemoveBundleCommand),
-        nameof(OpenScanCommand), nameof(ToggleVisibleCommand))]
+        nameof(OpenScanCommand), nameof(ToggleVisibleCommand), nameof(SaveUserCommand), nameof(CreateUnitAccountsCommand), nameof(UnlockSessionCommand))]
     [NotifyPropertyChangedFor(nameof(BusyMessage))]
     private bool _isBusy;
 
@@ -225,6 +274,8 @@ public partial class AdminViewModel : ObservableObject
     private bool CanMutate() => !IsReadOnly && !IsBusy;
     private bool CanMutatePackage() => CanMutate() && SelectedPackage != null;
     private bool CanMutateUser() => CanMutate() && SelectedUser != null;
+    /// <summary>The server has exactly one admin: its row is never deleted, demoted or reset from here (own password: Đổi mật khẩu).</summary>
+    private bool CanRemoveUser() => CanMutateUser() && !(IsServer && SelectedUser!.IsAdmin);
     private bool CanMutateBundle() => CanMutate() && SelectedBundle != null;
 
     private IAdminBackend Admin => _backend;
@@ -276,7 +327,7 @@ public partial class AdminViewModel : ObservableObject
     private AdminPackageRow? UpdateTarget => SelectedPackage ?? (PackageTicks.TickedCount == 1 ? PackageTicks.Ticked[0] : null);
     private bool CanUpdatePackage() => CanMutate() && UpdateTarget != null;
     /// <summary>"Lấy biểu tượng…" only while some stored package has no icon.</summary>
-    public int MissingIconCount => _backend.Catalog.Packages.Count(p => p.IconPngB64 is null && p.InstallerType is InstallerType.Exe or InstallerType.Msi or InstallerType.Zip);
+    public int MissingIconCount => !_ready ? 0 : _backend.Catalog.Packages.Count(p => p.IconPngB64 is null && p.InstallerType is InstallerType.Exe or InstallerType.Msi or InstallerType.Zip);
     public bool HasMissingIcons => MissingIconCount > 0;
     public string FillIconsLabel => $"Lấy biểu tượng cho {MissingIconCount} phần mềm";
     public string TickedPackagesText => $"Đã chọn {PackageTicks.TickedCount} phần mềm: {string.Join(", ", PackageTicks.Ticked.Select(r => r.Name))}";
@@ -624,31 +675,51 @@ public partial class AdminViewModel : ObservableObject
     }
 
     // ---------- Users ----------
-    public List<AdminUserRow> Users { get; private set; } = new();
-    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(RemoveUserCommand), nameof(ResetPasswordCommand))]
+    public List<AdminUserRow> Users => UserTicks.Rows;
+    public TickSet<AdminUserRow> UserTicks { get; }
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(RemoveUserCommand), nameof(ResetPasswordCommand), nameof(SaveUserCommand))]
     private AdminUserRow? _selectedUser;
     [ObservableProperty] private string _newUsername = "";
     [ObservableProperty] private string _newPassword = "";
     [ObservableProperty] private string _newPasswordConfirm = "";
     [ObservableProperty] private UserRole _newRole = UserRole.User;
+    /// <summary>Server form: the role (Cán bộ trung tâm / Cán bộ đơn vị) and, for Cán bộ đơn vị, its unit.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsUnitRole))] private AccountRole _newAccountRole = AccountRole.Centre;
+    [ObservableProperty] private string _userUnit = "";
+    public bool IsUnitRole => NewAccountRole == AccountRole.Unit;
+
+    public const string UnitRequired = "Chọn đơn vị trong danh sách cho Cán bộ đơn vị";
+    public const string PasswordForRoleChange = "Đổi vai trò hoặc đơn vị cần nhập mật khẩu mới (máy chủ đặt lại mật khẩu cùng lúc)";
+    public const string UnitAccountsCreated = "Đã tạo {0} tài khoản đơn vị (mật khẩu ban đầu chung, phải đổi ở lần đăng nhập đầu).";
 
     /// <summary>A selected row fills the form (name locked) so only the new password has to be typed.</summary>
     public bool IsEditingUser => SelectedUser is not null;
     public bool IsAddingUser => SelectedUser is null;
-    public string UserFormTitle => SelectedUser is { } u ? "Đang sửa: " + u.Username : "Thêm người dùng mới";
+    /// <summary>Server: the admin row shows "Quản trị", locked.</summary>
+    public bool IsRoleLocked => IsServer && SelectedUser is { IsAdmin: true };
+    public string UserFormTitle => IsServer
+        ? SelectedUser is { } s ? "Sửa tài khoản " + s.Username : "Thêm tài khoản"
+        : SelectedUser is { } u ? "Đang sửa: " + u.Username : "Thêm người dùng mới";
 
     partial void OnSelectedUserChanged(AdminUserRow? value)
     {
-        if (value is not null) { NewUsername = value.Username; NewRole = value.RoleText == "Quản trị" ? UserRole.Admin : UserRole.User; }
+        if (value is not null)
+        {
+            NewUsername = value.Username; NewRole = value.RoleText == "Quản trị" ? UserRole.Admin : UserRole.User;
+            NewAccountRole = value.Role; UserUnit = value.Unit ?? "";
+        }
         NewPassword = ""; NewPasswordConfirm = "";
         OnPropertyChanged(nameof(IsEditingUser)); OnPropertyChanged(nameof(IsAddingUser)); OnPropertyChanged(nameof(UserFormTitle));
+        OnPropertyChanged(nameof(IsRoleLocked));
     }
 
+    /// <summary>"+ Thêm tài khoản" and "Hủy": an empty form.</summary>
     [RelayCommand]
     private void NewUserForm()
     {
         SelectedUser = null;
         NewUsername = ""; NewRole = UserRole.User; NewPassword = ""; NewPasswordConfirm = "";
+        NewAccountRole = AccountRole.Centre; UserUnit = "";
     }
 
     private bool PasswordsMatch()
@@ -661,36 +732,69 @@ public partial class AdminViewModel : ObservableObject
     public IReadOnlyList<RoleOption> Roles { get; } =
         new[] { new RoleOption(UserRole.User, "Người dùng"), new RoleOption(UserRole.Admin, "Quản trị") };
 
-    private void RefreshUsers()
+    /// <summary>Server: the roles an account can be given; the one admin is never created here.</summary>
+    public IReadOnlyList<AccountRoleOption> AccountRoles { get; } =
+        new[] { new AccountRoleOption(AccountRole.Centre, "Cán bộ trung tâm"), new AccountRoleOption(AccountRole.Unit, "Cán bộ đơn vị") };
+
+    private static string RoleLabel(AccountRole r, bool server) => r switch
     {
-        Users = _backend.Users().Select(u =>
+        AccountRole.Admin => "Quản trị",
+        _ when !server => "Người dùng",
+        AccountRole.Unit => "Cán bộ đơn vị",
+        AccountRole.Guest => "Khách",
+        _ => "Cán bộ trung tâm",
+    };
+
+    private void ShowUsers(IReadOnlyList<AdminUser> users)
+    {
+        var server = IsServer;
+        UserTicks.Show(users.Select(u =>
         {
-            var role = u.Role == AccountRole.Admin ? "Quản trị" : "Người dùng";
-            if (u.Session is not { } s) return new AdminUserRow(u.Username, role);
+            var role = RoleLabel(u.Role, server);
+            var missing = u.Role == AccountRole.Unit && AllUnits.Count > 0 && UnitList.Match(AllUnits, u.Unit ?? "") is null;
+            if (u.Session is not { } s) return new AdminUserRow(u.Username, role) { Role = u.Role, Unit = u.Unit, MustChange = u.MustChange, UnitMissing = missing };
             var me = string.Equals(u.Username, _backend.Username, StringComparison.OrdinalIgnoreCase);
             var since = s.Since.ToLocalTime();
-            return new AdminUserRow(u.Username, role, me ? s.Machine + " (máy này)" : s.Machine,
-                since.ToString(since.Date == DateTime.Today ? "HH:mm" : "dd/MM HH:mm"), CanUnlock: !me);
-        }).Select((r, i) => r with { Stt = i + 1 }).ToList();
+            return new AdminUserRow(u.Username, role, me ? s.Machine + (server ? " (bạn)" : " (máy này)") : s.Machine,
+                since.ToString(since.Date == DateTime.Today ? "HH:mm" : "dd/MM HH:mm"), canUnlock: !me)
+                { Role = u.Role, Unit = u.Unit, MustChange = u.MustChange, UnitMissing = missing };
+        }));
         SelectedUser = null;
         OnPropertyChanged(nameof(Users));
     }
 
+    /// <summary>Reads the accounts again (off the UI thread on a server); a failed read keeps the list and shows the error.</summary>
+    private async Task RefreshUsersAsync()
+    {
+        try { ShowUsers(await Off(() => _backend.Users())); }
+        catch (Exception ex) { Error = ErrorText.ForUser(ex); }
+    }
+
     partial void OnSelectedTabIndexChanged(int value)
     {
-        if (value == UsersTabIndex) RefreshUsers();   // sessions change while the admin screen is open
+        if (value == UsersTabIndex && !IsBusy) _ = RefreshUsersAsync();   // sessions change while the admin screen is open
     }
 
     public const int UsersTabIndex = 2;
 
-    [RelayCommand]
-    private void UnlockSession(AdminUserRow? row)
+    [RelayCommand(CanExecute = nameof(CanBack))]
+    private async Task UnlockSession(AdminUserRow? row)
     {
         if (row is not { CanUnlock: true }) return;
         if (!_confirm($"Gỡ khóa phiên của {row.Username} trên máy {row.Machine}? Máy đó sẽ không còn giữ tài khoản này.")) return;
-        _backend.ReleaseSession(row.Username);
-        RefreshUsers();
+        if (!await RunOff(() => _backend.ReleaseSession(row.Username))) return;
+        await RefreshUsersAsync();
         Error = null; Status = $"Đã gỡ khóa phiên của {row.Username}";
+    }
+
+    /// <summary>As <see cref="Run"/>, but folder mode runs on the calling thread (the server still runs off the UI thread).</summary>
+    private async Task<bool> RunOff(Action action, string? okStatus = null)
+    {
+        Error = null; Status = null;
+        IsBusy = true;
+        try { await Off(() => { action(); return true; }); Status = okStatus; return true; }
+        catch (Exception ex) { Error = ErrorText.ForUser(ex); return false; }
+        finally { IsBusy = false; }
     }
 
     // Guest mode switch. The flag guards the initial load so it does not write vault.meta.
@@ -709,27 +813,75 @@ public partial class AdminViewModel : ObservableObject
         _loadingGuest = true; GuestEnabled = !value; _loadingGuest = false;   // write failed: put the switch back
     }
 
+    private static bool SameName(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Folder mode "Thêm": an ordinary user or an admin.</summary>
     [RelayCommand(CanExecute = nameof(CanMutate))]
     private async Task AddUser()
     {
         var name = NewUsername.Trim();
         Error = null; Status = null;
         if (!PasswordsMatch()) return;
-        if (await Run(() => Admin.AddUser(name, NewPassword, NewRole), $"Đã thêm người dùng {name}"))
+        // SaveUser adds or updates: an existing name must not reset that account's password
+        if (Users.Any(u => SameName(u.Username, name))) { Error = "Tên đăng nhập đã tồn tại"; return; }
+        var (pw, role) = (NewPassword, NewRole == UserRole.Admin ? AccountRole.Admin : AccountRole.Centre);
+        if (await Run(() => Admin.SaveUser(name, role, null, pw), $"Đã thêm người dùng {name}"))
             NewUsername = "";
         NewPassword = ""; NewPasswordConfirm = "";
-        RefreshUsers();
+        await RefreshUsersAsync();
     }
 
-    [RelayCommand(CanExecute = nameof(CanMutateUser))]
+    /// <summary>Server form "Lưu": a new account needs a password; an edit keeps it when both boxes are blank, but the server
+    /// resets the password with every account change, so a role or unit change asks for one.</summary>
+    [RelayCommand(CanExecute = nameof(CanSaveUser))]
+    private async Task SaveUser()
+    {
+        Error = null; Status = null;
+        var editing = SelectedUser;
+        var name = NewUsername.Trim();
+        if (name.Length == 0) { Error = "Nhập tên đăng nhập"; return; }
+        var role = NewAccountRole;
+        string? unit = null;
+        if (role == AccountRole.Unit && (unit = UnitList.Match(AllUnits, UserUnit.Trim())) is null) { Error = UnitRequired; return; }
+        var pw = NewPassword;
+        if (editing is null || pw.Length > 0 || NewPasswordConfirm.Length > 0) { if (!PasswordsMatch()) return; }
+        else if (role != editing.Role || !string.Equals(unit, editing.Unit, StringComparison.OrdinalIgnoreCase)) { Error = PasswordForRoleChange; return; }
+        else { Status = "Không có thay đổi"; return; }
+        if (!await Run(() => Admin.SaveUser(name, role, unit, pw), editing is null ? $"Đã thêm tài khoản {name}" : $"Đã lưu tài khoản {name}")) return;
+        await RefreshUsersAsync();
+        NewUserForm();
+    }
+
+    private bool CanSaveUser() => CanMutate() && !IsRoleLocked;
+
+    /// <summary>"Tạo tài khoản cho các đơn vị": one Cán bộ đơn vị account per listed unit that has none, all with the one
+    /// typed password, to be changed at first login.</summary>
+    [RelayCommand(CanExecute = nameof(CanMutate))]
+    private async Task CreateUnitAccounts()
+    {
+        if (ShowDialog is null) return;
+        var units = AllUnits.ToList();
+        var have = units.Count(u => Users.Any(a => SameName(a.Username, u)));
+        var dlg = new CreateUnitAccountsViewModel(units.Count - have, have);
+        if (!ShowDialog(dlg)) return;
+        var pw = dlg.Password;
+        IReadOnlyList<string> made = Array.Empty<string>();
+        if (!await Run(() => made = Admin.CreateUnitAccounts(pw))) return;
+        await RefreshUsersAsync();
+        Status = string.Format(UnitAccountsCreated, made.Count);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRemoveUser))]
     private async Task RemoveUser()
     {
         if (SelectedUser is not { } sel) return;
-        if (!_confirm($"Xóa người dùng {sel.Username}?")) return;
-        await Run(() => Admin.RemoveUser(sel.Username), $"Đã xóa người dùng {sel.Username}");
-        RefreshUsers();
+        var noun = IsServer ? "tài khoản" : "người dùng";
+        if (!_confirm($"Xóa {noun} {sel.Username}?")) return;
+        await Run(() => Admin.RemoveUser(sel.Username), $"Đã xóa {noun} {sel.Username}");
+        await RefreshUsersAsync();
     }
 
+    /// <summary>Folder mode: a new password, with the role change (admin / user) it carries.</summary>
     [RelayCommand(CanExecute = nameof(CanMutateUser))]
     private async Task ResetPassword()
     {
@@ -737,10 +889,11 @@ public partial class AdminViewModel : ObservableObject
         Error = null; Status = null;
         if (!PasswordsMatch()) return;
         var role = NewRole;
+        var pw = NewPassword;
         var roleChanged = (sel.RoleText == "Quản trị") != (role == UserRole.Admin);
-        if (await Run(() => Admin.SetPassword(sel.Username, NewPassword, role),
+        if (await Run(() => Admin.SaveUser(sel.Username, role == UserRole.Admin ? AccountRole.Admin : AccountRole.Centre, null, pw),
                 roleChanged ? $"Đã đặt lại mật khẩu và đổi vai trò cho {sel.Username}" : $"Đã đặt lại mật khẩu cho {sel.Username}"))
-            RefreshUsers();
+            await RefreshUsersAsync();
         NewPassword = ""; NewPasswordConfirm = "";
     }
 
@@ -864,9 +1017,12 @@ public partial class AdminViewModel : ObservableObject
             });
         }
         catch (Exception ex) { error = ErrorText.ForUser(ex); logs = new(); history = new(); }
+        // Dữ liệu tổng, for the Đơn vị tab's machine counts (a server read, so off the UI thread too)
+        var master = await Task.Run(() => { try { return _backend.ReadMaster(); } catch (Exception) { return new List<SystemMachine>(); } });
         if (seq != _loadSeq) return; // a newer load superseded this one
         _allLogs = logs;
         _history = history;
+        _master = master;
         // Only touch Error if nothing else (e.g. an admin operation that ran meanwhile) changed it during the load.
         if (Error == errorAtStart) Error = error;
         IsLoadingLogs = false;
@@ -878,14 +1034,13 @@ public partial class AdminViewModel : ObservableObject
     {
         ApplyLogFilter();
         ApplyHistoryFilterFromStart();
-        ReadMasterForUnits();
+        ShowUnitCounts();
     }
 
     // ---------- Dữ liệu tổng: read here only for the Đơn vị tab's machine counts ----------
     private List<SystemMachine> _master = new();
-    private void ReadMasterForUnits()
+    private void ShowUnitCounts()
     {
-        try { _master = _backend.ReadMaster(); } catch (Exception) { _master = new(); }
         RefreshUnitRows(); OnPropertyChanged(nameof(UnitCountText)); OnPropertyChanged(nameof(UnitsMissingText));
     }
 
@@ -1041,7 +1196,7 @@ public partial class AdminViewModel : ObservableObject
     }
 
     // ---------- Đơn vị: the official unit list (Catalog.Units) ----------
-    public IReadOnlyList<string> AllUnits => _backend.Catalog.Units ?? new List<string>();
+    public IReadOnlyList<string> AllUnits => !_ready ? new List<string>() : _backend.Catalog.Units ?? new List<string>();
     public IReadOnlyList<UnitRow> UnitRows => UnitTicks.Rows;
     public TickSet<UnitRow> UnitTicks { get; }
     private void RefreshUnitRows()
@@ -1092,35 +1247,34 @@ public partial class AdminViewModel : ObservableObject
         }
     }
 
-    private void SaveUnits(List<string> units, string status)
+    private async Task SaveUnits(List<string> units, string status)
     {
-        Error = null; Status = null;
-        try { Admin.UpdateUnits(units); Status = status; }
-        catch (Exception ex) { Error = ErrorText.ForUser(ex); }
+        var ok = await RunOff(() => Admin.UpdateUnits(units), status);
         OnPropertyChanged(nameof(AllUnits)); RefreshUnitRows();
         OnPropertyChanged(nameof(UnitCountText)); OnPropertyChanged(nameof(UnitsMissingText));
+        if (ok && IsServer) await RefreshUsersAsync();   // the "unit left the list" flags follow the new list
     }
 
     [RelayCommand]
-    private void AddUnit()
+    private async Task AddUnit()
     {
         if (!CanMutate()) return;
         var u = Installer.Core.Platform.ComputerName.NormalizeUnit(NewUnit);
         if (u.Length == 0) { Error = "Nhập tên đơn vị"; return; }
         if (UnitList.Match(AllUnits, u) is { } have) { Error = $"Đơn vị {have} đã có trong danh sách"; return; }
-        SaveUnits(UnitList.Merge(AllUnits, new[] { u }), $"Đã thêm đơn vị {u}");
+        await SaveUnits(UnitList.Merge(AllUnits, new[] { u }), $"Đã thêm đơn vị {u}");
         if (Error is null) NewUnit = "";
     }
 
     [RelayCommand]
-    private void ImportUnits()
+    private async Task ImportUnits()
     {
         if (!CanMutate() || _pickFile?.Invoke() is not { Length: > 0 } path) return;
         List<string> read;
         try { read = UnitList.ReadCsv(path); }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
         var merged = UnitList.Merge(AllUnits, read);
-        SaveUnits(merged, $"Đã nhập {read.Count} đơn vị ({merged.Count - AllUnits.Count} đơn vị mới)");
+        await SaveUnits(merged, $"Đã nhập {read.Count} đơn vị ({merged.Count - AllUnits.Count} đơn vị mới)");
     }
 
     [RelayCommand]
@@ -1135,21 +1289,21 @@ public partial class AdminViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void DeleteUnit(UnitRow? row)
+    private async Task DeleteUnit(UnitRow? row)
     {
         if (row is null || !CanMutate()) return;
         if (!_confirm($"Xóa đơn vị {row.Name} khỏi danh sách?\nMáy và dữ liệu cũ của đơn vị này không bị xóa; lần đăng nhập sau máy thuộc đơn vị này sẽ phải chọn lại đơn vị.")) return;
-        SaveUnits(AllUnits.Where(u => u != row.Name).ToList(), $"Đã xóa đơn vị {row.Name}");
+        await SaveUnits(AllUnits.Where(u => u != row.Name).ToList(), $"Đã xóa đơn vị {row.Name}");
     }
 
     private bool CanDeleteTickedUnits() => UnitTicks.TickedCount > 0;
     [RelayCommand(CanExecute = nameof(CanDeleteTickedUnits))]
-    private void DeleteTickedUnits()
+    private async Task DeleteTickedUnits()
     {
         if (!CanMutate()) return;
         var names = UnitTicks.Ticked.Select(r => r.Name).ToList();
         if (!_confirm($"Xóa {names.Count} đơn vị khỏi danh sách: {string.Join(", ", names)}?\nMáy và dữ liệu cũ của các đơn vị này không bị xóa; lần đăng nhập sau máy thuộc các đơn vị này sẽ phải chọn lại đơn vị.")) return;
-        SaveUnits(AllUnits.Except(names).ToList(), $"Đã xóa {names.Count} đơn vị");
+        await SaveUnits(AllUnits.Except(names).ToList(), $"Đã xóa {names.Count} đơn vị");
     }
 }
 
@@ -1163,4 +1317,27 @@ public sealed partial class UnitRow(int stt, string name, int count, double rati
     public System.Windows.GridLength Rest => new(Math.Max(1 - ratio, 0.0001), System.Windows.GridUnitType.Star);
     [ObservableProperty] private int _stt = stt;
     [ObservableProperty] private bool _isChecked;
+}
+
+/// <summary>"Tạo tài khoản cho các đơn vị": the shared initial password typed twice; the admin screen creates the accounts
+/// once the dialog closes confirmed.</summary>
+public sealed partial class CreateUnitAccountsViewModel(int toCreate, int kept) : DialogViewModel
+{
+    public string Title => "Tạo tài khoản cho các đơn vị";
+    public string Summary { get; } = $"Sẽ tạo {toCreate} tài khoản · {kept} đơn vị đã có tài khoản được giữ nguyên.";
+    public bool CanCreate => toCreate > 0;
+    // Set from the PasswordBoxes by the view (they cannot be bound).
+    public string Password { get; set; } = "";
+    public string PasswordAgain { get; set; } = "";
+    protected override IEnumerable<ITickRow> Shown => Array.Empty<ITickRow>();
+
+    /// <summary>"Tạo tài khoản".</summary>
+    [RelayCommand(CanExecute = nameof(CanCreate))]
+    private void Confirm()
+    {
+        Error = Password.Length == 0 ? "Nhập mật khẩu ban đầu"
+            : PasswordAgain.Length == 0 ? "Nhập lại mật khẩu"
+            : Password != PasswordAgain ? "Mật khẩu nhập lại không khớp" : null;
+        if (Error is null) Close?.Invoke(true);
+    }
 }
