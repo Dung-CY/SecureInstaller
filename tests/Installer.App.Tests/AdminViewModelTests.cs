@@ -1648,4 +1648,77 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         Assert.False(failed.NewBundleCommand.CanExecute(null));
         Assert.False(failed.OpenAddToBundleCommand.CanExecute(null));
     }
+
+    static PackageEntry Pkg(string id, bool hidden = false, bool unit = false, bool guest = false) =>
+        new(id, "Phần mềm " + id, "1.0", InstallerType.Exe, "setup.exe", "/S", null, 600, new DetectRule(null, null), new(), new(), new(),
+            id + ".pkg.enc", "00", "AA==", Hidden: hidden, ForUnit: unit, ForGuest: guest);
+
+    [Fact]
+    public async Task Unit_and_guest_ticks_publish_and_new_versions_inherit_them()
+    {
+        var b = new FakeServerAdmin();
+        b.Catalog = b.Catalog with { Packages = new() { Pkg("a"), Pkg("b", unit: true) } };
+        var vm = await ServerVm(b);
+        var a = vm.Packages.Single(r => r.Id == "a");
+        Assert.Equal((false, false), (a.ForUnit, a.ForGuest));
+        Assert.True(vm.Packages.Single(r => r.Id == "b").ForUnit);
+
+        await vm.ToggleForUnitCommand.ExecuteAsync(a);
+        Assert.Equal("SetVisibility a/1.0 True -", Assert.Single(b.Calls));
+        Assert.True(b.Catalog.Packages.Single(p => p.Id == "a").ForUnit);
+        Assert.True(vm.Packages.Single(r => r.Id == "a").ForUnit);              // the row is rebuilt from the published catalog
+        await vm.ToggleForGuestCommand.ExecuteAsync(vm.Packages.Single(r => r.Id == "b"));
+        Assert.Equal("SetVisibility b/1.0 - True", b.Calls[^1]);
+        Assert.True(vm.Packages.Single(r => r.Id == "b").ForGuest);
+
+        // A new version (folder vault, the same VaultAdmin the server backend runs) keeps both flags, as it keeps Hidden.
+        var s = Login();
+        var folder = Backend(s);
+        folder.AddPackage(MakePackage(_tmp));
+        Assert.Equal(1, folder.SetVisibility(new[] { ("demo", "1.0") }, true, true));
+        Assert.Equal(0, folder.SetVisibility(new[] { ("demo", "1.0") }, true, null));   // nothing changed: nothing published
+        folder.UpdatePackage("demo", MakePackage(_tmp, version: "2.0"), keepOld: false);
+        var v2 = Assert.Single(s.Catalog.Packages);
+        Assert.Equal(("2.0", true, true), (v2.Version, v2.ForUnit, v2.ForGuest));
+    }
+
+    [Fact]
+    public async Task Bulk_bar_sets_and_clears_both_flags()
+    {
+        var b = new FakeServerAdmin();
+        b.Catalog = b.Catalog with { Packages = new() { Pkg("a"), Pkg("b"), Pkg("c", guest: true) } };
+        var vm = await ServerVm(b);
+        Assert.False(vm.ShowTickedToUnitCommand.CanExecute(null));             // nothing ticked
+        vm.Packages.Single(r => r.Id == "a").IsChecked = true;
+        vm.Packages.Single(r => r.Id == "b").IsChecked = true;
+        Assert.True(vm.ShowTickedToUnitCommand.CanExecute(null));
+
+        await vm.ShowTickedToUnitCommand.ExecuteAsync(null);
+        Assert.Equal(("SetVisibility a/1.0,b/1.0 True -", "Đã cho cán bộ đơn vị thấy 2 gói"), (b.Calls[^1], vm.Status));
+        Assert.All(new[] { "a", "b" }, id => Assert.True(b.Catalog.Packages.Single(p => p.Id == id).ForUnit));
+        Assert.False(vm.HasTickedPackages);                                    // the list is rebuilt
+
+        vm.PackageTicks.AllChecked = true;
+        await vm.ShowTickedToGuestCommand.ExecuteAsync(null);
+        Assert.Equal(("SetVisibility a/1.0,b/1.0,c/1.0 - True", "Đã cho khách thấy 2 gói"), (b.Calls[^1], vm.Status));
+
+        vm.PackageTicks.AllChecked = true;
+        await vm.ClearUnitAndGuestCommand.ExecuteAsync(null);
+        Assert.Equal(("SetVisibility a/1.0,b/1.0,c/1.0 False False", "Đã bỏ đơn vị và khách khỏi 3 gói"), (b.Calls[^1], vm.Status));
+        Assert.All(b.Catalog.Packages, p => Assert.False(p.ForUnit || p.ForGuest));
+    }
+
+    [Fact]
+    public void Columns_hidden_in_folder_mode()
+    {
+        var s = Login();
+        Backend(s).AddPackage(MakePackage(_tmp));
+        var vm = Make(s);
+        Assert.False(vm.IsServer);                                             // the view collapses the columns and the bar on IsServer
+        vm.PackageTicks.AllChecked = true;
+        Assert.True(vm.HideTickedCommand.CanExecute(null));                    // Ẩn/Hiện stay as today
+        Assert.False(vm.ShowTickedToUnitCommand.CanExecute(null));
+        Assert.False(vm.ShowTickedToGuestCommand.CanExecute(null));
+        Assert.False(vm.ClearUnitAndGuestCommand.CanExecute(null));
+    }
 }

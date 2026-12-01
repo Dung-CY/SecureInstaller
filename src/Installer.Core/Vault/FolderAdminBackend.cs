@@ -38,6 +38,7 @@ public sealed class FolderAdminBackend : IAdminBackend
     public Task<PackageEntry> UpdatePackageFilesAsync(PackageDraft d, bool keepOld, Func<TempWorkspace> workspaceFactory, CancellationToken ct = default) =>
         Admin.UpdatePackageFilesAsync(d, keepOld, workspaceFactory, ct);
     public void RemovePackage(string id, string? version) => Admin.RemovePackage(id, version);
+    public int SetVisibility(IEnumerable<(string Id, string Version)> rows, bool? forUnit, bool? forGuest) => Admin.SetVisibility(rows, forUnit, forGuest);
     public int FillMissingIcons(Func<TempWorkspace> workspaceFactory, CancellationToken ct = default) => Admin.FillMissingIcons(workspaceFactory, ct);
     public void UpdateUnits(List<string> units) => Admin.UpdateUnits(units);
     public void UpdateSettings(KeywordScanConfig keywordScan, List<CrackSignature> signatures,

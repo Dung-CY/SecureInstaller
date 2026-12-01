@@ -16,9 +16,10 @@ using Installer.Core.Versioning;
 
 namespace Installer.App.ViewModels;
 
-/// <summary>Visible: shown on the users' install list (unticking hides it there, it stays in the vault).</summary>
+/// <summary>Visible: shown on the users' install list (unticking hides it there, it stays in the vault).
+/// ForUnit / ForGuest (server only): Cán bộ đơn vị / Khách accounts see it too.</summary>
 public sealed partial class AdminPackageRow(string name, string version, string id, string installerType, int docCount, bool visible = true,
-    string orderText = "", byte[]? icon = null) : ObservableObject, ITickRow
+    string orderText = "", byte[]? icon = null, bool forUnit = false, bool forGuest = false) : ObservableObject, ITickRow
 {
     public byte[]? Icon => icon;
     /// <summary>The badge: MSI, EXE, ZIP, SCRIPT.</summary>
@@ -31,6 +32,8 @@ public sealed partial class AdminPackageRow(string name, string version, string 
     public string InstallerType => installerType;
     public int DocCount => docCount;
     public bool Visible => visible;
+    public bool ForUnit => forUnit;
+    public bool ForGuest => forGuest;
     public string OrderText => orderText;
     [ObservableProperty] private int _stt;
     [ObservableProperty] private bool _isChecked;
@@ -271,7 +274,8 @@ public partial class AdminViewModel : ObservableObject
         nameof(OpenScanCommand), nameof(ToggleVisibleCommand), nameof(SaveUserCommand), nameof(CreateUnitAccountsCommand), nameof(UnlockSessionCommand), nameof(AddUnitCommand), nameof(ImportUnitsCommand),
         nameof(NewBundleCommand), nameof(FillIconsCommand), nameof(OpenAddToBundleCommand), nameof(EditRowCommand), nameof(AddToBundleCommand),
         nameof(DropFromBundleCommand), nameof(MoveRowUpCommand), nameof(MoveRowDownCommand), nameof(RemoveTickedCommand), nameof(HideTickedCommand),
-        nameof(ShowTickedCommand))]
+        nameof(ShowTickedCommand), nameof(ToggleForUnitCommand), nameof(ToggleForGuestCommand), nameof(ShowTickedToUnitCommand),
+        nameof(ShowTickedToGuestCommand), nameof(ClearUnitAndGuestCommand))]
     [NotifyPropertyChangedFor(nameof(BusyMessage))]
     private bool _isBusy;
 
@@ -324,6 +328,7 @@ public partial class AdminViewModel : ObservableObject
         OnPropertyChanged(nameof(HasTickedPackages)); OnPropertyChanged(nameof(TickedPackagesText)); OnPropertyChanged(nameof(RemoveTickedLabel));
         OnPropertyChanged(nameof(OneTickedPackage));
         HideTickedCommand.NotifyCanExecuteChanged(); ShowTickedCommand.NotifyCanExecuteChanged(); RemoveTickedCommand.NotifyCanExecuteChanged();
+        ShowTickedToUnitCommand.NotifyCanExecuteChanged(); ShowTickedToGuestCommand.NotifyCanExecuteChanged(); ClearUnitAndGuestCommand.NotifyCanExecuteChanged();
         UpdatePackageCommand.NotifyCanExecuteChanged();
     }
     /// <summary>The bar under the list that appears once packages are ticked.</summary>
@@ -376,6 +381,30 @@ public partial class AdminViewModel : ObservableObject
         if (Error is null) Status = visible ? $"Đã hiện {n} gói trong danh sách cài" : $"Đã ẩn {n} gói khỏi danh sách cài";
         RefreshPackages();
     }
+    // Who may see a package (server only: roles do not exist in a folder vault). Each change is published at once, off the UI thread.
+    private bool CanSetWho() => IsServer && CanMutate();
+    private bool CanSetTickedWho() => CanSetWho() && PackageTicks.TickedCount > 0;
+    [RelayCommand(CanExecute = nameof(CanSetWho))]
+    private Task ToggleForUnit(AdminPackageRow? row) => row is null ? Task.CompletedTask
+        : SetWho(new[] { row }, !row.ForUnit, null, _ => $"{row.Name} {row.Version}: " + (row.ForUnit ? "cán bộ đơn vị không còn thấy" : "cán bộ đơn vị đã thấy"));
+    [RelayCommand(CanExecute = nameof(CanSetWho))]
+    private Task ToggleForGuest(AdminPackageRow? row) => row is null ? Task.CompletedTask
+        : SetWho(new[] { row }, null, !row.ForGuest, _ => $"{row.Name} {row.Version}: " + (row.ForGuest ? "khách không còn thấy" : "khách đã thấy"));
+    [RelayCommand(CanExecute = nameof(CanSetTickedWho))]
+    private Task ShowTickedToUnit() => SetWho(PackageTicks.Ticked, true, null, n => $"Đã cho cán bộ đơn vị thấy {n} gói");
+    [RelayCommand(CanExecute = nameof(CanSetTickedWho))]
+    private Task ShowTickedToGuest() => SetWho(PackageTicks.Ticked, null, true, n => $"Đã cho khách thấy {n} gói");
+    [RelayCommand(CanExecute = nameof(CanSetTickedWho))]
+    private Task ClearUnitAndGuest() => SetWho(PackageTicks.Ticked, false, false, n => $"Đã bỏ đơn vị và khách khỏi {n} gói");
+
+    private async Task SetWho(IEnumerable<AdminPackageRow> rows, bool? forUnit, bool? forGuest, Func<int, string> ok)
+    {
+        var picked = rows.Select(r => (r.Id, r.Version)).ToList();
+        var n = 0;
+        if (await Run(() => n = Admin.SetVisibility(picked, forUnit, forGuest))) Status = ok(n);
+        RefreshPackages();
+    }
+
     [ObservableProperty, NotifyCanExecuteChangedFor(nameof(UpdatePackageCommand), nameof(RemovePackageCommand), nameof(EditPackageCommand))]
     private AdminPackageRow? _selectedPackage;
     [ObservableProperty] private bool _keepOld;
@@ -393,7 +422,7 @@ public partial class AdminViewModel : ObservableObject
         _allPackages = _backend.Catalog.Packages
             .OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(p => p.Version, StringComparer.Ordinal)
             .Select(p => new AdminPackageRow(p.Name, p.Version, p.Id, p.InstallerType.ToString().ToLowerInvariant(), p.Docs.Count, !p.Hidden,
-                p.Order == InstallOrder.Normal ? "—" : InstallQueue.Label(p.Order), PackageRowViewModel.DecodeIcon(p.IconPngB64)))
+                p.Order == InstallOrder.Normal ? "—" : InstallQueue.Label(p.Order), PackageRowViewModel.DecodeIcon(p.IconPngB64), p.ForUnit, p.ForGuest))
             .ToList();
         FilterPackages();
         LoadPick(PickedItems());

@@ -57,6 +57,11 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
     public PackageEntry UpdatePackageInfo(string id, string version, PackageEntry updated) =>
         Write((a, _) => Task.FromResult(a.UpdatePackageInfo(id, version, updated)));
     public void RemovePackage(string id, string? version) => Write((a, _) => { a.RemovePackage(id, version); return Done; });
+    public int SetVisibility(IEnumerable<(string Id, string Version)> rows, bool? forUnit, bool? forGuest)
+    {
+        var list = rows.ToList();
+        return Write((a, _) => Task.FromResult(a.SetVisibility(list, forUnit, forGuest)));
+    }
     public void UpdateUnits(List<string> units) => Write((a, _) => { a.UpdateUnits(units); return Done; });
     public void UpdateSettings(KeywordScanConfig keywordScan, List<CrackSignature> signatures,
         bool disableBitLocker, SecureBootPolicy secureBoot, bool disableIpv6) =>

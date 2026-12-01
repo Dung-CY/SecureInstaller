@@ -81,12 +81,14 @@ public sealed class VaultAdmin
             throw new Errors.UserMessageException($"Phần mềm {m.Id} phiên bản {m.Version} đã tồn tại");
 
         var entry = PackageBuilder.Build(sourceFolder, _s.Store.Root, _iconFromExe);
-        // A repack or a new version keeps the admin's "hidden from the install list" choice, and the install order
+        // A repack or a new version keeps the admin's "hidden from the install list" and "who may see it" choices, and the install order
         // unless the manifest names one (the editor always does; a hand-written manifest usually does not).
         var prior = _s.Catalog.Packages.Where(p => Same(p.Id, id) && (replaceVersion == null || Same(p.Version, replaceVersion))).ToList();
         entry = entry with
         {
             Hidden = prior.Any(p => p.Hidden),
+            ForUnit = prior.Any(p => p.ForUnit),
+            ForGuest = prior.Any(p => p.ForGuest),
             Order = manifest.OrderGiven || prior.Count == 0 ? entry.Order : prior[0].Order
         };
         var removed = _s.Catalog.Packages.Where(p => Same(p.Id, id) && (keepOld ? Same(p.Version, m.Version)
@@ -155,6 +157,23 @@ public sealed class VaultAdmin
         };
         Commit(_s.Catalog.Packages.Select(p => p == old ? entry : p).ToList());
         return entry;
+    }
+
+    /// <summary>"Cán bộ đơn vị" / "Khách" flags of the given versions (null keeps a flag), signed once. Returns how many changed;
+    /// none changed = nothing committed.</summary>
+    public int SetVisibility(IEnumerable<(string Id, string Version)> rows, bool? forUnit, bool? forGuest)
+    {
+        var keys = rows.ToList();
+        var n = 0;
+        var packages = _s.Catalog.Packages.Select(p =>
+        {
+            if (!keys.Any(k => Same(k.Id, p.Id) && Same(k.Version, p.Version))) return p;
+            var q = p with { ForUnit = forUnit ?? p.ForUnit, ForGuest = forGuest ?? p.ForGuest };
+            if (q.ForUnit != p.ForUnit || q.ForGuest != p.ForGuest) n++;
+            return q;
+        }).ToList();
+        if (n > 0) Commit(packages);
+        return n;
     }
 
     /// <summary>Edit with file changes: unpacks the stored package into a protected workspace, merges the draft over it and re-packs.</summary>

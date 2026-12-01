@@ -10,7 +10,7 @@ using Installer.Core.Vault;
 namespace Installer.App.Tests;
 
 /// <summary>Quản trị over a server, in memory, with the server's account rules: one Admin, a Cán bộ đơn vị needs a listed unit,
-/// a set password must be changed at the next login. Catalog changes are not needed by these tests.</summary>
+/// a set password must be changed at the next login. Of the catalog changes only SetVisibility is needed by these tests.</summary>
 internal sealed class FakeServerAdmin : IAdminBackend
 {
     public List<AdminUser> Accounts { get; } = new() { new("sadmin", AccountRole.Admin, null, false, null) };
@@ -36,6 +36,20 @@ internal sealed class FakeServerAdmin : IAdminBackend
     public PackageEntry UpdatePackageInfo(string id, string version, PackageEntry updated) => throw new NotSupportedException();
     public Task<PackageEntry> UpdatePackageFilesAsync(PackageDraft d, bool keepOld, Func<TempWorkspace> workspaceFactory, CancellationToken ct = default) => throw new NotSupportedException();
     public void RemovePackage(string id, string? version) => throw new NotSupportedException();
+    public int SetVisibility(IEnumerable<(string Id, string Version)> rows, bool? forUnit, bool? forGuest)
+    {
+        var keys = rows.ToList();
+        Calls.Add($"SetVisibility {string.Join(",", keys.Select(k => k.Id + "/" + k.Version))} {forUnit?.ToString() ?? "-"} {forGuest?.ToString() ?? "-"}");
+        var n = 0;
+        _catalog = _catalog with { Packages = _catalog.Packages.Select(p =>
+        {
+            if (!keys.Contains((p.Id, p.Version))) return p;
+            var q = p with { ForUnit = forUnit ?? p.ForUnit, ForGuest = forGuest ?? p.ForGuest };
+            if (q.ForUnit != p.ForUnit || q.ForGuest != p.ForGuest) n++;
+            return q;
+        }).ToList() };
+        return n;
+    }
     public int FillMissingIcons(Func<TempWorkspace> workspaceFactory, CancellationToken ct = default) => 0;
     public void UpdateUnits(List<string> units) => Catalog = Catalog with { Units = units };
     public void UpdateSettings(KeywordScanConfig keywordScan, List<CrackSignature> signatures, bool disableBitLocker, SecureBootPolicy secureBoot, bool disableIpv6) =>
