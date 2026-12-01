@@ -15,7 +15,15 @@ internal sealed class FakeServerAdmin : IAdminBackend
 {
     public List<AdminUser> Accounts { get; } = new() { new("sadmin", AccountRole.Admin, null, false, null) };
     public List<string> Calls { get; } = new();
-    public Catalog Catalog { get; set; } = Catalog.Empty() with { Units = new() { "LamThao", "HoaBinh" } };
+    Catalog _catalog = Catalog.Empty() with { Units = new() { "LamThao", "HoaBinh" } };
+    /// <summary>Holds catalog reads (the first load) until set; every reading thread is recorded first.</summary>
+    public ManualResetEventSlim? CatalogGate { get; set; }
+    public System.Collections.Concurrent.ConcurrentBag<int> CatalogReaders { get; } = new();
+    public Catalog Catalog
+    {
+        get { CatalogReaders.Add(Environment.CurrentManagedThreadId); CatalogGate?.Wait(TimeSpan.FromSeconds(5)); return _catalog; }
+        set => _catalog = value;
+    }
     public string Username => "sadmin";
     public bool IsServer => true;
     public bool IsReadOnly => false;

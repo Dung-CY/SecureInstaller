@@ -268,7 +268,10 @@ public partial class AdminViewModel : ObservableObject
         nameof(NewPackageCommand), nameof(EditPackageCommand),
         nameof(RemovePackageCommand), nameof(AddUserCommand), nameof(RemoveUserCommand),
         nameof(ResetPasswordCommand), nameof(SaveSettingsCommand), nameof(SaveBundleCommand), nameof(RemoveBundleCommand),
-        nameof(OpenScanCommand), nameof(ToggleVisibleCommand), nameof(SaveUserCommand), nameof(CreateUnitAccountsCommand), nameof(UnlockSessionCommand), nameof(AddUnitCommand), nameof(ImportUnitsCommand))]
+        nameof(OpenScanCommand), nameof(ToggleVisibleCommand), nameof(SaveUserCommand), nameof(CreateUnitAccountsCommand), nameof(UnlockSessionCommand), nameof(AddUnitCommand), nameof(ImportUnitsCommand),
+        nameof(NewBundleCommand), nameof(FillIconsCommand), nameof(OpenAddToBundleCommand), nameof(EditRowCommand), nameof(AddToBundleCommand),
+        nameof(DropFromBundleCommand), nameof(MoveRowUpCommand), nameof(MoveRowDownCommand), nameof(RemoveTickedCommand), nameof(HideTickedCommand),
+        nameof(ShowTickedCommand))]
     [NotifyPropertyChangedFor(nameof(BusyMessage))]
     private bool _isBusy;
 
@@ -575,9 +578,10 @@ public partial class AdminViewModel : ObservableObject
         LoadPick(value.Bundle.Items);
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsLoaded))]
     private void NewBundle()
     {
+        if (!_ready) return;   // LoadPick reads the catalog: never before the screen has loaded (folder mode: always loaded, read-only too)
         SelectedBundle = null;
         EditId = EditName = EditDescription = "";
         LoadPick(null);
@@ -813,6 +817,8 @@ public partial class AdminViewModel : ObservableObject
     partial void OnGuestEnabledChanged(bool value)
     {
         if (_loadingGuest) return;
+        // not loaded (or the load failed): the switch shows nothing real yet, so it goes back and nothing is written
+        if (!_ready) { _loadingGuest = true; GuestEnabled = !value; _loadingGuest = false; return; }
         _ = SetGuestAsync(value);
     }
 

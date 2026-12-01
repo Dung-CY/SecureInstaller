@@ -1623,4 +1623,29 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         await vm.SaveUserCommand.ExecuteAsync(null);
         Assert.Equal("SaveUser lt Unit LamThao", Assert.Single(b.Calls));
     }
+
+    [Fact]
+    public async Task New_bundle_waits_for_the_load_and_stays_off_after_a_failed_load()
+    {
+        using var gate = new ManualResetEventSlim(false);
+        var b = new FakeServerAdmin { CatalogGate = gate };
+        var me = Environment.CurrentManagedThreadId;
+        var vm = new AdminViewModel(b, () => null, () => null, _ => true, () => { }, deferLoad: true);
+        Assert.False(vm.NewBundleCommand.CanExecute(null));
+        Assert.False(vm.FillIconsCommand.CanExecute(null));
+        vm.NewBundleCommand.Execute(null);
+        vm.GuestEnabled = true;                                   // nothing loaded yet: the switch goes back, nothing written
+        Assert.DoesNotContain(me, b.CatalogReaders);              // no catalog read on this (the UI) thread
+        Assert.False(vm.GuestEnabled);
+        Assert.False(b.GuestEnabled);
+        gate.Set();
+        await vm.InitialLoad;
+        Assert.True(vm.NewBundleCommand.CanExecute(null));
+        Assert.True(vm.FillIconsCommand.CanExecute(null));       // re-evaluated once the load is done
+        Assert.True(vm.OpenAddToBundleCommand.CanExecute(null));
+
+        var failed = await ServerVm(new FakeServerAdmin { FailUsers = true });
+        Assert.False(failed.NewBundleCommand.CanExecute(null));
+        Assert.False(failed.OpenAddToBundleCommand.CanExecute(null));
+    }
 }
