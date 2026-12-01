@@ -97,25 +97,25 @@ public class RepairViewModelTests : IDisposable
     }
 
     [Fact]
-    public void Intake_of_several_machines_writes_one_record_each_with_the_shared_info()
+    public async Task Intake_of_several_machines_writes_one_record_each_with_the_shared_info()
     {
         MasterStore.SaveMaster(Master, new[] { Kt01, VanThu, new SystemMachine("KeToan", null, "KT02SER | |") });
         var vm = Make();
-        vm.SaveIntakeCommand.Execute(null);
+        await vm.SaveIntakeCommand.ExecuteAsync(null);
         Assert.Equal("Chọn đơn vị", vm.Error);
         vm.IntakeUnit = "ketoan";
-        vm.SaveIntakeCommand.Execute(null);
+        await vm.SaveIntakeCommand.ExecuteAsync(null);
         Assert.StartsWith("Thêm ít nhất 1 máy", vm.Error);
         vm.SearchText = "PTH-KT"; vm.AcceptCommand.Execute(null);
         vm.SearchText = "KT02SER"; vm.AcceptCommand.Execute(null);
         vm.Cards[0].Reason = "Không lên nguồn";
-        vm.SaveIntakeCommand.Execute(null);
+        await vm.SaveIntakeCommand.ExecuteAsync(null);
         Assert.Equal("Nhập lý do sửa chữa cho máy Ketoan · (chưa có tên máy)", vm.Error);
 
         vm.Cards[1].Reason = "Màn hình sọc";
         vm.Repairer = "Nguyễn Văn An"; vm.Phone = "0912 345 678";
         Assert.Equal(Today, vm.ReceivedDate);                       // defaults to the computer's date
-        vm.SaveIntakeCommand.Execute(null);
+        await vm.SaveIntakeCommand.ExecuteAsync(null);
         Assert.Null(vm.Error);
         Assert.Equal("Đã tiếp nhận 2 máy của Ketoan", vm.Status);
         var recs = RepairStore.Read(Repairs).OrderBy(r => r.Reason).ToList();
@@ -143,7 +143,7 @@ public class RepairViewModelTests : IDisposable
     }
 
     [Fact]
-    public void Manual_entry_queues_the_machine_for_approval_with_the_unit_and_refuses_a_known_one()
+    public async Task Manual_entry_queues_the_machine_for_approval_with_the_unit_and_refuses_a_known_one()
     {
         var vm = Make();
         vm.SearchText = "3C-52-82-11-AB-09";
@@ -154,7 +154,7 @@ public class RepairViewModelTests : IDisposable
         Assert.Equal("3C-52-82-11-AB-09", card.ManualMac);          // what was typed is kept
         vm.IntakeUnit = "TaiChinh"; card.ManualHost = "PTH-TC-05"; card.ManualSerial = "8CG1234XYZ"; card.Reason = "Thay ổ cứng";
         vm.ReceivedDate = new DateTime(2026, 11, 16);               // a date can be typed / picked
-        vm.SaveIntakeCommand.Execute(null);
+        await vm.SaveIntakeCommand.ExecuteAsync(null);
         Assert.Null(vm.Error);
         Assert.DoesNotContain(MasterStore.Read(Master), m => m.Hostname == "PTH-TC-05");
         var q = Assert.Single(MasterStore.ReadPending(Path.Combine(Path.GetDirectoryName(Master)!, MasterStore.PendingFileName)));
@@ -165,7 +165,7 @@ public class RepairViewModelTests : IDisposable
         vm.IntakeUnit = "KeToan";
         vm.StartManualCommand.Execute(null);
         vm.Cards[0].ManualSerial = "adf4122"; vm.Cards[0].Reason = "x";
-        vm.SaveIntakeCommand.Execute(null);
+        await vm.SaveIntakeCommand.ExecuteAsync(null);
         Assert.StartsWith("Máy này đã có trong Dữ liệu tổng: KeToan · PTH-KT-01", vm.Error);
     }
 
@@ -217,7 +217,7 @@ public class RepairViewModelTests : IDisposable
     }
 
     [Fact]
-    public void Overview_highlights_repairs_over_three_days_and_complete_returns_the_machine()
+    public async Task Overview_highlights_repairs_over_three_days_and_complete_returns_the_machine()
     {
         RepairStore.Upsert(Repairs, Rec("late", Kt01, Today.AddDays(-5)));
         RepairStore.Upsert(Repairs, Rec("new", VanThu, Today.AddDays(-1)));
@@ -228,10 +228,10 @@ public class RepairViewModelTests : IDisposable
 
         vm.SelectedRow = vm.Rows[0];
         vm.ReturnDate = Today.AddDays(-6);                          // before it was received
-        vm.CompleteCommand.Execute(null);
+        await vm.CompleteCommand.ExecuteAsync(null);
         Assert.Equal("Ngày trả không được trước ngày nhận", vm.Error);
         vm.ReturnDate = Today;
-        vm.CompleteCommand.Execute(null);
+        await vm.CompleteCommand.ExecuteAsync(null);
         Assert.Equal(Today, RepairStore.Read(Repairs).Single(r => r.Id == "late").Returned);
         Assert.Equal("new", Assert.Single(vm.Rows).Record.Id);      // "Đang sửa" filter
         Assert.Equal("Xong tháng này: 1", vm.DoneMonthText);
@@ -240,7 +240,7 @@ public class RepairViewModelTests : IDisposable
     }
 
     [Fact]
-    public void Ticked_rows_are_completed_or_deleted_together_and_edit_needs_exactly_one()
+    public async Task Ticked_rows_are_completed_or_deleted_together_and_edit_needs_exactly_one()
     {
         RepairStore.Upsert(Repairs, Rec("a", Kt01, Today.AddDays(-2)));
         RepairStore.Upsert(Repairs, Rec("b", VanThu, Today.AddDays(-1)));
@@ -258,7 +258,7 @@ public class RepairViewModelTests : IDisposable
         vm.OpenCompleteCommand.Execute(null);                       // the small box asking who takes them back and when
         Assert.True(vm.IsCompleteOpen);
         vm.PickedUpBy = "Lê Thị Hoa (KeToan)";                     // whoever comes to take them back
-        vm.CompleteCommand.Execute(null);
+        await vm.CompleteCommand.ExecuteAsync(null);
         Assert.False(vm.IsCompleteOpen);
         Assert.Equal("Đã trả 2 máy", vm.Status);
         Assert.Equal(2, RepairStore.Read(Repairs).Count(r => r.PickedUpBy == "Lê Thị Hoa (KeToan)"));
@@ -268,15 +268,15 @@ public class RepairViewModelTests : IDisposable
 
         vm.StatusFilter = "Tất cả";
         vm.Rows[0].IsChecked = true; vm.Rows[1].IsChecked = true;
-        _confirm = false; vm.DeleteRowCommand.Execute(null);
+        _confirm = false; await vm.DeleteRowCommand.ExecuteAsync(null);
         Assert.Equal(3, RepairStore.Read(Repairs).Count);
-        _confirm = true; vm.DeleteRowCommand.Execute(null);
+        _confirm = true; await vm.DeleteRowCommand.ExecuteAsync(null);
         Assert.Equal("Đã xóa 2 lần sửa chữa", vm.Status);
         Assert.Single(RepairStore.Read(Repairs));
     }
 
     [Fact]
-    public void Edit_keeps_the_record_id_and_receiver_and_delete_asks_first()
+    public async Task Edit_keeps_the_record_id_and_receiver_and_delete_asks_first()
     {
         RepairStore.Upsert(Repairs, Rec("a", Kt01, Today.AddDays(-2)));
         var vm = Make();
@@ -286,14 +286,14 @@ public class RepairViewModelTests : IDisposable
         Assert.Equal(("Sửa lần sửa chữa", "Không lên nguồn", Kt01, "KeToan"), (vm.FormTitle, card.Reason, card.Machine, vm.IntakeUnit));
         Assert.False(vm.CanAddMachines);
         card.Reason = "Thay bộ nguồn 450W";
-        vm.SaveIntakeCommand.Execute(null);
+        await vm.SaveIntakeCommand.ExecuteAsync(null);
         var r = Assert.Single(RepairStore.Read(Repairs));
         Assert.Equal(("a", "admin", "Thay bộ nguồn 450W"), (r.Id, r.Receiver, r.Reason));
 
         vm.SelectedRow = vm.Rows[0];
-        _confirm = false; vm.DeleteRowCommand.Execute(null);
+        _confirm = false; await vm.DeleteRowCommand.ExecuteAsync(null);
         Assert.Single(RepairStore.Read(Repairs));
-        _confirm = true; vm.DeleteRowCommand.Execute(null);
+        _confirm = true; await vm.DeleteRowCommand.ExecuteAsync(null);
         Assert.Empty(RepairStore.Read(Repairs));
     }
 
@@ -320,7 +320,7 @@ public class RepairViewModelTests : IDisposable
         Assert.Equal("Đã xuất 3 lần sửa", vm.Status);
     }
     [Fact]
-    public void A_chosen_unit_limits_the_search_to_its_machines_and_save_refuses_a_machine_of_another_unit()
+    public async Task A_chosen_unit_limits_the_search_to_its_machines_and_save_refuses_a_machine_of_another_unit()
     {
         var vm = Make();
         vm.IntakeUnit = "KeToan";
@@ -337,7 +337,7 @@ public class RepairViewModelTests : IDisposable
         vm.AcceptCommand.Execute(null);
         vm.Cards[0].Reason = "Không lên nguồn";
         vm.IntakeUnit = "VanThu";
-        vm.SaveIntakeCommand.Execute(null);
+        await vm.SaveIntakeCommand.ExecuteAsync(null);
         Assert.Equal("Máy KeToan · PTH-KT-01 thuộc đơn vị KeToan — chỉ tiếp nhận máy của VanThu (bỏ máy này hoặc chọn lại đơn vị)", vm.Error);
         Assert.False(File.Exists(Repairs));
     }

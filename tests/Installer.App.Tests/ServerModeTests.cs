@@ -421,7 +421,7 @@ public class ServerModeTests : IDisposable
         Assert.Single(repair.Rows);
         repair.Rows[0].IsChecked = true;
         data.Down = true;
-        repair.DeleteRowCommand.Execute(null);
+        await repair.DeleteRowCommand.ExecuteAsync(null);
         Assert.Equal(Strings.ServerUnreachable, repair.Error);
         Assert.Single(repair.Rows);
     }
@@ -462,5 +462,127 @@ public class ServerModeTests : IDisposable
         await Task.Delay(200);
         Assert.Equal(calls, data.Calls);
         Assert.Null(app.Main.Home!.PendingBadge);
+    }
+
+    /// <summary>A recording machine store whose SaveMaster / RemovePending can fail or wait, to check what the screens write and in which order.</summary>
+    sealed class RecData : IMachineData
+    {
+        public List<SystemMachine> Master = new();
+        public List<PendingEntry> Pending = new();
+        public List<SystemMachine> Removed = new();
+        public List<string> Calls = new();
+        public bool FailSave, FailRemovePending;
+        public ManualResetEventSlim? SaveGate;
+        void Log(string s) { lock (Calls) Calls.Add(s); }
+        static ServerUnreachableException Down() => new(Strings.ServerUnreachable);
+        public bool CanWriteMaster => true;
+        public List<SystemMachine> ReadMaster() => Master.ToList();
+        public void SaveMaster(IEnumerable<SystemMachine> machines)
+        {
+            Log("SaveMaster"); SaveGate?.Wait();
+            if (FailSave) throw Down();
+            Master = machines.ToList();
+        }
+        public (DateTimeOffset SavedAt, int Count)? MasterBackupInfo() => null;
+        public void RestoreMasterBackup() { }
+        public bool MigrateMasterFromCsv(string csvPath) => false;
+        public List<PendingEntry> ReadPending() => Pending.ToList();
+        public void AddPending(IEnumerable<PendingEntry> add) { Log("AddPending"); Pending = MasterStore.MergePending(Pending.ToList(), add); }
+        public void RemovePending(IEnumerable<string> ids)
+        {
+            Log("RemovePending");
+            if (FailRemovePending) throw Down();
+            MasterStore.RemoveCompatible(Pending, ids);
+        }
+        public List<(string Ids, DateTimeOffset At)> ReadIgnored() => new();
+        public void AppendIgnored(IEnumerable<string> ids, DateTimeOffset at) => Log("AppendIgnored");
+        public List<(DateTimeOffset At, SystemMachine Machine)> ReadRemoved() => Removed.Select(m => (DateTimeOffset.Now, m)).ToList();
+        public void AppendRemoved(IEnumerable<SystemMachine> removed) { Log("AppendRemoved"); Removed.AddRange(removed); }
+        public List<RepairRecord> ReadRepairs() => new();
+        public void UpsertRepair(RepairRecord record) { }
+        public void DeleteRepair(string id) { }
+        public List<ScanBookEntry> ReadScanBook() => new();
+        public void AppendScanBook(ScanBookEntry entry) { }
+    }
+
+    const string Ids1 = "SN1 | 00:11:22:33:44:01 | D1", Ids2 = "SN2 | 00:11:22:33:44:02 | D2";
+
+    static MachinesViewModel AdminScreen(RecData data, Func<object, bool>? dialog = null) =>
+        new(data, "admin", true, new[] { "LamThao" }, null, () => null, _ => null, _ => true, () => { }, dialog);
+
+    [Fact]
+    public async Task Approve_on_a_blocked_server_returns_at_once_and_shows_unreachable_without_duplicates()
+    {
+        var data = new RecData();
+        data.Pending.Add(new PendingEntry(DateTimeOffset.Now, "Nhập file", new SystemMachine("LamThao", "PC1", Ids1)));
+        data.Pending.Add(new PendingEntry(DateTimeOffset.Now, "Nhập file", new SystemMachine("LamThao", "PC2", Ids2)));
+        var vm = AdminScreen(data);
+        await vm.LoadCommand.ExecuteAsync(null);
+        Assert.Equal(2, vm.PendingImport.Count);
+
+        data.SaveGate = new ManualResetEventSlim(false); data.FailSave = true;
+        var run = vm.ApprovePendingCommand.ExecuteAsync(null);
+        Assert.False(run.IsCompleted);                                  // the call returned while the server is still silent
+        Assert.True(vm.IsBusy);
+        Assert.False(vm.ApprovePendingCommand.CanExecute(null));
+        Assert.False(vm.DiscardPendingCommand.CanExecute(null));
+        data.SaveGate.Set();                                            // the server gives up
+        await run;
+        Assert.Equal(Strings.ServerUnreachable, vm.Error);
+        Assert.False(vm.IsBusy);
+        Assert.Empty(data.Master);
+        Assert.Equal(2, data.Pending.Count);                            // nothing was lost from the queue
+
+        data.FailSave = false;                                          // the server is back: approve again
+        await vm.ApprovePendingCommand.ExecuteAsync(null);
+        Assert.Null(vm.Error);
+        Assert.Equal(new[] { Ids1, Ids2 }, data.Master.Select(m => m.Ids).OrderBy(x => x));
+        Assert.Empty(data.Pending);
+    }
+
+    [Fact]
+    public async Task Edit_pending_failing_remove_keeps_the_edited_entry()
+    {
+        var data = new RecData();
+        data.Pending.Add(new PendingEntry(DateTimeOffset.Now, "Nhập file", new SystemMachine("LamThao", "PC1", Ids1)));
+        var vm = AdminScreen(data, d =>
+        {
+            var e = Assert.IsType<EditPendingViewModel>(d);
+            e.Serial = "SN9"; e.Mac = "00:11:22:33:44:09"; e.Disk = "D9";   // no identifier in common: the old entry must go
+            e.SaveCommand.Execute(null);
+            return e.Error is null;
+        });
+        await vm.LoadCommand.ExecuteAsync(null);
+        data.FailRemovePending = true;
+        await vm.EditPendingCommand.ExecuteAsync(Assert.Single(vm.PendingImport));
+        Assert.Equal(Strings.ServerUnreachable, vm.Error);
+        Assert.Equal(new[] { "AddPending", "RemovePending" }, data.Calls);
+        Assert.Contains(data.Pending, p => p.Machine.Ids == "SN9 | 00:11:22:33:44:09 | D9" && p.Edited);   // a stale twin at worst, never a lost machine
+    }
+
+    [Fact]
+    public async Task Delete_from_master_writes_removed_first()
+    {
+        var data = new RecData();
+        data.Master.AddRange(new[] { new SystemMachine("LamThao", "PC1", Ids1), new SystemMachine("LamThao", "PC2", Ids2) });
+        string? firstError = null; int rowsLeft = -1;
+        var vm = AdminScreen(data, d =>
+        {
+            var m = Assert.IsType<MasterDataViewModel>(d);
+            m.AllChecked = true;
+            data.FailSave = true;
+            Task.Run(() => m.DeleteCommand.ExecuteAsync(null)).GetAwaiter().GetResult();
+            firstError = m.Error;
+            data.FailSave = false;
+            Task.Run(() => m.DeleteCommand.ExecuteAsync(null)).GetAwaiter().GetResult();
+            rowsLeft = m.Rows.Count;
+            return true;
+        });
+        await vm.OpenMasterCommand.ExecuteAsync(null);
+        Assert.Equal(Strings.ServerUnreachable, firstError);
+        Assert.Equal(new[] { "AppendRemoved", "SaveMaster", "AppendRemoved", "SaveMaster" }, data.Calls);   // the log goes first, every time
+        Assert.Empty(data.Master);
+        Assert.Equal(0, rowsLeft);
+        Assert.Equal(4, data.Removed.Count);                            // the failed attempt left stray entries: harmless, restorable
     }
 }

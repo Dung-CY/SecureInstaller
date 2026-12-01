@@ -114,6 +114,12 @@ public partial class RepairViewModel : ObservableObject
     [ObservableProperty] private string? _error;
     [ObservableProperty] private string? _status;
 
+    /// <summary>A command that talks to the data (a server may take 30 s to answer) is running: the other commands wait.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SaveIntakeCommand), nameof(CompleteCommand), nameof(DeleteRowCommand))]
+    private bool _isBusy;
+    private bool NotBusy() => !IsBusy;
+
     /// <summary>Both lists, read without touching the screen (safe on a worker thread): Dữ liệu tổng is empty with the reason
     /// when it failed its check (the admin restores it); any other failure throws.</summary>
     private (List<SystemMachine> Master, string? MasterError, List<RepairRecord> Records) Fetch()
@@ -133,6 +139,12 @@ public partial class RepairViewModel : ObservableObject
 
     /// <summary>The first read when the screen opens (deferLoad): on a worker thread, so a slow server never freezes the window.</summary>
     public async Task LoadAsync()
+    {
+        try { Apply(await Task.Run(Fetch)); }
+        catch (Exception ex) { Error = ErrorText.ForUser(ex); }
+    }
+
+    private async Task ReloadAsync()
     {
         try { Apply(await Task.Run(Fetch)); }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); }
@@ -324,8 +336,8 @@ public partial class RepairViewModel : ObservableObject
     public string FormTitle => IsEditing ? "Sửa lần sửa chữa" : "Tiếp nhận sửa chữa";
 
     /// <summary>One RepairRecord per machine, all with the unit and shared info of the form.</summary>
-    [RelayCommand]
-    private void SaveIntake()
+    [RelayCommand(CanExecute = nameof(NotBusy))]
+    private async Task SaveIntake()
     {
         Error = null; Status = null;
         var unit = SavedUnit;
@@ -335,8 +347,16 @@ public partial class RepairViewModel : ObservableObject
         if (Editing?.Returned is { } back && back.Date < received.Date) { Error = "Ngày nhận không được sau ngày trả"; return; }
         if (Cards.Count == 0) { Error = "Thêm ít nhất 1 máy: tìm trong ô tìm máy, hoặc \"Nhập bằng tay\""; return; }
 
+        IsBusy = true;
+        try { await SaveIntakeCore(unit, received); }
+        finally { IsBusy = false; }
+    }
+
+    private async Task SaveIntakeCore(string unit, DateTime received0)
+    {
+        var received = received0;
         List<SystemMachine> master;
-        try { master = _data.ReadMaster(); }
+        try { master = await Task.Run(_data.ReadMaster); }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
         var machines = new List<(IntakeCard Card, SystemMachine M)>();
         foreach (var c in Cards)
@@ -361,24 +381,27 @@ public partial class RepairViewModel : ObservableObject
             if (string.IsNullOrWhiteSpace(c.Reason)) { Error = $"Nhập lý do sửa chữa cho máy {Title(m)}"; return; }
             machines.Add((c, m));
         }
+        // Machines typed by hand (or "this machine" when it was never scanned) wait for the admin in Chờ duyệt.
+        var added = machines.Select(x => x.M).Where(m => !master.Any(y => MachineSystemCompare.Compatible(y.Ids, m.Ids))).ToList();
+        var records = machines.Select(x => new RepairRecord(Editing?.Id ?? Guid.NewGuid().ToString("N"), unit, x.M.Hostname, x.M.Ids,
+            received.Date, Editing?.Receiver ?? Receiver, x.Card.Reason.Trim(), Opt(Repairer), Opt(Phone), Opt(Note), Editing?.Returned, Editing?.PickedUpBy,
+            x.M.Maker ?? Editing?.Maker)).ToList();
         try
         {
-            // Machines typed by hand (or "this machine" when it was never scanned) wait for the admin in Chờ duyệt.
-            var added = machines.Select(x => x.M).Where(m => !master.Any(y => MachineSystemCompare.Compatible(y.Ids, m.Ids))).ToList();
-            if (added.Count > 0)
-                _data.AddPending(added.Select(m => new PendingEntry(DateTimeOffset.Now, "Sổ sửa chữa", m)));
+            await Task.Run(() =>
+            {
+                if (added.Count > 0)
+                    _data.AddPending(added.Select(m => new PendingEntry(DateTimeOffset.Now, "Sổ sửa chữa", m)));
+                foreach (var rec in records) _data.UpsertRepair(rec);
+            });
             _queued = added.Count;
-            foreach (var (c, m) in machines)
-                _data.UpsertRepair(new RepairRecord(Editing?.Id ?? Guid.NewGuid().ToString("N"), unit, m.Hostname, m.Ids,
-                    received.Date, Editing?.Receiver ?? Receiver, c.Reason.Trim(), Opt(Repairer), Opt(Phone), Opt(Note), Editing?.Returned, Editing?.PickedUpBy,
-                    m.Maker ?? Editing?.Maker));
         }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
         Status = (IsEditing ? $"Đã lưu thay đổi cho máy {Title(machines[0].M)}"
             : machines.Count == 1 ? $"Đã tiếp nhận máy {Title(machines[0].M)}" : $"Đã tiếp nhận {machines.Count} máy của {unit}")
             + (_queued > 0 ? $"; {_queued} máy mới chờ quản trị duyệt vào Dữ liệu tổng" : "");
         ClearForm();
-        Reload();
+        await ReloadAsync();
     }
 
     private int _queued;
@@ -520,7 +543,7 @@ public partial class RepairViewModel : ObservableObject
         RaiseTargets();
     }
 
-    private bool CanComplete() => Targets.Any(r => !r.Record.Done);
+    private bool CanComplete() => !IsBusy && Targets.Any(r => !r.Record.Done);
 
     public string CompleteLabel => Targets.Count(r => !r.Record.Done) is var n and > 1 ? $"Hoàn thành {n} máy" : "Hoàn thành";
 
@@ -532,11 +555,11 @@ public partial class RepairViewModel : ObservableObject
 
     [RelayCommand] private void CancelComplete() => IsCompleteOpen = false;
     private bool OneRow() => Targets.Count == 1;
-    private bool HasRow() => Targets.Count > 0;
+    private bool HasRow() => !IsBusy && Targets.Count > 0;
 
     /// <summary>Returns every selected machine still being repaired, all on the same date.</summary>
     [RelayCommand(CanExecute = nameof(CanComplete))]
-    private void Complete()
+    private async Task Complete()
     {
         var rows = Targets.Where(r => !r.Record.Done).ToList();
         if (rows.Count == 0) return;
@@ -549,11 +572,17 @@ public partial class RepairViewModel : ObservableObject
             return;
         }
         if (back.Date > Today) { Error = "Ngày trả không được sau hôm nay"; return; }
-        try { foreach (var r in rows) _data.UpsertRepair(r.Record with { Returned = back.Date, PickedUpBy = Opt(PickedUpBy) }); }
-        catch (Exception ex) { Error = ErrorText.ForUser(ex); Reload(); return; }
-        Status = rows.Count == 1 ? $"Đã trả máy {Or(rows[0].Record.Hostname, rows[0].Unit)}" : $"Đã trả {rows.Count} máy";
-        ReturnDate = Today; PickedUpBy = ""; IsCompleteOpen = false;
-        Reload();
+        var done = rows.Select(r => r.Record with { Returned = back.Date, PickedUpBy = Opt(PickedUpBy) }).ToList();
+        IsBusy = true;
+        try
+        {
+            try { await Task.Run(() => { foreach (var rec in done) _data.UpsertRepair(rec); }); }
+            catch (Exception ex) { Error = ErrorText.ForUser(ex); await ReloadAsync(); return; }
+            Status = rows.Count == 1 ? $"Đã trả máy {Or(rows[0].Record.Hostname, rows[0].Unit)}" : $"Đã trả {rows.Count} máy";
+            ReturnDate = Today; PickedUpBy = ""; IsCompleteOpen = false;
+            await ReloadAsync();
+        }
+        finally { IsBusy = false; }
     }
 
     /// <summary>Loads the one selected repair into the form on the left to change it.</summary>
@@ -571,7 +600,7 @@ public partial class RepairViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(HasRow))]
-    private void DeleteRow()
+    private async Task DeleteRow()
     {
         var rows = Targets;
         if (rows.Count == 0) return;
@@ -580,11 +609,17 @@ public partial class RepairViewModel : ObservableObject
             : $"Xóa {rows.Count} lần sửa chữa đang chọn?";
         if (!_confirm(ask)) return;
         Error = null;
-        try { foreach (var r in rows) _data.DeleteRepair(r.Record.Id); }
-        catch (Exception ex) { Error = ErrorText.ForUser(ex); Reload(); return; }
-        if (Editing is { } e && rows.Any(r => r.Record.Id == e.Id)) ClearForm();
-        Status = rows.Count == 1 ? "Đã xóa lần sửa chữa" : $"Đã xóa {rows.Count} lần sửa chữa";
-        Reload();
+        var ids = rows.Select(r => r.Record.Id).ToList();
+        IsBusy = true;
+        try
+        {
+            try { await Task.Run(() => { foreach (var id in ids) _data.DeleteRepair(id); }); }
+            catch (Exception ex) { Error = ErrorText.ForUser(ex); await ReloadAsync(); return; }
+            if (Editing is { } e && ids.Contains(e.Id)) ClearForm();
+            Status = rows.Count == 1 ? "Đã xóa lần sửa chữa" : $"Đã xóa {rows.Count} lần sửa chữa";
+            await ReloadAsync();
+        }
+        finally { IsBusy = false; }
     }
 
     // ---------- History box: look up and export every repair ----------

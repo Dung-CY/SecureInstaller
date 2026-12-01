@@ -65,6 +65,13 @@ public sealed partial class MachinesViewModel : ObservableObject
     [ObservableProperty] private string? _status;
     [RelayCommand] private void Back() => _onBack();
 
+    /// <summary>A command that talks to the data (a server may take 30 s to answer) is running: the other commands wait.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RestoreMasterBackupCommand), nameof(ApprovePendingCommand), nameof(DiscardPendingCommand),
+        nameof(EditPendingCommand), nameof(ImportMachineListCommand), nameof(OpenMasterCommand), nameof(OpenRemovedCommand))]
+    private bool _isBusy;
+    private bool NotBusy() => !IsBusy;
+
     // ---------- Dữ liệu tổng ----------
     private List<SystemMachine> _master = new();
     public int MasterCount => _master.Count;
@@ -106,39 +113,58 @@ public sealed partial class MachinesViewModel : ObservableObject
         OnPropertyChanged(nameof(MasterCount)); OnPropertyChanged(nameof(BackupText)); RestoreMasterBackupCommand.NotifyCanExecuteChanged();
     }
 
-    private bool CanRestoreMaster() => IsAdmin && MasterError != null && _backup != null;
+    private bool CanRestoreMaster() => IsAdmin && MasterError != null && _backup != null && !IsBusy;
 
     [RelayCommand(CanExecute = nameof(CanRestoreMaster))]
-    private void RestoreMasterBackup()
+    private async Task RestoreMasterBackup()
     {
         if (!_confirm("Khôi phục Dữ liệu tổng từ bản sao lưu gần nhất? Bản đang hỏng sẽ bị thay.")) return;
-        try { _data.RestoreMasterBackup(); }
-        catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
-        Rebuild();
-        Status = "Đã khôi phục Dữ liệu tổng từ bản sao lưu";
+        IsBusy = true;
+        try
+        {
+            try { await Task.Run(_data.RestoreMasterBackup); }
+            catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
+            await RebuildAsync();
+            Status = "Đã khôi phục Dữ liệu tổng từ bản sao lưu";
+        }
+        finally { IsBusy = false; }
     }
 
     /// <summary>"Dữ liệu tổng…": the approved machines straight from the vault file (no scan history needed), exportable.</summary>
-    [RelayCommand]
-    private void OpenMaster()
+    [RelayCommand(CanExecute = nameof(NotBusy))]
+    private async Task OpenMaster()
     {
-        try { ApplyMaster(FetchMaster()); } catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
+        IsBusy = true;
+        try
+        {
+            try { ApplyMaster(await Task.Run(FetchMaster)); } catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
+        }
+        finally { IsBusy = false; }
         _showDialog(new MasterDataViewModel(_master, _pickSaveAs, _confirm, IsAdmin ? DeleteFromMaster : null));
     }
 
-    /// <summary>Admin: removes these machines from Dữ liệu tổng; the rows go to danh-sach-bi-xoa.csv (Máy đã xóa…).</summary>
-    private string? DeleteFromMaster(List<SystemMachine> machines)
+    /// <summary>Admin: removes these machines from Dữ liệu tổng; the rows go to danh-sach-bi-xoa.csv (Máy đã xóa…).
+    /// The removed log is written first: a stray entry is harmless (restorable), a lost one is not.</summary>
+    private async Task<string?> DeleteFromMaster(List<SystemMachine> machines)
     {
+        IsBusy = true;
         try
         {
-            var master = _data.ReadMaster();
-            var removed = machines.Where(master.Remove).ToList();   // value equality: the first equal row each time
-            _data.SaveMaster(master);
-            _data.AppendRemoved(removed);
+            try
+            {
+                await Task.Run(() =>
+                {
+                    var master = _data.ReadMaster();
+                    var removed = machines.Where(master.Remove).ToList();   // value equality: the first equal row each time
+                    if (removed.Count > 0) _data.AppendRemoved(removed);
+                    _data.SaveMaster(master);
+                });
+            }
+            catch (Exception ex) { return ErrorText.ForUser(ex); }
+            await RebuildAsync();
+            return null;
         }
-        catch (Exception ex) { return ErrorText.ForUser(ex); }
-        Rebuild();
-        return null;
+        finally { IsBusy = false; }
     }
 
     // ---------- Scan history (loaded on demand) ----------
@@ -231,10 +257,10 @@ public sealed partial class MachinesViewModel : ObservableObject
 
     /// <summary>Re-reads Dữ liệu tổng and compares it with the loaded history; nothing is written here. When the data
     /// cannot be read, the rows on screen stay, the reason goes to Error and false is returned.</summary>
-    private bool Rebuild()
+    private async Task<bool> RebuildAsync()
     {
         Snapshot snap;
-        try { snap = Fetch(); }
+        try { snap = await Task.Run(Fetch); }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); return false; }
         Apply(snap);
         return true;
@@ -279,11 +305,12 @@ public sealed partial class MachinesViewModel : ObservableObject
         catch (Exception ex) { Error = ErrorText.ForUser(ex); }
     }
 
-    [RelayCommand]
-    private void ImportMachineList()
+    [RelayCommand(CanExecute = nameof(NotBusy))]
+    private async Task ImportMachineList()
     {
         if (!IsAdmin || _pickFile() is not { Length: > 0 } path) return;
         Error = null; Status = null;
+        IsBusy = true;
         try
         {
             MasterStore.RequireReadable(path);
@@ -305,7 +332,7 @@ public sealed partial class MachinesViewModel : ObservableObject
             }
             // Machines already in Dữ liệu tổng are not imported (listed in "Máy trùng"); every other machine waits in Chờ duyệt
             // (source "Nhập file") until an admin approves it — an import never writes Dữ liệu tổng directly.
-            var master = _data.ReadMaster();
+            var master = await Task.Run(_data.ReadMaster);
             var masterIx = new MachineIndex(master);
             var dup = new List<DuplicateRow>();
             var fresh = new List<SystemMachine>();
@@ -315,24 +342,29 @@ public sealed partial class MachinesViewModel : ObservableObject
                 if (i >= 0) dup.Add(new DuplicateRow(im, $"{master[i].Unit ?? "—"} · {master[i].Hostname ?? "—"}"));
                 else fresh.Add(im);
             }
-            if (fresh.Count > 0) _data.AddPending(fresh.Select(h => new PendingEntry(DateTimeOffset.Now, "Nhập file", h)));
-            Rebuild();
+            if (fresh.Count > 0) await Task.Run(() => _data.AddPending(fresh.Select(h => new PendingEntry(DateTimeOffset.Now, "Nhập file", h))));
+            await RebuildAsync();
             Status = $"Đọc {read.Count + blank} dòng: {fresh.Count} máy mới vào Chờ duyệt (Duyệt máy)"
                 + (dup.Count > 0 ? $"; {dup.Count} máy đã có trong Dữ liệu tổng nên không nhập" : "")
                 + (dupes > 0 ? $"; {dupes} dòng trùng máy trong file (giữ dòng đầy đủ hơn)" : "")
                 + (blank > 0 ? $"; {blank} dòng trống Thông tin máy tính (bỏ qua)" : "");
+            IsBusy = false;
             if (dup.Count > 0) _showDialog(new DuplicateMachinesViewModel(dup, _pickSaveAs));
         }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); }
+        finally { IsBusy = false; }
     }
 
     /// <summary>"Máy đã xóa…": rows replaced by approvals or imports, restorable by an admin.</summary>
-    [RelayCommand]
-    private void OpenRemoved()
+    [RelayCommand(CanExecute = nameof(NotBusy))]
+    private async Task OpenRemoved()
     {
         var dlg = new RemovedMachinesViewModel(_data, IsAdmin, _pickSaveAs, _confirm);
         _showDialog(dlg);
-        if (dlg.Restored > 0) { Rebuild(); Status = dlg.Status; }
+        if (dlg.Restored == 0) return;
+        IsBusy = true;
+        try { await RebuildAsync(); Status = dlg.Status; }
+        finally { IsBusy = false; }
     }
 
     // ---------- Duyệt máy ----------
@@ -445,8 +477,8 @@ public sealed partial class MachinesViewModel : ObservableObject
         DiscardPendingCommand.NotifyCanExecuteChanged(); TransferToRepairCommand.NotifyCanExecuteChanged();
     }
 
-    private bool CanApprovePending() => IsAdmin && MasterError is null && Ticked is { Count: > 0 } t && t.All(r => r.IsOk);
-    private bool CanDiscardPending() => IsAdmin && Ticked.Count > 0;
+    private bool CanApprovePending() => IsAdmin && !IsBusy && MasterError is null && Ticked is { Count: > 0 } t && t.All(r => r.IsOk);
+    private bool CanDiscardPending() => IsAdmin && !IsBusy && Ticked.Count > 0;
     private bool CanAddPendingUnits() => _updateUnits != null && PendingImport.Any(r => !r.IsOk && Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit).Length > 0);
     private bool CanTransfer() => VisiblePending.Count > 0;
 
@@ -465,48 +497,77 @@ public sealed partial class MachinesViewModel : ObservableObject
 
     /// <summary>Drops the ticked rows: a scanned machine stays hidden until it is scanned again; a queued row is forgotten.</summary>
     [RelayCommand(CanExecute = nameof(CanDiscardPending))]
-    private void DiscardPending()
+    private async Task DiscardPending()
     {
         var ticked = Ticked;
         if (!_confirm($"Bỏ {ticked.Count} máy khỏi danh sách chờ duyệt? Máy quét sẽ hiện lại khi được quét lần sau.")) return;
+        var scanIds = ticked.Where(r => r.FromScan).Select(r => r.Ids).ToList();
+        var queuedIds = ticked.Where(r => !r.FromScan).Select(r => r.Ids).ToList();
+        IsBusy = true;
         try
         {
-            _data.AppendIgnored(ticked.Where(r => r.FromScan).Select(r => r.Ids), DateTimeOffset.Now);
-            _data.RemovePending(ticked.Where(r => !r.FromScan).Select(r => r.Ids));
+            try
+            {
+                await Task.Run(() =>
+                {
+                    _data.AppendIgnored(scanIds, DateTimeOffset.Now);
+                    _data.RemovePending(queuedIds);
+                });
+            }
+            catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
+            await RebuildAsync();
+            Status = $"Đã bỏ {ticked.Count} máy khỏi danh sách chờ";
         }
-        catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
-        Rebuild();
-        Status = $"Đã bỏ {ticked.Count} máy khỏi danh sách chờ";
+        finally { IsBusy = false; }
     }
 
     /// <summary>Every ticked row has a listed unit: new machines are added, matched ones replaced (old row to the removed log).</summary>
     [RelayCommand(CanExecute = nameof(CanApprovePending))]
-    private void ApprovePending()
+    private async Task ApprovePending()
     {
         Error = null; Status = null;
         var ticked = Ticked;
-        List<SystemMachine> master;
-        try { master = _data.ReadMaster(); } catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
-        var removed = new List<SystemMachine>();
-        int added = 0, moved = 0, updated = 0;
-        var ix = new MachineIndex(master);
-        foreach (var r in ticked)
+        // what the rows say now, read on the UI thread; the data calls below run on a worker
+        var picks = ticked.Select(r => (Unit: UnitList.Match(AllUnits, r.Unit) ?? Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit),
+            r.Hostname, r.Maker, r.Ids)).ToList();
+        var queuedIds = ticked.Where(r => !r.FromScan).Select(r => r.Ids).ToList();
+        IsBusy = true;
+        try
         {
-            var unit = UnitList.Match(AllUnits, r.Unit) ?? Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit);
-            var i = ix.FindCompatible(r.Ids);
-            if (i < 0) { ix.Add(new SystemMachine(unit.Length > 0 ? unit : null, r.Hostname, r.Ids, r.Maker)); added++; continue; }
-            var old = master[i];
-            var now = new SystemMachine(unit.Length > 0 ? unit : old.Unit, r.Hostname ?? old.Hostname, r.Ids, r.Maker ?? old.Maker);
-            if (now == old) continue;
-            removed.Add(old);
-            ix.Replace(i, now);
-            if (!string.Equals(old.Unit, now.Unit, StringComparison.OrdinalIgnoreCase)) moved++; else updated++;
+            var (err, added, moved, updated) = await Task.Run(() =>
+            {
+                List<SystemMachine> master;
+                try { master = _data.ReadMaster(); } catch (Exception ex) { return (ErrorText.ForUser(ex), 0, 0, 0); }
+                var removed = new List<SystemMachine>();
+                int added = 0, moved = 0, updated = 0;
+                var ix = new MachineIndex(master);
+                foreach (var r in picks)
+                {
+                    var unit = r.Unit;
+                    var i = ix.FindCompatible(r.Ids);
+                    if (i < 0) { ix.Add(new SystemMachine(unit.Length > 0 ? unit : null, r.Hostname, r.Ids, r.Maker)); added++; continue; }
+                    var old = master[i];
+                    var now = new SystemMachine(unit.Length > 0 ? unit : old.Unit, r.Hostname ?? old.Hostname, r.Ids, r.Maker ?? old.Maker);
+                    if (now == old) continue;
+                    removed.Add(old);
+                    ix.Replace(i, now);
+                    if (!string.Equals(old.Unit, now.Unit, StringComparison.OrdinalIgnoreCase)) moved++; else updated++;
+                }
+                // removed log first: if the save then fails, a stray entry is harmless and restorable; a lost one is not
+                try
+                {
+                    if (removed.Count > 0) _data.AppendRemoved(removed);
+                    _data.SaveMaster(master);
+                }
+                catch (Exception ex) { return (ErrorText.ForUser(ex), 0, 0, 0); }
+                try { _data.RemovePending(queuedIds); } catch (Exception) { }
+                return ((string?)null, added, moved, updated);
+            });
+            if (err != null) { Error = err; return; }
+            await RebuildAsync();
+            Status = $"Đã đưa {added} máy vào Dữ liệu tổng" + (moved > 0 ? $", chuyển đơn vị {moved} máy" : "") + (updated > 0 ? $", bổ sung thông tin {updated} máy" : "");
         }
-        try { _data.SaveMaster(master); } catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
-        try { _data.AppendRemoved(removed); } catch (Exception ex) { Error = ErrorText.ForUser(ex); }   // saved already: carry on
-        try { _data.RemovePending(ticked.Where(r => !r.FromScan).Select(r => r.Ids)); } catch (Exception) { }
-        Rebuild();
-        Status = $"Đã đưa {added} máy vào Dữ liệu tổng" + (moved > 0 ? $", chuyển đơn vị {moved} máy" : "") + (updated > 0 ? $", bổ sung thông tin {updated} máy" : "");
+        finally { IsBusy = false; }
     }
 
     [RelayCommand]
@@ -525,23 +586,35 @@ public sealed partial class MachinesViewModel : ObservableObject
 
     /// <summary>The pencil of a pending row (admin only): corrected details are saved in the queue, marked "đã sửa",
     /// and are what approving writes. A scanned row is hidden until its next scan and replaced by the corrected one.</summary>
-    [RelayCommand(CanExecute = nameof(IsAdmin))]
-    private void EditPending(PendingMachineRow? row)
+    [RelayCommand(CanExecute = nameof(CanEditPending))]
+    private async Task EditPending(PendingMachineRow? row)
     {
         if (row is null || !IsAdmin) return;
         var dlg = new EditPendingViewModel(row);
         if (!_showDialog(dlg) || dlg.Result is not { } m) return;
         Error = null; Status = null;
+        var (fromScan, oldIds, source) = (row.FromScan, row.Ids, row.Source);
+        IsBusy = true;
         try
         {
-            if (row.FromScan) _data.AppendIgnored(new[] { row.Ids }, DateTimeOffset.Now);
-            else _data.RemovePending(new[] { row.Ids });
-            _data.AddPending(new[] { new PendingEntry(DateTimeOffset.Now, row.Source, m, Edited: true) });
+            try
+            {
+                await Task.Run(() =>
+                {
+                    // the corrected entry is written first: a failure afterwards leaves a duplicate, never a lost machine
+                    _data.AddPending(new[] { new PendingEntry(DateTimeOffset.Now, source, m, Edited: true) });
+                    if (fromScan) _data.AppendIgnored(new[] { oldIds }, DateTimeOffset.Now);
+                    // a compatible old entry was replaced by AddPending itself (removing it again would drop the new one too)
+                    else if (!MachineSystemCompare.Compatible(oldIds, m.Ids)) _data.RemovePending(new[] { oldIds });
+                });
+            }
+            catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
+            await RebuildAsync();
+            Status = $"Đã sửa thông tin máy {m.Hostname ?? m.Ids}";
         }
-        catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
-        Rebuild();
-        Status = $"Đã sửa thông tin máy {m.Hostname ?? m.Ids}";
+        finally { IsBusy = false; }
     }
+    private bool CanEditPending(PendingMachineRow? row) => IsAdmin && !IsBusy;
 
     /// <summary>"Chuyển sang sửa chữa…": a repair intake for the chosen machines, the ticked ones pre-selected.</summary>
     [RelayCommand(CanExecute = nameof(CanTransfer))]

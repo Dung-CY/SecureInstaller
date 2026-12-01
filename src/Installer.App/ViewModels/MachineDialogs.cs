@@ -116,16 +116,29 @@ public sealed partial class RemovedMachinesViewModel : DialogViewModel
     partial void OnToChanged(DateTime? value) => Filter();
     public string RestoreLabel => $"Khôi phục {Rows.Count(r => r.IsChecked)} máy đã tích";
 
-    private void Reload()
+    /// <summary>What a reload reads (safe on a worker thread, touches nothing on screen).</summary>
+    private sealed record Read(List<SystemMachine> Master, string? MasterError, List<(DateTimeOffset At, SystemMachine Machine)>? Removed, string? RemovedError);
+
+    private Read Fetch()
     {
-        List<SystemMachine> master;
-        try { master = _data.ReadMaster(); } catch (Exception ex) { Error = ErrorText.ForUser(ex); master = new(); }
+        List<SystemMachine> master; string? masterError = null;
+        try { master = _data.ReadMaster(); } catch (Exception ex) { masterError = ErrorText.ForUser(ex); master = new(); }
+        try { return new(master, masterError, _data.ReadRemoved(), null); }
+        catch (Exception ex) { return new(master, masterError, null, ErrorText.ForUser(ex)); }
+    }
+
+    private void Reload() => Apply(Fetch());
+    private async Task ReloadAsync() => Apply(await Task.Run(Fetch));
+
+    private void Apply(Read read)
+    {
+        var master = read.Master;
+        if (read.MasterError != null) Error = read.MasterError;
         var ix = new MachineIndex(master);
         string Now(SystemMachine m) => ix.FindCompatible(m.Ids) is var i and >= 0 && master[i] is var cur
             ? (cur == m ? "Đang dùng đúng dòng này" : $"{cur.Unit} · {cur.Hostname ?? "(chưa có tên máy)"}")
             : "Không còn — khôi phục sẽ thêm lại máy";
-        List<(DateTimeOffset At, SystemMachine Machine)> removed;
-        try { removed = _data.ReadRemoved(); } catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }   // the rows on screen stay
+        if (read.Removed is not { } removed) { Error = read.RemovedError; return; }   // the rows on screen stay
         _all = removed.OrderByDescending(r => r.At).Select(r => new RemovedRow(r.At, r.Machine, Now(r.Machine))).ToList();
         foreach (var r in _all) r.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(RemovedRow.IsChecked)) Ticked(); };
         UnitFilters = new[] { MachinesViewModel.AllUnitsText }.Concat(_all.Select(r => r.Machine.Unit).OfType<string>().Where(u => u.Length > 0)
@@ -152,22 +165,27 @@ public sealed partial class RemovedMachinesViewModel : DialogViewModel
     private bool CanRestore() => IsAdmin && Rows.Any(r => r.IsChecked);
 
     [RelayCommand(CanExecute = nameof(CanRestore))]
-    private void Restore()
+    private async Task Restore()
     {
         var picked = Rows.Where(r => r.IsChecked).ToList();
         if (!_confirm($"Khôi phục {picked.Count} máy vào Dữ liệu tổng? Dòng đang có của các máy đó sẽ chuyển sang danh sách đã xóa.")) return;
         Error = null; Status = null;
+        var machines = picked.Select(r => r.Machine).ToList();
         try
         {
-            var master = _data.ReadMaster();
-            var displaced = picked.Select(r => MasterStore.Restore(master, r.Machine)).OfType<SystemMachine>().ToList();
-            _data.SaveMaster(master);
-            _data.AppendRemoved(displaced);
+            await Task.Run(() =>
+            {
+                var master = _data.ReadMaster();
+                var displaced = machines.Select(m => MasterStore.Restore(master, m)).OfType<SystemMachine>().ToList();
+                // removed log first: a failed save then leaves a harmless stray entry, never a lost row
+                if (displaced.Count > 0) _data.AppendRemoved(displaced);
+                _data.SaveMaster(master);
+            });
             Restored += picked.Count;
             Status = $"Đã khôi phục {picked.Count} máy vào Dữ liệu tổng";
         }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
-        Reload();
+        await ReloadAsync();
     }
 
     [RelayCommand]
@@ -254,7 +272,7 @@ public sealed partial class TransferToRepairViewModel : DialogViewModel
     private bool CanSave() => Picked.Count > 0;
 
     [RelayCommand(CanExecute = nameof(CanSave))]
-    private void Save()
+    private async Task Save()
     {
         Error = null;
         var picked = Picked;
@@ -263,12 +281,9 @@ public sealed partial class TransferToRepairViewModel : DialogViewModel
         if (picked.FirstOrDefault(r => string.IsNullOrWhiteSpace(r.Reason)) is { } miss)
         { Error = $"Nhập lý do sửa chữa cho máy {miss.Hostname ?? miss.Ids}"; return; }
         static string? Opt(string s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
-        try
-        {
-            foreach (var r in picked)
-                _data.UpsertRepair(new RepairRecord(Guid.NewGuid().ToString("N"), Unit, r.Hostname, r.Ids, date.Date, _receiver,
-                    r.Reason.Trim(), Opt(Repairer), Opt(Phone), Opt(Note), null, null, r.Maker));
-        }
+        var records = picked.Select(r => new RepairRecord(Guid.NewGuid().ToString("N"), Unit, r.Hostname, r.Ids, date.Date, _receiver,
+            r.Reason.Trim(), Opt(Repairer), Opt(Phone), Opt(Note), null, null, r.Maker)).ToList();
+        try { await Task.Run(() => { foreach (var rec in records) _data.UpsertRepair(rec); }); }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
         Saved = picked.Count;
         Status = $"Đã tiếp nhận {picked.Count} máy của {Unit} vào Sửa chữa, cài đặt";
@@ -295,12 +310,12 @@ public sealed partial class MasterDataViewModel : DialogViewModel
     public const string NoUnitText = "(Chưa có đơn vị)";
     private readonly Func<string, string?> _pickSaveAs;
     private readonly Func<string, bool>? _confirm;
-    private readonly Func<List<SystemMachine>, string?>? _delete;
+    private readonly Func<List<SystemMachine>, Task<string?>>? _delete;
     private readonly List<MasterRow> _all;
 
     /// <param name="delete">Admin only (null hides the button): removes the machines from Dữ liệu tổng, returns an error or null.</param>
     public MasterDataViewModel(IEnumerable<SystemMachine> master, Func<string, string?> pickSaveAs,
-        Func<string, bool>? confirm = null, Func<List<SystemMachine>, string?>? delete = null)
+        Func<string, bool>? confirm = null, Func<List<SystemMachine>, Task<string?>>? delete = null)
     {
         _pickSaveAs = pickSaveAs; _confirm = confirm; _delete = delete;
         _all = master.Select(m => new MasterRow(m, Ticked)).ToList();
@@ -316,13 +331,13 @@ public sealed partial class MasterDataViewModel : DialogViewModel
 
     /// <summary>Admin: the ticked machines leave Dữ liệu tổng (kept in "Máy đã xóa…", restorable) after a confirm.</summary>
     [RelayCommand]
-    private void Delete()
+    private async Task Delete()
     {
         var ticked = Rows.Where(r => r.IsChecked).ToList();
         if (_delete is null || ticked.Count == 0) return;
         if (_confirm?.Invoke($"Xóa {ticked.Count} máy khỏi Dữ liệu tổng?\nCác máy này chuyển sang \"Máy đã xóa…\" và khôi phục lại được.") == false) return;
         Error = null; Status = null;
-        if (_delete(ticked.Select(r => r.Machine).ToList()) is { } err) { Error = err; return; }
+        if (await _delete(ticked.Select(r => r.Machine).ToList()) is { } err) { Error = err; return; }
         foreach (var r in ticked) _all.Remove(r);
         Filter();
         Status = $"Đã xóa {ticked.Count} máy khỏi Dữ liệu tổng";
