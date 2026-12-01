@@ -146,7 +146,8 @@
                     <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9D2;" Style="{StaticResource SideGlyph}"/><TextBlock Text="Tổng quan" Style="{StaticResource SideLabel}"/></StackPanel>
                 </Button>
                 <Button Style="{StaticResource SideItem}" Command="{Binding GoHomeCommand}" AutomationProperties.Name="Cài phần mềm"
-                        Tag="{Binding ActivePage, Converter={StaticResource ActiveIf}, ConverterParameter=install}">
+                        Tag="{Binding ActivePage, Converter={StaticResource ActiveIf}, ConverterParameter=install}"
+                        Visibility="{Binding Home.CanInstall, Converter={StaticResource BoolToVisibility}, FallbackValue=Visible}">
                     <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE719;" Style="{StaticResource SideGlyph}"/><TextBlock Text="Cài phần mềm" Style="{StaticResource SideLabel}"/></StackPanel>
                 </Button>
                 <Button Style="{StaticResource SideItem}" Command="{Binding Home.ViewScanCommand}" AutomationProperties.Name="Báo cáo quét"

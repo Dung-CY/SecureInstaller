@@ -1525,6 +1525,10 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         Assert.Equal(AdminViewModel.UnitRequired, vm.Error);
         Assert.Empty(b.Calls);
 
+        vm.UserUnit = "LamThau";                          // a typo: the box suggests the listed name
+        Assert.Equal(new[] { "LamThao" }, vm.UserUnitSuggestions);
+        vm.PickUserUnitCommand.Execute("LamThao");
+        Assert.False(vm.HasUserUnitSuggestions);
         vm.UserUnit = "lamthao";                          // snaps to the list's spelling
         await vm.SaveUserCommand.ExecuteAsync(null);
         Assert.Null(vm.Error);

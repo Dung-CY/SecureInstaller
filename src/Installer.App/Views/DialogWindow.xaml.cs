@@ -11,7 +11,7 @@ public partial class DialogWindow : Window
         InitializeComponent();
         DataContext = vm;
         // the fix-help box is a short message, not a list: as tall as its text
-        if (vm is FixHelpViewModel or EditPendingViewModel) { Width = 600; MinWidth = 0; MinHeight = 0; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; }
+        if (vm is FixHelpViewModel or EditPendingViewModel or CreateUnitAccountsViewModel) { Width = 600; MinWidth = 0; MinHeight = 0; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; }
         var closed = false;   // Esc reaches both an IsCancel button and the handler below: close once
         vm.Close = ok => { if (closed) return; closed = true; DialogResult = ok; };
         // Esc closes the dialog (as Hủy / Đóng) unless a control used it first, e.g. an open drop-down

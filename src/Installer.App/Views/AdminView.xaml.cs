@@ -30,19 +30,20 @@ public partial class AdminView : UserControl
 
     private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs a)
     {
-        if (a.PropertyName == nameof(AdminViewModel.NewPassword) && _vm is { NewPassword.Length: 0 } && PwBox.Password.Length != 0)
-            PwBox.Clear();
-        if (a.PropertyName == nameof(AdminViewModel.NewPasswordConfirm) && _vm is { NewPasswordConfirm.Length: 0 } && PwBox2.Password.Length != 0)
-            PwBox2.Clear();
+        // the folder form and the server form each have a pair; both follow the view model being cleared
+        if (a.PropertyName == nameof(AdminViewModel.NewPassword) && _vm is { NewPassword.Length: 0 })
+            foreach (var box in new[] { PwBox, SrvPwBox }) if (box.Password.Length != 0) box.Clear();
+        if (a.PropertyName == nameof(AdminViewModel.NewPasswordConfirm) && _vm is { NewPasswordConfirm.Length: 0 })
+            foreach (var box in new[] { PwBox2, SrvPwBox2 }) if (box.Password.Length != 0) box.Clear();
     }
 
     private void PwBox2_PasswordChanged(object sender, RoutedEventArgs e)
     {
-        if (DataContext is AdminViewModel vm) vm.NewPasswordConfirm = PwBox2.Password;
+        if (DataContext is AdminViewModel vm) vm.NewPasswordConfirm = ((PasswordBox)sender).Password;
     }
 
     private void PwBox_PasswordChanged(object sender, RoutedEventArgs e)
     {
-        if (DataContext is AdminViewModel vm) vm.NewPassword = PwBox.Password;
+        if (DataContext is AdminViewModel vm) vm.NewPassword = ((PasswordBox)sender).Password;
     }
 }

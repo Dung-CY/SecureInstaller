@@ -30,6 +30,9 @@
         <DataTemplate DataType="{x:Type vm:AddToQueueViewModel}">
             <v:AddToQueueView/>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:CreateUnitAccountsViewModel}">
+            <v:CreateUnitAccountsView/>
+        </DataTemplate>
     </Window.Resources>
     <ContentControl Content="{Binding}" Margin="20"/>
 </Window>

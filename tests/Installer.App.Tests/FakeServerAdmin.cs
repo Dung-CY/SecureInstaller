@@ -24,7 +24,7 @@ internal sealed class FakeServerAdmin : IAdminBackend
         get { CatalogReaders.Add(Environment.CurrentManagedThreadId); CatalogGate?.Wait(TimeSpan.FromSeconds(5)); return _catalog; }
         set => _catalog = value;
     }
-    public string Username => "sadmin";
+    public string Username { get; set; } = "sadmin";
     public bool IsServer => true;
     public bool IsReadOnly => false;
     public string Fingerprint => "AA-BB";

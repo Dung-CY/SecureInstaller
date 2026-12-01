@@ -267,6 +267,15 @@ public interface IAdminBackend
   - The Người dùng tab changes are XAML. **Before editing XAML:** render mockups (temporary Zz render file, deleted after use) of the tab with the four-role form, the unit box and the bulk dialog, show the .png to the user, wait for approval, and record the approved design in this plan.
   - After coding, render the real tab and get approval before any test build.
 
+**Approved design (2026-12-01, shots 190/191):**
+- **Người dùng, server mode (190):**
+  - Header: "Người dùng" + subtitle "Máy chủ chỉ có một tài khoản quản trị. Gỡ khóa phiên ở cột “Phiên đang mở” khi máy đó đã tắt bất thường."; on the right the Chế độ khách switch, a secondary "Tạo tài khoản cho các đơn vị" and a primary "+ Thêm tài khoản".
+  - List card: tick + STT (select-all), avatar letter + Tên đăng nhập, Vai trò pill (Quản trị blue, Cán bộ trung tâm grey, Cán bộ đơn vị green), Đơn vị ("—" if none), Phiên đang mở ("host · từ HH:mm", own "(bạn)") with "Gỡ khóa" in its own column, Ghi chú pills ("Đổi mật khẩu lần đầu" amber, "⚠ Đơn vị đã bị xóa khỏi danh sách" red). The picked row is lifted.
+  - Form card under the list, "Sửa tài khoản X" / "Thêm tài khoản": five fields on one row (Tên đăng nhập locked when editing, Vai trò combo Cán bộ trung tâm / Cán bộ đơn vị — the admin row shows "Quản trị" locked, Đơn vị with "Có phải là:" suggestions from the unit list, Mật khẩu mới, Nhập lại mật khẩu mới), the hint line, then equal-width Xóa tài khoản / Hủy / Lưu (Lưu primary).
+- **Bulk dialog (191):** title, description, blue band "**Sẽ tạo N tài khoản** · M đơn vị đã có tài khoản được giữ nguyên.", two password boxes side by side, equal-width Hủy / Tạo tài khoản.
+- Folder mode: the Người dùng tab is unchanged. Side panel: "Cài phần mềm" hidden for the server admin.
+- Real screens: 194 (server), 195 (dialog), 196 (folder, unchanged).
+
 - [ ] **Step 1: Write the failing tests:**
   - `Server_admin_with_key_lands_on_dashboard_with_admin_items_and_no_install_item`
   - `Server_admin_without_key_gets_the_notice`

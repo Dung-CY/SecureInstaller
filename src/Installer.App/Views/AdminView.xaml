@@ -398,6 +398,13 @@
             <!-- 2: Người dùng -->
             <TabItem Header="Người dùng" Style="{StaticResource ReportTab}">
                 <Grid>
+                <!-- folder vault: the tab as before -->
+                <Grid>
+                    <Grid.Style>
+                        <Style TargetType="Grid">
+                            <Style.Triggers><DataTrigger Binding="{Binding IsServer}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+                        </Style>
+                    </Grid.Style>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="20"/>
@@ -561,6 +568,237 @@
                             </UniformGrid>
                         </StackPanel>
                     </ContentControl>
+                </Grid>
+
+                    <!-- server (approved shot 190): one admin, four roles, units, sessions, bulk unit accounts; the form under the list -->
+                    <Grid Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <DockPanel Margin="0,0,0,12">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding GuestEnabled}" Content="Chế độ khách" FontWeight="SemiBold" VerticalAlignment="Center"
+                                          Margin="0,0,16,0" ToolTip="Khi bật, máy trạm có nút đăng nhập Khách (không cần mật khẩu); khách chỉ cài các gói tích “Khách”."/>
+                                <Button Content="Tạo tài khoản cho các đơn vị" Command="{Binding CreateUnitAccountsCommand}" Style="{StaticResource SecondaryButton}" Padding="14,9" Margin="0,0,10,0"
+                                        ToolTip="Một tài khoản Cán bộ đơn vị cho mỗi đơn vị chưa có tài khoản"/>
+                                <Button Content="+ Thêm tài khoản" Command="{Binding NewUserFormCommand}" Padding="0,9" Width="200"/>
+                            </StackPanel>
+                            <StackPanel Margin="0,0,16,0">
+                                <TextBlock Text="Người dùng" FontSize="20" FontWeight="Bold"/>
+                                <TextBlock Style="{StaticResource Muted}" FontSize="12.5" TextWrapping="Wrap"
+                                           Text="Máy chủ chỉ có một tài khoản quản trị. Gỡ khóa phiên ở cột “Phiên đang mở” khi máy đó đã tắt bất thường."/>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <!-- the list card: headers over rows of the same widths (row padding 14) -->
+                        <Border Grid.Row="1" Background="{StaticResource CardBrush}" CornerRadius="14" Padding="10,10,10,8">
+                            <DockPanel>
+                                <Grid DockPanel.Dock="Top" Margin="14,0,14,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="40"/>
+                                        <ColumnDefinition Width="44"/>
+                                        <ColumnDefinition Width="1.3*"/>
+                                        <ColumnDefinition Width="160"/>
+                                        <ColumnDefinition Width="110"/>
+                                        <ColumnDefinition Width="190"/>
+                                        <ColumnDefinition Width="92"/>
+                                        <ColumnDefinition Width="1.2*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <CheckBox Style="{StaticResource RowCheck}" HorizontalAlignment="Left" IsThreeState="True" IsChecked="{Binding UserTicks.AllChecked}"
+                                              ToolTip="Chọn tất cả" AutomationProperties.Name="Chọn tất cả tài khoản"/>
+                                    <TextBlock Grid.Column="1" Text="STT" Style="{StaticResource ColumnHeader}"/>
+                                    <TextBlock Grid.Column="2" Text="Tên đăng nhập" Style="{StaticResource ColumnHeader}"/>
+                                    <TextBlock Grid.Column="3" Text="Vai trò" Style="{StaticResource ColumnHeader}"/>
+                                    <TextBlock Grid.Column="4" Text="Đơn vị" Style="{StaticResource ColumnHeader}"/>
+                                    <TextBlock Grid.Column="5" Text="Phiên đang mở" Style="{StaticResource ColumnHeader}"/>
+                                    <TextBlock Grid.Column="7" Text="Ghi chú" Style="{StaticResource ColumnHeader}"/>
+                                </Grid>
+                                <ListBox ItemsSource="{Binding Users}" SelectedItem="{Binding SelectedUser}" Style="{StaticResource SoftList}"
+                                         AutomationProperties.Name="Danh sách tài khoản">
+                                    <ListBox.ItemContainerStyle>
+                                        <!-- picked (the form edits it) or ticked: the row is lifted -->
+                                        <Style TargetType="ListBoxItem">
+                                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                            <Setter Property="Margin" Value="0,2"/>
+                                            <Setter Property="Cursor" Value="Hand"/>
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="ListBoxItem">
+                                                        <Grid>
+                                                            <Border x:Name="Shadow" CornerRadius="12" Background="{StaticResource RaisedBrush}" Visibility="Collapsed">
+                                                                <Border.Effect><DropShadowEffect Color="{StaticResource ShadowColor}" BlurRadius="8" ShadowDepth="1" Opacity="0.09" Direction="270"/></Border.Effect>
+                                                            </Border>
+                                                            <Border x:Name="Bd" CornerRadius="12" Background="Transparent" Padding="14,10"><ContentPresenter/></Border>
+                                                        </Grid>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#EEF2F8"/></Trigger>
+                                                            <DataTrigger Binding="{Binding IsChecked}" Value="True">
+                                                                <Setter TargetName="Shadow" Property="Visibility" Value="Visible"/>
+                                                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource RaisedBrush}"/>
+                                                            </DataTrigger>
+                                                            <Trigger Property="IsSelected" Value="True">
+                                                                <Setter TargetName="Shadow" Property="Visibility" Value="Visible"/>
+                                                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource RaisedBrush}"/>
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:AdminUserRow}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="40"/>
+                                                    <ColumnDefinition Width="44"/>
+                                                    <ColumnDefinition Width="1.3*"/>
+                                                    <ColumnDefinition Width="160"/>
+                                                    <ColumnDefinition Width="110"/>
+                                                    <ColumnDefinition Width="190"/>
+                                                    <ColumnDefinition Width="92"/>
+                                                    <ColumnDefinition Width="1.2*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <CheckBox Style="{StaticResource RowCheck}" HorizontalAlignment="Left" IsChecked="{Binding IsChecked}"
+                                                          AutomationProperties.Name="{Binding Username, StringFormat=Chọn tài khoản {0}}"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Stt}" FontSize="13" FontWeight="Medium" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Border Width="32" Height="32" CornerRadius="16" Background="{StaticResource AccentSoftBrush}" Margin="0,0,12,0">
+                                                        <TextBlock Text="{Binding Initial}" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <TextBlock Text="{Binding Username}" FontSize="14.5" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                                <Border Grid.Column="3" x:Name="RolePill" Style="{StaticResource Pill}">
+                                                    <TextBlock x:Name="RoleText" Text="{Binding RoleText}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"/>
+                                                </Border>
+                                                <TextBlock Grid.Column="4" Text="{Binding UnitText}" FontSize="13.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+                                                <TextBlock Grid.Column="5" x:Name="Session" Text="{Binding SessionText}" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center"
+                                                           TextTrimming="CharacterEllipsis" Margin="0,0,8,0" ToolTip="{Binding SessionText}"/>
+                                                <Button Grid.Column="6" Content="Gỡ khóa" Style="{StaticResource SecondaryButton}" Padding="0,5" Width="80" HorizontalAlignment="Left"
+                                                        Command="{Binding DataContext.UnlockSessionCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}"
+                                                        Visibility="{Binding CanUnlock, Converter={StaticResource BoolToVisibility}}"/>
+                                                <StackPanel Grid.Column="7" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Border Style="{StaticResource Pill}" Background="{StaticResource WarnBgBrush}" Margin="0,0,6,0"
+                                                            Visibility="{Binding MustChange, Converter={StaticResource BoolToVisibility}}">
+                                                        <TextBlock Text="{x:Static vm:AdminUserRow.MustChangeText}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource WarnBrush}"/>
+                                                    </Border>
+                                                    <Border Style="{StaticResource Pill}" Background="{StaticResource DangerBgBrush}"
+                                                            Visibility="{Binding UnitMissing, Converter={StaticResource BoolToVisibility}}">
+                                                        <TextBlock Text="{x:Static vm:AdminUserRow.UnitMissingText}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource DangerBrush}"/>
+                                                    </Border>
+                                                </StackPanel>
+                                            </Grid>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding Role}" Value="Unit">
+                                                    <Setter TargetName="RolePill" Property="Background" Value="{StaticResource SuccessBgBrush}"/>
+                                                    <Setter TargetName="RoleText" Property="Foreground" Value="{StaticResource SuccessBrush}"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsAdmin}" Value="True">
+                                                    <Setter TargetName="RolePill" Property="Background" Value="{StaticResource AccentSoftBrush}"/>
+                                                    <Setter TargetName="RoleText" Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsOpen}" Value="False"><Setter TargetName="Session" Property="Text" Value="—"/></DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </DockPanel>
+                        </Border>
+
+                        <!-- the form (shot 190): five fields on one row, the hint, then equal-width buttons -->
+                        <ContentControl Grid.Row="2" Style="{StaticResource Raised}" Background="{StaticResource RaisedBrush}" Padding="22,18" Margin="0,14,0,0">
+                            <StackPanel>
+                                <TextBlock Text="{Binding UserFormTitle}" FontSize="16" FontWeight="Bold" Margin="0,0,0,12"/>
+                                <UniformGrid Rows="1">
+                                    <StackPanel Margin="0,0,14,0">
+                                        <TextBlock Text="Tên đăng nhập" Style="{StaticResource FieldLabel}" Margin="0,0,0,6"/>
+                                        <TextBox Text="{Binding NewUsername, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="{Binding IsEditingUser}" AutomationProperties.Name="Tên đăng nhập">
+                                            <TextBox.Style>
+                                                <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsEditingUser}" Value="True">
+                                                            <Setter Property="Background" Value="{StaticResource SubtleBrush}"/>
+                                                            <Setter Property="ToolTip" Value="Tên đăng nhập không đổi được"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBox.Style>
+                                        </TextBox>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,14,0">
+                                        <TextBlock Text="Vai trò" Style="{StaticResource FieldLabel}" Margin="0,0,0,6"/>
+                                        <Grid>
+                                            <ComboBox ItemsSource="{Binding AccountRoles}" DisplayMemberPath="Label" SelectedValuePath="Role"
+                                                      SelectedValue="{Binding NewAccountRole}" AutomationProperties.Name="Vai trò">
+                                                <ComboBox.Style>
+                                                    <Style TargetType="ComboBox" BasedOn="{StaticResource AppComboBox}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsRoleLocked}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ComboBox.Style>
+                                            </ComboBox>
+                                            <TextBox Text="Quản trị" IsReadOnly="True" Background="{StaticResource SubtleBrush}" ToolTip="Máy chủ chỉ có một tài khoản quản trị"
+                                                     Visibility="{Binding IsRoleLocked, Converter={StaticResource BoolToVisibility}}" AutomationProperties.Name="Vai trò"/>
+                                        </Grid>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,14,0">
+                                        <TextBlock Text="Đơn vị" Style="{StaticResource FieldLabel}" Margin="0,0,0,6"/>
+                                        <TextBox x:Name="UserUnitBox" Text="{Binding UserUnit, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsUnitRole}"
+                                                 ToolTip="Chỉ Cán bộ đơn vị có đơn vị; chọn đúng tên trong danh sách Đơn vị" AutomationProperties.Name="Đơn vị"/>
+                                        <!-- the listed names close to what was typed -->
+                                        <Popup PlacementTarget="{Binding ElementName=UserUnitBox}" Placement="Bottom" AllowsTransparency="True" StaysOpen="True">
+                                            <Popup.Style>
+                                                <Style TargetType="Popup">
+                                                    <Setter Property="IsOpen" Value="False"/>
+                                                    <Style.Triggers>
+                                                        <MultiDataTrigger>
+                                                            <MultiDataTrigger.Conditions>
+                                                                <Condition Binding="{Binding HasUserUnitSuggestions}" Value="True"/>
+                                                                <Condition Binding="{Binding IsKeyboardFocusWithin, ElementName=UserUnitBox}" Value="True"/>
+                                                            </MultiDataTrigger.Conditions>
+                                                            <Setter Property="IsOpen" Value="True"/>
+                                                        </MultiDataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Popup.Style>
+                                            <Border Background="{StaticResource RaisedBrush}" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1" CornerRadius="10" Padding="10,8" Margin="0,4,0,0">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="Có phải là:" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                    <ItemsControl ItemsSource="{Binding UserUnitSuggestions}">
+                                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Button Content="{Binding}" Style="{StaticResource SoftButton}" Padding="12,4" Margin="0,0,6,0" Focusable="False"
+                                                                        Command="{Binding DataContext.PickUserUnitCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"/>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </Border>
+                                        </Popup>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,14,0">
+                                        <TextBlock Text="Mật khẩu mới" Style="{StaticResource FieldLabel}" Margin="0,0,0,6"/>
+                                        <PasswordBox x:Name="SrvPwBox" PasswordChanged="PwBox_PasswordChanged" AutomationProperties.Name="Mật khẩu mới"/>
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <TextBlock Text="Nhập lại mật khẩu mới" Style="{StaticResource FieldLabel}" Margin="0,0,0,6"/>
+                                        <PasswordBox x:Name="SrvPwBox2" PasswordChanged="PwBox2_PasswordChanged" AutomationProperties.Name="Nhập lại mật khẩu mới"/>
+                                    </StackPanel>
+                                </UniformGrid>
+                                <TextBlock Text="{Binding UserFormHint}" Style="{StaticResource Muted}" FontSize="12.5" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+                                    <Button Content="Xóa tài khoản" Command="{Binding RemoveUserCommand}" Style="{StaticResource SecondaryButton}" Width="160" Padding="0,10" Margin="0,0,10,0"
+                                            Visibility="{Binding IsEditingUser, Converter={StaticResource BoolToVisibility}}"/>
+                                    <Button Content="Hủy" Command="{Binding NewUserFormCommand}" Style="{StaticResource SecondaryButton}" Width="160" Padding="0,10" Margin="0,0,10,0"/>
+                                    <Button Content="Lưu" Command="{Binding SaveUserCommand}" Width="160" Padding="0,10"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </ContentControl>
+                    </Grid>
                 </Grid>
             </TabItem>
 

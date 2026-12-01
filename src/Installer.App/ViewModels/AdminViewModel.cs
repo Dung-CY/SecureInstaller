@@ -720,9 +720,17 @@ public partial class AdminViewModel : ObservableObject
     [ObservableProperty] private string _newPasswordConfirm = "";
     [ObservableProperty] private UserRole _newRole = UserRole.User;
     /// <summary>Server form: the role (Cán bộ trung tâm / Cán bộ đơn vị) and, for Cán bộ đơn vị, its unit.</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsUnitRole))] private AccountRole _newAccountRole = AccountRole.Centre;
-    [ObservableProperty] private string _userUnit = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsUnitRole), nameof(UserUnitSuggestions), nameof(HasUserUnitSuggestions))] private AccountRole _newAccountRole = AccountRole.Centre;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(UserUnitSuggestions), nameof(HasUserUnitSuggestions))] private string _userUnit = "";
     public bool IsUnitRole => NewAccountRole == AccountRole.Unit;
+    /// <summary>"Có phải là:" under the unit box while the typed unit is not in the list.</summary>
+    public IReadOnlyList<string> UserUnitSuggestions => IsUnitRole && UserUnit.Trim().Length > 0 && UnitList.Match(AllUnits, UserUnit.Trim()) is null
+        ? UnitList.Suggest(AllUnits, UserUnit) : Array.Empty<string>();
+    public bool HasUserUnitSuggestions => UserUnitSuggestions.Count > 0;
+    [RelayCommand] private void PickUserUnit(string unit) => UserUnit = unit;
+    /// <summary>The line under the server form's fields.</summary>
+    public string UserFormHint => (IsEditingUser ? "Để trống mật khẩu nếu không đổi; đổi mật khẩu thì tài khoản phải đổi lại ở lần đăng nhập đầu."
+        : "Tài khoản mới phải đổi mật khẩu ở lần đăng nhập đầu.") + " Cán bộ đơn vị chỉ cài được phần mềm tích “Cán bộ đơn vị”.";
 
     public const string UnitRequired = "Chọn đơn vị trong danh sách cho Cán bộ đơn vị";
     public const string PasswordForRoleChange = "Đổi vai trò hoặc đơn vị cần nhập mật khẩu mới (máy chủ đặt lại mật khẩu cùng lúc)";
@@ -746,7 +754,7 @@ public partial class AdminViewModel : ObservableObject
         }
         NewPassword = ""; NewPasswordConfirm = "";
         OnPropertyChanged(nameof(IsEditingUser)); OnPropertyChanged(nameof(IsAddingUser)); OnPropertyChanged(nameof(UserFormTitle));
-        OnPropertyChanged(nameof(IsRoleLocked));
+        OnPropertyChanged(nameof(IsRoleLocked)); OnPropertyChanged(nameof(UserFormHint));
     }
 
     /// <summary>"+ Thêm tài khoản" and "Hủy": an empty form.</summary>
@@ -791,8 +799,9 @@ public partial class AdminViewModel : ObservableObject
             if (u.Session is not { } s) return new AdminUserRow(u.Username, role) { Role = u.Role, Unit = u.Unit, MustChange = u.MustChange, UnitMissing = missing };
             var me = string.Equals(u.Username, _backend.Username, StringComparison.OrdinalIgnoreCase);
             var since = s.Since.ToLocalTime();
-            return new AdminUserRow(u.Username, role, me ? s.Machine + (server ? " (bạn)" : " (máy này)") : s.Machine,
-                since.ToString(since.Date == DateTime.Today ? "HH:mm" : "dd/MM HH:mm"), canUnlock: !me)
+            // own session: folder "PC (máy này) · từ 08:12", server "PC · từ 08:12 (bạn)" (shot 190)
+            return new AdminUserRow(u.Username, role, me && !server ? s.Machine + " (máy này)" : s.Machine,
+                since.ToString(since.Date == DateTime.Today ? "HH:mm" : "dd/MM HH:mm") + (me && server ? " (bạn)" : ""), canUnlock: !me)
                 { Role = u.Role, Unit = u.Unit, MustChange = u.MustChange, UnitMissing = missing };
         }));
         SelectedUser = null;
@@ -1374,6 +1383,9 @@ public sealed partial class CreateUnitAccountsViewModel(int toCreate, int kept) 
 {
     public string Title => "Tạo tài khoản cho các đơn vị";
     public string Summary { get; } = $"Sẽ tạo {toCreate} tài khoản · {kept} đơn vị đã có tài khoản được giữ nguyên.";
+    /// <summary>The info band: the bold count, then the rest (Summary = both).</summary>
+    public string SummaryCount { get; } = $"Sẽ tạo {toCreate} tài khoản";
+    public string SummaryRest { get; } = $" · {kept} đơn vị đã có tài khoản được giữ nguyên.";
     public bool CanCreate => toCreate > 0;
     // Set from the PasswordBoxes by the view (they cannot be bound).
     public string Password { get; set; } = "";
