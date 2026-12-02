@@ -261,4 +261,14 @@ public class ClientInstallTests : IDisposable
         Assert.ThrowsAny<Exception>(() => ClientInstall.CopyProgram(Src, Dst));
         Assert.False(File.Exists(Path.Combine(Dst, "SecureInstaller.exe")));
     }
+
+    [Fact]
+    public void A_lock_abandoned_by_a_dead_thread_can_be_taken_again()
+    {
+        var name = "SI.Test." + Guid.NewGuid().ToString("N");
+        var t = new Thread(() => AtomicCopy.AcquireLock(name));   // ends without releasing
+        t.Start(); t.Join();
+        using var held = AtomicCopy.AcquireLock(name, TimeSpan.FromSeconds(5));
+        Assert.NotNull(held);
+    }
 }

@@ -1,6 +1,3 @@
-using System.Security.AccessControl;
-using System.Security.Principal;
-
 namespace Installer.Core.Platform;
 
 /// <summary>Copies files so a power cut or a failure never leaves a half-written file under its real name:
@@ -30,23 +27,15 @@ public static class AtomicCopy
     public const string DefaultLockName = @"Global\SecureInstaller.Install";
 
     /// <summary>One machine-wide lock for installing/updating the program files. Owned by the calling thread: take it, do
-    /// synchronous work, dispose it on the same thread (never await while holding it). Null when the wait ran out.</summary>
+    /// synchronous work, dispose it on the same thread (never await while holding it). Null when the wait ran out or the
+    /// mutex cannot be created/opened (access denied): the caller logs it and runs from the current folder.
+    /// Every process taking it is elevated, so the default owner/DACL (Administrators) is enough and no unprivileged
+    /// process can hold it.</summary>
     public static IDisposable? AcquireLock(string? name = null, TimeSpan? wait = null)
     {
-        var security = new MutexSecurity();
-        foreach (var w in new[] { WellKnownSidType.BuiltinUsersSid, WellKnownSidType.BuiltinAdministratorsSid })
-            security.AddAccessRule(new MutexAccessRule(new SecurityIdentifier(w, null),
-                MutexRights.Synchronize | MutexRights.Modify | MutexRights.ReadPermissions, AccessControlType.Allow));
-        name ??= DefaultLockName;
-        const MutexRights Use = MutexRights.Synchronize | MutexRights.Modify;
         Mutex m;
-        try { m = MutexAcl.OpenExisting(name, Use); }
-        catch (WaitHandleCannotBeOpenedException)
-        {
-            // MutexAcl.Create on an existing mutex asks for more rights than the ACL grants: after a creation race, open it instead.
-            try { m = MutexAcl.Create(false, name, out _, security); }
-            catch (UnauthorizedAccessException) { m = MutexAcl.OpenExisting(name, Use); }
-        }
+        try { m = new Mutex(false, name ?? DefaultLockName, out _); }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or WaitHandleCannotBeOpenedException) { return null; }
         try { if (!m.WaitOne(wait ?? TimeSpan.FromMinutes(2))) { m.Dispose(); return null; } }
         catch (AbandonedMutexException) { }   // the previous owner died: the lock is ours
         return new Held(m);
