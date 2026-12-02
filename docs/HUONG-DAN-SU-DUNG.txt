@@ -27,8 +27,8 @@ Yêu cầu máy đích: Windows 10/11 64-bit. Không cần cài .NET.
   khác, màn đăng nhập báo tên máy đó. Đóng phần mềm ở máy kia là đăng nhập được
   ngay; nếu máy kia bị treo/mất điện, chờ tối đa 3 phút (hoặc nhờ admin "Gỡ khóa").
 - Nút "Vào chế độ khách" chỉ hiện khi admin bật chế độ khách (xem mục 8).
-- ĐỔI MẬT KHẨU CỦA CHÍNH MÌNH: mọi tài khoản (trừ khách) bấm "Đổi mật khẩu" cạnh
-  dòng "Tài khoản: ..." ở màn hình chính, nhập mật khẩu hiện tại và mật khẩu mới
+- ĐỔI MẬT KHẨU CỦA CHÍNH MÌNH: mọi tài khoản (trừ khách) bấm "Đổi mật khẩu" ngay
+  dưới tên tài khoản ở cuối thanh bên, nhập mật khẩu hiện tại và mật khẩu mới
   (hai lần).
   Khách cài/gỡ như tài khoản thường nhưng không vào được Quản trị.
 
@@ -294,12 +294,12 @@ phụ thuộc phiên bản chương trình.
 - Bit4id - Universal MW: trình điều khiển token, cài ngầm, không cần cấu hình.
 
 
-12. SỬA CHỮA, CÀI ĐẶT (nút "Sửa chữa, cài đặt" ở màn hình chính)
+12. SỬA CHỮA, CÀI ĐẶT (mục "Sửa chữa, cài đặt" ở thanh bên)
 ------------------------------------------------------------------------
 Mọi tài khoản dùng được, trừ khách. File so-sua-chua.csv cạnh SecureInstaller.exe
 (không mã hóa, mở được bằng Excel; chạy từ máy chủ thì mọi máy dùng chung).
-Bảng TỔNG QUÁT có thêm cột Hãng/Model và Thông tin máy.
-- TIẾP NHẬN (bên trái), một phiếu cho một đơn vị mang một hoặc nhiều máy đến:
+Số cạnh mục này ở thanh bên là số máy đang sửa, chưa trả.
+- TIẾP NHẬN (nút "+ Tiếp nhận máy" mở phiếu), một phiếu cho một đơn vị mang một hoặc nhiều máy đến:
     * Đơn vị: gõ để lọc, chọn trong danh sách (Enter lấy dòng đầu). Đơn vị
       không có trong danh sách đơn vị thì cảnh báo.
     * Thông tin: Ngày nhận (mặc định hôm nay), Người tiếp nhận (tự ghi tài khoản
@@ -310,15 +310,17 @@ Bảng TỔNG QUÁT có thêm cột Hãng/Model và Thông tin máy.
       chỉ tìm thấy máy của đơn vị đó (không tiếp nhận máy của đơn vị khác). Ô trống thì gợi ý
       máy đang mở phần mềm. Không thấy máy -> "＋ Nhập bằng tay" (cần ít nhất 1
       trong 3 thông số; máy vào Chờ duyệt, quản trị duyệt mới vào Dữ liệu tổng).
-    * Mỗi máy có ô "Lý do sửa chữa" riêng; nút ✕ bỏ máy khỏi phiếu.
+    * Mỗi máy có ô "Lý do sửa chữa" riêng; máy thêm sau nằm trên cùng; nút ✕ bỏ
+      máy khỏi phiếu. "Hủy" hoặc phím Esc đóng phiếu (có máy thì hỏi lại).
     * "Lưu tiếp nhận (n máy)": mỗi máy thành một dòng trong sổ.
-- TỔNG QUÁT (bên phải): lọc trạng thái/đơn vị; máy sửa quá 3 ngày tô màu cam.
+- TỔNG QUÁT: lọc đơn vị (gõ để tìm), trạng thái, ngày nhận; có cột Thông tin máy
+  tính (hãng, seri máy, MAC, seri ổ cứng); máy sửa quá 3 ngày tô màu cam.
     * Tích ô đầu dòng để chọn nhiều máy (ô tiêu đề = chọn tất cả).
     * Người nhận máy: người đến lấy máy về (người của đơn vị hoặc bất kỳ ai),
       điền một lần cho mọi máy đang chọn; Ngày trả mặc định hôm nay.
       Bấm "Hoàn thành".
     * "Sửa" khi chọn đúng 1 máy; "Xóa" nhiều máy một lúc (có hỏi xác nhận).
-- LỊCH SỬ SỬA CHỮA (nút cạnh "Quay lại"): tìm theo máy, đơn vị, 3 thông số, lý do,
+- LỊCH SỬ SỬA CHỮA (nút ở góc trên bên phải): tìm theo máy, đơn vị, 3 thông số, lý do,
   người sửa, người nhận máy, số điện thoại; lọc ngày/trạng thái/đơn vị;
   "Xuất CSV" xuất đúng danh sách đang lọc.
 
