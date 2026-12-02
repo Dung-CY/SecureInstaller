@@ -54,7 +54,7 @@ public sealed class AppServices
         _gen++;
         Interlocked.Exchange(ref _serverAdmin, null)?.Dispose();
         DropClient();       // the next connection check really probes the server again (and may fail over)
-        _counting = null; _pendingCount = null;   // the next login counts the Duyệt máy badge again
+        _counting = null; _pendingCount = null; _ongoingRepairs = null; _repairsAsked = false;   // the next login counts both badges again
         Main.Home = null;   // after a lost session the old side panel must not show over the next login's screens
         if (!_serverMode)
         {
@@ -488,7 +488,12 @@ public sealed class AppServices
         // admin does not have: it returns to Tổng quan every time
         object? login = (object?)vault ?? session.Admin;
         if (session.IsAdmin && session.Data is { } d && (serverAdmin || !ReferenceEquals(_dashboardShownFor, login))) { _dashboardShownFor = login; _ = ShowDashboard(d, list); }
-        if (books) _ = CountPendingAsync(session, list);
+        if (!books) return;
+        list.PendingBadge = Badge(_pendingCount);
+        list.RepairBadge = Badge(_ongoingRepairs);
+        // a shared folder's book is cheap to read again; a server is asked once per login (then the repair screen keeps the figure)
+        if (vault != null || !_repairsAsked) { _repairsAsked = true; _ = CountRepairsAsync(session); }
+        _ = CountPendingAsync(session);
     }
 
     /// <summary>The login (folder vault or server admin backend) that already landed on Tổng quan.</summary>
@@ -500,6 +505,7 @@ public sealed class AppServices
     {
         if (!vm.IsLoaded) return;
         _pendingCount = vm.PendingImport.Count;
+        if (Main.Home is { } home) home.PendingBadge = Badge(_pendingCount);
         _scanFigures = (vm.PendingImport.Select(r => r.Source).ToList(), vm.MachineRows.Count(r => r.Status == SystemStatus.OnSystem),
             vm.MachineRows.Count(r => r.Status == SystemStatus.IncompleteInfo), vm.MachineRows.Count(r => r.Status == SystemStatus.NotOnSystem));
         if (Main.Current is DashboardViewModel d) d.SetScan(_scanFigures.Value.Sources, _scanFigures.Value.On, _scanFigures.Value.Incomplete, _scanFigures.Value.Not);
@@ -531,11 +537,28 @@ public sealed class AppServices
 
     /// <summary>The "Duyệt máy" badge: counted once per session in the background (the scan history must be decrypted),
     /// then kept up to date by the machine screens.</summary>
-    private async Task CountPendingAsync(ClientSession session, PackageListViewModel list)
+    private async Task CountPendingAsync(ClientSession session)
     {
         // one try per login: a count that failed (server down) is not retried on every return home
         if (_pendingCount is null) { _counting ??= CountAsync(session); await _counting; }
-        list.PendingBadge = _pendingCount > 0 ? _pendingCount.ToString() : null;
+    }
+
+    private static string? Badge(int? n) => n > 0 ? n.ToString() : null;
+
+    private int? _ongoingRepairs;
+    private bool _repairsAsked;
+    private void ShowRepairs(int n) { _ongoingRepairs = n; if (Main.Home is { } home) home.RepairBadge = Badge(n); }
+
+    /// <summary>The "Sửa chữa, cài đặt" badge: machines still being repaired, read off the UI thread (the book may be on a server).</summary>
+    private async Task CountRepairsAsync(ClientSession session)
+    {
+        var gen = _gen;
+        try
+        {
+            var n = await Task.Run(() => session.Data!.ReadRepairs().Count(r => !r.Done));
+            if (gen == _gen) ShowRepairs(n);
+        }
+        catch (Exception) { }   // unreadable now: keep the last figure
     }
 
     private Task? _counting;
@@ -545,7 +568,8 @@ public sealed class AppServices
         var gen = _gen;
         var vm = NewMachines(session, () => { });
         try { await vm.LoadCommand.ExecuteAsync(null); } catch (Exception) { return; }   // the reads run off the UI thread
-        if (gen == _gen) Remember(vm);   // a count outliving its session never reaches the next one
+        // a count outliving its session never reaches the next one; a machine screen loaded meanwhile knows better
+        if (gen == _gen && _pendingCount is null) Remember(vm);
     }
 
     private MachinesViewModel NewMachines(ClientSession session, Action onBack, bool approval = false) =>
@@ -561,7 +585,11 @@ public sealed class AppServices
     private void ShowMachines(ClientSession session, ScanReport report, bool approval)
     {
         MachinesViewModel? vm = null;
-        vm = NewMachines(session, () => { Remember(vm!); ShowPackages(session, report); }, approval);
+        vm = NewMachines(session, () => ShowPackages(session, report), approval);
+        // every load, approval, import or drop rebuilds the list: the badge follows at once
+        var gen = _gen;
+        vm.PropertyChanged += (_, e) => { if (gen == _gen && e.PropertyName == nameof(MachinesViewModel.PendingCountText)) Remember(vm); };
+        vm.RepairsAdded = () => _ = CountRepairsAsync(session);
         Main.NavigateTo(vm);
         _ = vm.LoadCommand.ExecuteAsync(null);   // both screens load at once (the scan book makes it quick)
     }
@@ -573,6 +601,9 @@ public sealed class AppServices
         var me = new SystemMachine(_info?.Unit ?? report.Unit, hw.Hostname, MachineSystemCompare.PositionalIds(hw), MachineSystemCompare.Maker(hw.Manufacturer, hw.Model));
         var vm = new RepairViewModel(s.Data!, s.Username, me, () => DateTime.Today, PickSaveAs, ConfirmYesNo, () => ShowPackages(s, report),
             s.Catalog.Units, deferLoad: true);
+        var gen = _gen;
+        vm.Reloaded = () => { if (gen == _gen) ShowRepairs(vm.Ongoing); };
+        vm.MachinesQueued = () => { if (gen != _gen) return; _pendingCount = null; _counting = null; _ = CountPendingAsync(s); };
         Main.NavigateTo(vm);
         _ = vm.LoadAsync();   // read off the UI thread; saves, returns and deletes run off the UI thread too (RepairViewModel.IsBusy)
     }

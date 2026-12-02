@@ -108,11 +108,11 @@ public class RepairViewModelTests : IDisposable
         Assert.StartsWith("Thêm ít nhất 1 máy", vm.Error);
         vm.SearchText = "PTH-KT"; vm.AcceptCommand.Execute(null);
         vm.SearchText = "KT02SER"; vm.AcceptCommand.Execute(null);
-        vm.Cards[0].Reason = "Không lên nguồn";
+        vm.Cards[1].Reason = "Không lên nguồn";   // the first machine added: the newest is on top
         await vm.SaveIntakeCommand.ExecuteAsync(null);
         Assert.Equal("Nhập lý do sửa chữa cho máy Ketoan · (chưa có tên máy)", vm.Error);
 
-        vm.Cards[1].Reason = "Màn hình sọc";
+        vm.Cards[0].Reason = "Màn hình sọc";
         vm.Repairer = "Nguyễn Văn An"; vm.Phone = "0912 345 678";
         Assert.Equal(Today, vm.ReceivedDate);                       // defaults to the computer's date
         await vm.SaveIntakeCommand.ExecuteAsync(null);
@@ -179,15 +179,70 @@ public class RepairViewModelTests : IDisposable
         Assert.Equal(3, vm.Rows.Count);
         vm.UnitFilterText = "toan";                                   // contains, case-insensitive
         Assert.Equal(new[] { "kt" }, vm.Rows.Select(r => r.Record.Id));
-        Assert.Equal(new[] { "KeToan" }, vm.FilterUnitChoices);
-        Assert.True(vm.IsFilterDropOpen);
         vm.UnitFilterText = "a";
         Assert.Equal(3, vm.Rows.Count);
-        vm.PickFilterUnitCommand.Execute("VanThu");
-        Assert.Equal(("VanThu", false), (vm.UnitFilterText, vm.IsFilterDropOpen));
+        vm.UnitFilterText = "VanThu";
         Assert.Equal(new[] { "vt" }, vm.Rows.Select(r => r.Record.Id));
-        vm.ClearUnitFilterCommand.Execute(null);
+        vm.UnitFilterText = "";
         Assert.Equal(3, vm.Rows.Count);
+    }
+
+    [Fact]
+    public void Unit_filters_offer_only_the_units_their_list_shows()
+    {
+        RepairStore.Upsert(Repairs, Rec("kt", Kt01, Today.AddDays(-1)));
+        RepairStore.Upsert(Repairs, Rec("kt2", Kt01, Today.AddDays(-9), returned: Today.AddDays(-8)));
+        RepairStore.Upsert(Repairs, Rec("tc", Me, Today.AddDays(-9), returned: Today.AddDays(-8)));
+        var vm = Make();   // VanThu is in Dữ liệu tổng but has no repair
+        Assert.Equal(new UnitCount[] { new("KeToan", 1) }, vm.OverviewUnits);
+        vm.StatusFilter = "Tất cả";
+        Assert.Equal(new UnitCount[] { new("KeToan", 2), new("TaiChinh", 1) }, vm.OverviewUnits);
+        vm.OpenHistoryCommand.Execute(null);
+        Assert.Equal(new UnitCount[] { new("KeToan", 2), new("TaiChinh", 1) }, vm.HistoryUnits);
+        vm.HistoryUnit = "tài";   // typed part, marks ignored
+        Assert.Equal("tc", Assert.Single(vm.HistoryRows).Record.Id);
+    }
+
+    [Fact]
+    public async Task Every_change_reports_the_machines_still_being_repaired_and_new_machines_for_approval()
+    {
+        RepairStore.Upsert(Repairs, Rec("kt", Kt01, Today.AddDays(-1)));
+        var vm = Make();
+        var seen = new List<int>(); var queued = 0;
+        vm.Reloaded = () => seen.Add(vm.Ongoing);
+        vm.MachinesQueued = () => queued++;
+        vm.StatusFilter = "Đã xong";                           // a filter does not change the figure
+        Assert.Equal((1, 0), (vm.Ongoing, seen.Count));
+        vm.StatusFilter = "Đang sửa";
+        vm.IntakeUnit = "KeToan"; vm.StartManualCommand.Execute(null);
+        vm.Cards[0].ManualSerial = "NEWSER1"; vm.Cards[0].Reason = "x";
+        await vm.SaveIntakeCommand.ExecuteAsync(null);
+        vm.AllChecked = true; await vm.CompleteCommand.ExecuteAsync(null);
+        Assert.Equal(new[] { 2, 0 }, seen);
+        Assert.Equal(1, queued);
+    }
+
+    [Fact]
+    public async Task Intake_form_opens_for_new_and_edit_puts_the_last_machine_on_top_and_asks_before_dropping_it()
+    {
+        RepairStore.Upsert(Repairs, Rec("kt", Kt01, Today.AddDays(-1)));
+        var vm = Make();
+        Assert.False(vm.IsIntakeOpen);
+        vm.OpenIntakeCommand.Execute(null);
+        vm.StartManualCommand.Execute(null); vm.Cards[0].ManualSerial = "A1";
+        vm.StartManualCommand.Execute(null); vm.Cards[0].ManualSerial = "B2";
+        Assert.Equal(new[] { "B2", "A1" }, vm.Cards.Select(c => c.ManualSerial));
+        _confirm = false; vm.CancelEditCommand.Execute(null);
+        Assert.Equal((true, 2), (vm.IsIntakeOpen, vm.Cards.Count));
+        await vm.SaveIntakeCommand.ExecuteAsync(null);                    // no unit yet: stays open with the reason
+        Assert.Equal((true, "Chọn đơn vị"), (vm.IsIntakeOpen, vm.Error));
+        _confirm = true; vm.CancelEditCommand.Execute(null);
+        Assert.Equal((false, 0), (vm.IsIntakeOpen, vm.Cards.Count));
+        vm.SelectedRow = vm.Rows[0];
+        vm.EditRowCommand.Execute(null);
+        Assert.Equal((true, "Sửa lần sửa chữa"), (vm.IsIntakeOpen, vm.FormTitle));
+        await vm.SaveIntakeCommand.ExecuteAsync(null);
+        Assert.Equal((false, null as string), (vm.IsIntakeOpen, vm.Error));
     }
 
     [Fact]

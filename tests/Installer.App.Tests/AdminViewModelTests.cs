@@ -978,7 +978,10 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         Assert.Contains("Chưa có trong hệ thống", File.ReadAllText(saved!));
         Assert.Contains(",Hãng,", File.ReadAllText(saved!));
 
+        string? badge = null;   // what the side panel shows: it follows the approval at once
+        vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MachinesViewModel.PendingCountText)) badge = vm.PendingCountText; };
         await vm.ApprovePendingCommand.ExecuteAsync(null);
+        Assert.Equal(vm.PendingImport.Count.ToString(), badge);
         Assert.Equal("Đã đưa 1 máy vào Dữ liệu tổng", vm.Status);
         var m = Assert.Single(MasterDb.For(s).Read());
         Assert.Equal(("KeToan", "Dell"), (m.Unit, m.Maker));
@@ -1089,7 +1092,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         {
             var m = (MasterDataViewModel)d;
             Assert.True(m.CanDelete);
-            Assert.Equal(new[] { MachinesViewModel.AllUnitsText, MasterDataViewModel.NoUnitText, "KeToan" }, m.UnitFilters);
+            Assert.Equal(new UnitCount[] { new(MasterDataViewModel.NoUnitText, 2), new("KeToan", 1) }, m.Units);
             m.UnitFilter = MasterDataViewModel.NoUnitText;
             Assert.Equal(2, m.Rows.Count);
             m.AllChecked = true;

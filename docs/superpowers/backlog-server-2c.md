@@ -3,7 +3,7 @@
 Carried from the SDD ledger (2026-11-30 to 2026-12-02). The final whole-plan review (6950d07..de624b8) found three Important items: server guest login, signing key after a lost reply, log page size. All three are fixed in the final fix wave.
 
 ## Needs the user
-- `Strings.ServerAdminLater` ("Quản trị qua máy chủ sẽ có ở bản cập nhật sau.") is now wrong for an Admin account without a key: Quản trị over the server exists, and that account's login could not unwrap the signing key. The new wording needs the user's approval.
+- `Strings.ServerAdminLater`: wording approved 2026-12-02 ("Máy chủ chưa có kho phần mềm…"). It is also shown when the key exists but the typed password does not open it; that case deserves its own text.
 - New string from the fix wave, to be confirmed by the user: `Strings.SigningKeyUnsure` (own password change failed, the old password is back, the stored key may follow the new one).
 - Operator docs: there is no admin password recovery on the server. The signing key opens only with the admin's password.
 

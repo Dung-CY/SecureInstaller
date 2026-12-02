@@ -41,7 +41,7 @@ public static class Strings
     public const string ServerConfigBroken = "Tệp server.json bị hỏng hoặc thiếu thông tin — hãy chép lại thư mục cài đặt.";
     public const string MustChangePassword = "Bạn cần đổi mật khẩu trước khi tiếp tục.";
     public const string SessionLost = "Phiên làm việc đã kết thúc (tài khoản vừa đăng nhập ở máy khác hoặc mất kết nối quá lâu). Hãy đăng nhập lại.";
-    public const string ServerAdminLater = "Quản trị qua máy chủ sẽ có ở bản cập nhật sau.";
+    public const string ServerAdminLater = "Máy chủ chưa có kho phần mềm. Hãy đẩy kho lên máy chủ (push-server) rồi đăng nhập lại.";
     public const string OneAdminOnly = "Máy chủ chỉ có một tài khoản quản trị — không tạo, đổi quyền hay đặt lại mật khẩu quản trị ở đây.";
     public const string AccountRefused = "Máy chủ từ chối thay đổi tài khoản này (đơn vị không có trong danh sách, hoặc thay đổi không được phép).";
     public const string SigningKeyNotSaved = "Không cập nhật được khóa ký trên máy chủ nên mật khẩu chưa được đổi. Hãy thử lại.";

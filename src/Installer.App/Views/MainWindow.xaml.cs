@@ -29,7 +29,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Esc closes the dialog box open on the page (the repair Hoàn thành box, then the repair history); otherwise it presses
+    /// Esc closes the dialog box open on the page (the repair Hoàn thành box, the intake form, then the repair history); otherwise it presses
     /// the screen's "Quay lại" button where there is one (finished queue, Đổi mật khẩu, a re-opened scan report).
     /// Dialog windows close themselves on Esc (DialogWindow). Bubbling, so a control that handled Esc itself (an open drop-down) keeps it.
     /// </summary>
@@ -39,6 +39,7 @@ public partial class MainWindow : Window
         System.Windows.Input.ICommand? cmd = (DataContext as MainViewModel)?.Current switch
         {
             RepairViewModel { IsCompleteOpen: true } r => r.CancelCompleteCommand,
+            RepairViewModel { IsIntakeOpen: true } r => r.CancelEditCommand,
             RepairViewModel { IsHistoryOpen: true } r => r.CloseHistoryCommand,
             QueueInstallViewModel q => q.BackCommand,   // enabled only once the queue is done
             ChangePasswordViewModel c => c.BackCommand,

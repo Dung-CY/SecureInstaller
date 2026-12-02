@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Installer.Core.Errors;
@@ -34,6 +34,11 @@ public sealed partial class RepairRow : ObservableObject, ITickRow
     public string Phone => Record.Phone ?? "";
     public string RepairerPhone { get; }
     public string Note => Record.Note ?? "";
+    public string MakerText => string.IsNullOrWhiteSpace(Record.Maker) ? "(chưa có hãng)" : Record.Maker!;
+    public string SerialText => Id(p => p.Serial);
+    public string MacText => Id(p => p.Mac);
+    public string DiskText => Id(p => p.Disk);
+    private string Id(Func<MachineIdParts, string> part) => part(MachineIds.Parse(Record.Ids)) is { Length: > 0 } v ? v : "chưa có";
     public string PickedUpBy => Record.PickedUpBy ?? "";
     public string In { get; }
     public string Out { get; }
@@ -111,12 +116,14 @@ public partial class RepairViewModel : ObservableObject
     public IReadOnlyList<string> HistoryStatusOptions => HistoryStatuses;
     public List<string> UnitOptions { get; private set; } = new() { AllUnits };
 
-    [ObservableProperty] private string? _error;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(PageError))] private string? _error;
+    /// <summary>The intake form shows the error itself while it is open.</summary>
+    public string? PageError => IsIntakeOpen ? null : Error;
     [ObservableProperty] private string? _status;
 
     /// <summary>A command that talks to the data (a server may take 30 s to answer) is running: the other commands wait.</summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(SaveIntakeCommand), nameof(CompleteCommand), nameof(OpenCompleteCommand), nameof(DeleteRowCommand), nameof(EditRowCommand), nameof(CancelEditCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveIntakeCommand), nameof(CompleteCommand), nameof(OpenCompleteCommand), nameof(DeleteRowCommand), nameof(EditRowCommand), nameof(CancelEditCommand), nameof(OpenIntakeCommand))]
     private bool _isBusy;
     private bool NotBusy() => !IsBusy;
 
@@ -160,6 +167,7 @@ public partial class RepairViewModel : ObservableObject
         RefreshUnitChoices();
         RefreshOverview();
         if (IsHistoryOpen) RefreshHistory();
+        Reloaded?.Invoke();
     }
 
     static string Or(string? v, string fallback) => string.IsNullOrWhiteSpace(v) ? fallback : v;
@@ -321,7 +329,8 @@ public partial class RepairViewModel : ObservableObject
     public string CardsHeader => $"Máy tiếp nhận ({Cards.Count})";
     public bool NoCards => Cards.Count == 0;
     public string SaveLabel => IsEditing ? "Lưu thay đổi" : Cards.Count > 1 ? $"Lưu tiếp nhận ({Cards.Count} máy)" : "Lưu tiếp nhận";
-    private void AddCard(IntakeCard c) { Cards.Add(c); RaiseCards(); }
+    /// <summary>The machine added last is on top.</summary>
+    private void AddCard(IntakeCard c) { Cards.Insert(0, c); RaiseCards(); }
     private void RemoveCard(IntakeCard c) { Cards.Remove(c); RaiseCards(); }
     private void RaiseCards() { OnPropertyChanged(nameof(CardsHeader)); OnPropertyChanged(nameof(SaveLabel)); OnPropertyChanged(nameof(NoCards)); }
 
@@ -333,7 +342,7 @@ public partial class RepairViewModel : ObservableObject
     private RepairRecord? _editing;
     public bool IsEditing => Editing is not null;
     public bool CanAddMachines => !IsEditing;
-    public string FormTitle => IsEditing ? "Sửa lần sửa chữa" : "Tiếp nhận sửa chữa";
+    public string FormTitle => IsEditing ? "Sửa lần sửa chữa" : "Phiếu tiếp nhận máy";
 
     /// <summary>One RepairRecord per machine, all with the unit and shared info of the form.</summary>
     [RelayCommand(CanExecute = nameof(NotBusy))]
@@ -402,13 +411,28 @@ public partial class RepairViewModel : ObservableObject
         Status = (editing is not null ? $"Đã lưu thay đổi cho máy {Title(machines[0].M)}"
             : machines.Count == 1 ? $"Đã tiếp nhận máy {Title(machines[0].M)}" : $"Đã tiếp nhận {machines.Count} máy của {unit}")
             + (_queued > 0 ? $"; {_queued} máy mới chờ quản trị duyệt vào Dữ liệu tổng" : "");
+        IsIntakeOpen = false;
         ClearForm();
         await ReloadAsync();
+        if (_queued > 0) MachinesQueued?.Invoke();
     }
 
     private int _queued;
 
-    [RelayCommand(CanExecute = nameof(NotBusy))] private void CancelEdit() { if (IsBusy) return; ClearForm(); Error = null; }
+    /// <summary>The intake form over the list: "+ Tiếp nhận máy" opens it empty, "Sửa" opens it on one repair.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(PageError))] private bool _isIntakeOpen;
+
+    [RelayCommand(CanExecute = nameof(NotBusy))]
+    private void OpenIntake() { if (IsBusy) return; ClearForm(); Error = null; Status = null; IsIntakeOpen = true; }
+
+    /// <summary>Hủy or Esc; a new form that already holds machines asks first.</summary>
+    [RelayCommand(CanExecute = nameof(NotBusy))]
+    private void CancelEdit()
+    {
+        if (IsBusy) return;
+        if (!IsEditing && Cards.Count > 0 && !_confirm($"Bỏ phiếu đang nhập ({Cards.Count} máy)?")) return;
+        IsIntakeOpen = false; ClearForm(); Error = null;
+    }
 
     private void ClearForm()
     {
@@ -419,11 +443,9 @@ public partial class RepairViewModel : ObservableObject
 
     // ---------- Overview (right) ----------
     [ObservableProperty] private string _statusFilter = OverviewStatuses[0];
-    /// <summary>Typed unit filter: empty = every unit; a listed unit = that unit; other text = units containing it (marks ignored).</summary>
+    /// <summary>Typed unit filter (<see cref="UnitPick"/>) over the units of the repairs the other two filters show.</summary>
     [ObservableProperty] private string _unitFilterText = "";
-    public List<string> FilterUnitChoices { get; private set; } = new();
-    [ObservableProperty] private bool _isFilterDropOpen;
-    private bool _settingFilter;
+    public IReadOnlyList<UnitCount> OverviewUnits { get; private set; } = Array.Empty<UnitCount>();
     partial void OnStatusFilterChanged(string value) => RefreshOverview();
     /// <summary>Received between these days (both inclusive); empty = no limit.</summary>
     [ObservableProperty] private DateTime? _filterFrom;
@@ -432,37 +454,7 @@ public partial class RepairViewModel : ObservableObject
     partial void OnFilterToChanged(DateTime? value) => RefreshOverview();
     [RelayCommand] private void ClearDateFilter() { FilterFrom = null; FilterTo = null; }
     private bool InDates(RepairRecord r) => (FilterFrom is not { } f || r.Received.Date >= f.Date) && (FilterTo is not { } t || r.Received.Date <= t.Date);
-    partial void OnUnitFilterTextChanged(string value)
-    {
-        RefreshFilterChoices();
-        if (!_settingFilter) IsFilterDropOpen = FilterUnitChoices.Count > 0 && !FilterUnitChoices.Contains(value.Trim(), StringComparer.OrdinalIgnoreCase);
-        RefreshOverview();
-    }
-    static bool HasText(string? s, string q) => !string.IsNullOrEmpty(s) && System.Globalization.CultureInfo.InvariantCulture.CompareInfo.IndexOf(
-        s.Replace('đ', 'd').Replace('Đ', 'D'), q.Replace('đ', 'd').Replace('Đ', 'D'),
-        System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0;
-    private void RefreshFilterChoices()
-    {
-        var q = UnitFilterText.Trim();
-        FilterUnitChoices = UnitOptions.Skip(1).Where(u => q.Length == 0 || HasText(u, q)).ToList();
-        OnPropertyChanged(nameof(FilterUnitChoices));
-    }
-    bool UnitShown(string? unit)
-    {
-        var q = UnitFilterText.Trim();
-        if (q.Length == 0) return true;
-        return UnitOptions.Skip(1).Contains(q, StringComparer.OrdinalIgnoreCase)
-            ? string.Equals(unit, q, StringComparison.OrdinalIgnoreCase) : HasText(unit, q);
-    }
-    [RelayCommand]
-    private void PickFilterUnit(string? unit)
-    {
-        if (unit is { Length: > 0 }) { _settingFilter = true; UnitFilterText = unit; _settingFilter = false; }
-        IsFilterDropOpen = false;
-    }
-    [RelayCommand] private void AcceptFilterUnit() => PickFilterUnit(IsFilterDropOpen ? FilterUnitChoices.FirstOrDefault() : null);
-    [RelayCommand] private void OpenFilterDrop() { RefreshFilterChoices(); IsFilterDropOpen = FilterUnitChoices.Count > 0; }
-    [RelayCommand] private void ClearUnitFilter() { _settingFilter = true; UnitFilterText = ""; _settingFilter = false; IsFilterDropOpen = false; }
+    partial void OnUnitFilterTextChanged(string value) => RefreshOverview();
 
     public List<RepairRow> Rows { get; private set; } = new();
     [ObservableProperty] private RepairRow? _selectedRow;
@@ -472,6 +464,12 @@ public partial class RepairViewModel : ObservableObject
     [ObservableProperty] private string _pickedUpBy = "";
     public string OverText { get; private set; } = "";
     public string OngoingText { get; private set; } = "";
+    /// <summary>Machines still being repaired, whatever the filters show.</summary>
+    public int Ongoing => _records.Count(r => !r.Done);
+    /// <summary>The repair book was read again (after every change made here).</summary>
+    public Action? Reloaded { get; set; }
+    /// <summary>An intake put new machines into Chờ duyệt.</summary>
+    public Action? MachinesQueued { get; set; }
     public string DoneMonthText { get; private set; } = "";
     /// <summary>Returned since the Saturday of last week (the week runs Monday–Sunday), named by its date.</summary>
     public string DoneWeekText { get; private set; } = "";
@@ -531,8 +529,9 @@ public partial class RepairViewModel : ObservableObject
     private void RefreshOverview()
     {
         var today = Today;
-        Rows = _records.Where(r => StatusOk(r, StatusFilter)
-                && UnitShown(r.Unit) && InDates(r))
+        var listed = _records.Where(r => StatusOk(r, StatusFilter) && InDates(r)).ToList();
+        OverviewUnits = UnitPick.Count(listed.Select(r => r.Unit));
+        Rows = listed.Where(r => UnitPick.Shown(UnitFilterText, r.Unit, OverviewUnits))
             .OrderByDescending(r => r.Done ? 0 : 1).ThenByDescending(r => r.Days(today)).ThenByDescending(r => r.Received)
             .Select(Row).ToList();
         OverText = $"⚠ Quá 3 ngày: {_records.Count(r => !r.Done && r.IsOver(today))}";
@@ -541,7 +540,7 @@ public partial class RepairViewModel : ObservableObject
         DoneWeekText = $"Xong từ T7 ({weekFrom:dd/MM}): {_records.Count(r => r.Returned is { } x && x.Date >= weekFrom && x.Date <= today)}";
         DoneMonthText = $"Xong tháng này: {_records.Count(r => r.Returned is { } x && x.Year == today.Year && x.Month == today.Month)}";
         SelectedRow = null;
-        OnPropertyChanged(nameof(Rows)); OnPropertyChanged(nameof(OverText)); OnPropertyChanged(nameof(OngoingText)); OnPropertyChanged(nameof(DoneMonthText)); OnPropertyChanged(nameof(DoneWeekText));
+        OnPropertyChanged(nameof(OverviewUnits)); OnPropertyChanged(nameof(Rows)); OnPropertyChanged(nameof(OverText)); OnPropertyChanged(nameof(OngoingText)); OnPropertyChanged(nameof(DoneMonthText)); OnPropertyChanged(nameof(DoneWeekText));
         RaiseTargets();
     }
 
@@ -599,6 +598,7 @@ public partial class RepairViewModel : ObservableObject
         SetUnit(r.Unit ?? "");
         AddCard(new IntakeCard(m, Title(m with { Unit = r.Unit }), IdsText(m.Ids), HistoryText(m.Ids), RemoveCard) { Reason = r.Reason });
         ReceivedDate = r.Received; Repairer = r.Repairer ?? ""; Phone = r.Phone ?? ""; Note = r.Note ?? "";
+        Error = null; Status = null; IsIntakeOpen = true;
     }
 
     [RelayCommand(CanExecute = nameof(HasRow))]
@@ -637,6 +637,7 @@ public partial class RepairViewModel : ObservableObject
     partial void OnHistoryStatusChanged(string value) => RefreshHistory();
     partial void OnHistoryUnitChanged(string value) => RefreshHistory();
 
+    public IReadOnlyList<UnitCount> HistoryUnits { get; private set; } = Array.Empty<UnitCount>();
     public List<RepairRow> HistoryRows => HistoryTicks.Rows;
     private TickSet<RepairRow>? _historyTicks;
     public TickSet<RepairRow> HistoryTicks => _historyTicks ??= new(() => OnPropertyChanged(nameof(ExportHistoryLabel)));
@@ -649,7 +650,6 @@ public partial class RepairViewModel : ObservableObject
         if (HistoryFrom is { } f && r.Received.Date < f.Date) return false;
         if (HistoryTo is { } t && r.Received.Date > t.Date) return false;
         if (!StatusOk(r, HistoryStatus)) return false;
-        if (HistoryUnit != AllUnits && !string.Equals(r.Unit, HistoryUnit, StringComparison.OrdinalIgnoreCase)) return false;
         var q = HistoryQuery.Trim();
         if (q.Length == 0) return true;
         bool Has(string? s) => !string.IsNullOrEmpty(s) && s.Contains(q, StringComparison.OrdinalIgnoreCase);
@@ -660,7 +660,10 @@ public partial class RepairViewModel : ObservableObject
 
     private void RefreshHistory()
     {
-        _historyRecords = _records.Where(HistoryMatch).OrderByDescending(r => r.Received).ThenBy(r => r.Id, StringComparer.Ordinal).ToList();
+        var listed = _records.Where(HistoryMatch).ToList();
+        HistoryUnits = UnitPick.Count(listed.Select(r => r.Unit));
+        OnPropertyChanged(nameof(HistoryUnits));
+        _historyRecords = listed.Where(r => UnitPick.Shown(HistoryUnit, r.Unit, HistoryUnits)).OrderByDescending(r => r.Received).ThenBy(r => r.Id, StringComparer.Ordinal).ToList();
         HistoryTicks.Show(_historyRecords.Select((r, i) => Row(r, i)));
         HistoryCountText = $"Tìm thấy {HistoryRows.Count} lần sửa · gõ tìm theo máy, đơn vị, 3 thông số, lý do, người sửa, số điện thoại · Xuất CSV xuất đúng danh sách đang lọc";
         OnPropertyChanged(nameof(HistoryRows)); OnPropertyChanged(nameof(HistoryCountText));

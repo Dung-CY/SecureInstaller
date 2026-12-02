@@ -6,8 +6,8 @@ using Installer.Core.Scanning;
 
 namespace Installer.App.ViewModels;
 
-/// <summary>One bar: its length is <see cref="Ratio"/> of the longest bar of its chart.</summary>
-public sealed record BarItem(string Label, int Value, double Ratio, string Tip)
+/// <summary>One unit of the chart: its bar is <see cref="Ratio"/> of the longest one, <see cref="Percent"/> its share of every machine.</summary>
+public sealed record BarItem(int Stt, string Label, int Value, double Ratio, string Percent, string Tip)
 {
     public GridLength Fill => new(Math.Max(Ratio, 0.0001), GridUnitType.Star);
     public GridLength Rest => new(Math.Max(1 - Ratio, 0.0001), GridUnitType.Star);
@@ -36,7 +36,7 @@ public sealed record LongRepair(int Stt, string Host, string Unit, string Reason
 /// Everything here is cheap to read; the scanned-machine figures arrive later from the background count of the scan book.</summary>
 public sealed partial class DashboardViewModel : ObservableObject
 {
-    public const int MaxBars = 8, WeekCount = 8, LongestShown = 4;
+    public const int WeekCount = 8, LongestShown = 4;
     private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
 
     public DashboardViewModel(IReadOnlyList<SystemMachine> master, IReadOnlyList<RepairRecord> repairs, DateTime today,
@@ -47,14 +47,13 @@ public sealed partial class DashboardViewModel : ObservableObject
             .Select(g => (Label: g.Key ?? "(Chưa có đơn vị)", Count: g.Count(), Real: g.Key != null))
             .OrderByDescending(g => g.Count).ThenBy(g => g.Label, StringComparer.CurrentCultureIgnoreCase).ToList();
         UnitCountText = $"{units.Count(u => u.Real)} đơn vị";
-        var shown = units.Count > MaxBars ? units.Take(MaxBars - 1).ToList() : units;
-        var bars = shown.Select(u => (u.Label, u.Count)).ToList();
-        if (units.Count > MaxBars)
+        var max = units.Count == 0 ? 1 : units[0].Count;
+        UnitBars = units.Select((u, i) =>
         {
-            var rest = units.Skip(MaxBars - 1).ToList();
-            bars.Add(($"Khác ({rest.Count} đơn vị)", rest.Sum(u => u.Count)));
-        }
-        UnitBars = Bars(bars, n => $"{n:N0} máy");
+            var percent = (100.0 * u.Count / master.Count).ToString("0.#", Vi) + "%";
+            return new BarItem(i + 1, u.Label, u.Count, (double)u.Count / max, percent, string.Format(Vi, "{0}: {1:N0} máy ({2})", u.Label, u.Count, percent));
+        }).ToList();
+        UnitNote = string.Format(Vi, "{0:N0} máy trong Dữ liệu tổng · nhiều nhất xếp trước", master.Count);
 
         var open = repairs.Where(r => !r.Done).ToList();
         Ongoing = open.Count;
@@ -74,15 +73,15 @@ public sealed partial class DashboardViewModel : ObservableObject
         PackageDetail = $"Máy này: {missingHere} chưa cài · {updatesHere} cần cập nhật";
     }
 
-    private static List<BarItem> Bars(IReadOnlyList<(string Label, int Value)> data, Func<int, string> unit)
-    {
-        var max = Math.Max(1, data.Count == 0 ? 1 : data.Max(d => d.Value));
-        return data.Select(d => new BarItem(d.Label, d.Value, (double)d.Value / max, $"{d.Label}: {unit(d.Value)}")).ToList();
-    }
-
     public int MasterCount { get; }
     public string UnitCountText { get; }
+    /// <summary>Every unit, most machines first; the search box only narrows what is shown.</summary>
     public IReadOnlyList<BarItem> UnitBars { get; }
+    public bool HasUnits => UnitBars.Count > 0;
+    public string UnitNote { get; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShownUnitBars), nameof(NoUnitShown))] private string _unitSearch = "";
+    public IReadOnlyList<BarItem> ShownUnitBars => UnitSearch.Trim() is { Length: > 0 } q ? UnitBars.Where(b => MachinesViewModel.Has(b.Label, q)).ToList() : UnitBars;
+    public bool NoUnitShown => UnitBars.Count > 0 && ShownUnitBars.Count == 0;
     public int Ongoing { get; }
     public int Over { get; }
     public int DoneThisMonth { get; }

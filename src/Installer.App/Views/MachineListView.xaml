@@ -43,8 +43,8 @@
             <UniformGrid Rows="1" Margin="0,0,-16,16">
                 <ContentControl Style="{StaticResource Raised}" Padding="14,12" Margin="0,0,16,0">
                     <DockPanel>
-                        <Border Width="42" Height="42" CornerRadius="12" Background="{StaticResource AccentSoftBrush}" Margin="0,0,14,0">
-                            <TextBlock Text="{Binding MasterCount}" FontSize="19" FontWeight="ExtraBold" Foreground="{StaticResource AccentBrush}"
+                        <Border MinWidth="42" Height="42" CornerRadius="12" Padding="10,0" Background="{StaticResource AccentSoftBrush}" Margin="0,0,14,0">
+                            <TextBlock Text="{Binding MasterCountText}" FontSize="19" FontWeight="ExtraBold" Foreground="{StaticResource AccentBrush}"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="NoWrap"/>
                         </Border>
                         <TextBlock Text="máy trong Dữ liệu tổng" FontSize="14.5" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap"/>
@@ -52,7 +52,7 @@
                 </ContentControl>
                 <ContentControl Style="{StaticResource Raised}" Padding="14,12" Margin="0,0,16,0">
                     <DockPanel>
-                        <Border Width="42" Height="42" CornerRadius="12" Background="{StaticResource SubtleBrush}" Margin="0,0,14,0">
+                        <Border MinWidth="42" Height="42" CornerRadius="12" Padding="10,0" Background="{StaticResource SubtleBrush}" Margin="0,0,14,0">
                             <TextBlock Text="{Binding ScannedText}" FontSize="19" FontWeight="ExtraBold" Foreground="{StaticResource TextBrush}"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="NoWrap"/>
                         </Border>
@@ -61,7 +61,7 @@
                 </ContentControl>
                 <ContentControl Style="{StaticResource Raised}" Padding="14,12" Margin="0,0,16,0">
                     <DockPanel>
-                        <Border Width="42" Height="42" CornerRadius="12" Background="{StaticResource DangerBgBrush}" Margin="0,0,14,0">
+                        <Border MinWidth="42" Height="42" CornerRadius="12" Padding="10,0" Background="{StaticResource DangerBgBrush}" Margin="0,0,14,0">
                             <TextBlock Text="{Binding NotOnSystemText}" FontSize="19" FontWeight="ExtraBold" Foreground="{StaticResource DangerBrush}"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="NoWrap"/>
                         </Border>
@@ -70,7 +70,7 @@
                 </ContentControl>
                 <ContentControl Style="{StaticResource Raised}" Padding="14,12" Margin="0,0,16,0">
                     <DockPanel>
-                        <Border Width="42" Height="42" CornerRadius="12" Background="{StaticResource WarnBgBrush}" Margin="0,0,14,0">
+                        <Border MinWidth="42" Height="42" CornerRadius="12" Padding="10,0" Background="{StaticResource WarnBgBrush}" Margin="0,0,14,0">
                             <TextBlock Text="{Binding PendingCountText}" FontSize="19" FontWeight="ExtraBold" Foreground="{StaticResource WarnBrush}"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="NoWrap"/>
                         </Border>
@@ -85,12 +85,11 @@
                 <TextBlock DockPanel.Dock="Right" Text="Đang tải…" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0"
                            Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}"/>
                 <WrapPanel>
+                    <ctl:UnitFilterBox Text="{Binding MachineUnitFilter}" Units="{Binding MachineUnits}" Margin="0,0,10,0"/>
                     <TextBox Style="{StaticResource SearchBox}" Tag="Tìm tên máy, seri, MAC…" Width="230" Margin="0,0,10,0"
                              Text="{Binding MachineSearch, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tìm máy"/>
-                    <ComboBox Width="170" Margin="0,0,10,0" VerticalAlignment="Center" ItemsSource="{Binding StatusFilterOptions}" SelectedItem="{Binding MachineStatusFilter}"
+                    <ComboBox Width="190" VerticalAlignment="Center" ItemsSource="{Binding StatusFilterOptions}" SelectedItem="{Binding MachineStatusFilter}"
                               AutomationProperties.Name="Lọc trạng thái"/>
-                    <ComboBox Width="150" Margin="0,0,0,0" VerticalAlignment="Center" ItemsSource="{Binding UnitFilters}" SelectedItem="{Binding MachineUnitFilter}"
-                              AutomationProperties.Name="Lọc đơn vị"/>
                 <Button Command="{Binding ExportMachineReportCommand}" Style="{StaticResource SecondaryButton}" Padding="14,8" Margin="10,0,0,0" IsEnabled="{Binding IsLoaded}" ToolTip="Xuất các máy đã tích; không tích máy nào thì xuất các máy đang thấy (theo bộ lọc)">
                     <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9F9;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}"/>
                         <TextBlock Text="{Binding ExportReportLabel}"/></StackPanel>
