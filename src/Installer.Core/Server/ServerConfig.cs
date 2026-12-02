@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using Installer.Core.Model;
@@ -9,6 +9,11 @@ namespace Installer.Core.Server;
 public sealed record ServerConfig(List<string> Addresses, int Port, string PinSha256B64, Guid VaultId, string SigningPublicKeyB64)
 {
     public const string FileName = "server.json";
+
+    /// <summary>The test AppServices uses for server mode: a broken or incomplete file is never "server mode".</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsUsable => Addresses is { Count: > 0 } && Port > 0 && VaultId != Guid.Empty
+        && !string.IsNullOrWhiteSpace(PinSha256B64) && !string.IsNullOrWhiteSpace(SigningPublicKeyB64);
 
     public static ServerConfig? TryLoad(string dir)
     {

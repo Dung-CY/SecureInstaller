@@ -12,6 +12,8 @@ param(
     # Bộ phần mềm demo: 'test' (đủ loại bộ cài để kiểm thử) hoặc 'office' (Chrome, Edge, LibreOffice, UniKey, 7-Zip).
     [ValidateSet('test', 'office')][string]$DemoSet = 'test',
     [string]$Configuration = 'Release',
+    # Phiên bản gắn vào SecureInstaller.exe và Packager (máy khách so sánh để tự cập nhật).
+    [string]$Version = '3.3.0',
     # Chỉ dùng cho CI/thử nghiệm: mật khẩu truyền qua tham số sẽ hiện trong danh sách tiến trình.
     [string]$AdminPassword,
     # Thư mục chứa bộ cài demo đã tải (tải về đây nếu thiếu).
@@ -71,7 +73,7 @@ function Publish-Project([string]$proj, [string]$dest) {
     # deletes the WPF native DLLs (*_cor3.dll) on every second run, and the app then cannot start.
     $stage = Join-Path ([IO.Path]::GetTempPath()) ('SI_publish_' + [guid]::NewGuid().ToString('N'))
     & $dotnet publish (Join-Path $repo $proj) -c $Configuration -r win-x64 --self-contained `
-        -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o $stage
+        -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:Version=$Version -o $stage
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish thất bại cho $proj (mã $LASTEXITCODE)" }
     New-Item -ItemType Directory -Force -Path $dest | Out-Null
     Copy-Item -Path (Join-Path $stage '*') -Destination $dest -Recurse -Force

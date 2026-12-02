@@ -36,7 +36,7 @@ public partial class App : Application
         window.Show();
     }
 
-    /// <summary>Server mode only: a copy outside Program Files installs itself and starts the installed exe.
+    /// <summary>Server mode only: ClientInstall decides; when the installed exe should run, start it with the same args.
     /// Any failure is logged and the program keeps running from where it is.</summary>
     private static bool InstallToProgramFiles(string[] args)
     {
@@ -44,21 +44,11 @@ public partial class App : Application
         {
             var exe = Environment.ProcessPath;
             if (exe is null) return false;
-            var dir = Path.GetDirectoryName(exe)!;
+            if (!ClientInstall.InstallIfNeeded(Path.GetDirectoryName(exe)!, ClientInstall.DefaultInstallDir, log: ex => CrashLog.Append(ex))) return false;
             var target = ClientInstall.DefaultInstallDir;
-            if (!File.Exists(Path.Combine(dir, Installer.Core.Server.ServerConfig.FileName))
-                || ClientInstall.IsInstalledCopy(dir, target)) return false;
-            if (!ClientInstall.InstalledIsSameOrNewer(exe, target))
-            {
-                ClientInstall.CopyProgram(dir, target);
-                ClientInstall.CreateShortcuts(Path.Combine(target, Path.GetFileName(exe)), log: ex => CrashLog.Append(ex));
-            }
-            Process.Start(new ProcessStartInfo(Path.Combine(target, Path.GetFileName(exe)))
-            {
-                UseShellExecute = false,
-                WorkingDirectory = target,
-                Arguments = string.Join(" ", args.Select(a => $"\"{a}\"")),
-            });
+            var psi = new ProcessStartInfo(Path.Combine(target, ClientInstall.ExeName)) { UseShellExecute = false, WorkingDirectory = target };
+            foreach (var a in args) psi.ArgumentList.Add(a);
+            using var _ = Process.Start(psi);
             return true;
         }
         catch (Exception ex)
@@ -82,6 +72,7 @@ public partial class App : Application
 
     private void OnExit(object sender, ExitEventArgs e)
     {
+        if (_services is null) return;   // handed over to the installed copy: no temp cleanup, no "net use" drop
         try { _services?.Shutdown(); } catch { }
         try { InstallService.CleanupDocs(); } catch { }
         Installer.Core.Platform.ExitCleanup.Start();

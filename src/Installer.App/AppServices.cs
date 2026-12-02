@@ -43,8 +43,7 @@ public sealed class AppServices
         _root = root;
         _connect = connect ?? ServerClient.Connect;
         _serverMode = File.Exists(Path.Combine(root, ServerConfig.FileName));
-        if (_serverMode && ServerConfig.TryLoad(root) is { Addresses.Count: > 0, Port: > 0 } c && c.VaultId != Guid.Empty
-            && !string.IsNullOrWhiteSpace(c.PinSha256B64) && !string.IsNullOrWhiteSpace(c.SigningPublicKeyB64)) _cfg = c;
+        if (_serverMode && ServerConfig.TryLoad(root) is { IsUsable: true } c) _cfg = c;
         ShowLogin();
     }
 
