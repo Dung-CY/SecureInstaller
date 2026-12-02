@@ -212,13 +212,14 @@ public class ServerAdminBackendTests : IDisposable
     [Fact]
     public async Task Publishing_raises_the_catalog_floor_and_every_reread_is_checked_against_it()
     {
-        var (_, c) = await Backend();
-        using var _c = c;
         var state = Path.Combine(_base, "state");
+        Action? duringFetch = null;
+        var (_, c) = await Backend(new Fail(r => { if (r.RequestUri!.AbsolutePath == "/api/catalog") duringFetch?.Invoke(); return false; }));
+        using var _c = c;
         ClientState State() => ClientState.Load(Pub, state);
         var key = AdminKey.Unwrap((await c.LoginAsync("sadmin", "sad", "PC", "M-a")) is var l ? l.WrappedSigningKeyB64 : null, l.SigningSaltB64, "sad", Pub)!;
         ServerAdminBackend New() => new(c, _vaultId, _pubB64, (byte[])key.Clone(), null, () => TempWorkspace.Create(Path.Combine(_base, "work"), () => false),
-            v => State().OpenCatalog(v), v => State().RaiseCatalog(v));
+            () => { var s = State(); return v => s.OpenCatalog(v); }, v => State().RaiseCatalog(v));
 
         var b = New();
         var v = b.Catalog.Version;
@@ -227,6 +228,11 @@ public class ServerAdminBackendTests : IDisposable
         b.UpdateUnits(["LamThao", "HoaBinh"]);                        // the admin's own publishes are no false alarm
         Assert.Equal(v + 2, State().CatalogVersion);
         Assert.Equal(v + 2, New().Catalog.Version);
+
+        duringFetch = () => State().RaiseCatalog(v + 3);              // another window sees a newer catalog while this one is on its way
+        Assert.Equal(v + 2, New().Catalog.Version);
+        Assert.Equal(v + 3, State().CatalogVersion);
+        duringFetch = null;
 
         State().RaiseCatalog(v + 10);                                 // the server's data was restored from an older backup
         Assert.Throws<VaultTamperedException>(() => New().Catalog);

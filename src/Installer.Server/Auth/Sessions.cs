@@ -135,12 +135,18 @@ public sealed class Sessions(ServerDb db)
         tx.Commit();
     }
 
-    /// <summary>Ends the session and frees the lock of its machine (another machine's lock stays).</summary>
-    public void End(SessionRow s)
+    /// <summary>Ends the session and frees the lock of its machine (another machine's lock stays), unless another window of the same
+    /// account is still alive there: it sends heartbeats, so its token was seen within <see cref="LockExpiry"/>.</summary>
+    public void End(SessionRow s, DateTimeOffset now)
     {
         using var c = db.Open();
         using var w = c.CreateCommand();
-        w.CommandText = "DELETE FROM sessions WHERE token=$t; DELETE FROM session_locks WHERE username=$u AND machine_id=$m;";
+        w.CommandText = """
+            DELETE FROM sessions WHERE token=$t;
+            DELETE FROM session_locks WHERE username=$u AND machine_id=$m
+                AND NOT EXISTS (SELECT 1 FROM sessions WHERE username=$u COLLATE NOCASE AND machine_id=$m AND last_seen>$l);
+            """;
+        w.Parameters.AddWithValue("$l", Ts(now - LockExpiry));
         w.Parameters.AddWithValue("$t", s.Token);
         w.Parameters.AddWithValue("$u", s.Username);
         w.Parameters.AddWithValue("$m", s.MachineId);

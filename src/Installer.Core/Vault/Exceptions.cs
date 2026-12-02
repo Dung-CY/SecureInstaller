@@ -14,6 +14,8 @@ public class VaultNotFoundException : Exception
 public class VaultTamperedException : Exception
 {
     public VaultTamperedException(string message) : base(message) { }
+    /// <summary>The message is written for the user (a rolled-back server catalog) and replaces the usual "Kho bị sửa đổi".</summary>
+    public bool ShowMessage { get; init; }
 }
 
 public class BadCredentialsException : Exception

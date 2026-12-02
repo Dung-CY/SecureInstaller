@@ -55,11 +55,14 @@ public sealed record ServerConfig(List<string> Addresses, int Port, string PinSh
                 throw new InvalidDataException("server.json: the server's list is not valid for this vault, ignored.");
             if (list.Version < Math.Max(cur.Version, state.ConfigVersion))
                 throw new InvalidDataException($"server.json: the server's list {list.Version} is older than one already seen, ignored.");
-            if (list.Version == cur.Version) return false;
-            AtomicCopy.Write(path, JsonSerializer.SerializeToUtf8Bytes(new SignedJson(json, sigB64), Json.Options));
-            state.ConfigVersion = Math.Max(state.ConfigVersion, list.Version);
-            state.Save(log);
-            return true;
+            var newer = list.Version > cur.Version;
+            if (newer) AtomicCopy.Write(path, JsonSerializer.SerializeToUtf8Bytes(new SignedJson(json, sigB64), Json.Options));
+            if (list.Version > state.ConfigVersion)   // also for the installed version: an earlier save of the floor may have failed
+            {
+                state.ConfigVersion = list.Version;
+                state.Save(log);
+            }
+            return newer;
         }
         catch (Exception ex)
         {

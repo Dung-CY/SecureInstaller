@@ -59,6 +59,16 @@ public class ServerConfigUpdateTests : IDisposable
     }
 
     [Fact]
+    public void The_installed_version_raises_a_floor_that_was_not_saved()
+    {
+        Offer(3, "10.0.0.4");
+        Directory.Delete(StateDir, true);                  // the save after the replacement failed
+        Assert.False(Offer(3, "10.0.0.4"));
+        Assert.Equal(3, State().ConfigVersion);
+        Assert.Empty(_log);
+    }
+
+    [Fact]
     public void A_copy_with_an_old_file_still_takes_the_version_already_seen_but_nothing_older()
     {
         var s = State(); s.ConfigVersion = 3; s.Save();    // another folder on this machine already has version 3

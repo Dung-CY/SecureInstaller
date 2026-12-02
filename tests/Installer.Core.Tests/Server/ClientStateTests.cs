@@ -31,7 +31,9 @@ public class ClientStateTests : IDisposable
     {
         Assert.Equal(5, Load().OpenCatalog(View(5, _key.Priv)).Version);
         Assert.Equal(5, Load().OpenCatalog(View(5, _key.Priv)).Version);      // equal is fine
-        Assert.Equal(Strings.VaultTampered, Assert.Throws<VaultTamperedException>(() => Load().OpenCatalog(View(4, _key.Priv))).Message);
+        var ex = Assert.Throws<VaultTamperedException>(() => Load().OpenCatalog(View(4, _key.Priv)));
+        Assert.Equal(string.Format(Strings.CatalogRolledBack, 4, 5), ex.Message);
+        Assert.Equal(ex.Message, Installer.Core.Errors.ErrorText.ForUser(ex));   // a restored backup does not read like an attack
         Assert.Equal(7, Load().OpenCatalog(View(7, _key.Priv)).Version);
         Assert.Throws<VaultTamperedException>(() => Load().OpenCatalog(View(6, _key.Priv)));
         Assert.Equal(7, Load().CatalogVersion);
@@ -41,8 +43,30 @@ public class ClientStateTests : IDisposable
     public void A_catalog_that_does_not_verify_never_raises_the_floor()
     {
         Load().OpenCatalog(View(5, _key.Priv));
-        Assert.Throws<VaultTamperedException>(() => Load().OpenCatalog(View(900, CatalogSigner.NewKeyPair().PrivatePkcs8)));
+        Assert.Equal(Strings.VaultTampered, Assert.Throws<VaultTamperedException>(() => Load().OpenCatalog(View(900, CatalogSigner.NewKeyPair().PrivatePkcs8))).Message);
         Assert.Equal(5, Load().CatalogVersion);
+    }
+
+    [Fact]
+    public void A_state_in_a_folder_that_is_not_trusted_is_not_read()
+    {
+        var planted = Load(); planted.CatalogVersion = int.MaxValue; planted.UnsentLogs.Add(Log("forged")); planted.Save();
+        string? asked = null;
+        var s = ClientState.Load(_key.Pub, _dir, p => { asked = p; return false; });
+        Assert.Equal((0, 0), (s.CatalogVersion, s.UnsentLogs.Count));
+        Assert.Equal(_dir, asked);
+        Assert.Equal(5, s.OpenCatalog(View(5, _key.Priv)).Version);
+        Assert.Equal(int.MaxValue, ClientState.Load(_key.Pub, _dir, _ => true).CatalogVersion);   // the same file, in a trusted folder
+    }
+
+    [Fact]
+    public void Logs_in_memory_survive_a_state_file_that_vanished()
+    {
+        var s = Load(); s.UnsentLogs.Add(Log("a")); s.Save();
+        File.Delete(StateFile);
+        s.UnsentLogs.Add(Log("b"));
+        Assert.True(s.Save());
+        Assert.Equal("a,b", Ids(Load()));
     }
 
     [Fact]

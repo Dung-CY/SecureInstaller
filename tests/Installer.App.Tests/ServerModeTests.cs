@@ -421,7 +421,7 @@ public class ServerModeTests : IDisposable
         Assert.Equal(0, server.Open);
 
         server.View = View(4, cfg.VaultId, priv);
-        Assert.Equal(Strings.VaultTampered, Assert.Throws<VaultTamperedException>(() => In()).Message);
+        Assert.Equal(string.Format(Strings.CatalogRolledBack, 4, 5), Assert.Throws<VaultTamperedException>(() => In()).Message);
         Assert.Equal(0, server.Open);
 
         server.View = View(6, cfg.VaultId, priv);                       // the same screen can log in again at once
@@ -443,8 +443,10 @@ public class ServerModeTests : IDisposable
         var change = Assert.IsType<ChangePasswordViewModel>(app.Main.Current);
         change.Current = "pw"; change.Next = "mat-khau-moi"; change.Confirm = "mat-khau-moi";
         await change.SaveCommand.ExecuteAsync(null);
-        if (ReferenceEquals(app.Main.Current, change)) change.BackCommand.Execute(null);
-        Assert.Equal(Strings.VaultTampered, Assert.IsType<LoginViewModel>(app.Main.Current).Error);
+        change.BackCommand.Execute(null);
+        change.BackCommand.Execute(null);                               // a second click while the catalog is on its way changes nothing
+        await Until(() => app.Main.Current is LoginViewModel);
+        Assert.Equal(string.Format(Strings.CatalogRolledBack, 4, 5), Assert.IsType<LoginViewModel>(app.Main.Current).Error);
         Assert.Equal(0, server.Open);
     }
 

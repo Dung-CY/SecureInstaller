@@ -17,6 +17,7 @@ public static class ErrorText
         HttpRequestException => Strings.ServerUnreachable,
         VaultNotFoundException => Strings.VaultNotFound,
         PackageCorruptException => Strings.PackageCorrupt,
+        VaultTamperedException { ShowMessage: true } => ex.Message,
         VaultTamperedException or CryptographicException => Strings.VaultTampered,
         UnauthorizedAccessException => Strings.AccessDenied,
         IOException => Strings.IoError,

@@ -75,7 +75,6 @@ public partial class LoginViewModel : ObservableObject
     private static string Describe(Exception ex) => ex switch
     {
         VaultNotFoundException => Strings.VaultNotFound,
-        VaultTamperedException => Strings.VaultTampered,
         FormatException => Strings.VaultTampered,
         BadCredentialsException => Strings.BadCredentials,
         GuestDisabledException => Strings.GuestDisabled,

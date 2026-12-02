@@ -38,6 +38,30 @@ public class AuthTests : IDisposable
     Task<HttpResponseMessage> Login(string user, string pw, string machineId) =>
         _http.PostAsJsonAsync("/api/login", new LoginRequest(user, pw, "PC-" + machineId, machineId));
 
+    [Fact]
+    public async Task Logging_out_one_window_keeps_the_other_window_of_the_same_machine()
+    {
+        var one = await Token("admin", "adm", "M1");
+        var two = await Token("admin", "adm", "M1");
+        await _http.SendAsync(Post("/api/logout", two));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _http.SendAsync(Post("/api/heartbeat", two))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await _http.SendAsync(Post("/api/heartbeat", one))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Login("admin", "adm", "M2")).StatusCode);
+
+        await _http.SendAsync(Post("/api/logout", one));     // the last window frees the account
+        Assert.Equal(HttpStatusCode.OK, (await Login("admin", "adm", "M2")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_crashed_windows_token_does_not_keep_the_lock_on_logout()
+    {
+        await Token("admin", "adm", "M1");                   // crashed: no more heartbeats
+        _clock.Advance(Sessions.LockExpiry);
+        var t = await Token("admin", "adm", "M1");
+        await _http.SendAsync(Post("/api/logout", t));
+        Assert.Equal(HttpStatusCode.OK, (await Login("admin", "adm", "M2")).StatusCode);
+    }
+
     HttpRequestMessage Post(string url, string token, object? body = null) =>
         new(HttpMethod.Post, url) { Headers = { Authorization = new AuthenticationHeaderValue("Bearer", token) }, Content = body is null ? null : JsonContent.Create(body) };
 

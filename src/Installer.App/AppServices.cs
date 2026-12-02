@@ -149,7 +149,7 @@ public sealed class AppServices
         var key = r.Role == AccountRole.Admin && password is not null ? AdminKey.Unwrap(r.WrappedSigningKeyB64, r.SigningSaltB64, password, pub) : null;
         if (key is not null)
             Interlocked.Exchange(ref _serverAdmin, new ServerAdminBackend(_client!, _cfg.VaultId, _cfg.SigningPublicKeyB64, key, p => Installer.Core.Platform.IconExtractor.FromInstaller(p),
-                open: OpenCatalog, published: v => State().RaiseCatalog(v, LogError)))?.Dispose();   // an earlier login's backend (staging, key) goes
+                open: CatalogCheck, published: v => State().RaiseCatalog(v, LogError)))?.Dispose();   // an earlier login's backend (staging, key) goes
         // Centre reads and writes the machine books through it; a unit or guest session only appends its scans to the sổ máy quét
         return new ClientSession(r.Role == AccountRole.Guest ? Strings.GuestName : user, r.Role, r.Unit, r.MustChangePassword, catalog,
             _cfg.VaultId, new ServerRepositorySource(_client!, catalog, DownloadDir), null)
@@ -166,15 +166,20 @@ public sealed class AppServices
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SecureInstaller", "download");
 
     private Installer.Core.Model.Catalog ServerCatalog() =>
-        OpenCatalog(Call((c, ct) => c.GetCatalogAsync(ct)));
+        CatalogCheck()(Call((c, ct) => c.GetCatalogAsync(ct)));
 
-    /// <summary>Read afresh each time: another SecureInstaller on this machine may have raised a floor meanwhile.</summary>
+    /// <summary>Read afresh for each check or raise: another SecureInstaller on this machine may have raised a floor since the last one.</summary>
     private ClientState State() => ClientState.Load(Convert.FromBase64String(_cfg!.SigningPublicKeyB64), _stateDir);
 
     private static void LogError(Exception ex) => CrashLog.Append(ex);
 
-    /// <summary>Every catalog read from the server: signed by the key of server.json and not older than one seen before.</summary>
-    private Installer.Core.Model.Catalog OpenCatalog(CatalogView v) => State().OpenCatalog(v, LogError);
+    /// <summary>The check for every catalog read from the server: signed by the key of server.json and not older than one this machine
+    /// had seen when the fetch began. Taken before the fetch: a floor another window raises meanwhile is no false alarm.</summary>
+    private Func<CatalogView, Installer.Core.Model.Catalog> CatalogCheck()
+    {
+        var state = State();
+        return v => state.OpenCatalog(v, LogError);
+    }
 
     /// <summary>The server list fetch started by the last login (tests wait on it; the app does not).</summary>
     internal Task ServerListUpdate { get; private set; } = Task.CompletedTask;
@@ -192,12 +197,19 @@ public sealed class AppServices
     });
 
     /// <summary>After the forced change: a server session now fetches the catalog it could not read before.</summary>
-    private void AfterForcedChange(ClientSession s)
+    private async Task AfterForcedChangeAsync(ClientSession s)
     {
         if (!_serverMode) { OnLoggedIn(s with { MustChangePassword = false }); return; }
+        var gen = _gen;
         Installer.Core.Model.Catalog catalog;
-        try { catalog = ServerCatalog(); }
-        catch (Exception ex) { EndServerSession(); ShowLogin(Installer.Core.Errors.ErrorText.ForUser(ex)); return; }
+        try { catalog = await Task.Run(ServerCatalog); }   // the server call and the saved floor stay off the UI thread
+        catch (Exception ex)
+        {
+            await Task.Run(EndServerSession);
+            if (gen == _gen) ShowLogin(Installer.Core.Errors.ErrorText.ForUser(ex));
+            return;
+        }
+        if (gen != _gen) return;   // the session was lost meanwhile
         OnLoggedIn(s with { MustChangePassword = false, Catalog = catalog, Repo = new ServerRepositorySource(_client!, catalog, DownloadDir) });
     }
 
@@ -262,7 +274,7 @@ public sealed class AppServices
     /// <summary>The account must change its password before anything else; leaving without a change returns to the login screen.</summary>
     private void ForceChange(ClientSession s)
     {
-        var changed = false;
+        bool changed = false, leaving = false;
         Main.NavigateTo(new ChangePasswordViewModel(s.Username,
             (current, next) =>
             {
@@ -270,7 +282,13 @@ public sealed class AppServices
                 changed |= err is null;
                 return err;
             },
-            Live(() => { if (changed) AfterForcedChange(s); else ShowLogin(); }), forced: true));
+            Live(async () =>
+            {
+                if (leaving) return;   // a second click while the catalog is on its way
+                if (!changed) { ShowLogin(); return; }
+                leaving = true;
+                await AfterForcedChangeAsync(s);
+            }), forced: true));
     }
 
     /// <summary>This machine's name and id for the session lock: the BIOS serial, else the host name.</summary>

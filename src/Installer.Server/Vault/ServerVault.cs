@@ -65,10 +65,15 @@ public sealed class ServerVault
         { throw new InvalidDataException("The stored server catalog (vault/catalog.dat) is damaged or tampered with.", ex); }
     }
 
+    /// <summary>Flushed to disk before the rename: a power cut must not bring back the older catalog, which clients refuse.</summary>
     static void WriteAtomic(string path, byte[] data)
     {
         var tmp = path + ".tmp";
-        File.WriteAllBytes(tmp, data);
+        using (var f = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            f.Write(data);
+            f.Flush(true);
+        }
         File.Move(tmp, path, true);
     }
 

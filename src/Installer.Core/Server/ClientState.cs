@@ -29,14 +29,17 @@ public sealed class ClientState
 
     ClientState(byte[] signingPublicSpki, string dir) { _pub = signingPublicSpki; _key = Convert.ToBase64String(signingPublicSpki); _dir = dir; }
 
-    /// <summary>Never throws: a missing, damaged or unreadable file gives an empty state.</summary>
-    public static ClientState Load(byte[] signingPublicSpki, string? dir = null)
+    /// <summary>Never throws: a missing, damaged or unreadable file gives an empty state. So does a folder that is not trusted: any local
+    /// account can make a valid DPAPI LocalMachine file and plant floors or logs there; the next save quarantines that folder.</summary>
+    /// <param name="verify">Is the folder trusted? Default: SecureDirectory.VerifyChain.</param>
+    public static ClientState Load(byte[] signingPublicSpki, string? dir = null, Func<string, bool>? verify = null)
     {
         var s = new ClientState(signingPublicSpki, dir ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SecureInstaller"));
         try
         {
             if (!File.Exists(s.FilePath)) return s;
+            if (!(verify ?? (p => SecureDirectory.VerifyChain(p, SecureDirectory.IsElevated())))(s._dir)) return s;
             using var held = s.Lock();   // not while another process replaces the file; without the lock, read anyway
             if (s.ReadAll().GetValueOrDefault(s._key) is { } st) s.Take(st);
         }
@@ -49,7 +52,8 @@ public sealed class ClientState
     public Catalog OpenCatalog(CatalogView view, Action<Exception>? log = null)
     {
         var c = CatalogHeader.Open(view, _pub);
-        if (c.Version < CatalogVersion) throw new VaultTamperedException(Strings.VaultTampered);
+        if (c.Version < CatalogVersion) 
+            throw new VaultTamperedException(string.Format(Strings.CatalogRolledBack, c.Version, CatalogVersion)) { ShowMessage = true };
         RaiseCatalog(c.Version, log);
         return c;
     }
@@ -70,13 +74,16 @@ public sealed class ClientState
             SecureDirectory.CreateProtected(_dir, SecureDirectory.IsElevated());
             using var held = Lock() ?? throw new IOException("client-state.lock is busy or not writable.");
             var all = ReadAll();   // a file that is there but cannot be read now fails the save: its floors must not be overwritten
-            var disk = all.GetValueOrDefault(_key) ?? new Stored(0, 0, null, null);
+            var found = all.GetValueOrDefault(_key);
+            var disk = found ?? new Stored(0, 0, null, null);
+            // no record (file deleted, damaged or quarantined): the logs missing from disk were not sent by another process
+            var known = found is null ? new HashSet<string>() : _known;
             var logs = disk.UnsentLogs ?? new();
             var mine = UnsentLogs.Select(l => l.Id).ToHashSet();
             var merged = new Stored(Math.Max(disk.CatalogVersion, CatalogVersion), Math.Max(disk.ConfigVersion, ConfigVersion),
                 Higher(disk.AppVersion, AppVersion),
-                logs.Where(l => mine.Contains(l.Id) || !_known.Contains(l.Id))
-                    .Concat(UnsentLogs.Where(l => !_known.Contains(l.Id))).DistinctBy(l => l.Id).ToList());
+                logs.Where(l => mine.Contains(l.Id) || !known.Contains(l.Id))
+                    .Concat(UnsentLogs.Where(l => !known.Contains(l.Id))).DistinctBy(l => l.Id).ToList());
             all[_key] = merged;
             AtomicCopy.Write(FilePath, ProtectedData.Protect(JsonSerializer.SerializeToUtf8Bytes(all, Json.Options), null, DataProtectionScope.LocalMachine));
             Take(merged);

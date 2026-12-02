@@ -38,6 +38,7 @@ public static class Strings
     public const string PushNeedsAdmin = "Thiếu tài khoản và mật khẩu quản trị máy chủ để nhập kho.";
     public const string BlobInUse = "Tệp {0} còn được danh mục dùng.";
     public const string ServerCertMismatch = "Máy chủ không đúng chứng thư đã cấu hình — không kết nối.";
+    public const string CatalogRolledBack = "Danh mục trên máy chủ (bản {0}) cũ hơn bản máy này đã từng thấy (bản {1}). Có thể máy chủ vừa được khôi phục từ bản sao lưu — hãy báo quản trị.";
     public const string ServerConfigBroken = "Tệp server.json bị hỏng hoặc thiếu thông tin — hãy chép lại thư mục cài đặt.";
     public const string MustChangePassword = "Bạn cần đổi mật khẩu trước khi tiếp tục.";
     public const string SessionLost = "Phiên làm việc đã kết thúc (tài khoản vừa đăng nhập ở máy khác hoặc mất kết nối quá lâu). Hãy đăng nhập lại.";
