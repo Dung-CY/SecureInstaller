@@ -24,3 +24,5 @@ public sealed record UnitAccountsRequest(string Password);
 public sealed record UnitAccountsResult(string[] Created);
 public sealed record GuestSetting(bool Enabled);
 public sealed record LogQuery(DateTimeOffset? From = null, DateTimeOffset? To = null, string? Action = null, string? User = null, string? Host = null, int Skip = 0, int Take = 200);
+/// <summary>A JSON text plus its admin signature over the exact bytes of that text (app release manifest, server list).</summary>
+public sealed record SignedJson(string Json, string SigB64);

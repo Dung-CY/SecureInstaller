@@ -14,7 +14,7 @@ public static class ClientEndpoints
 {
     public static void MapClientEndpoints(this WebApplication app)
     {
-        var slots = new SemaphoreSlim(app.Services.GetRequiredService<ServerOptions>().MaxConcurrentDownloads);
+        var slots = app.Services.GetRequiredService<DownloadSlots>();
         var g = app.MapAuthorized();
 
         g.MapGet("/catalog", (HttpContext ctx, ServerVault v) =>
@@ -32,13 +32,7 @@ public static class ClientEndpoints
             if (Visible(id, version, ctx, v, out var e) is { } no) return no;
             var path = v.BlobPath(e!.BlobFile);
             if (!File.Exists(path)) return Results.NotFound();
-            if (!slots.Wait(0))
-            {
-                ctx.Response.Headers.RetryAfter = "10";
-                return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
-            }
-            // The slot is freed when the response has been written or has failed (client gone included).
-            return new SlotFile(Results.File(path, "application/octet-stream", enableRangeProcessing: true), slots);
+            return slots.Serve(path, ctx);
         });
 
         g.MapGet("/packages/{id}/{version}/docs/{name}", (string id, string version, string name, HttpContext ctx, ServerVault v) =>
@@ -109,14 +103,5 @@ public static class ClientEndpoints
         cmd.Parameters.AddWithValue("$j", JsonSerializer.Serialize(entry, Json.Options));
         cmd.ExecuteNonQuery();
         return Results.Ok(new { keyB64 = key });
-    }
-
-    sealed class SlotFile(IResult inner, SemaphoreSlim slots) : IResult
-    {
-        public async Task ExecuteAsync(HttpContext ctx)
-        {
-            try { await inner.ExecuteAsync(ctx); }
-            finally { slots.Release(); }
-        }
     }
 }
