@@ -525,6 +525,7 @@ public partial class AdminViewModel : ObservableObject
     private async Task SaveDraft(PackageDraft draft, string? updateId, bool keepOld)
     {
         PackageEntry entry;
+        _backend.HoldDuLieu(true);
         try
         {
             entry = await Task.Run(async () =>
@@ -538,7 +539,7 @@ public partial class AdminViewModel : ObservableObject
                 return updateId is null ? Admin.AddPackage(dir) : Admin.UpdatePackage(updateId, dir, keepOld);
             });
         }
-        finally { RefreshPackages(); }
+        finally { _backend.HoldDuLieu(false); RefreshPackages(); }
         Error = null;
         Status = updateId is null ? $"Đã thêm phần mềm {entry.Name} {entry.Version}" : $"Đã cập nhật phần mềm {entry.Name} {entry.Version}";
         _navigate!(this);

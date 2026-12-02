@@ -46,6 +46,8 @@ public interface IAdminBackend
     string DuLieuDir(string packageId);
     /// <summary>The editor was left without saving: a server backend drops its staged data files; folder mode keeps DuLieu as it is.</summary>
     void DiscardDuLieu();
+    /// <summary>On while a package is being saved (its installer is copied before the publish starts): discarding is ignored.</summary>
+    void HoldDuLieu(bool on);
     void RemoveUser(string username);
     void ReleaseSession(string username);
     void SetGuest(bool enabled);

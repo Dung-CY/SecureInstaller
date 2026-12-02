@@ -37,3 +37,9 @@ Carried from the SDD ledger (2026-11-30 to 2026-12-02). The final whole-plan rev
 - Final review: EnterInstall runs ReadMaster/ProposeFromLogin on the UI thread for a server admin
 - Final review: Nhật ký — use the server's from/to/action filters and paging instead of a full pull (pages are now 200 entries, each bounded to 30 s)
 - Fix wave: a key upload that timed out could in theory still be applied by the server after the old password's key was stored again; closing it needs an ordered (versioned) key upload
+
+## From the re-review of the final fix wave (2026-12-02)
+- Own password change whose revert outcome is unknown (no answer at all) shows SigningKeyMismatch, whose advice may be the wrong way round; needs its own wording.
+- Notice page of an admin whose key does not open: offer "Đổi mật khẩu" there, it would make every mismatch recoverable in the app.
+- Quản trị reopened during a publish that then fails: its staged DuLieu files go up with the next change of the open screen.
+- Side-panel navigation stays enabled while the editor or Quản trị is saving: two AdminViewModels can use the backend at once.

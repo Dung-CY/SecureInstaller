@@ -410,6 +410,34 @@ public class ServerAdminBackendTests : IDisposable
     }
 
     [Fact]
+    public async Task Own_password_change_that_cannot_be_reverted_reports_the_mismatch_even_when_the_server_answers_500()
+    {
+        var posts = 0;   // the change lands, the key never does, every later password call is answered 500
+        var (b, c) = await Backend(new Fail(KeyPut), new Fail(r => PasswordPost(r) && ++posts > 1));
+        using var _ = c;
+        var ex = Assert.Throws<UserMessageException>(() => b.ChangeOwnPassword("sad", "sad-moi"));
+        Assert.Equal(Installer.Core.Strings.SigningKeyMismatch, ex.Message);
+        Assert.Null(await KeyAfterLogin("sad-moi"));
+    }
+
+    [Fact]
+    public async Task Staged_files_held_by_a_running_save_survive_a_discard()
+    {
+        var (b, c) = await Backend();
+        using var _ = c;
+        var dir = b.DuLieuDir("demo");
+        Directory.CreateDirectory(dir);
+        var file = Path.Combine(dir, "LamThao.xml");
+        File.WriteAllText(file, "x");
+        b.HoldDuLieu(true);
+        b.DiscardDuLieu();
+        Assert.True(File.Exists(file));
+        b.HoldDuLieu(false);
+        b.DiscardDuLieu();
+        Assert.False(File.Exists(file));
+    }
+
+    [Fact]
     public async Task Own_password_change_whose_key_cannot_be_stored_again_says_so_and_a_retry_repairs_it()
     {
         var puts = 0;   // 1-2 land with lost replies, 3-4 (the old password's wrap) never arrive

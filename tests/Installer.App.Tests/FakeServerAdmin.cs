@@ -85,6 +85,8 @@ internal sealed class FakeServerAdmin : IAdminBackend
     public string DuLieuDir(string packageId) => throw new NotSupportedException();
     public int Discards { get; private set; }
     public void DiscardDuLieu() => Discards++;
+    public List<bool> Holds { get; } = new();
+    public void HoldDuLieu(bool on) => Holds.Add(on);
     public void RemoveUser(string username) { Calls.Add("RemoveUser " + username); Accounts.RemoveAll(a => Same(a.Username, username)); }
     public void ReleaseSession(string username) => Calls.Add("ReleaseSession " + username);
     public void SetGuest(bool enabled) => GuestEnabled = enabled;

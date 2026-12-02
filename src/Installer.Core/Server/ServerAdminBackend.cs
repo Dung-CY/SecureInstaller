@@ -212,10 +212,13 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
     /// <summary>A staging folder: its files are uploaded with the next catalog change and removed once it is published.</summary>
     public string DuLieuDir(string packageId) => Path.Combine((_stage ??= _workspace()).Path, packageId);
 
-    /// <summary>Not while a change is being published: it is uploading these files and removes them itself.</summary>
+    volatile bool _held;
+    public void HoldDuLieu(bool on) => _held = on;
+
+    /// <summary>Not while a package is being saved or published: it needs these files and removes them itself.</summary>
     public void DiscardDuLieu()
     {
-        if (_writing) return;
+        if (_writing || _held) return;
         _stage?.Dispose();
         _stage = null;
     }
@@ -268,7 +271,8 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
         for (var i = 0; i < 2; i++)
             try { await Call(ct => _client.ChangePasswordAsync(next, next, ct)).ConfigureAwait(false); return true; }
             catch (BadCredentialsException) { return false; }
-            catch (ServerUnreachableException) { }
+            // 401/5xx say nothing about the password: no answer, so the caller still reports the state of the key
+            catch (Exception e) when (e is ServerUnreachableException or HttpRequestException or SessionExpiredException or UnauthorizedAccessException) { }
         return null;
     }
 
