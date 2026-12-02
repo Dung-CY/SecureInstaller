@@ -28,6 +28,19 @@ The admin uploads new app builds and edits the server address list from Quản t
 - **Folder (portable) mode never installs or updates itself.** No `server.json` next to the exe = today's behaviour, unchanged.
 - **One admin** (user decision): only the admin signs app releases and `server.json`.
 
+## Amendment 2026-12-02 (pre-flight review) — overrides the text below
+
+- **Order:** 1, 2, 4, 3, 5, 6. Task 3 needs `ClientState` from Task 4.
+- **Task 1 never downgrades:** when the installed exe is the same version or newer (`FileVersionInfo.ProductVersion`, `VersionComparer.Compare`), nothing is copied and the installed copy is started. `CopyProgram` never replaces an existing `server.json` (Task 4 keeps it current).
+- **Task 3, no folder rename:** between two renames a power cut would leave no program at the shortcut's path, and the update zip has no `tools\BCU`, so a folder swap would delete it. `SelfUpdate.Apply(stagedDir, installDir)` instead:
+  1. copies every staged file next to its target as `<name>.new` (the old program stays whole);
+  2. then replaces each target by an atomic move, the exe last. `tools\BCU`, `server.json` and files not in the release stay.
+  - A marker file `pending` (holding the version) is in the staged folder from step 1 until step 2 has finished. A start that finds it applies again. Leftover `*.new` files without a marker are deleted.
+  - The process that applies is the **staged new exe itself** (already verified against the admin signature), started with `--apply-update <stagedDir> <installDir> <pid>` from `%ProgramData%\SecureInstaller\update\<version>` (`SecureDirectory.CreateProtected`). Nothing is copied into the user's temp folder.
+  - Review Focus 1's test becomes `Apply_interrupted_between_files_is_finished_on_the_next_start_and_keeps_BCU_and_server_json`.
+- **Task 4, floors belong to one vault:** `ClientState` stores the floors together with the signing public key of `server.json`. Another key (a new server set up from scratch and installed by hand) starts from empty floors.
+- **Zip safety:** the release zip is unpacked with the same zip-slip check as packages, and only after the SHA-256 and the signature passed.
+
 ## Global Constraints
 
 - Everything in the Global Constraints of Plans 2a–2c still holds.
