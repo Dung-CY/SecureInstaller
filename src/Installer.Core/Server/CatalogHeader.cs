@@ -47,7 +47,7 @@ public sealed record CatalogHeader(int Version, DateTimeOffset UpdatedAt, Guid V
         }
         catch (Exception ex) when (ex is FormatException or JsonException or CryptographicException)
         { throw new VaultTamperedException(Strings.VaultTampered); }
-        if (h is null || v.Packages.Any(p => !h.EntryHashes.TryGetValue(Key(p), out var x) || x != EntryHash(p)))
+        if (h is null || h.EntryHashes is null || h.KeywordScan is null || h.VaultId == Guid.Empty || v.Packages.Any(p => !h.EntryHashes.TryGetValue(Key(p), out var x) || x != EntryHash(p)))
             throw new VaultTamperedException(Strings.VaultTampered);
 
         // Bundles: keep only items the view contains (by id), drop bundles left empty.

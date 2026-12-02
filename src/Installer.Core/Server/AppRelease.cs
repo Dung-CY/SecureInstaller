@@ -10,7 +10,7 @@ namespace Installer.Core.Server;
 /// <summary>One published SecureInstaller program zip. Signed by the admin key over its <see cref="Json.Options"/> bytes; travels as { json, sigB64 }.</summary>
 public sealed record AppRelease(string Version, string Sha256, long Size, DateTimeOffset At)
 {
-    static readonly Regex VersionShape = new(@"^\d{1,9}(\.\d{1,9}){0,3}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    static readonly Regex VersionShape = new(@"^[0-9]{1,9}(\.[0-9]{1,9}){0,3}\z", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     /// <summary>Digits and dots, at most 4 parts: safe to use as a file name and to compare with VersionComparer.</summary>
     public static bool IsValidVersion(string? v) => v is { Length: <= 40 } && VersionShape.IsMatch(v);

@@ -53,7 +53,7 @@ public class AppReleaseTests : IDisposable
     AppRelease Rel(string version, byte[]? zip = null, long? size = null) =>
         new(version, Convert.ToHexString(SHA256.HashData(zip ?? _zip)).ToLowerInvariant(), size ?? (zip ?? _zip).Length, DateTimeOffset.UtcNow);
 
-    static HttpRequestMessage Put(AppRelease r, byte[] priv, byte[] body, string? sigOverride = null, string? versionPathOverride = null)
+    static HttpRequestMessage Put(AppRelease r, byte[] priv, byte[] body, string? sigOverride = null)
     {
         var (json, sig) = AppRelease.Sign(r, priv);
         var m = new HttpRequestMessage(HttpMethod.Put, "/api/admin/app") { Content = new ByteArrayContent(body) };
@@ -110,8 +110,8 @@ public class AppReleaseTests : IDisposable
         Assert.Equal(HttpStatusCode.NotFound, (await _anon.GetAsync("/api/app/package/9.9.9")).StatusCode);
     }
 
-    ServerList List(int version, Guid? vault = null, byte[]? pub = null, List<string>? addresses = null, int port = 8443, string? pin = null) =>
-        new(new ServerConfig(addresses ?? ["10.0.0.5"], port, pin ?? Convert.ToBase64String(new byte[32]), vault ?? _vault, Convert.ToBase64String(pub ?? _key.Pub)), version);
+    ServerList List(int version, Guid? vault = null, byte[]? pub = null, string? pubB64 = null, List<string>? addresses = null, int port = 8443, string? pin = null) =>
+        new(new ServerConfig(addresses ?? ["10.0.0.5"], port, pin ?? Convert.ToBase64String(new byte[32]), vault ?? _vault, pubB64 ?? Convert.ToBase64String(pub ?? _key.Pub)), version);
 
     static Task<HttpResponseMessage> PutList(HttpClient c, ServerList l, byte[] priv)
     {
@@ -148,6 +148,10 @@ public class AppReleaseTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, (await PutList(c, List(1, port: 0), _key.Priv)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await PutList(c, List(1, port: 70000), _key.Priv)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await PutList(c, List(1, pin: ""), _key.Priv)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PutList(c, List(1, pubB64: "not base64!"), _key.Priv)).StatusCode);
+        foreach (var bad in new[] { "10.0.0.5:8443", "https://srv", "[::1]", "a b", "srv/x", " 10.0.0.5", "" })
+            Assert.Equal(HttpStatusCode.BadRequest, (await PutList(c, List(1, addresses: [bad]), _key.Priv)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PutList(c, List(1, addresses: ["srv.local", "SRV.local"]), _key.Priv)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await _anon.GetAsync("/api/server-config")).StatusCode);
         var big = await c.PutAsJsonAsync("/api/admin/server-config", new SignedJson(new string('x', 70_000), "AAAA"));
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, big.StatusCode);
@@ -170,6 +174,9 @@ public class AppReleaseTests : IDisposable
     [InlineData("3.3.0\\..")]
     [InlineData("v3")]
     [InlineData("")]
+    [InlineData("3.3.0\n")]
+    [InlineData("\uFF13.\uFF13")]
+    [InlineData("0.\u0663")]
     public async Task A_version_that_is_not_digits_and_dots_never_reaches_a_path(string version)
     {
         var c = await AdminWithVault();
@@ -214,5 +221,134 @@ public class AppReleaseTests : IDisposable
         var l = await PutList(c, List(1), priv);
         Assert.Equal(HttpStatusCode.Conflict, l.StatusCode);
         Assert.Contains("kho", await l.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task The_open_download_pool_is_separate_from_the_signed_in_one()
+    {
+        var c = await AdminWithVault();
+        await c.SendAsync(Put(Rel("3.3.0"), _key.Priv, _zip));
+        var blob = new byte[] { 1, 2, 3 };
+        var entry = new PackageEntry("7zip", "7-Zip", "24.08", InstallerType.Msi, "7z.msi", "", null, 900, new DetectRule(null, "7-Zip"),
+            new(), new(), new(), "7zip.pkg.enc", Convert.ToHexString(SHA256.HashData(blob)).ToLowerInvariant(), "k==");
+        var full = Catalog.Empty() with { Version = 2, Packages = new() { entry } };
+        var (json, sig) = CatalogHeader.Sign(CatalogHeader.Build(full, _vault), _key.Priv);
+        Assert.Equal(HttpStatusCode.NoContent, (await c.PutAsJsonAsync("/api/admin/catalog", new CatalogPush(json, sig, Convert.ToBase64String(_key.Pub), full))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await c.PutAsync("/api/admin/blobs/7zip.pkg.enc?sha256=" + entry.Sha256, new ByteArrayContent(blob))).StatusCode);
+        var centre = await As("centre", "cen");
+
+        var open = _f.Services.GetRequiredService<Installer.Server.Vault.OpenDownloadSlots>();
+        var taken = 0;
+        while (open.TryTake()) taken++;
+        try
+        {
+            Assert.Equal(blob, await centre.GetByteArrayAsync("/api/packages/7zip/24.08/blob"));
+            var r = await _anon.GetAsync("/api/app/package/3.3.0");
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, r.StatusCode);
+            Assert.True(r.Headers.RetryAfter is not null);
+        }
+        finally { for (var i = 0; i < taken; i++) open.Release(); }
+        Assert.Equal(HttpStatusCode.OK, (await _anon.GetAsync("/api/app/package/3.3.0")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_list_whose_pin_is_not_the_servers_certificate_is_refused()
+    {
+        await AdminWithVault();
+        var good = Convert.ToBase64String(SHA256.HashData([1]));
+        using var f2 = _f.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton(new ServerPin(good))));
+        var r = await f2.CreateClient().PostAsJsonAsync("/api/login", new LoginRequest("admin", "adm", "PC", "M-admin"));
+        var c = f2.CreateClient();
+        c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", (await r.Content.ReadFromJsonAsync<LoginResponse>())!.Token);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PutList(c, List(1, pin: Convert.ToBase64String(new byte[32])), _key.Priv)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await PutList(c, List(1, pin: good), _key.Priv)).StatusCode);
+        Assert.True(new ServerPin(null).Accepts("anything"));
+        Assert.False(new ServerPin(good).Accepts("other"));
+    }
+
+    [Fact]
+    public async Task The_identical_manifest_again_repairs_a_damaged_zip_but_another_manifest_of_that_version_is_refused()
+    {
+        var c = await AdminWithVault();
+        var rel = Rel("3.3.0");
+        var (json, sig) = AppRelease.Sign(rel, _key.Priv);
+        HttpRequestMessage Same() => new(HttpMethod.Put, "/api/admin/app")
+        {
+            Content = new ByteArrayContent(_zip),
+            Headers = { { AppReleaseEndpoints.ManifestHeader, Convert.ToBase64String(Encoding.UTF8.GetBytes(json)) }, { AppReleaseEndpoints.SignatureHeader, sig } },
+        };
+        Assert.Equal(HttpStatusCode.NoContent, (await c.SendAsync(Same())).StatusCode);
+        File.WriteAllBytes(Path.Combine(AppDir, "3.3.0.zip"), [9, 9]);   // damaged on disk
+        Assert.Equal(HttpStatusCode.NoContent, (await c.SendAsync(Same())).StatusCode);
+        Assert.Equal(_zip, await _anon.GetByteArrayAsync("/api/app/package/3.3.0"));
+        Assert.Equal(HttpStatusCode.Conflict, (await c.SendAsync(Put(rel with { At = rel.At.AddSeconds(1) }, _key.Priv, _zip))).StatusCode);
+        Assert.Empty(Leftovers());
+    }
+
+    [Fact]
+    public async Task Releases_signed_by_an_older_key_do_not_count()
+    {
+        var c = await AdminWithVault();
+        var old = CatalogSigner.NewKeyPair();
+        var (json, sig) = AppRelease.Sign(Rel("9.0.0"), old.PrivatePkcs8);
+        using (var db = _f.Services.GetRequiredService<Installer.Server.Data.ServerDb>().Open())
+        {
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = "INSERT INTO releases(version, json, sig) VALUES('9.0.0', $j, $s)";
+            cmd.Parameters.AddWithValue("$j", json);
+            cmd.Parameters.AddWithValue("$s", sig);
+            cmd.ExecuteNonQuery();
+        }
+        Assert.Equal(HttpStatusCode.NotFound, (await _anon.GetAsync("/api/app/latest")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await c.SendAsync(Put(Rel("3.3.0"), _key.Priv, _zip))).StatusCode);   // higher than the ignored 9.0.0
+        var latest = (await _anon.GetFromJsonAsync<SignedJson>("/api/app/latest"))!;
+        Assert.Equal("3.3.0", AppRelease.Open(latest.Json, latest.SigB64, _key.Pub)!.Version);
+    }
+
+    [Fact]
+    public void Leftover_uploads_are_deleted_at_startup()
+    {
+        Directory.CreateDirectory(AppDir);
+        File.WriteAllBytes(Path.Combine(AppDir, "upload-abc.tmp"), [1]);
+        File.WriteAllBytes(Path.Combine(AppDir, "3.3.0.zip"), [1]);
+        using var f = TestServer.Create(_dir);
+        using var _ = f.CreateClient();
+        Assert.False(File.Exists(Path.Combine(AppDir, "upload-abc.tmp")));
+        Assert.True(File.Exists(Path.Combine(AppDir, "3.3.0.zip")));
+    }
+
+    [Fact]
+    public void Signed_documents_do_not_open_as_one_another()
+    {
+        var (priv, pub) = _key;
+        var (aj, asig) = AppRelease.Sign(Rel("3.3.0"), priv);
+        var (lj, lsig) = ServerList.Sign(List(1), priv);
+        var (hj, hsig) = CatalogHeader.Sign(CatalogHeader.Build(Catalog.Empty(), _vault), priv);
+        var (mj, msig) = Installer.Core.Scanning.MasterSigner.Sign([], DateTimeOffset.UtcNow, priv);
+        var docs = new[] { ("app", aj, asig), ("list", lj, lsig), ("header", hj, hsig), ("master", mj, msig) };
+        foreach (var (name, j, s) in docs)
+        {
+            if (name != "app") Assert.Null(AppRelease.Open(j, s, pub));
+            if (name != "list") Assert.Null(ServerList.Open(j, s, pub));
+            if (name != "header") Assert.ThrowsAny<Exception>(() => CatalogHeader.Open(new CatalogView(j, s, new()), pub));
+            if (name != "master") Assert.ThrowsAny<Exception>(() => Installer.Core.Scanning.MasterSigner.Open(j, s, pub));
+        }
+        Assert.NotNull(AppRelease.Open(aj, asig, pub));
+        Assert.NotNull(ServerList.Open(lj, lsig, pub));
+    }
+
+    [Fact]
+    public async Task The_connection_probe_skips_an_address_that_is_not_a_url_and_a_later_good_one_connects()
+    {
+        using var http = new HttpClient(new Ok("good"));
+        var chosen = await ServerClient.FirstAnswering(["bad host", "a:b:c", "good"],
+            a => ServerClient.Ping(http, $"https://{a}:8443/", TimeSpan.FromSeconds(5)));
+        Assert.Equal("good", chosen);
+    }
+
+    sealed class Ok(string host) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct) =>
+            Task.FromResult(new HttpResponseMessage(r.RequestUri!.Host == host ? HttpStatusCode.OK : HttpStatusCode.NotFound));
     }
 }

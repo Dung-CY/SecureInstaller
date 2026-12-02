@@ -32,11 +32,20 @@ public sealed record ServerList(ServerConfig Config, int Version)
     {
         var c = Config;
         if (Version < 1) return "version";
-        if (c.Addresses is not { Count: > 0 } || c.Addresses.Any(a => string.IsNullOrWhiteSpace(a) || a.Length > 253 || a.Any(char.IsWhiteSpace) || a.Contains('/'))) return "addresses";
+        // Plain host names or IPv4 only: no port, scheme, path or raw IPv6, which would not form https://host:port/ and could lock clients out.
+        if (c.Addresses is not { Count: > 0 } || c.Addresses.Any(a => a is null || a != a.Trim() || a.Length > 253
+                || Uri.CheckHostName(a) is not (UriHostNameType.Dns or UriHostNameType.IPv4))
+            || c.Addresses.Distinct(StringComparer.OrdinalIgnoreCase).Count() != c.Addresses.Count) return "addresses";
         if (c.Port is < 1 or > 65535) return "port";
         if (!IsPin(c.PinSha256B64)) return "pin";
-        if (c.VaultId == Guid.Empty || string.IsNullOrWhiteSpace(c.SigningPublicKeyB64)) return "vault";
+        if (c.VaultId == Guid.Empty || !IsBase64(c.SigningPublicKeyB64)) return "vault";
         return null;
+    }
+
+    static bool IsBase64(string? p)
+    {
+        try { return p is { Length: > 0 } && Convert.FromBase64String(p).Length > 0; }
+        catch (FormatException) { return false; }
     }
 
     static bool IsPin(string? p)

@@ -30,12 +30,7 @@ public sealed class ServerClient : IDisposable
         };
         var http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
         string Uri(string a) => $"https://{a}:{cfg.Port}/";
-        var chosen = FirstAnswering(cfg.Addresses, async a =>
-        {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            try { return (await http.GetAsync(Uri(a) + "api/ping", cts.Token).ConfigureAwait(false)).IsSuccessStatusCode; }
-            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { return false; }
-        }).GetAwaiter().GetResult();
+        var chosen = FirstAnswering(cfg.Addresses, a => Ping(http, Uri(a), TimeSpan.FromSeconds(5))).GetAwaiter().GetResult();
         if (chosen is null)
         {
             http.Dispose();
@@ -43,6 +38,14 @@ public sealed class ServerClient : IDisposable
         }
         http.BaseAddress = new Uri(Uri(chosen));
         return new ServerClient(http);
+    }
+
+    /// <summary>False for an address that does not answer or does not even form a URL (skipped, never thrown).</summary>
+    internal static async Task<bool> Ping(HttpClient http, string baseUrl, TimeSpan timeout)
+    {
+        using var cts = new CancellationTokenSource(timeout);
+        try { return (await http.GetAsync(baseUrl + "api/ping", cts.Token).ConfigureAwait(false)).IsSuccessStatusCode; }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or UriFormatException or InvalidOperationException) { return false; }
     }
 
     internal static async Task<string?> FirstAnswering(IEnumerable<string> addresses, Func<string, Task<bool>> probe)
