@@ -185,8 +185,9 @@
                         <StackPanel Orientation="Horizontal">
                             <Grid>
                                 <TextBlock Text="&#xE73E;" Style="{StaticResource SideGlyph}"/>
-                                <Ellipse Width="8" Height="8" Fill="{StaticResource WarnBrush}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,6,0"
-                                         Opacity="{Binding Collapse, RelativeSource={RelativeSource AncestorType=UserControl}}" Visibility="{Binding Home.PendingBadge, Converter={StaticResource NullToCollapsed}}"/>
+                                <Canvas Width="0" Height="0" HorizontalAlignment="Left" VerticalAlignment="Top" Opacity="{Binding Collapse, RelativeSource={RelativeSource AncestorType=UserControl}}" Visibility="{Binding Home.PendingBadge, Converter={StaticResource NullToCollapsed}}">
+                                    <Ellipse Width="7" Height="7" Canvas.Left="10" Canvas.Top="0" Fill="{StaticResource WarnBrush}"/>
+                                </Canvas>
                             </Grid>
                             <TextBlock Text="Duyệt máy" Style="{StaticResource SideLabel}"/>
                         </StackPanel>
@@ -203,8 +204,9 @@
                         <StackPanel Orientation="Horizontal">
                             <Grid>
                                 <TextBlock Text="&#xE90F;" Style="{StaticResource SideGlyph}"/>
-                                <Ellipse Width="8" Height="8" Fill="{StaticResource WarnBrush}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,6,0"
-                                         Opacity="{Binding Collapse, RelativeSource={RelativeSource AncestorType=UserControl}}" Visibility="{Binding Home.RepairBadge, Converter={StaticResource NullToCollapsed}}"/>
+                                <Canvas Width="0" Height="0" HorizontalAlignment="Left" VerticalAlignment="Top" Opacity="{Binding Collapse, RelativeSource={RelativeSource AncestorType=UserControl}}" Visibility="{Binding Home.RepairBadge, Converter={StaticResource NullToCollapsed}}">
+                                    <Ellipse Width="7" Height="7" Canvas.Left="10" Canvas.Top="0" Fill="{StaticResource WarnBrush}"/>
+                                </Canvas>
                             </Grid>
                             <TextBlock Text="Sửa chữa, cài đặt" Style="{StaticResource SideLabel}"/>
                         </StackPanel>
