@@ -210,6 +210,30 @@ public class ServerAdminBackendTests : IDisposable
     }
 
     [Fact]
+    public async Task Publishing_raises_the_catalog_floor_and_every_reread_is_checked_against_it()
+    {
+        var (_, c) = await Backend();
+        using var _c = c;
+        var state = Path.Combine(_base, "state");
+        ClientState State() => ClientState.Load(Pub, state);
+        var key = AdminKey.Unwrap((await c.LoginAsync("sadmin", "sad", "PC", "M-a")) is var l ? l.WrappedSigningKeyB64 : null, l.SigningSaltB64, "sad", Pub)!;
+        ServerAdminBackend New() => new(c, _vaultId, _pubB64, (byte[])key.Clone(), null, () => TempWorkspace.Create(Path.Combine(_base, "work"), () => false),
+            v => State().OpenCatalog(v), v => State().RaiseCatalog(v));
+
+        var b = New();
+        var v = b.Catalog.Version;
+        Assert.Equal(v, State().CatalogVersion);
+        b.UpdateUnits(["LamThao"]);
+        b.UpdateUnits(["LamThao", "HoaBinh"]);                        // the admin's own publishes are no false alarm
+        Assert.Equal(v + 2, State().CatalogVersion);
+        Assert.Equal(v + 2, New().Catalog.Version);
+
+        State().RaiseCatalog(v + 10);                                 // the server's data was restored from an older backup
+        Assert.Throws<VaultTamperedException>(() => New().Catalog);
+        Assert.Throws<VaultTamperedException>(() => New().UpdateUnits(["LamThao"]));
+    }
+
+    [Fact]
     public async Task Removing_a_version_deletes_its_unreferenced_blob_but_keep_old_keeps_it()
     {
         var (b, c) = await Backend();

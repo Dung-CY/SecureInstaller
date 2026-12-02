@@ -46,6 +46,27 @@ public static class AtomicCopy
         public void Dispose() { try { m.ReleaseMutex(); } catch { } m.Dispose(); }
     }
 
+    /// <summary>One file with the given content, by the same "name.new" and move. Throws on failure, the target then keeps its old content.</summary>
+    public static void Write(string target, byte[] content)
+    {
+        var tmp = target + Suffix;
+        try
+        {
+            using (var o = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                o.Write(content);
+                o.Flush(true);
+            }
+            if (File.Exists(target)) File.SetAttributes(target, FileAttributes.Normal);
+            File.Move(tmp, target, true);
+        }
+        catch
+        {
+            try { File.Delete(tmp); } catch { }
+            throw;
+        }
+    }
+
     /// <summary>Throws on the first failure; nothing is half-written, and targets not yet moved keep their old content.</summary>
     public static void Replace(IReadOnlyList<(string Source, string Target)> files)
     {

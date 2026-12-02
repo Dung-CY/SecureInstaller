@@ -30,6 +30,8 @@ public sealed class AppServices
     private readonly ServerConfig? _cfg;
     private ServerClient? _client;
     private readonly Func<ServerConfig, ServerClient> _connect;
+    /// <summary>Folder of client-state.dat (null = %ProgramData%\SecureInstaller; tests pass their own).</summary>
+    private readonly string? _stateDir;
     /// <summary>Bumped when a session ends: closures built for an older session do nothing.</summary>
     private int _gen;
 
@@ -38,9 +40,10 @@ public sealed class AppServices
 
     public AppServices() : this(AppContext.BaseDirectory) { }
 
-    internal AppServices(string root, Func<ServerConfig, ServerClient>? connect = null)
+    internal AppServices(string root, Func<ServerConfig, ServerClient>? connect = null, string? stateDir = null)
     {
         _root = root;
+        _stateDir = stateDir;
         _connect = connect ?? ServerClient.Connect;
         _serverMode = File.Exists(Path.Combine(root, ServerConfig.FileName));
         if (_serverMode && ServerConfig.TryLoad(root) is { IsUsable: true } c) _cfg = c;
@@ -104,14 +107,27 @@ public sealed class AppServices
     private void Call(Func<ServerClient, CancellationToken, Task> call) =>
         Call<bool>(async (c, ct) => { await call(c, ct).ConfigureAwait(false); return true; });
 
-    /// <summary>Login-phase calls: a lost connection drops the client so "Thử lại" reconnects for real.</summary>
+    /// <summary>Frees the account's lock on the server at once (bounded wait, the client has no overall timeout).</summary>
+    private void EndServerSession()
+    {
+        if (_client is { Token: not null } client)
+            try { Bounded(async ct => { await client.LogoutAsync(ct).ConfigureAwait(false); return true; }, TimeSpan.FromSeconds(3)); } catch (Exception) { }
+    }
+
+    /// <summary>Login-phase calls: a login that fails after the server let it in (an older catalog…) leaves no session there;
+    /// a lost connection drops the client so "Thử lại" reconnects for real.</summary>
     private ClientSession Admitting(Func<ClientSession> login)
     {
         try { return login(); }
-        catch (ServerUnreachableException) { DropClient(); throw; }
+        catch (Exception ex)
+        {
+            EndServerSession();
+            if (ex is ServerUnreachableException) DropClient();
+            throw;
+        }
     }
 
-    private ClientSession SignIn(string user, string password) => Admitting(() =>
+    internal ClientSession SignIn(string user, string password) => Admitting(() =>
     {
         var (host, id) = Machine();
         return OpenServer(user, password, Call((c, ct) => c.LoginAsync(user, password, host, id, ct)));
@@ -132,7 +148,8 @@ public sealed class AppServices
         // Admin = the login unwrapped the signing key; an Admin account without one (before the first push) gets the notice page
         var key = r.Role == AccountRole.Admin && password is not null ? AdminKey.Unwrap(r.WrappedSigningKeyB64, r.SigningSaltB64, password, pub) : null;
         if (key is not null)
-            Interlocked.Exchange(ref _serverAdmin, new ServerAdminBackend(_client!, _cfg.VaultId, _cfg.SigningPublicKeyB64, key, p => Installer.Core.Platform.IconExtractor.FromInstaller(p)))?.Dispose();   // an earlier login's backend (staging, key) goes
+            Interlocked.Exchange(ref _serverAdmin, new ServerAdminBackend(_client!, _cfg.VaultId, _cfg.SigningPublicKeyB64, key, p => Installer.Core.Platform.IconExtractor.FromInstaller(p),
+                open: OpenCatalog, published: v => State().RaiseCatalog(v, LogError)))?.Dispose();   // an earlier login's backend (staging, key) goes
         // Centre reads and writes the machine books through it; a unit or guest session only appends its scans to the sổ máy quét
         return new ClientSession(r.Role == AccountRole.Guest ? Strings.GuestName : user, r.Role, r.Unit, r.MustChangePassword, catalog,
             _cfg.VaultId, new ServerRepositorySource(_client!, catalog, DownloadDir), null)
@@ -149,7 +166,30 @@ public sealed class AppServices
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SecureInstaller", "download");
 
     private Installer.Core.Model.Catalog ServerCatalog() =>
-        CatalogHeader.Open(Call((c, ct) => c.GetCatalogAsync(ct)), Convert.FromBase64String(_cfg!.SigningPublicKeyB64));
+        OpenCatalog(Call((c, ct) => c.GetCatalogAsync(ct)));
+
+    /// <summary>Read afresh each time: another SecureInstaller on this machine may have raised a floor meanwhile.</summary>
+    private ClientState State() => ClientState.Load(Convert.FromBase64String(_cfg!.SigningPublicKeyB64), _stateDir);
+
+    private static void LogError(Exception ex) => CrashLog.Append(ex);
+
+    /// <summary>Every catalog read from the server: signed by the key of server.json and not older than one seen before.</summary>
+    private Installer.Core.Model.Catalog OpenCatalog(CatalogView v) => State().OpenCatalog(v, LogError);
+
+    /// <summary>The server list fetch started by the last login (tests wait on it; the app does not).</summary>
+    internal Task ServerListUpdate { get; private set; } = Task.CompletedTask;
+
+    /// <summary>Takes a newer signed server list into server.json, off the UI thread and best effort. The running session keeps its
+    /// connection; the new addresses are used from the next start.</summary>
+    internal Task UpdateServerListAsync() => Task.Run(async () =>
+    {
+        try
+        {
+            if (_client is not { } client || await client.GetServerListAsync().ConfigureAwait(false) is not { } l) return;
+            ServerConfig.TryReplace(_root, l.Json, l.SigB64, Convert.FromBase64String(_cfg!.SigningPublicKeyB64), State(), LogError);
+        }
+        catch (Exception) { }   // not reached or logged out meanwhile: the next login asks again
+    });
 
     /// <summary>After the forced change: a server session now fetches the catalog it could not read before.</summary>
     private void AfterForcedChange(ClientSession s)
@@ -157,7 +197,7 @@ public sealed class AppServices
         if (!_serverMode) { OnLoggedIn(s with { MustChangePassword = false }); return; }
         Installer.Core.Model.Catalog catalog;
         try { catalog = ServerCatalog(); }
-        catch (Exception ex) { ShowLogin(Installer.Core.Errors.ErrorText.ForUser(ex)); return; }
+        catch (Exception ex) { EndServerSession(); ShowLogin(Installer.Core.Errors.ErrorText.ForUser(ex)); return; }
         OnLoggedIn(s with { MustChangePassword = false, Catalog = catalog, Repo = new ServerRepositorySource(_client!, catalog, DownloadDir) });
     }
 
@@ -165,6 +205,7 @@ public sealed class AppServices
     {
         _beat?.Dispose();
         _beat = new System.Threading.Timer(_ => Beat(), null, SessionLocks.BeatEvery, SessionLocks.BeatEvery);
+        ServerListUpdate = UpdateServerListAsync();
         OnLoggedIn(s);
     }
 
@@ -264,16 +305,13 @@ public sealed class AppServices
     {
         _beat?.Dispose();
         if (_locks != null && _lockUser != null && _machineId != null) _locks.Release(_lockUser, _machineId);
-        // server: free the account's lock at once (bounded wait, the client has no overall timeout)
-        if (_client is { Token: not null } client)
-            try { Bounded(async ct => { await client.LogoutAsync(ct).ConfigureAwait(false); return true; }, TimeSpan.FromSeconds(3)); } catch (Exception) { }
+        EndServerSession();
     }
 
     /// <summary>The "Đăng xuất" button: free the server lock (bounded wait), then back to the login screen.</summary>
     internal void Logout()
     {
-        if (_client is { Token: not null } client)
-            try { Bounded(async ct => { await client.LogoutAsync(ct).ConfigureAwait(false); return true; }, TimeSpan.FromSeconds(3)); } catch (Exception) { }
+        EndServerSession();
         ShowLogin();
     }
 

@@ -344,7 +344,7 @@ public class ServerModeTests : IDisposable
             $$"""{"addresses":["127.0.0.1"],"port":1,"pin_sha256_b64":"AA==","vault_id":"{{id}}","signing_public_key_b64":"{{Convert.ToBase64String(pub)}}"}""");
         var (json, sig) = CatalogHeader.Sign(CatalogHeader.Build(Catalog.Empty(), id), priv);
         var server = new GuestServer(new CatalogView(json, sig, new()));
-        var app = new AppServices(_root, _ => new ServerClient(new System.Net.Http.HttpClient(server) { BaseAddress = new Uri("https://may-chu/") }));
+        var app = new AppServices(_root, _ => new ServerClient(new System.Net.Http.HttpClient(server) { BaseAddress = new Uri("https://may-chu/") }), StateDir);
         var login = Assert.IsType<LoginViewModel>(app.Main.Current);
         await login.Connecting;
         Assert.True(login.GuestAvailable);
@@ -358,6 +358,115 @@ public class ServerModeTests : IDisposable
         var s = app.GuestSignIn();
         Assert.Equal((AccountRole.Guest, Strings.GuestName), (s.Role, s.Username));
         Assert.Null(s.Admin);
+    }
+
+    string StateDir => Path.Combine(_root, "state");
+
+    /// <summary>Lets every account in and counts the sessions still open; serves the catalog and the server list it is given.</summary>
+    sealed class AnyServer : System.Net.Http.HttpMessageHandler
+    {
+        public AccountRole Role = AccountRole.Centre;
+        public bool MustChange;
+        public CatalogView? View;
+        public SignedJson? List;
+        public int Open;
+        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage r, CancellationToken ct)
+        {
+            var path = r.RequestUri!.AbsolutePath;
+            if (path.StartsWith("/api/login")) Open++;
+            if (path == "/api/logout") Open--;
+            return Task.FromResult(path switch
+            {
+                "/api/login" or "/api/login/guest" => Json(new LoginResponse("t", Role, null, MustChange)),
+                "/api/catalog" when View != null => Json(View),
+                "/api/server-config" when List != null => Json(List),
+                "/api/logout" or "/api/password" => new(System.Net.HttpStatusCode.NoContent),
+                _ => new(System.Net.HttpStatusCode.NotFound),
+            });
+        }
+        static System.Net.Http.HttpResponseMessage Json<T>(T x) => new() { Content = System.Net.Http.Json.JsonContent.Create(x) };
+    }
+
+    /// <summary>An app over <paramref name="server"/>, pinned to a fresh key; the catalogs and lists it accepts are signed with Priv.</summary>
+    (AppServices App, byte[] Priv, ServerConfig Cfg) Pinned(AnyServer server)
+    {
+        var (priv, pub) = Installer.Core.Crypto.CatalogSigner.NewKeyPair();
+        var cfg = new ServerConfig(new() { "127.0.0.1" }, 8443, Convert.ToBase64String(new byte[32]), Guid.NewGuid(), Convert.ToBase64String(pub));
+        File.WriteAllText(Path.Combine(_root, ServerConfig.FileName), System.Text.Json.JsonSerializer.Serialize(cfg, Json.Options));
+        return (new AppServices(_root, _ => new ServerClient(new System.Net.Http.HttpClient(server) { BaseAddress = new Uri("https://may-chu/") }), StateDir), priv, cfg);
+    }
+
+    static CatalogView View(int version, Guid vault, byte[] priv)
+    {
+        var (json, sig) = CatalogHeader.Sign(CatalogHeader.Build(Catalog.Empty() with { Version = version }, vault), priv);
+        return new CatalogView(json, sig, new());
+    }
+
+    [Theory]
+    [InlineData(AccountRole.Guest)]
+    [InlineData(AccountRole.Unit)]
+    [InlineData(AccountRole.Centre)]
+    [InlineData(AccountRole.Admin)]
+    public async Task A_login_with_an_older_catalog_is_refused_and_leaves_no_session(AccountRole role)
+    {
+        var server = new AnyServer { Role = role };
+        var (app, priv, cfg) = Pinned(server);
+        await Assert.IsType<LoginViewModel>(app.Main.Current).Connecting;
+        ClientSession In() => role == AccountRole.Guest ? app.GuestSignIn() : app.SignIn("nv1", "pw");
+
+        server.View = View(5, cfg.VaultId, priv);
+        Assert.Equal(5, In().Catalog.Version);
+        app.Logout();
+        await Assert.IsType<LoginViewModel>(app.Main.Current).Connecting;
+        Assert.Equal(0, server.Open);
+
+        server.View = View(4, cfg.VaultId, priv);
+        Assert.Equal(Strings.VaultTampered, Assert.Throws<VaultTamperedException>(() => In()).Message);
+        Assert.Equal(0, server.Open);
+
+        server.View = View(6, cfg.VaultId, priv);                       // the same screen can log in again at once
+        Assert.Equal(6, In().Catalog.Version);
+        Assert.Equal(6, ClientState.Load(Convert.FromBase64String(cfg.SigningPublicKeyB64), StateDir).CatalogVersion);
+    }
+
+    [Fact]
+    public async Task After_a_forced_password_change_an_older_catalog_goes_back_to_login_without_a_session()
+    {
+        var server = new AnyServer { MustChange = true };
+        var (app, priv, cfg) = Pinned(server);
+        await Assert.IsType<LoginViewModel>(app.Main.Current).Connecting;
+        ClientState.Load(Convert.FromBase64String(cfg.SigningPublicKeyB64), StateDir).RaiseCatalog(5);
+        server.View = View(4, cfg.VaultId, priv);
+
+        app.OnLoggedIn(app.SignIn("nv1", "pw"));                        // the catalog comes only after the change
+        Assert.Equal(1, server.Open);
+        var change = Assert.IsType<ChangePasswordViewModel>(app.Main.Current);
+        change.Current = "pw"; change.Next = "mat-khau-moi"; change.Confirm = "mat-khau-moi";
+        await change.SaveCommand.ExecuteAsync(null);
+        if (ReferenceEquals(app.Main.Current, change)) change.BackCommand.Execute(null);
+        Assert.Equal(Strings.VaultTampered, Assert.IsType<LoginViewModel>(app.Main.Current).Error);
+        Assert.Equal(0, server.Open);
+    }
+
+    [Fact]
+    public async Task After_login_a_newer_signed_server_list_replaces_server_json_and_the_session_goes_on()
+    {
+        var server = new AnyServer { MustChange = true };               // stops at the password screen: nothing scans this machine
+        var (app, priv, cfg) = Pinned(server);
+        var (json, sig) = ServerList.Sign(new(cfg with { Addresses = new() { "10.0.0.9" } }, 2), priv);
+        server.List = new SignedJson(json, sig);
+        var login = Assert.IsType<LoginViewModel>(app.Main.Current);
+        await login.Connecting;
+        login.Username = "nv1"; login.Password = "pw";
+        await login.LoginCommand.ExecuteAsync(null);
+        Assert.IsType<ChangePasswordViewModel>(app.Main.Current);
+        await app.ServerListUpdate;
+        Assert.Equal("10.0.0.9", ServerConfig.TryLoad(_root)!.Addresses.Single());
+        Assert.Equal(1, server.Open);
+
+        server.List = null;                                             // 404: ignored
+        await app.UpdateServerListAsync();
+        Assert.Equal("10.0.0.9", ServerConfig.TryLoad(_root)!.Addresses.Single());
     }
 
     /// <summary>The server's machine data in memory; <see cref="Down"/> makes every call fail as "server unreachable".</summary>

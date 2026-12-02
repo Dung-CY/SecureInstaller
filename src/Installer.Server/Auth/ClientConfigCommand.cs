@@ -24,12 +24,11 @@ public static class ClientConfigCommand
             ?? new ServerOptions().DataDir;
         var vault = new ServerVault(dir);
         if (vault.VaultId is not { } id || vault.SigningPublicSpki is null) { Console.Error.WriteLine(NoVault); return 1; }
-        ServerConfig? old = null;
-        try { if (File.Exists(outPath)) old = JsonSerializer.Deserialize<ServerConfig>(File.ReadAllText(outPath), Json.Options); }
-        catch (JsonException) { }
-        if (old is null) { Console.Error.WriteLine("Không đọc được server.json cũ tại " + outPath + " (do install-server.ps1 tạo)."); return 1; }
+        var read = ServerConfig.TryLoadList(outPath);
+        if (read?.Config is not { } old) { Console.Error.WriteLine("Không đọc được server.json cũ tại " + outPath + " (do install-server.ps1 tạo)."); return 1; }
         var cfg = old with { VaultId = id, SigningPublicKeyB64 = Convert.ToBase64String(vault.SigningPublicSpki) };
-        File.WriteAllText(outPath, JsonSerializer.Serialize(cfg, Json.Options));
+        // a signed (v2) file of this vault stays as it is: writing it back unsigned would drop its version
+        if (read.Version == 0 || cfg != old) File.WriteAllText(outPath, JsonSerializer.Serialize(cfg, Json.Options));
         Console.WriteLine("Đã ghi " + outPath);
         return 0;
     }

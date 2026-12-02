@@ -24,6 +24,8 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
     readonly byte[] _pub, _key;
     readonly Func<string, byte[]?>? _iconFromExe;
     readonly Func<TempWorkspace> _workspace;
+    readonly Func<CatalogView, Catalog> _open;
+    readonly Action<int>? _published;
     // Not thread-safe: the App runs admin commands one at a time.
     Catalog? _catalog;
     bool _hasKeys;
@@ -33,17 +35,21 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
     volatile bool _writing;
 
     /// <param name="workspace">Where scratch vaults and staged DuLieu files go; default %ProgramData%\SecureInstaller\work\&lt;guid&gt;.</param>
+    /// <param name="open">Opens a catalog read from the server (the App checks it against ClientState's floor); default: the signature only.</param>
+    /// <param name="published">Called with the version of every catalog published here.</param>
     public ServerAdminBackend(ServerClient client, Guid vaultId, string signingPublicKeyB64, byte[] signingPrivateKey,
-        Func<string, byte[]?>? iconFromExe, Func<TempWorkspace>? workspace = null)
+        Func<string, byte[]?>? iconFromExe, Func<TempWorkspace>? workspace = null,
+        Func<CatalogView, Catalog>? open = null, Action<int>? published = null)
     {
         _client = client; _vaultId = vaultId; _pubB64 = signingPublicKeyB64; _pub = Convert.FromBase64String(signingPublicKeyB64);
         _key = signingPrivateKey; _iconFromExe = iconFromExe; _workspace = workspace ?? (() => TempWorkspace.Create());
+        _open = open ?? (v => CatalogHeader.Open(v, _pub)); _published = published;
     }
 
     public string Username => _client.User ?? "";
     /// <summary>The published catalog, checked against the signing key. Read from the server only the first time; after that a cache
     /// read (a failed publish marks it stale, and the next change, which runs off the UI thread, reads the server again).</summary>
-    public Catalog Catalog => _catalog ??= CatalogHeader.Open(Run(Call(ct => _client.GetCatalogAsync(ct))), _pub);
+    public Catalog Catalog => _catalog ??= _open(Run(Call(ct => _client.GetCatalogAsync(ct))));
     public bool IsServer => true;
     public bool IsReadOnly => false;
     public string Fingerprint => VaultStore.Fingerprint(_pubB64);
@@ -150,6 +156,7 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
             throw;
         }
         _catalog = after;
+        _published?.Invoke(after.Version);
 
         if (_stage is not null)
             foreach (var dir in Directory.GetDirectories(_stage.Path))
@@ -165,7 +172,7 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
     async Task<Catalog> FullAsync()
     {
         if (_hasKeys && !_stale) return _catalog!;
-        var c = _catalog is null || _stale ? CatalogHeader.Open(await Call(ct => _client.GetCatalogAsync(ct)).ConfigureAwait(false), _pub) : _catalog;
+        var c = _catalog is null || _stale ? _open(await Call(ct => _client.GetCatalogAsync(ct)).ConfigureAwait(false)) : _catalog;
         var pkgs = new List<PackageEntry>();
         foreach (var p in c.Packages)
         {

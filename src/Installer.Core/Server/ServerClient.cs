@@ -124,6 +124,9 @@ public sealed class ServerClient : IDisposable
     public Task DownloadDataFileAsync(string id, string path, string? unit, Stream to, CancellationToken ct = default) =>
         Download($"api/packages/{Uri.EscapeDataString(id)}/data/file?path={Uri.EscapeDataString(path)}&unit={Uri.EscapeDataString(unit ?? "")}", to, ct);
 
+    /// <summary>The signed server list, not checked yet; null when none is published.</summary>
+    public Task<SignedJson?> GetServerListAsync() => GetOr404<SignedJson>("api/server-config");
+
     public Task SendLogsAsync(LogUpload[] logs, CancellationToken ct = default) => Ok(() => Http.PostAsJsonAsync("api/logs", logs, ct));
 
     public async Task<(bool HasCatalog, Guid? VaultId)> GetAdminStateAsync(CancellationToken ct = default)
