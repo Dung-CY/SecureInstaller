@@ -201,6 +201,7 @@ public partial class AdminViewModel : ObservableObject
         _navigate = navigate; _pickFile = pickFile; _pickFiles = pickFiles;
         _workspaceFactory = workspaceFactory ?? (() => Installer.Core.Install.TempWorkspace.Create());
         _backend = backend;
+        backend.DiscardDuLieu();   // an editor left through the side panel never ran its Cancel
         _pickFolder = pickFolder; _pickSavePath = pickSavePath; _confirm = confirm; _onBack = onBack;
         IsReadOnly = backend.IsReadOnly;
         VaultFingerprint = $"Mã kho: {backend.Fingerprint}";
@@ -514,7 +515,7 @@ public partial class AdminViewModel : ObservableObject
         SelectedTabIndex = 0;
         PackageEditorViewModel? editor = null;
         editor = new PackageEditorViewModel(existing, _pickFile, _pickFiles,
-            draft => SaveDraft(draft, existing?.Id, editor!.KeepOld), () => _navigate(this), pickFolder: _pickFolder,
+            draft => SaveDraft(draft, existing?.Id, editor!.KeepOld), () => { _backend.DiscardDuLieu(); _navigate(this); }, pickFolder: _pickFolder,
             dataDirFor: _masterDir is null ? null : _backend.DuLieuDir);
         _navigate(editor);
     }

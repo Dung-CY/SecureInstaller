@@ -61,8 +61,8 @@ public sealed class AppServices
             Main.NavigateTo(new LoginViewModel(() => VaultStore.Open(_root), v => OnLoggedIn(OpenFolder(v)), TimeProvider.System, Admit));
             return;
         }
-        // shortcut: no guest button in server mode until plan 2c brings the server guest switch to the admin screens (GuestSignIn waits for it)
-        Main.NavigateTo(new LoginViewModel(SignIn, null, OnServerLoggedIn, ConnectError) { Error = message });
+        // the guest button always shows: only the server knows its guest switch, and it refuses a guest while that is off
+        Main.NavigateTo(new LoginViewModel(SignIn, GuestSignIn, OnServerLoggedIn, ConnectError) { Error = message });
     }
 
     /// <summary>Folder vault: the log and the repository over the vault on disk.</summary>
@@ -118,7 +118,7 @@ public sealed class AppServices
         return OpenServer(user, password, Call((c, ct) => c.LoginAsync(user, password, host, id, ct)));
     });
 
-    private ClientSession GuestSignIn() => Admitting(() =>
+    internal ClientSession GuestSignIn() => Admitting(() =>
     {
         var (host, id) = Machine();
         return OpenServer(Strings.GuestName, null, Call((c, ct) => c.GuestLoginAsync(host, id, ct)));

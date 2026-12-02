@@ -16,7 +16,7 @@ namespace Installer.Core.Server;
 public sealed class ServerAdminBackend : IAdminBackend, IDisposable
 {
     static readonly TimeSpan Bound = TimeSpan.FromSeconds(30);
-    const int LogPage = 1000;   // the server's cap on Take
+    const int LogPage = 200;   // scan entries hold a whole report (tens of KB): a page must fit the 30 s bound on a slow link
 
     readonly ServerClient _client;
     readonly Guid _vaultId;
@@ -30,6 +30,7 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
     /// <summary>A push failed (its reply may have been lost): reads keep the last good catalog, the next change reads the server's again.</summary>
     bool _stale;
     TempWorkspace? _stage;
+    volatile bool _writing;
 
     /// <param name="workspace">Where scratch vaults and staged DuLieu files go; default %ProgramData%\SecureInstaller\work\&lt;guid&gt;.</param>
     public ServerAdminBackend(ServerClient client, Guid vaultId, string signingPublicKeyB64, byte[] signingPrivateKey,
@@ -109,6 +110,13 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
     T Write<T>(Func<VaultAdmin, VaultSession, Task<T>> change) => Run(WriteAsync(change));
 
     async Task<T> WriteAsync<T>(Func<VaultAdmin, VaultSession, Task<T>> change)
+    {
+        _writing = true;
+        try { return await PublishAsync(change).ConfigureAwait(false); }
+        finally { _writing = false; }
+    }
+
+    async Task<T> PublishAsync<T>(Func<VaultAdmin, VaultSession, Task<T>> change)
     {
         var before = await FullAsync().ConfigureAwait(false);
         using var ws = _workspace();
@@ -204,13 +212,22 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
     /// <summary>A staging folder: its files are uploaded with the next catalog change and removed once it is published.</summary>
     public string DuLieuDir(string packageId) => Path.Combine((_stage ??= _workspace()).Path, packageId);
 
+    /// <summary>Not while a change is being published: it is uploading these files and removes them itself.</summary>
+    public void DiscardDuLieu()
+    {
+        if (_writing) return;
+        _stage?.Dispose();
+        _stage = null;
+    }
+
     public void RemoveUser(string username) => Refused(() => Run(_client.DeleteAccountAsync(username)), Strings.OneAdminOnly);
     public void ReleaseSession(string username) => Run(_client.ReleaseSessionAsync(username));
     public void SetGuest(bool enabled) => Run(_client.SetGuestAsync(enabled));
 
     /// <summary>The admin changes its own password and the signing key is re-wrapped with it. Order: password first (a wrong current
     /// password changes nothing), then the key, retried once; if the key still cannot be stored the old password is put back, because
-    /// the stored wrap opens only with it. Wrong current password: BadCredentialsException.</summary>
+    /// the stored wrap opens only with it; a lost upload reply leaves the stored wrap unknown, so it is then stored again for the old
+    /// password. Wrong current password: BadCredentialsException.</summary>
     public void ChangeOwnPassword(string current, string next) => Run(ChangeOwnPasswordAsync(current, next));
 
     async Task ChangeOwnPasswordAsync(string current, string next)
@@ -226,10 +243,23 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
             }
         }
         var (w, salt) = AdminKey.Wrap(_key, next);
-        if (await TwiceAsync(() => _client.PutSigningKeyAsync(Username, w, salt)).ConfigureAwait(false)) return;
-        if (await TwiceAsync(() => Call(ct => _client.ChangePasswordAsync(next, current, ct))).ConfigureAwait(false))
-            throw new UserMessageException(Strings.SigningKeyNotSaved);
-        throw new UserMessageException(Strings.SigningKeyMismatch);
+        var lost = false;   // an upload without an answer may have landed
+        if (await TwiceAsync(async () =>
+            {
+                try { await _client.PutSigningKeyAsync(Username, w, salt).ConfigureAwait(false); }
+                catch (ServerUnreachableException) { lost = true; throw; }
+            }).ConfigureAwait(false)) return;
+        // the revert's own reply may be lost too: its retry is then refused, so ask which password holds
+        if (!await TwiceAsync(() => Call(ct => _client.ChangePasswordAsync(next, current, ct))).ConfigureAwait(false)
+            && await AppliedAsync(current).ConfigureAwait(false) != true)
+            throw new UserMessageException(Strings.SigningKeyMismatch);
+        if (lost)
+        {
+            var (oldWrap, oldSalt) = AdminKey.Wrap(_key, current);
+            if (!await TwiceAsync(() => _client.PutSigningKeyAsync(Username, oldWrap, oldSalt)).ConfigureAwait(false))
+                throw new UserMessageException(Strings.SigningKeyUnsure);
+        }
+        throw new UserMessageException(Strings.SigningKeyNotSaved);
     }
 
     /// <summary>true = the password is <paramref name="next"/> (setting it to itself succeeded), false = it is not, null = no answer.</summary>

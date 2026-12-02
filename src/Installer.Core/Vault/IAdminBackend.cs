@@ -44,6 +44,8 @@ public interface IAdminBackend
     IReadOnlyList<string> CreateUnitAccounts(string password);
     /// <summary>Folder where the editor keeps a package's data files: folder mode DuLieu\id next to the exe; a server backend gives a staging folder.</summary>
     string DuLieuDir(string packageId);
+    /// <summary>The editor was left without saving: a server backend drops its staged data files; folder mode keeps DuLieu as it is.</summary>
+    void DiscardDuLieu();
     void RemoveUser(string username);
     void ReleaseSession(string username);
     void SetGuest(bool enabled);

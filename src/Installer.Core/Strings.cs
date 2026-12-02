@@ -47,4 +47,5 @@ public static class Strings
     public const string SigningKeyNotSaved = "Không cập nhật được khóa ký trên máy chủ nên mật khẩu chưa được đổi. Hãy thử lại.";
     public const string PasswordChangeUnknown = "Mất kết nối máy chủ khi đổi mật khẩu nên chưa rõ mật khẩu đã đổi hay chưa. Nếu đăng nhập được bằng mật khẩu cũ thì chưa có gì thay đổi; nếu chỉ đăng nhập được bằng mật khẩu mới, hãy đổi mật khẩu về mật khẩu cũ rồi đổi lại khi mạng ổn định.";
     public const string SigningKeyMismatch = "Mật khẩu đã đổi nhưng khóa ký trên máy chủ vẫn theo mật khẩu cũ. Hãy đổi mật khẩu về mật khẩu cũ (mật khẩu hiện tại là mật khẩu mới vừa đặt) rồi thử lại khi mạng ổn định.";
+    public const string SigningKeyUnsure = "Mật khẩu vẫn là mật khẩu cũ, nhưng khóa ký trên máy chủ có thể đang theo mật khẩu mới vừa nhập. Đừng đăng xuất hay thoát: hãy đổi mật khẩu lại khi mạng ổn định để lưu lại khóa ký.";
 }

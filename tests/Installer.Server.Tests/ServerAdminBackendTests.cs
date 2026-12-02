@@ -386,6 +386,56 @@ public class ServerAdminBackendTests : IDisposable
         Assert.NotNull(AdminKey.Unwrap(login.WrappedSigningKeyB64, login.SigningSaltB64, "sad", Pub));
     }
 
+    static bool KeyPut(HttpRequestMessage r) => r.Method == HttpMethod.Put && r.RequestUri!.AbsolutePath.EndsWith("/signing-key");
+
+    [Fact]
+    public async Task Own_password_change_whose_key_replies_are_lost_stores_the_key_for_the_old_password_again()
+    {
+        var (b, c) = await Backend(new Fail(KeyPut, times: 2, Mode.DropAfter));   // both uploads landed, wrapped with the new password
+        using var _ = c;
+        var ex = Assert.Throws<UserMessageException>(() => b.ChangeOwnPassword("sad", "sad-moi"));
+        Assert.Equal(Installer.Core.Strings.SigningKeyNotSaved, ex.Message);
+        Assert.NotNull(await KeyAfterLogin("sad"));
+    }
+
+    [Fact]
+    public async Task Own_password_change_whose_revert_reply_is_lost_too_still_keeps_the_key()
+    {
+        var posts = 0;
+        var (b, c) = await Backend(new Fail(KeyPut, times: 2, Mode.DropAfter), new Fail(r => PasswordPost(r) && ++posts == 2, mode: Mode.DropAfter));
+        using var _ = c;
+        var ex = Assert.Throws<UserMessageException>(() => b.ChangeOwnPassword("sad", "sad-moi"));
+        Assert.Equal(Installer.Core.Strings.SigningKeyNotSaved, ex.Message);
+        Assert.NotNull(await KeyAfterLogin("sad"));
+    }
+
+    [Fact]
+    public async Task Own_password_change_whose_key_cannot_be_stored_again_says_so_and_a_retry_repairs_it()
+    {
+        var puts = 0;   // 1-2 land with lost replies, 3-4 (the old password's wrap) never arrive
+        var (b, c) = await Backend(new Fail(r => KeyPut(r) && ++puts <= 2, mode: Mode.DropAfter), new Fail(r => KeyPut(r) && puts is 3 or 4, mode: Mode.DropBefore));
+        using var _ = c;
+        var ex = Assert.Throws<UserMessageException>(() => b.ChangeOwnPassword("sad", "sad-moi"));
+        Assert.Equal(Installer.Core.Strings.SigningKeyUnsure, ex.Message);
+        Assert.Null(await KeyAfterLogin("sad"));
+        b.ChangeOwnPassword("sad", "sad-moi");
+        Assert.NotNull(await KeyAfterLogin("sad-moi"));
+    }
+
+    [Fact]
+    public async Task Files_staged_in_a_cancelled_editor_are_not_uploaded_with_the_next_change()
+    {
+        var (b, c) = await Backend();
+        using var _ = c;
+        var dir = b.DuLieuDir("demo");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "LamThao.xml"), "<x/>");
+        b.DiscardDuLieu();
+        b.UpdateUnits(["LamThao"]);
+        Assert.False(File.Exists(Path.Combine(_srv, "DuLieu", "demo", "LamThao.xml")));
+        Assert.False(Directory.Exists(dir));
+    }
+
     [Fact]
     public async Task Own_password_change_with_a_wrong_current_password_changes_nothing()
     {

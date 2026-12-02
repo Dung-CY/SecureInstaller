@@ -2,10 +2,10 @@
 
 Carried from the SDD ledger (2026-11-30). Final whole-plan review: ready to merge; fix wave bd4f0c4.
 
-## MUST land with plan 2c (before server admins get the signing key)
-- Save/delete/refresh commands of the machine and repair screens still block the UI thread in server mode (up to ~30 s per click when the server is down); admin approve/import chains 4–6 calls. Make them async (Task.Run) like LoadAsync.
-- Dữ liệu tổng lost update: two admins saving at the same time — last writer wins and an approved machine can vanish from both lists. Add an optimistic check (PUT carries the savedAt/hash it was based on; server returns 409 when current differs).
-- EditPending (RemovePending then AddPending) and master save then AppendRemoved are two calls each — order or combine them so a failure cannot lose data.
+## MUST land with plan 2c (before server admins get the signing key) — closed 2026-12-02
+- **DONE (2c Task 5; Quản trị in Task 6; the setup screen's NameCheck stays in backlog-server-2c.md).** Save/delete/refresh commands of the machine and repair screens still block the UI thread in server mode (up to ~30 s per click when the server is down); admin approve/import chains 4–6 calls. Make them async (Task.Run) like LoadAsync.
+- **DROPPED by the one-admin amendment (2026-11-30): one admin account and its session lock rule out two admins saving at once.** Dữ liệu tổng lost update: two admins saving at the same time — last writer wins and an approved machine can vanish from both lists. Add an optimistic check (PUT carries the savedAt/hash it was based on; server returns 409 when current differs).
+- **DONE (2c Task 5: safe write orders and their tests).** EditPending (RemovePending then AddPending) and master save then AppendRemoved are two calls each — order or combine them so a failure cannot lose data.
 
 ## Rulings made during execution
 - Ruling R1: Task 6 XAML (if any) and the final .png stop for the user's approval — user's standing rule — cost: one pause.

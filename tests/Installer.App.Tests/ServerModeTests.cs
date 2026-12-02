@@ -320,6 +320,46 @@ public class ServerModeTests : IDisposable
         Assert.Equal(3, connects);
     }
 
+    /// <summary>Answers the guest login (403 while <see cref="On"/> is false) and the catalog.</summary>
+    sealed class GuestServer(CatalogView catalog) : System.Net.Http.HttpMessageHandler
+    {
+        public bool On;
+        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage r, CancellationToken ct) =>
+            Task.FromResult(r.RequestUri!.AbsolutePath switch
+            {
+                "/api/login/guest" when On => Json(new LoginResponse("t", AccountRole.Guest, null, false)),
+                "/api/login/guest" => new(System.Net.HttpStatusCode.Forbidden),
+                "/api/catalog" => Json(catalog),
+                _ => new(System.Net.HttpStatusCode.NotFound),
+            });
+        static System.Net.Http.HttpResponseMessage Json<T>(T x) => new() { Content = System.Net.Http.Json.JsonContent.Create(x) };
+    }
+
+    [Fact]
+    public async Task Server_login_offers_guest_and_the_server_switch_decides()
+    {
+        var (priv, pub) = Installer.Core.Crypto.CatalogSigner.NewKeyPair();
+        var id = Guid.NewGuid();
+        File.WriteAllText(Path.Combine(_root, ServerConfig.FileName),
+            $$"""{"addresses":["127.0.0.1"],"port":1,"pin_sha256_b64":"AA==","vault_id":"{{id}}","signing_public_key_b64":"{{Convert.ToBase64String(pub)}}"}""");
+        var (json, sig) = CatalogHeader.Sign(CatalogHeader.Build(Catalog.Empty(), id), priv);
+        var server = new GuestServer(new CatalogView(json, sig, new()));
+        var app = new AppServices(_root, _ => new ServerClient(new System.Net.Http.HttpClient(server) { BaseAddress = new Uri("https://may-chu/") }));
+        var login = Assert.IsType<LoginViewModel>(app.Main.Current);
+        await login.Connecting;
+        Assert.True(login.GuestAvailable);
+
+        await login.GuestLoginCommand.ExecuteAsync(null);
+        Assert.Equal(Strings.GuestDisabled, login.Error);
+        Assert.Same(login, app.Main.Current);
+
+        // the button runs GuestSignIn; called directly because what follows a login scans the real machine
+        server.On = true;
+        var s = app.GuestSignIn();
+        Assert.Equal((AccountRole.Guest, Strings.GuestName), (s.Role, s.Username));
+        Assert.Null(s.Admin);
+    }
+
     /// <summary>The server's machine data in memory; <see cref="Down"/> makes every call fail as "server unreachable".</summary>
     sealed class MemData : IMachineData
     {

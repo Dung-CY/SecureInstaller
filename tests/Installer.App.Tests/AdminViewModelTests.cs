@@ -1505,6 +1505,20 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
     }
 
     [Fact]
+    public async Task Cancelling_the_editor_drops_the_staged_data_files()
+    {
+        var b = new FakeServerAdmin();
+        object? current = null;
+        var vm = new AdminViewModel(b, () => null, () => null, _ => true, () => { }, o => current = o, () => null, Array.Empty<string>, deferLoad: true);
+        await vm.InitialLoad;
+        vm.NewPackageCommand.Execute(null);
+        Assert.Equal(1, b.Discards);   // opening Quản trị clears what an abandoned editor left
+        Assert.IsType<PackageEditorViewModel>(current).CancelCommand.Execute(null);
+        Assert.Equal(2, b.Discards);
+        Assert.Same(vm, current);
+    }
+
+    [Fact]
     public async Task Users_tab_server_mode_saves_a_unit_account_and_requires_its_unit()
     {
         var b = new FakeServerAdmin();
