@@ -57,13 +57,19 @@ public static class ClientInstall
     /// <summary>Startup decision (server mode only). Returns true when the installed exe should be started instead of this one.
     /// Any failure is reported through log and returns false: the program then runs from the current folder.</summary>
     public static bool InstallIfNeeded(string exeDir, string installDir, string? desktopDir = null, string? startMenuDir = null,
-        Action<Exception>? log = null, Func<string, string?>? version = null)
+        Action<Exception>? log = null, Func<string, string?>? version = null,
+        string? lockName = null, TimeSpan? lockWait = null)
     {
         try
         {
             if (!(ServerConfig.TryLoad(exeDir)?.IsUsable ?? false) || IsInstalledCopy(exeDir, installDir)) return false;
-            if (!InstalledIsSameOrNewer(Path.Combine(exeDir, ExeName), installDir, version)) CopyProgram(exeDir, installDir);
-            else SyncServerJson(exeDir, installDir);
+            // Two starts at once must not delete each other's .new files: one lock, state re-read inside it.
+            using (var held = AtomicCopy.AcquireLock(lockName, lockWait))
+            {
+                if (held is null) throw new TimeoutException("Another SecureInstaller start is still installing the program.");
+                if (!InstalledIsSameOrNewer(Path.Combine(exeDir, ExeName), installDir, version)) CopyProgram(exeDir, installDir);
+                else SyncServerJson(exeDir, installDir);
+            }
             var installedExe = Path.Combine(installDir, ExeName);
             if (!File.Exists(installedExe)) return false;
             CreateShortcuts(installedExe, desktopDir, startMenuDir, log);
@@ -118,6 +124,9 @@ public static class ClientInstall
         foreach (var x in Directory.GetFiles(fromDir, "mau-*.xlsx")) Add(Path.GetFileName(x));
         if (NeedsServerJson(fromDir, toDir)) Add(ServerConfig.FileName);
         Add(ExeName);   // last: an exe in place means a complete install
+        foreach (var must in TopFiles.Where(x => x.EndsWith("_cor3.dll")).Append(ExeName))
+            if (!files.Any(x => Path.GetFileName(x.Item2) == must && Path.GetDirectoryName(x.Item2) == Full(toDir)))
+                throw new FileNotFoundException("Incomplete program, not installed: " + must);
         AtomicCopy.Replace(files);
     }
 

@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using Installer.Core.Model;
 using Installer.Core.Platform;
 using Installer.Core.Server;
@@ -25,6 +25,12 @@ public class ClientInstallTests : IDisposable
         var p = Path.Combine(root ?? Src, rel);
         Directory.CreateDirectory(Path.GetDirectoryName(p)!);
         File.WriteAllText(p, text);
+        if (rel == "SecureInstaller.exe")   // a complete program needs the five WPF native DLLs too
+            foreach (var d in new[] { "D3DCompiler_47_cor3.dll", "PenImc_cor3.dll", "PresentationNative_cor3.dll", "vcruntime140_cor3.dll", "wpfgfx_cor3.dll" })
+            {
+                var dp = Path.Combine(Path.GetDirectoryName(p)!, d);
+                if (!File.Exists(dp)) File.WriteAllText(dp, "dll");
+            }
     }
 
     void Config(string root, string key = "K1", bool complete = true) =>
@@ -216,5 +222,43 @@ public class ClientInstallTests : IDisposable
         Assert.True(ClientInstall.InstallIfNeeded(Src, Dst, Desk, Start, version: Ver));
         Assert.True(File.Exists(Path.Combine(Desk, "SecureInstaller.lnk")));
         Assert.True(File.Exists(Path.Combine(Start, "SecureInstaller.lnk")));
+    }
+
+    [Fact]
+    public void Two_starts_at_once_both_hand_over_with_a_complete_install()
+    {
+        Write("SecureInstaller.exe", "3.3.0"); Config(Src);
+        File.WriteAllBytes(Path.Combine(Src, "wpfgfx_cor3.dll"), new byte[8_000_000]);
+        using var gate = new Barrier(2); var lockName = "SI.Test." + Guid.NewGuid().ToString("N");
+        var results = new bool[2];
+        var threads = Enumerable.Range(0, 2).Select(i => new Thread(() =>
+        {
+            gate.SignalAndWait();
+            results[i] = ClientInstall.InstallIfNeeded(Src, Dst, Desk, Start, version: Ver, lockName: lockName);
+        })).ToList();
+        threads.ForEach(x => x.Start()); threads.ForEach(x => x.Join());
+        Assert.All(results, Assert.True);
+        Assert.Equal("3.3.0", File.ReadAllText(Path.Combine(Dst, "SecureInstaller.exe")));
+        Assert.Equal(8_000_000, new FileInfo(Path.Combine(Dst, "wpfgfx_cor3.dll")).Length);
+        Assert.Empty(Directory.GetFiles(Dst, "*.new", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public void A_failed_write_removes_its_own_partial_new_file()
+    {
+        Write("a.txt", "x");
+        var tmp = Path.Combine(_tmp, "t", "a.txt") + AtomicCopy.Suffix;
+        Directory.CreateDirectory(Path.GetDirectoryName(tmp)!);
+        Assert.ThrowsAny<Exception>(() => AtomicCopy.Replace(new[] { (Path.Combine(Src, "a.txt"), Path.Combine(_tmp, "t", "a.txt")), (Path.Combine(Src, "missing"), Path.Combine(_tmp, "t", "b.txt")) }));
+        Assert.Empty(Directory.GetFiles(Path.Combine(_tmp, "t")));
+    }
+
+    [Fact]
+    public void An_incomplete_program_is_never_installed()
+    {
+        Write("SecureInstaller.exe", "3.3.0"); Config(Src);
+        File.Delete(Path.Combine(Src, "PenImc_cor3.dll"));
+        Assert.ThrowsAny<Exception>(() => ClientInstall.CopyProgram(Src, Dst));
+        Assert.False(File.Exists(Path.Combine(Dst, "SecureInstaller.exe")));
     }
 }
