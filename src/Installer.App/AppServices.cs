@@ -244,7 +244,10 @@ public sealed class AppServices
         Main.NavigateTo(list);
         // an admin opens on "Tổng quan" once per login; every later return lands on the software list
         if (session.IsAdmin && !ReferenceEquals(_dashboardShownFor, session)) { _dashboardShownFor = session; ShowDashboard(session, list); }
-        if (!session.IsGuest) _ = CountPendingAsync(session, list);
+        if (session.IsGuest) return;
+        list.PendingBadge = Badge(_pendingCount);
+        CountRepairs();
+        _ = CountPendingAsync(session);
     }
 
     private VaultSession? _dashboardShownFor;
@@ -255,6 +258,7 @@ public sealed class AppServices
     {
         if (!vm.IsLoaded) return;
         _pendingCount = vm.PendingImport.Count;
+        if (Main.Home is { } home) home.PendingBadge = Badge(_pendingCount);
         _scanFigures = (vm.PendingImport.Select(r => r.Source).ToList(), vm.MachineRows.Count(r => r.Status == SystemStatus.OnSystem),
             vm.MachineRows.Count(r => r.Status == SystemStatus.IncompleteInfo), vm.MachineRows.Count(r => r.Status == SystemStatus.NotOnSystem));
         if (Main.Current is DashboardViewModel d) d.SetScan(_scanFigures.Value.Sources, _scanFigures.Value.On, _scanFigures.Value.Incomplete, _scanFigures.Value.Not);
@@ -279,14 +283,22 @@ public sealed class AppServices
 
     /// <summary>The "Duyệt máy" badge: counted once per session in the background (the scan history must be decrypted),
     /// then kept up to date by the machine screens.</summary>
-    private async Task CountPendingAsync(VaultSession session, PackageListViewModel list)
+    private async Task CountPendingAsync(VaultSession session)
     {
-        if (_pendingCount is null)
-        {
-            var vm = NewMachines(session, () => { });
-            try { await vm.LoadCommand.ExecuteAsync(null); Remember(vm); } catch (Exception) { return; }
-        }
-        list.PendingBadge = _pendingCount > 0 ? _pendingCount.ToString() : null;
+        if (_pendingCount is not null) return;
+        var vm = NewMachines(session, () => { });
+        try { await vm.LoadCommand.ExecuteAsync(null); } catch (Exception) { return; }
+        if (_pendingCount is null) Remember(vm);   // a machine screen loaded meanwhile knows better
+    }
+
+    private static string? Badge(int? n) => n > 0 ? n.ToString() : null;
+
+    /// <summary>The "Sửa chữa, cài đặt" badge: machines still being repaired (the book is a small plain file).</summary>
+    private void CountRepairs()
+    {
+        if (Main.Home is not { } home) return;
+        try { home.RepairBadge = Badge(RepairStore.Read(Path.Combine(_root, RepairStore.FileName)).Count(r => !r.Done)); }
+        catch (Exception) { }   // unreadable now: keep the last figure
     }
 
     private MachinesViewModel NewMachines(VaultSession session, Action onBack, bool approval = false) =>
@@ -297,7 +309,10 @@ public sealed class AppServices
     private void ShowMachines(VaultSession session, ScanReport report, bool approval)
     {
         MachinesViewModel? vm = null;
-        vm = NewMachines(session, () => { Remember(vm!); ShowPackages(session, report); }, approval);
+        vm = NewMachines(session, () => ShowPackages(session, report), approval);
+        // every load, approval, import or drop rebuilds the list: the badge follows at once
+        vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MachinesViewModel.PendingCountText)) Remember(vm); };
+        vm.RepairsAdded = CountRepairs;
         Main.NavigateTo(vm);
         _ = vm.LoadCommand.ExecuteAsync(null);   // both screens load at once (the scan book makes it quick)
     }
@@ -307,9 +322,14 @@ public sealed class AppServices
     {
         var hw = Named(report).Hardware;
         var me = new SystemMachine(_info?.Unit ?? report.Unit, hw.Hostname, MachineSystemCompare.PositionalIds(hw), MachineSystemCompare.Maker(hw.Manufacturer, hw.Model));
-        Main.NavigateTo(new RepairViewModel(Path.Combine(_root, MasterStore.FileName), Path.Combine(_root, RepairStore.FileName),
+        var vm = new RepairViewModel(Path.Combine(_root, MasterStore.FileName), Path.Combine(_root, RepairStore.FileName),
             session.Username, me, () => DateTime.Today, PickSaveAs, ConfirmYesNo, () => ShowPackages(session, report),
-            session.Catalog.Units, MasterDb.For(session).Read));
+            session.Catalog.Units, MasterDb.For(session).Read);
+        void Show() { if (Main.Home is { } home) home.RepairBadge = Badge(vm.Ongoing); }
+        vm.Reloaded = Show;
+        vm.MachinesQueued = () => { _pendingCount = null; _ = CountPendingAsync(session); };
+        Show();
+        Main.NavigateTo(vm);
     }
 
     private void ShowAdmin(VaultSession session, ScanReport report)

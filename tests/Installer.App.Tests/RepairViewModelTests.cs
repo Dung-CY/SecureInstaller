@@ -180,6 +180,25 @@ public class RepairViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Every_change_reports_the_machines_still_being_repaired_and_new_machines_for_approval()
+    {
+        RepairStore.Upsert(Repairs, Rec("kt", Kt01, Today.AddDays(-1)));
+        var vm = Make();
+        var seen = new List<int>(); var queued = 0;
+        vm.Reloaded = () => seen.Add(vm.Ongoing);
+        vm.MachinesQueued = () => queued++;
+        vm.StatusFilter = "Đã xong";                           // a filter does not change the figure
+        Assert.Equal((1, 0), (vm.Ongoing, seen.Count));
+        vm.StatusFilter = "Đang sửa";
+        vm.IntakeUnit = "KeToan"; vm.StartManualCommand.Execute(null);
+        vm.Cards[0].ManualSerial = "NEWSER1"; vm.Cards[0].Reason = "x";
+        vm.SaveIntakeCommand.Execute(null);
+        vm.AllChecked = true; vm.CompleteCommand.Execute(null);
+        Assert.Equal(new[] { 2, 0 }, seen);
+        Assert.Equal(1, queued);
+    }
+
+    [Fact]
     public void Intake_form_opens_for_new_and_edit_puts_the_last_machine_on_top_and_asks_before_dropping_it()
     {
         RepairStore.Upsert(Repairs, Rec("kt", Kt01, Today.AddDays(-1)));

@@ -205,6 +205,8 @@ public partial class PackageListViewModel : ObservableObject
     public IRelayCommand OpenApprovalCommand { get; }
     /// <summary>Machines waiting for approval, on the "Duyệt máy" tile; null hides the badge (none, or not counted yet).</summary>
     [ObservableProperty] private string? _pendingBadge;
+    /// <summary>Machines still being repaired, beside "Sửa chữa, cài đặt"; null = none.</summary>
+    [ObservableProperty] private string? _repairBadge;
 
     public List<PackageRowViewModel> Rows { get; } = new();
 

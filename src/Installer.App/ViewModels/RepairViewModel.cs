@@ -142,6 +142,7 @@ public partial class RepairViewModel : ObservableObject
         RefreshUnitChoices();
         RefreshOverview();
         if (IsHistoryOpen) RefreshHistory();
+        Reloaded?.Invoke();
     }
 
     static string Or(string? v, string fallback) => string.IsNullOrWhiteSpace(v) ? fallback : v;
@@ -376,6 +377,7 @@ public partial class RepairViewModel : ObservableObject
         IsIntakeOpen = false;
         ClearForm();
         Reload();
+        if (_queued > 0) MachinesQueued?.Invoke();
     }
 
     private int _queued;
@@ -424,6 +426,12 @@ public partial class RepairViewModel : ObservableObject
     [ObservableProperty] private string _pickedUpBy = "";
     public string OverText { get; private set; } = "";
     public string OngoingText { get; private set; } = "";
+    /// <summary>Machines still being repaired, whatever the filters show.</summary>
+    public int Ongoing => _records.Count(r => !r.Done);
+    /// <summary>The repair book was read again (after every change made here).</summary>
+    public Action? Reloaded { get; set; }
+    /// <summary>An intake put new machines into Chờ duyệt.</summary>
+    public Action? MachinesQueued { get; set; }
     public string DoneMonthText { get; private set; } = "";
     /// <summary>Returned since the Saturday of last week (the week runs Monday–Sunday), named by its date.</summary>
     public string DoneWeekText { get; private set; } = "";

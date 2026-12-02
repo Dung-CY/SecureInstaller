@@ -1410,3 +1410,4 @@ real screenshots; the user approved the whole release on 2026-11-29. Behaviour i
 - **Tổng quan › Máy theo đơn vị:** horizontal bars, every unit (no "Khác"), STT, count, share, search, scroll.
 - **Danh sách máy figures:** the number tile grows with the number, "." between thousands.
 - **Đổi mật khẩu:** under the account name at the bottom of the side panel, no longer a menu item.
+- **Side-panel badges:** "Sửa chữa, cài đặt" shows the machines still being repaired (same pill as Duyệt máy); both badges follow every change at once (the Duyệt máy figure used to wait for a removed "Quay lại").

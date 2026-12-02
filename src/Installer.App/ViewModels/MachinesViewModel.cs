@@ -511,11 +511,14 @@ public sealed partial class MachinesViewModel : ObservableObject
     }
 
     /// <summary>"Chuyển sang sửa chữa…": a repair intake for the chosen machines, the ticked ones pre-selected.</summary>
+    /// <summary>Machines were handed over to the repair book.</summary>
+    public Action? RepairsAdded { get; set; }
+
     [RelayCommand(CanExecute = nameof(CanTransfer))]
     private void TransferToRepair()
     {
         var dlg = new TransferToRepairViewModel(VisiblePending, AllUnits, _session.Username, RepairPath, _today);
-        if (_showDialog(dlg) && dlg.Saved > 0) Status = dlg.Status;
+        if (_showDialog(dlg) && dlg.Saved > 0) { Status = dlg.Status; RepairsAdded?.Invoke(); }
     }
 }
 
