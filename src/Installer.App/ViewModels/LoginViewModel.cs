@@ -62,6 +62,8 @@ public partial class LoginViewModel : ObservableObject
     public string? VaultLine => _store is null ? null : "Mã kho " + VaultStore.Fingerprint(_store.Meta.SigningPublicKeyB64);
 
     /// <summary>Shows "Vào chế độ khách" only when an admin turned guest mode on.</summary>
+    /// <summary>The note under the guest button is true of a folder vault only (a server guest sees only the packages ticked for Khách).</summary>
+    public bool ShowGuestNote => _signIn == null;
     public bool GuestAvailable => _signIn != null ? _guest != null : _store?.GuestEnabled == true;
 
     private VaultStore EnsureStore()

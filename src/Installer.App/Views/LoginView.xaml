@@ -45,6 +45,7 @@
                 <StackPanel Visibility="{Binding GuestAvailable, Converter={StaticResource BoolToVisibility}}" Margin="0,14,0,0">
                     <Button Content="Vào chế độ khách" Command="{Binding GuestLoginCommand}" Style="{StaticResource SecondaryButton}"/>
                     <TextBlock Style="{StaticResource Muted}" Margin="0,8,0,0" TextWrapping="Wrap" FontSize="12" TextAlignment="Center"
+                               Visibility="{Binding ShowGuestNote, Converter={StaticResource BoolToVisibility}}"
                                Text="Khách cài và gỡ phần mềm như tài khoản thường, nhưng không vào được Quản trị."/>
                 </StackPanel>
 
