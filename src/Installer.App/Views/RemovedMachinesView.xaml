@@ -7,9 +7,9 @@
                      Subtitle="Dòng cũ bị thay khi duyệt (chuyển đơn vị, bổ sung thông tin) hoặc khi nhập file. Tích dòng cần lấy lại rồi bấm Khôi phục."
                      Margin="0,0,0,12"/>
         <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <ctl:UnitFilterBox Text="{Binding UnitFilter}" Units="{Binding Units}" Margin="0,0,10,0"/>
             <TextBox Style="{StaticResource SearchBox}" Tag="Tìm tên máy, seri, MAC…" Width="240" Margin="0,0,10,0"
                      Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tìm máy đã xóa"/>
-            <ComboBox Width="160" Margin="0,0,10,0" VerticalAlignment="Center" ItemsSource="{Binding UnitFilters}" SelectedItem="{Binding UnitFilter}"/>
             <TextBlock Text="Từ" VerticalAlignment="Center" Margin="0,0,6,0"/>
             <DatePicker Style="{StaticResource AppDatePicker}" SelectedDate="{Binding From}" Width="130" Margin="0,0,10,0" VerticalAlignment="Center"/>
             <TextBlock Text="đến" VerticalAlignment="Center" Margin="0,0,6,0"/>

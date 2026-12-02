@@ -100,6 +100,26 @@
                         <TextBlock Text="{Binding Home.RoleText}" Style="{StaticResource Muted}" TextWrapping="NoWrap"/>
                     </StackPanel>
                 </DockPanel>
+                <!-- Đổi mật khẩu: under the account it belongs to; seen only while the panel is open (the rail opens on hover or Tab) -->
+                <Button Command="{Binding Home.ChangePasswordCommand}" Cursor="Hand" HorizontalAlignment="Left" Margin="4,8,0,0" AutomationProperties.Name="Đổi mật khẩu"
+                        Opacity="{Binding Expansion, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        Visibility="{Binding Home.CanChangePassword, Converter={StaticResource BoolToVisibility}}">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bd" CornerRadius="10" Padding="12,8" Background="Transparent">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE8D7;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Đổi mật khẩu" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" Margin="10,0,0,0" TextWrapping="NoWrap"/>
+                                </StackPanel>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#EEF2F8"/></Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentSoftBrush}"/></Trigger>
+                                <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.45"/></Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
                 <TextBlock Text="{Binding VaultInfo}" Style="{StaticResource Muted}" FontSize="11" Margin="0,10,0,0" TextWrapping="Wrap" Opacity="{Binding Expansion, RelativeSource={RelativeSource AncestorType=UserControl}}"
                            Visibility="{Binding VaultInfo, Converter={StaticResource NullToCollapsed}}"/>
             </StackPanel>
@@ -180,11 +200,6 @@
                         Tag="{Binding ActivePage, Converter={StaticResource ActiveIf}, ConverterParameter=repair}"
                         Visibility="{Binding Home.CanOpenRepair, Converter={StaticResource BoolToVisibility}}">
                     <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE90F;" Style="{StaticResource SideGlyph}"/><TextBlock Text="Sửa chữa, cài đặt" Style="{StaticResource SideLabel}"/></StackPanel>
-                </Button>
-                <Button Style="{StaticResource SideItem}" Command="{Binding Home.ChangePasswordCommand}" AutomationProperties.Name="Đổi mật khẩu"
-                        Tag="{Binding ActivePage, Converter={StaticResource ActiveIf}, ConverterParameter=password}"
-                        Visibility="{Binding Home.CanChangePassword, Converter={StaticResource BoolToVisibility}}">
-                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8D7;" Style="{StaticResource SideGlyph}"/><TextBlock Text="Đổi mật khẩu" Style="{StaticResource SideLabel}"/></StackPanel>
                 </Button>
                 <Button Style="{StaticResource SideItem}" Command="{Binding Home.OpenAdminCommand}" AutomationProperties.Name="Quản trị" Margin="0,8,0,6"
                         Tag="{Binding ActivePage, Converter={StaticResource ActiveIf}, ConverterParameter=admin}"

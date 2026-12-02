@@ -15,7 +15,7 @@ public class DashboardViewModelTests
         new((master ?? Array.Empty<SystemMachine>()).ToList(), (repairs ?? Array.Empty<RepairRecord>()).ToList(), Today, 12, 5, 1);
 
     [Fact]
-    public void Machines_per_unit_are_ranked_and_the_tail_folds_into_Khac()
+    public void Every_unit_is_listed_most_machines_first_and_the_search_narrows_them()
     {
         var master = new List<SystemMachine>();
         void Add(string? unit, int n) { for (int i = 0; i < n; i++) master.Add(new(unit, $"{unit}-{i}", "")); }
@@ -25,11 +25,15 @@ public class DashboardViewModelTests
 
         Assert.Equal(22, vm.MasterCount);
         Assert.Equal("9 đơn vị", vm.UnitCountText);                 // the blank unit is not a unit
-        Assert.Equal(DashboardViewModel.MaxBars, vm.UnitBars.Count);
+        Assert.Equal(10, vm.UnitBars.Count);                        // none folded away
         Assert.Equal(("KeToan", 9, 1.0), (vm.UnitBars[0].Label, vm.UnitBars[0].Value, vm.UnitBars[0].Ratio));
         Assert.Equal("VanThu", vm.UnitBars[1].Label);
         Assert.Equal("(Chưa có đơn vị)", vm.UnitBars[2].Label);
-        Assert.StartsWith("Khác (", vm.UnitBars[^1].Label);         // the smallest units folded together
+        Assert.Equal((1, "40,9%"), (vm.UnitBars[0].Stt, vm.UnitBars[0].Percent));
+        vm.UnitSearch = "ke toan".Replace(" ", "");
+        Assert.Equal("KeToan", Assert.Single(vm.ShownUnitBars).Label);
+        vm.UnitSearch = "xyz";
+        Assert.True(vm.NoUnitShown);
         Assert.Equal(22, vm.UnitBars.Sum(b => b.Value));
     }
 

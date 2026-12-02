@@ -8,9 +8,9 @@
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
             <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
             <WrapPanel>
-                    <TextBox Style="{StaticResource SearchBox}" Tag="Tìm tên máy, hãng, seri, MAC…" Width="260" Margin="0,0,10,0"
+                <ctl:UnitFilterBox Text="{Binding UnitFilter}" Units="{Binding Units}" Margin="0,0,10,0"/>
+                <TextBox Style="{StaticResource SearchBox}" Tag="Tìm tên máy, hãng, seri, MAC…" Width="260" Margin="0,0,10,0"
                          Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tìm máy trong Dữ liệu tổng"/>
-                <ComboBox Width="160" VerticalAlignment="Center" ItemsSource="{Binding UnitFilters}" SelectedItem="{Binding UnitFilter}"/>
             </WrapPanel>
         </DockPanel>
         <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">

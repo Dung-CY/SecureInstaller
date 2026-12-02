@@ -1402,3 +1402,11 @@ real screenshots; the user approved the whole release on 2026-11-29. Behaviour i
   duyệt" (Đơn vị, Tên máy, Hãng / Model, Seri máy, MAC vật lý, Seri ổ cứng; one identifier required); the edit is stored in
   may-cho-duyet.csv (column "Đã sửa"), the row shows "đã sửa", and approving writes the corrected machine; a scanned row is
   hidden until its next scan.
+
+### Addendum 10k (2026-12-02) — unit filter, repair form, unit chart (approved mockups 201, 202, 203, 205; 206 with the account kept at the bottom)
+
+- **Unit filter first, typed** (`Controls/UnitFilterBox` + `UnitPick`): Danh sách máy, Duyệt máy, Dữ liệu tổng, Máy đã xóa, Sửa chữa overview, Lịch sử sửa chữa. It offers only the units of the list shown, with counts.
+- **Repair screen:** the overview fills the screen with a "Thông tin máy tính" column; the intake is one form opened by "+ Tiếp nhận máy" / "Sửa"; the machine added last is on top; Hủy/Esc asks before dropping typed machines. Replaces the always-open intake of 10i.
+- **Tổng quan › Máy theo đơn vị:** horizontal bars, every unit (no "Khác"), STT, count, share, search, scroll.
+- **Danh sách máy figures:** the number tile grows with the number, "." between thousands.
+- **Đổi mật khẩu:** under the account name at the bottom of the side panel, no longer a menu item.

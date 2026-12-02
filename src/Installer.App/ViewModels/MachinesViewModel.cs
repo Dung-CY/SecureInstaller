@@ -69,6 +69,7 @@ public sealed partial class MachinesViewModel : ObservableObject
     // ---------- Dữ liệu tổng ----------
     private List<SystemMachine> _master = new();
     public int MasterCount => _master.Count;
+    public string MasterCountText => _master.Count.ToString("N0", Vi);
 
     /// <summary>Set when Dữ liệu tổng failed its signature check (edited or swapped outside the program).</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(BackupText))]
@@ -88,7 +89,7 @@ public sealed partial class MachinesViewModel : ObservableObject
         }
         catch (MasterTamperedException ex) { MasterError = ex.Message; _master = new(); }
         catch (Exception ex) { MasterError = ErrorText.ForUser(ex); _master = new(); }
-        OnPropertyChanged(nameof(MasterCount));
+        OnPropertyChanged(nameof(MasterCount)); OnPropertyChanged(nameof(MasterCountText));
     }
 
     private bool CanRestoreMaster() => IsAdmin && MasterError != null && _db.BackupInfo() != null;
@@ -184,7 +185,8 @@ public sealed partial class MachinesViewModel : ObservableObject
     internal void MachineTicked() { if (!_bulkMachines) { OnPropertyChanged(nameof(AllMachinesChecked)); OnPropertyChanged(nameof(ExportReportLabel)); } }
     public string ExportReportLabel => VisibleMachines.Any(r => r.IsChecked)
         ? $"Xuất {VisibleMachines.Count(r => r.IsChecked)} máy đã tích (CSV)…" : "Xuất báo cáo so sánh (CSV)…";
-    public IReadOnlyList<string> UnitFilters { get; private set; } = new[] { AllUnitsText };
+    /// <summary>Units of the machines listed here (not the official unit list).</summary>
+    public IReadOnlyList<UnitCount> MachineUnits { get; private set; } = Array.Empty<UnitCount>();
     [ObservableProperty] private string _machineSearch = "";
     [ObservableProperty] private string _machineStatusFilter = StatusFilters[0];
     [ObservableProperty] private string _machineUnitFilter = AllUnitsText;
@@ -212,7 +214,7 @@ public sealed partial class MachinesViewModel : ObservableObject
         };
         var q = MachineSearch.Trim();
         VisibleMachines = _machineItems.Where(i => i.Row is var r && (status is null || r.Status == status)
-            && (MachineUnitFilter == AllUnitsText || string.Equals(r.Unit, MachineUnitFilter, StringComparison.OrdinalIgnoreCase))
+            && UnitPick.Shown(MachineUnitFilter, r.Unit, MachineUnits)
             && (q.Length == 0 || Has(r.Hostname, q) || Has(r.Unit, q) || Has(r.Maker, q) || IdHas(r.ScannedIds, q))).ToList();
         var n = 0; foreach (var i in VisibleMachines) i.Stt = ++n;
         OnPropertyChanged(nameof(VisibleMachines)); OnPropertyChanged(nameof(MachineCountText)); OnPropertyChanged(nameof(NoMachinesShown));
@@ -228,9 +230,8 @@ public sealed partial class MachinesViewModel : ObservableObject
         _pendingScans = res.New.Where(n => !MasterStore.IsIgnored(ignored, n.Machine.Ids, n.Ts)).ToList();
         MachineRows = res.Report.ToList();
         _machineItems = MachineRows.Select(r => new MachineRowItem(r, this)).ToList();
-        UnitFilters = new[] { AllUnitsText }.Concat(MachineRows.Select(r => r.Unit).OfType<string>().Where(u => u.Length > 0)
-            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(u => u)).ToList();
-        OnPropertyChanged(nameof(MachineRows)); OnPropertyChanged(nameof(UnitFilters));
+        MachineUnits = UnitPick.Count(MachineRows.Select(r => r.Unit));
+        OnPropertyChanged(nameof(MachineRows)); OnPropertyChanged(nameof(MachineUnits));
         OnPropertyChanged(nameof(ScannedText)); OnPropertyChanged(nameof(NotOnSystemText));
         FilterMachines();
         RebuildPending();
@@ -319,7 +320,7 @@ public sealed partial class MachinesViewModel : ObservableObject
     partial void OnPendingSourceFilterChanged(string value) => FilterPending();
     partial void OnPendingStateFilterChanged(string value) => FilterPending();
     partial void OnPendingUnitFilterChanged(string value) => FilterPending();
-    public IReadOnlyList<string> PendingUnitFilters { get; private set; } = new[] { AllUnitsText };
+    public IReadOnlyList<UnitCount> PendingUnits { get; private set; } = Array.Empty<UnitCount>();
 
     private List<PendingMachineRow> Ticked => VisiblePending.Where(r => r.IsChecked).ToList();
     private bool _bulkTick;
@@ -378,9 +379,8 @@ public sealed partial class MachinesViewModel : ObservableObject
             if (row is null) Add(e.Machine, e.Source, "Máy mới", at, false, e.Edited);
             else if (MachineSystemCompare.Merge(row, e.Machine).Change is { } change) Add(e.Machine, e.Source, "Bổ sung: " + change, at, false, e.Edited);
         }
-        PendingUnitFilters = new[] { AllUnitsText }.Concat(PendingImport.Select(r => Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit))
-            .Where(u => u.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(u => u)).ToList();
-        OnPropertyChanged(nameof(PendingUnitFilters)); OnPropertyChanged(nameof(PendingCountText));
+        PendingUnits = UnitPick.Count(PendingImport.Select(r => Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit)));
+        OnPropertyChanged(nameof(PendingUnits)); OnPropertyChanged(nameof(PendingCountText));
         FilterPending();
     }
 
@@ -399,7 +399,7 @@ public sealed partial class MachinesViewModel : ObservableObject
         VisiblePending = PendingImport.Where(r =>
             (PendingSourceFilter == PendingSources[0] || r.Source == PendingSourceFilter)
             && (state == PendingStates[0] || r.State.StartsWith(state, StringComparison.Ordinal))
-            && (PendingUnitFilter == AllUnitsText || string.Equals(Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit), PendingUnitFilter, StringComparison.OrdinalIgnoreCase))
+            && UnitPick.Shown(PendingUnitFilter, Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit), PendingUnits)
             && (q.Length == 0 || Has(r.Hostname, q) || Has(r.Unit, q) || Has(r.Maker, q) || Has(r.State, q) || IdHas(r.Ids, q))).ToList();
         OnPropertyChanged(nameof(VisiblePending)); OnPropertyChanged(nameof(NoPendingShown));
         RefreshPending();

@@ -540,6 +540,8 @@
 
     <!-- Search box with a hint shown while empty -->
     <Style x:Key="SearchBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+        <!-- the side room is the template border's: typed text starts where the hint does -->
+        <Setter Property="Padding" Value="0,9"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TextBox">

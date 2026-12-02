@@ -21,7 +21,7 @@ public partial class RepairView : UserControl
             case Key.Down: vm.MoveCommand.Execute(1); e.Handled = true; break;
             case Key.Up: vm.MoveCommand.Execute(-1); e.Handled = true; break;
             case Key.Enter: vm.AcceptCommand.Execute(null); e.Handled = true; break;
-            case Key.Escape: vm.CloseDropCommand.Execute(null); e.Handled = true; break;
+            case Key.Escape when vm.IsDropOpen: vm.CloseDropCommand.Execute(null); e.Handled = true; break;
         }
     }
 
@@ -30,13 +30,12 @@ public partial class RepairView : UserControl
     {
         if (Vm is not { } vm) return;
         if (e.Key == Key.Enter) { vm.AcceptUnitCommand.Execute(null); e.Handled = true; }
-        else if (e.Key == Key.Escape) { vm.IsUnitDropOpen = false; e.Handled = true; }
+        else if (e.Key == Key.Escape && vm.IsUnitDropOpen) { vm.IsUnitDropOpen = false; e.Handled = true; }
     }
 
     private void UnitBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
         Vm?.CloseDropCommand.Execute(null);
-        if (Vm != null) Vm.IsFilterDropOpen = false;
         Vm?.OpenUnitDropCommand.Execute(null);
     }
 
@@ -46,30 +45,15 @@ public partial class RepairView : UserControl
             if (d is ListBoxItem { DataContext: string unit }) { Vm?.PickUnitCommand.Execute(unit); return; }
     }
 
-    /// <summary>Overview unit filter: Enter takes the first match, Esc closes the list.</summary>
-    private void FilterUnitBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    /// <summary>The form opens with the cursor in its first box.</summary>
+    private void Intake_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (Vm is not { } vm) return;
-        if (e.Key == Key.Enter) { vm.AcceptFilterUnitCommand.Execute(null); e.Handled = true; }
-        else if (e.Key == Key.Escape) { vm.IsFilterDropOpen = false; e.Handled = true; }
-    }
-
-    private void FilterUnitBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
-    {
-        Vm?.CloseDropCommand.Execute(null);
-        if (Vm != null) Vm.IsUnitDropOpen = false;
-        Vm?.OpenFilterDropCommand.Execute(null);
-    }
-
-    private void FilterUnitList_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
-    {
-        for (var d = e.OriginalSource as DependencyObject; d != null && d != FilterUnitList; d = VisualTreeHelper.GetParent(d))
-            if (d is ListBoxItem { DataContext: string unit }) { Vm?.PickFilterUnitCommand.Execute(unit); return; }
+        if (e.NewValue is true) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () => UnitBox.Focus());
     }
 
     private void SearchBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
-        if (Vm != null) { Vm.IsUnitDropOpen = false; Vm.IsFilterDropOpen = false; }
+        if (Vm != null) Vm.IsUnitDropOpen = false;
         Vm?.OpenDropCommand.Execute(null);
     }
 
@@ -77,7 +61,7 @@ public partial class RepairView : UserControl
     private void Form_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
         Vm?.CloseDropCommand.Execute(null);
-        if (Vm != null) { Vm.IsUnitDropOpen = false; Vm.IsFilterDropOpen = false; }
+        if (Vm != null) Vm.IsUnitDropOpen = false;
     }
 
     private void HitList_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)

@@ -1069,7 +1069,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         {
             var m = (MasterDataViewModel)d;
             Assert.True(m.CanDelete);
-            Assert.Equal(new[] { MachinesViewModel.AllUnitsText, MasterDataViewModel.NoUnitText, "KeToan" }, m.UnitFilters);
+            Assert.Equal(new UnitCount[] { new(MasterDataViewModel.NoUnitText, 2), new("KeToan", 1) }, m.Units);
             m.UnitFilter = MasterDataViewModel.NoUnitText;
             Assert.Equal(2, m.Rows.Count);
             m.AllChecked = true;

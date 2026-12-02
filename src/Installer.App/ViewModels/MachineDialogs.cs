@@ -106,7 +106,7 @@ public sealed partial class RemovedMachinesViewModel : DialogViewModel
     public string? AdminOnlyTip => IsAdmin ? null : MachinesViewModel.AdminOnly;
     public int Restored { get; private set; }
     public List<RemovedRow> Rows { get; private set; } = new();
-    public IReadOnlyList<string> UnitFilters { get; private set; } = new[] { MachinesViewModel.AllUnitsText };
+    public IReadOnlyList<UnitCount> Units { get; private set; } = Array.Empty<UnitCount>();
     [ObservableProperty] private string _search = "";
     [ObservableProperty] private string _unitFilter = MachinesViewModel.AllUnitsText;
     [ObservableProperty] private DateTime? _from;
@@ -127,16 +127,15 @@ public sealed partial class RemovedMachinesViewModel : DialogViewModel
             : "Không còn — khôi phục sẽ thêm lại máy";
         _all = MasterStore.ReadRemoved(_path).OrderByDescending(r => r.At).Select(r => new RemovedRow(r.At, r.Machine, Now(r.Machine))).ToList();
         foreach (var r in _all) r.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(RemovedRow.IsChecked)) Ticked(); };
-        UnitFilters = new[] { MachinesViewModel.AllUnitsText }.Concat(_all.Select(r => r.Machine.Unit).OfType<string>().Where(u => u.Length > 0)
-            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(u => u)).ToList();
-        OnPropertyChanged(nameof(UnitFilters));
+        Units = UnitPick.Count(_all.Select(r => r.Machine.Unit));
+        OnPropertyChanged(nameof(Units));
         Filter();
     }
 
     private void Filter()
     {
         var q = Search.Trim();
-        Rows = _all.Where(r => (UnitFilter == MachinesViewModel.AllUnitsText || string.Equals(r.Machine.Unit, UnitFilter, StringComparison.OrdinalIgnoreCase))
+        Rows = _all.Where(r => UnitPick.Shown(UnitFilter, r.Machine.Unit, Units)
             && (From is not { } f || r.At == default || r.At.ToLocalTime().Date >= f.Date)
             && (To is not { } t || r.At == default || r.At.ToLocalTime().Date <= t.Date)
             && (q.Length == 0 || MachinesViewModel.Has(r.Machine.Hostname, q) || MachinesViewModel.Has(r.Machine.Unit, q)
@@ -302,10 +301,6 @@ public sealed partial class MasterDataViewModel : DialogViewModel
     {
         _pickSaveAs = pickSaveAs; _confirm = confirm; _delete = delete;
         _all = master.Select(m => new MasterRow(m, Ticked)).ToList();
-        var units = _all.Select(r => r.Machine.Unit).OfType<string>().Where(u => u.Trim().Length > 0)
-            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(u => u).ToList();
-        if (_all.Any(r => string.IsNullOrWhiteSpace(r.Machine.Unit))) units.Insert(0, NoUnitText);
-        UnitFilters = new[] { MachinesViewModel.AllUnitsText }.Concat(units).ToList();
         Filter();
     }
 
@@ -322,12 +317,13 @@ public sealed partial class MasterDataViewModel : DialogViewModel
         Error = null; Status = null;
         if (_delete(ticked.Select(r => r.Machine).ToList()) is { } err) { Error = err; return; }
         foreach (var r in ticked) _all.Remove(r);
+        OnPropertyChanged(nameof(Units));
         Filter();
         Status = $"Đã xóa {ticked.Count} máy khỏi Dữ liệu tổng";
     }
 
     public List<MasterRow> Rows { get; private set; } = new();
-    public IReadOnlyList<string> UnitFilters { get; }
+    public IReadOnlyList<UnitCount> Units => UnitPick.Count(_all.Select(r => r.Machine.Unit), NoUnitText);
     [ObservableProperty] private string _search = "";
     [ObservableProperty] private string _unitFilter = MachinesViewModel.AllUnitsText;
     partial void OnSearchChanged(string value) => Filter();
@@ -338,8 +334,8 @@ public sealed partial class MasterDataViewModel : DialogViewModel
     private void Filter()
     {
         var q = Search.Trim();
-        Rows = _all.Where(r => (UnitFilter == MachinesViewModel.AllUnitsText
-                || (UnitFilter == NoUnitText ? string.IsNullOrWhiteSpace(r.Machine.Unit) : string.Equals(r.Machine.Unit, UnitFilter, StringComparison.OrdinalIgnoreCase)))
+        var units = Units;
+        Rows = _all.Where(r => (UnitFilter == NoUnitText ? string.IsNullOrWhiteSpace(r.Machine.Unit) : UnitPick.Shown(UnitFilter, r.Machine.Unit, units))
             && (q.Length == 0 || MachinesViewModel.Has(r.Machine.Hostname, q) || MachinesViewModel.Has(r.Machine.Unit, q) || MachinesViewModel.Has(r.Machine.Maker, q)
                 || (MachineSystemCompare.Canon(q) is { Length: >= 2 } c && MachineSystemCompare.Canon(r.Machine.Ids).Contains(c, StringComparison.Ordinal)))).ToList();
         Number(Rows);
