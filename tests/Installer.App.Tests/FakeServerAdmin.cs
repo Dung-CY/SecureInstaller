@@ -91,4 +91,22 @@ internal sealed class FakeServerAdmin : IAdminBackend
     public void ReleaseSession(string username) => Calls.Add("ReleaseSession " + username);
     public void SetGuest(bool enabled) => GuestEnabled = enabled;
     public IReadOnlyList<LogEntry> ReadLogs(LogQuery q) => Array.Empty<LogEntry>();
+
+    // ---- Máy chủ ----
+    public bool FailServerTab { get; set; }
+    public AppRelease? Release { get; set; }
+    public ServerConfig Config { get; set; } = new(new() { "maychu.trungtam", "4.44.10.5" }, 8443, Convert.ToBase64String(new byte[32]), Guid.NewGuid(), "AAAA");
+    public string ZipVersion { get; set; } = "3.4.0";
+    public string? PublishError { get; set; }
+    public Uri? ServerAddress { get; set; } = new("https://4.44.10.5:8443/");
+    public AppRelease? ReadAppRelease() => FailServerTab ? throw new ServerUnreachableException(Strings.ServerUnreachable) : Release;
+    public string ReadReleaseVersion(string zipPath) => zipPath.EndsWith(".zip") ? ZipVersion : throw new UserMessageException(Strings.ReleaseBadZip);
+    public AppRelease PublishAppRelease(string zipPath, string version, IProgress<long>? progress = null)
+    {
+        if (PublishError is { } e) throw new UserMessageException(e);
+        Calls.Add($"Publish {zipPath} {version}");
+        return Release = new(version, new string('0', 64), 5, new DateTimeOffset(new DateTime(2026, 12, 3, 8, 5, 0)));
+    }
+    public ServerConfig ReadServerConfig() => Config;
+    public void SaveServerConfig(List<string> addresses, int port) => Calls.Add($"SaveConfig {string.Join(",", addresses)} {port}");
 }

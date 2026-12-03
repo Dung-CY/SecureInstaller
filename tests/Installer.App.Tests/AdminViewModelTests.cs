@@ -4,6 +4,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using Installer.App.ViewModels;
+using Installer.Core;
 using Installer.Core.Install;
 using Installer.Core.Logging;
 using Installer.Core.Model;
@@ -1741,5 +1742,126 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         Assert.False(vm.ShowTickedToUnitCommand.CanExecute(null));
         Assert.False(vm.ShowTickedToGuestCommand.CanExecute(null));
         Assert.False(vm.ClearUnitAndGuestCommand.CanExecute(null));
+    }
+
+    // ---- Máy chủ ----
+
+    static async Task<AdminViewModel> MayChu(FakeServerAdmin b, Func<string?>? pick = null, Func<string, bool>? confirm = null)
+    {
+        var vm = new AdminViewModel(b, () => null, () => null, confirm ?? (_ => true), () => { }, pickFile: pick, deferLoad: true);
+        await vm.InitialLoad;
+        return vm;
+    }
+
+    [Fact]
+    public async Task Publishing_a_release_fills_the_version_and_updates_the_band()
+    {
+        var b = new FakeServerAdmin();
+        string? file = @"D:\Dự án 1\SecureInstaller-3.4.0.zip";
+        var vm = await MayChu(b, () => file);
+        Assert.Equal(("Chưa có bản nào trên máy chủ", ""), (vm.ReleaseText, vm.ReleaseAtText));
+        Assert.False(vm.PublishReleaseCommand.CanExecute(null));                // no zip picked yet
+        await vm.PickReleaseCommand.ExecuteAsync(null);
+        Assert.Equal((file, "3.4.0"), (vm.ReleaseZip, vm.ReleaseVersion));
+
+        b.PublishError = "lý do";
+        await vm.PublishReleaseCommand.ExecuteAsync(null);
+        Assert.Equal(("lý do", "Chưa có bản nào trên máy chủ"), (vm.Error, vm.ReleaseText));
+        b.PublishError = null;
+        vm.ReleaseVersion = " 3.4.0 ";
+        await vm.PublishReleaseCommand.ExecuteAsync(null);
+        Assert.Equal($"Publish {file} 3.4.0", Assert.Single(b.Calls));
+        Assert.Equal(("Đang có trên máy chủ: 3.4.0", "đưa lên 03/12/2026 08:05"), (vm.ReleaseText, vm.ReleaseAtText));
+        Assert.Equal("Đã đưa bản 3.4.0 lên máy chủ", vm.Status);
+        Assert.False(vm.PublishReleaseCommand.CanExecute(null));                // the same zip is not sent twice
+
+        file = @"D:\khac.txt";                                                  // a bad file is told at once and not kept
+        await vm.PickReleaseCommand.ExecuteAsync(null);
+        Assert.Equal((Strings.ReleaseBadZip, null, ""), (vm.Error, vm.ReleaseZip, vm.ReleaseVersion));
+    }
+
+    [Fact]
+    public async Task Saving_addresses_cleans_the_lines_and_refuses_a_bad_list_before_sending()
+    {
+        var b = new FakeServerAdmin();
+        var vm = await MayChu(b, confirm: m => throw new InvalidOperationException(m));   // the list holds the connected address: no question
+        Assert.Equal(("maychu.trungtam" + Environment.NewLine + "4.44.10.5", "8443"), (vm.AddressesText, vm.PortText));
+        foreach (var (text, port, error) in new[]
+                 {
+                     (" \r\n ", "8443", AdminViewModel.AddressesEmpty),
+                     ("4.44.10.5\r\nhttp://x", "8443", string.Format(AdminViewModel.AddressBad, "http://x")),
+                     ("4.44.10.5\r\n4.44.10.5", "8443", AdminViewModel.AddressTwice),
+                     ("4.44.10.5", "0", AdminViewModel.PortBad), ("4.44.10.5", "65536", AdminViewModel.PortBad), ("4.44.10.5", "x", AdminViewModel.PortBad),
+                 })
+        {
+            (vm.AddressesText, vm.PortText) = (text, port);
+            await vm.SaveAddressesCommand.ExecuteAsync(null);
+            Assert.Equal(error, vm.Error);
+        }
+        Assert.Empty(b.Calls);
+
+        (vm.AddressesText, vm.PortText) = ("  4.44.10.5 \r\n\r\nmaychu.moi\n", " 8443 ");
+        await vm.SaveAddressesCommand.ExecuteAsync(null);
+        Assert.Equal("SaveConfig 4.44.10.5,maychu.moi 8443", Assert.Single(b.Calls));
+        Assert.Equal("Đã lưu danh sách địa chỉ máy chủ", vm.Status);
+        Assert.Equal("4.44.10.5" + Environment.NewLine + "maychu.moi", vm.AddressesText);
+    }
+
+    [Theory]
+    [InlineData("maychu.moi", "8443")]
+    [InlineData("4.44.10.5", "9443")]                                           // the right address on another port cuts them off as well
+    public async Task List_without_the_connected_address_asks(string address, string port)
+    {
+        var b = new FakeServerAdmin();
+        var answer = false;
+        var asked = new List<string>();
+        var vm = await MayChu(b, confirm: m => { asked.Add(m); return answer; });
+        (vm.AddressesText, vm.PortText) = (address, port);
+        await vm.SaveAddressesCommand.ExecuteAsync(null);
+        Assert.Equal(string.Format(AdminViewModel.AddressMissing, "4.44.10.5", 8443), Assert.Single(asked));
+        Assert.Empty(b.Calls);
+        answer = true;
+        await vm.SaveAddressesCommand.ExecuteAsync(null);
+        Assert.Equal($"SaveConfig {address} {port}", Assert.Single(b.Calls));
+    }
+
+    [Fact]
+    public async Task A_failed_server_tab_load_leaves_it_read_only_and_the_other_tabs_working()
+    {
+        var b = new FakeServerAdmin { FailServerTab = true };
+        var vm = await MayChu(b, () => "a.zip");
+        Assert.StartsWith("Không tải được dữ liệu quản trị từ máy chủ", vm.ServerTabError);
+        Assert.Null(vm.Error);
+        Assert.False(vm.IsServerTabLoaded);
+        Assert.False(vm.PickReleaseCommand.CanExecute(null));
+        Assert.False(vm.PublishReleaseCommand.CanExecute(null));
+        Assert.False(vm.SaveAddressesCommand.CanExecute(null));
+        Assert.True(vm.IsLoaded);
+        Assert.True(vm.AddUnitCommand.CanExecute(null));
+
+        using var gate = new ManualResetEventSlim(false);
+        var loading = new AdminViewModel(new FakeServerAdmin { CatalogGate = gate }, () => null, () => null, _ => true, () => { }, deferLoad: true);
+        Assert.False(loading.SaveAddressesCommand.CanExecute(null));            // before the load
+        gate.Set();
+        await loading.InitialLoad;
+        Assert.True(loading.SaveAddressesCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void Tab_hidden_in_folder_mode()
+    {
+        var s = Login();
+        var vm = Make(s);
+        Assert.False(vm.IsServer);                                              // the view collapses the tab on IsServer (SelfCheckTests builds it)
+        Assert.False(vm.PickReleaseCommand.CanExecute(null));
+        Assert.False(vm.PublishReleaseCommand.CanExecute(null));
+        Assert.False(vm.SaveAddressesCommand.CanExecute(null));
+        var f = Backend(s);
+        Assert.Throws<NotSupportedException>(() => f.ServerAddress);
+        Assert.Throws<NotSupportedException>(() => f.ReadAppRelease());
+        Assert.Throws<NotSupportedException>(() => f.ReadReleaseVersion("a.zip"));
+        Assert.Throws<NotSupportedException>(() => f.PublishAppRelease("a.zip", "1.0"));
+        Assert.Throws<NotSupportedException>(() => f.ReadServerConfig());
+        Assert.Throws<NotSupportedException>(() => f.SaveServerConfig(new(), 1));
     }
 }

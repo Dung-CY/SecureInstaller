@@ -25,11 +25,9 @@ public static class ClientInstall
         string.Equals(Full(exeDir), Full(installDir), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Strips a "+commit" suffix; null when either side has no digits.</summary>
-    public static int? CompareVersions(string a, string b)
-    {
-        static string Strip(string s) { var i = s.IndexOf('+'); return i < 0 ? s : s[..i]; }
-        return Versioning.VersionComparer.Compare(Strip(a), Strip(b));
-    }
+    public static int? CompareVersions(string a, string b) => Versioning.VersionComparer.Compare(StripCommit(a), StripCommit(b));
+
+    internal static string StripCommit(string s) { var i = s.IndexOf('+'); return i < 0 ? s : s[..i]; }
 
     internal static string? FileVersion(string exe)
     {

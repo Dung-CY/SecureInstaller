@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Net;
+using Installer.Core;
 using Installer.Core.Crypto;
 using Installer.Core.Errors;
 using Installer.Core.Install;
@@ -536,5 +537,193 @@ public class ServerAdminBackendTests : IDisposable
         var page = b.ReadLogs(new LogQuery(Action: "test", Skip: 5, Take: 1100));
         Assert.Equal(1100, page.Count);
         Assert.Equal(t0.AddSeconds(1199), page[0].Ts);   // newest first, 5 skipped
+    }
+
+    // ---- Máy chủ: app releases and the address list ----
+
+    static readonly string[] Dlls = ["D3DCompiler_47_cor3.dll", "PenImc_cor3.dll", "PresentationNative_cor3.dll", "vcruntime140_cor3.dll", "wpfgfx_cor3.dll"];
+
+    /// <summary>Files with a real ProductVersion stand in for the exe; nothing is started. Core's own carries "+commit" when built in git.</summary>
+    static readonly string Old = typeof(AppRelease).Assembly.Location, New = typeof(FactAttribute).Assembly.Location;
+
+    static string VersionOf(string file) => System.Diagnostics.FileVersionInfo.GetVersionInfo(file).ProductVersion!.Split('+')[0];
+
+    string ReleaseZip(string? exe, string top = "SecureInstaller/", string? without = null, string? extra = null)
+    {
+        var dir = Path.Combine(_base, "Gói cập nhật");
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, Guid.NewGuid().ToString("N") + ".zip");
+        using var z = ZipFile.Open(path, ZipArchiveMode.Create);
+        if (exe is not null) z.CreateEntryFromFile(exe, top + "SecureInstaller.exe");
+        foreach (var name in Dlls.Where(d => d != without).Select(d => top + d).Concat(extra is null ? [] : [extra]))
+            using (var w = new StreamWriter(z.CreateEntry(name).Open())) w.Write("x");
+        return path;
+    }
+
+    async Task<(ServerAdminBackend B, ServerClient C)> Backend(ServerList? installed, params DelegatingHandler[] handlers)
+    {
+        var c = new ServerClient(_f.CreateDefaultClient(handlers));
+        var login = await c.LoginAsync("sadmin", "sad", "PC", "M-a");
+        var key = AdminKey.Unwrap(login.WrappedSigningKeyB64, login.SigningSaltB64, "sad", Pub)!;
+        return (new ServerAdminBackend(c, _vaultId, _pubB64, key, null, () => TempWorkspace.Create(Path.Combine(_base, "work"), () => false),
+            installed: () => installed), c);
+    }
+
+    static bool AppPut(HttpRequestMessage r) => r.Method == HttpMethod.Put && r.RequestUri!.AbsolutePath == "/api/admin/app";
+
+    sealed class Progress(List<long> l) : IProgress<long> { public void Report(long v) => l.Add(v); }
+
+    [Theory]
+    [InlineData("SecureInstaller/")]
+    [InlineData("")]
+    public async Task Publishing_a_release_signs_and_uploads_it(string top)
+    {
+        var (b, c) = await Backend((ServerList?)null);
+        using var _ = c;
+        Assert.Null(b.ReadAppRelease());                                         // nothing published yet is a normal state
+        var zip = ReleaseZip(New, top);
+        var version = b.ReadReleaseVersion(zip);
+        Assert.Equal(VersionOf(New), version);
+        var sent = new List<long>();
+        var published = b.PublishAppRelease(zip, version, new Progress(sent));
+        Assert.Equal(new FileInfo(zip).Length, sent[^1]);
+        Assert.Equal(published, b.ReadAppRelease());
+        Assert.Equal(published.Version, version);
+        var signed = (await c.GetAppLatestAsync(default))!;
+        Assert.Equal(published, AppRelease.Open(signed.Json, signed.SigB64, Pub));
+        using var anon = _f.CreateClient();
+        Assert.Equal(File.ReadAllBytes(zip), await anon.GetByteArrayAsync("api/app/package/" + version));
+        Assert.Empty(Directory.GetDirectories(Path.Combine(_base, "work")));     // the unpacked copy is gone
+
+        // what this screen lets through, the client takes
+        var host = new Installer.Core.Platform.UpdateHost(Path.Combine(_base, "Cài đặt"), Path.Combine(_base, "update"), _ => Assert.Fail("started"), () => false, (_, _) => true);
+        Assert.True(File.Exists(Path.Combine(Installer.Core.Platform.SelfUpdate.ProgramDir(
+            await Installer.Core.Platform.SelfUpdate.StageAsync(anon, published, host, null, default)), "SecureInstaller.exe")));
+    }
+
+    [Fact]
+    public async Task Typed_version_other_than_the_exe_version_is_refused_before_any_upload()
+    {
+        var puts = new Fail(AppPut);
+        var (b, c) = await Backend((ServerList?)null, puts);
+        using var _ = c;
+        var zip = ReleaseZip(New);
+        Assert.Equal(string.Format(Strings.ReleaseOtherVersion, VersionOf(New), "99.0"), Assert.Throws<UserMessageException>(() => b.PublishAppRelease(zip, "99.0")).Message);
+        foreach (var bad in new[] { "", "moi", "1.2.3.4.5", "../1" })
+            Assert.Equal(Strings.ReleaseBadVersion, Assert.Throws<UserMessageException>(() => b.PublishAppRelease(zip, bad)).Message);
+        Assert.Equal(0, puts.Hits);
+    }
+
+    [Fact]
+    public async Task Zip_without_the_exe_or_a_needed_dll_or_with_data_is_refused_before_any_upload()
+    {
+        var puts = new Fail(AppPut);
+        var (b, c) = await Backend((ServerList?)null, puts);
+        using var _ = c;
+        void Refused(string zip, string message)
+        {
+            Assert.Equal(message, Assert.Throws<UserMessageException>(() => b.ReadReleaseVersion(zip)).Message);
+            Assert.Equal(message, Assert.Throws<UserMessageException>(() => b.PublishAppRelease(zip, VersionOf(New))).Message);
+        }
+        Refused(ReleaseZip(null), Strings.ReleaseNoExe);
+        Refused(ReleaseZip(New, "SecureInstaller-3.4.0/"), Strings.ReleaseNoExe);         // a folder the client would not look in
+        Refused(ReleaseZip(New, without: Dlls[4]), string.Format(Strings.ReleaseMissingFile, Dlls[4]));
+        // anyone on the network can download the zip: the vault and the machine books must never be in it
+        Refused(ReleaseZip(New, extra: "SecureInstaller/vault/vault.meta"), string.Format(Strings.ReleaseHasData, "vault"));
+        Refused(ReleaseZip(New, extra: "SecureInstaller/so-sua-chua.csv"), string.Format(Strings.ReleaseHasData, "so-sua-chua.csv"));
+        Refused(ReleaseZip(New, extra: "logs/a.enc"), string.Format(Strings.ReleaseHasData, "logs"));
+        Refused(ReleaseZip(New, extra: "../ngoai.txt"), Strings.ReleaseBadZip);
+        var notZip = Path.Combine(_base, "không phải zip.zip");
+        File.WriteAllText(notZip, "x");
+        Refused(notZip, Strings.ReleaseBadZip);
+        Assert.Equal(0, puts.Hits);
+        Assert.Empty(Directory.GetDirectories(Path.Combine(_base, "work")));
+    }
+
+    [Fact]
+    public async Task A_release_not_newer_than_the_servers_is_refused_before_any_upload()
+    {
+        var (b, c) = await Backend((ServerList?)null);
+        using var _ = c;
+        b.PublishAppRelease(ReleaseZip(New), VersionOf(New));
+        var refusing = new Fail(AppPut);
+        var (b2, c2) = await Backend((ServerList?)null, refusing);
+        using var __ = c2;
+        Assert.Equal(string.Format(Strings.ReleaseNotNewer, VersionOf(New), VersionOf(New)),
+            Assert.Throws<UserMessageException>(() => b2.PublishAppRelease(ReleaseZip(New), VersionOf(New))).Message);
+        Assert.Throws<UserMessageException>(() => b2.PublishAppRelease(ReleaseZip(Old), VersionOf(Old)));
+        Assert.Equal(0, refusing.Hits);
+    }
+
+    sealed class Answer(HttpStatusCode code) : DelegatingHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct) =>
+            r.Method == HttpMethod.Put ? Task.FromResult(new HttpResponseMessage(code)) : base.SendAsync(r, ct);
+    }
+
+    [Fact]
+    public async Task A_refused_upload_names_the_reason()
+    {
+        async Task<string> Reason(DelegatingHandler h)
+        {
+            var (b, c) = await Backend((ServerList?)null, h);
+            using var _ = c;
+            return ErrorText.ForUser(Assert.ThrowsAny<Exception>(() => b.PublishAppRelease(ReleaseZip(New), VersionOf(New))));
+        }
+        Assert.Equal(Strings.AccessDenied, await Reason(new Answer(HttpStatusCode.Forbidden)));
+        Assert.Equal(Strings.ReleaseConflict, await Reason(new Answer(HttpStatusCode.Conflict)));
+        Assert.Equal(Strings.ReleaseTooBig, await Reason(new Answer(HttpStatusCode.RequestEntityTooLarge)));
+        Assert.Equal(Strings.ReleaseRefused, await Reason(new Answer(HttpStatusCode.BadRequest)));
+        Assert.Equal(Strings.ServerUnreachable, await Reason(new Fail(AppPut, mode: Mode.DropBefore)));
+
+        // the reply is lost but the release is there: not a failure
+        var (last, cl) = await Backend((ServerList?)null, new Fail(AppPut, mode: Mode.DropAfter));
+        using var __ = cl;
+        Assert.Equal(VersionOf(New), last.PublishAppRelease(ReleaseZip(New), VersionOf(New)).Version);
+    }
+
+    ServerList Installed(int version, params string[] addresses) =>
+        new(new ServerConfig([.. addresses], 8443, Convert.ToBase64String(new byte[32]), _vaultId, _pubB64), version);
+
+    [Fact]
+    public async Task Saving_addresses_bumps_the_version_and_signs()
+    {
+        var installed = Installed(4, "may-cu");
+        var (b, c) = await Backend(installed);
+        using var _ = c;
+        Assert.Equal("localhost", b.ServerAddress!.Host);
+        Assert.Equal(["may-cu"], b.ReadServerConfig().Addresses);                // nothing on the server yet: the installed file
+        async Task<ServerList> Stored() { var s = (await c.GetServerListAsync())!; return ServerList.Open(s.Json, s.SigB64, Pub)!; }
+
+        b.SaveServerConfig(["maychu.trungtam", "4.44.10.5"], 9443);
+        var first = await Stored();
+        Assert.Equal((5, 9443, installed.Config.PinSha256B64, _vaultId, _pubB64),
+            (first.Version, first.Config.Port, first.Config.PinSha256B64, first.Config.VaultId, first.Config.SigningPublicKeyB64));
+        Assert.Equal(["maychu.trungtam", "4.44.10.5"], first.Config.Addresses);
+        Assert.Equal(["maychu.trungtam", "4.44.10.5"], b.ReadServerConfig().Addresses);
+
+        b.SaveServerConfig(["4.44.10.5"], 9443);                                 // the server's version is now the higher one
+        Assert.Equal(6, (await Stored()).Version);
+    }
+
+    [Fact]
+    public async Task A_list_that_could_cut_off_the_clients_is_never_sent_and_a_refusal_is_named()
+    {
+        var (b, c) = await Backend(Installed(1, "a"));
+        using var _ = c;
+        foreach (var (addresses, port) in new[] { (new List<string>(), 8443), (["http://x"], 8443), (["a", "A"], 8443), (["a"], 0), (["a"], 65536) })
+            Assert.Equal(Strings.ServerListBad, Assert.Throws<UserMessageException>(() => b.SaveServerConfig(addresses, port)).Message);
+        Assert.Null(await c.GetServerListAsync());
+
+        var (broken, c2) = await Backend((ServerList?)null);
+        using var __ = c2;
+        Assert.Equal(Strings.ServerConfigBroken, Assert.Throws<UserMessageException>(() => broken.SaveServerConfig(["a"], 8443)).Message);
+
+        foreach (var (code, message) in new[] { (HttpStatusCode.BadRequest, Strings.ServerListRefused), (HttpStatusCode.Conflict, Strings.ServerListConflict) })
+        {
+            var (r, c3) = await Backend(Installed(1, "a"), new Answer(code));
+            using var ___ = c3;
+            Assert.Equal(message, Assert.Throws<UserMessageException>(() => r.SaveServerConfig(["a"], 8443)).Message);
+        }
     }
 }

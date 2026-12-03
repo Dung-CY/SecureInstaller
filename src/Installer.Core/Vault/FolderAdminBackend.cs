@@ -80,4 +80,11 @@ public sealed class FolderAdminBackend : IAdminBackend
         return EncryptedLog.ReadAll(_logsDir, id, _s.VaultKey).Concat(EncryptedLog.ReadAll(_fallbackDir, id, _s.VaultKey))
             .OrderByDescending(e => e.Ts).Skip(q.Skip).Take(q.Take).ToList();
     }
+
+    public Uri? ServerAddress => throw new NotSupportedException();
+    public AppRelease? ReadAppRelease() => throw new NotSupportedException();
+    public string ReadReleaseVersion(string zipPath) => throw new NotSupportedException();
+    public AppRelease PublishAppRelease(string zipPath, string version, IProgress<long>? progress = null) => throw new NotSupportedException();
+    public ServerConfig ReadServerConfig() => throw new NotSupportedException();
+    public void SaveServerConfig(List<string> addresses, int port) => throw new NotSupportedException();
 }

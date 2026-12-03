@@ -1,9 +1,11 @@
 using System.Net;
+using System.Security.Cryptography;
 using Installer.Core.Crypto;
 using Installer.Core.Errors;
 using Installer.Core.Install;
 using Installer.Core.Logging;
 using Installer.Core.Model;
+using Installer.Core.Platform;
 using Installer.Core.Scanning;
 using Installer.Core.Vault;
 
@@ -26,6 +28,7 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
     readonly Func<TempWorkspace> _workspace;
     readonly Func<Func<CatalogView, Catalog>> _open;
     readonly Action<int>? _published;
+    readonly Func<ServerList?>? _installed;
     // Not thread-safe: the App runs admin commands one at a time.
     Catalog? _catalog;
     bool _hasKeys;
@@ -38,13 +41,15 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
     /// <param name="open">Called before each catalog fetch, gives the check for the fetched view (the App takes ClientState's floor there, so a
     /// floor another window raises meanwhile is no false alarm); default: the signature only.</param>
     /// <param name="published">Called with the version of every catalog published here.</param>
+    /// <param name="installed">The server.json of this PC, read afresh: the pin, vault and key of every address list saved here.</param>
     public ServerAdminBackend(ServerClient client, Guid vaultId, string signingPublicKeyB64, byte[] signingPrivateKey,
         Func<string, byte[]?>? iconFromExe, Func<TempWorkspace>? workspace = null,
-        Func<Func<CatalogView, Catalog>>? open = null, Action<int>? published = null)
+        Func<Func<CatalogView, Catalog>>? open = null, Action<int>? published = null,
+        Func<ServerList?>? installed = null)
     {
         _client = client; _vaultId = vaultId; _pubB64 = signingPublicKeyB64; _pub = Convert.FromBase64String(signingPublicKeyB64);
         _key = signingPrivateKey; _iconFromExe = iconFromExe; _workspace = workspace ?? (() => TempWorkspace.Create());
-        _open = open ?? (() => v => CatalogHeader.Open(v, _pub)); _published = published;
+        _open = open ?? (() => v => CatalogHeader.Open(v, _pub)); _published = published; _installed = installed;
     }
 
     public string Username => _client.User ?? "";
@@ -308,7 +313,88 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
         return all;
     }
 
-    public void Dispose() { _stage?.Dispose(); System.Security.Cryptography.CryptographicOperations.ZeroMemory(_key); }
+    // ---- Máy chủ: app releases and the address list ----
+
+    /// <summary>An upload that moves no byte for this long has failed; there is no total limit, so a slow line only takes longer.</summary>
+    static readonly TimeSpan UploadStall = TimeSpan.FromSeconds(60);
+
+    public Uri? ServerAddress => _client.Http.BaseAddress;
+
+    public AppRelease? ReadAppRelease() => Run(Call(ct => _client.GetAppLatestAsync(ct))) is not { } s ? null
+        : AppRelease.Open(s.Json, s.SigB64, _pub) ?? throw new VaultTamperedException(Strings.VaultTampered);
+
+    public string ReadReleaseVersion(string zipPath)
+    {
+        using var ws = _workspace();
+        return SelfUpdate.ReadRelease(zipPath, Path.Combine(ws.Path, "zip"));
+    }
+
+    public AppRelease PublishAppRelease(string zipPath, string version, IProgress<long>? progress = null)
+    {
+        if (!AppRelease.IsValidVersion(version)) throw new UserMessageException(Strings.ReleaseBadVersion);
+        using var f = new FileStream(zipPath, FileMode.Open, FileAccess.Read, FileShare.Read);   // held: what was checked is what is sent
+        var exe = ReadReleaseVersion(zipPath);
+        if (ClientInstall.CompareVersions(exe, version) != 0) throw new UserMessageException(string.Format(Strings.ReleaseOtherVersion, exe, version));
+        if (ReadAppRelease() is { } latest && ClientInstall.CompareVersions(version, latest.Version) is not > 0)
+            throw new UserMessageException(string.Format(Strings.ReleaseNotNewer, version, latest.Version));
+        var r = new AppRelease(version, Convert.ToHexString(SHA256.HashData(f)).ToLowerInvariant(), f.Length, DateTimeOffset.UtcNow);
+        f.Position = 0;
+        var (json, sig) = AppRelease.Sign(r, _key);
+        try { Run(UploadReleaseAsync(new(json, sig), f, progress)); }
+        catch (ServerUnreachableException)
+        {
+            // only the reply may have been lost: the release is then on the server
+            AppRelease? now = null;
+            try { now = ReadAppRelease(); } catch (Exception) { }
+            if (now != r) throw;
+        }
+        return r;
+    }
+
+    async Task UploadReleaseAsync(SignedJson manifest, Stream zip, IProgress<long>? progress)
+    {
+        using var cts = new CancellationTokenSource(UploadStall);
+        var body = new UploadContent(zip, sent => { cts.CancelAfter(UploadStall); progress?.Report(sent); });
+        try { await _client.PutAppAsync(manifest, body, cts.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested) { throw new ServerUnreachableException(Strings.ServerUnreachable); }
+    }
+
+    /// <summary>Streams a file and tells the bytes sent so far after each chunk.</summary>
+    sealed class UploadContent(Stream from, Action<long> sent) : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream to, TransportContext? context) => SerializeToStreamAsync(to, context, default);
+        protected override async Task SerializeToStreamAsync(Stream to, TransportContext? context, CancellationToken ct)
+        {
+            var buf = new byte[81920];
+            int n;
+            while ((n = await from.ReadAsync(buf, ct).ConfigureAwait(false)) > 0)
+            {
+                await to.WriteAsync(buf.AsMemory(0, n), ct).ConfigureAwait(false);
+                sent(from.Position);
+            }
+        }
+        protected override bool TryComputeLength(out long length) { length = from.Length; return true; }
+    }
+
+    /// <summary>The server's signed list; null when there is none that this vault's key signed.</summary>
+    ServerList? PublishedList() => Run(_client.GetServerListAsync()) is { } s ? ServerList.Open(s.Json, s.SigB64, _pub) : null;
+
+    ServerList InstalledList() => _installed?.Invoke() ?? throw new UserMessageException(Strings.ServerConfigBroken);
+
+    public ServerConfig ReadServerConfig() => (PublishedList() ?? InstalledList()).Config;
+
+    public void SaveServerConfig(List<string> addresses, int port)
+    {
+        var mine = InstalledList();
+        var list = new ServerList(mine.Config with { Addresses = addresses, Port = port }, Math.Max(PublishedList()?.Version ?? 0, mine.Version) + 1);
+        if (list.Problem() is not null) throw new UserMessageException(Strings.ServerListBad);
+        var (json, sig) = ServerList.Sign(list, _key);
+        try { Run(_client.PutServerListAsync(new(json, sig))); }
+        catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.BadRequest) { throw new UserMessageException(Strings.ServerListRefused); }
+        catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.Conflict) { throw new UserMessageException(Strings.ServerListConflict); }
+    }
+
+    public void Dispose() { _stage?.Dispose(); CryptographicOperations.ZeroMemory(_key); }
 
     // ---- helpers ----
 

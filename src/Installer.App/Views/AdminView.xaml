@@ -1111,6 +1111,66 @@
                 </DockPanel>
             </TabItem>
 
+            <!-- 7: Máy chủ (server only, approved shot 232): two cards of equal width, the main buttons at their bottom right -->
+            <TabItem Header="Máy chủ" Style="{StaticResource ReportTab}" Tag="Bare" Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}">
+                <ScrollViewer Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <TextBlock Text="{Binding ServerTabError}" Style="{StaticResource ErrorText}" TextWrapping="Wrap" Margin="0,0,0,12"
+                                   Visibility="{Binding ServerTabError, Converter={StaticResource NullToCollapsed}}"/>
+                        <Grid MinHeight="441" Margin="0,0,0,16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <ContentControl Style="{StaticResource Raised}" Background="{StaticResource RaisedBrush}" Padding="24,20">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Bottom" Content="Đưa lên máy chủ" Command="{Binding PublishReleaseCommand}" Width="200" Padding="0,10"
+                                            HorizontalAlignment="Right" Margin="0,16,0,0"/>
+                                    <StackPanel IsEnabled="{Binding IsServerTabLoaded}">
+                                        <TextBlock Text="Bản SecureInstaller" FontSize="18" FontWeight="Bold"/>
+                                        <TextBlock Text="Máy trạm tự cập nhật lên bản này khi mở phần mềm." Style="{StaticResource Muted}" FontSize="12.5" TextWrapping="Wrap"/>
+                                        <Border Background="{StaticResource AccentSoftBrush}" CornerRadius="12" Padding="16,11" Margin="0,16,0,0"
+                                                Visibility="{Binding IsServerTabLoaded, Converter={StaticResource BoolToVisibility}}">
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding ReleaseAtText}" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding ReleaseText}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <TextBlock Text="Gói cập nhật (.zip)" Style="{StaticResource FieldLabel}" Margin="0,16,0,6"/>
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Content="Chọn file…" Command="{Binding PickReleaseCommand}" Style="{StaticResource SecondaryButton}"
+                                                    Width="130" Padding="0,9" Margin="10,0,0,0"/>
+                                            <TextBox Text="{Binding ReleaseZip, Mode=OneWay}" IsReadOnly="True" AutomationProperties.Name="Gói cập nhật"/>
+                                        </DockPanel>
+                                        <TextBlock Text="Phiên bản" Style="{StaticResource FieldLabel}" Margin="0,14,0,6"/>
+                                        <TextBox Text="{Binding ReleaseVersion, UpdateSourceTrigger=PropertyChanged}" Width="160" HorizontalAlignment="Left" AutomationProperties.Name="Phiên bản"/>
+                                        <TextBlock Text="Tự điền từ gói; phải mới hơn bản đang có." Style="{StaticResource Muted}" FontSize="12.5" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </ContentControl>
+                            <ContentControl Grid.Column="2" Style="{StaticResource Raised}" Background="{StaticResource RaisedBrush}" Padding="24,20">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Bottom" Content="Lưu danh sách" Command="{Binding SaveAddressesCommand}" Width="200" Padding="0,10"
+                                            HorizontalAlignment="Right" Margin="0,16,0,0"/>
+                                    <StackPanel IsEnabled="{Binding IsServerTabLoaded}">
+                                        <TextBlock Text="Địa chỉ máy chủ" FontSize="18" FontWeight="Bold"/>
+                                        <TextBlock Text="Máy trạm thử lần lượt từ trên xuống." Style="{StaticResource Muted}" FontSize="12.5" TextWrapping="Wrap"/>
+                                        <TextBlock Text="Mỗi dòng một địa chỉ (tên hoặc IP)" Style="{StaticResource FieldLabel}" Margin="0,16,0,6"/>
+                                        <TextBox Text="{Binding AddressesText, UpdateSourceTrigger=PropertyChanged}" Tag="Top" AcceptsReturn="True" Height="110"
+                                                 VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Địa chỉ máy chủ, mỗi dòng một địa chỉ"/>
+                                        <TextBlock Text="Cổng" Style="{StaticResource FieldLabel}" Margin="0,14,0,6"/>
+                                        <TextBox Text="{Binding PortText, UpdateSourceTrigger=PropertyChanged}" Width="160" HorizontalAlignment="Left" AutomationProperties.Name="Cổng"/>
+                                        <TextBlock Text="Các máy nhận danh sách mới ở lần đăng nhập sau. Giữ lại địa chỉ cũ cho tới khi mọi máy đã nhận." Style="{StaticResource Muted}"
+                                                   FontSize="12.5" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </ContentControl>
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
         </TabControl>
     </Grid>
 </UserControl>

@@ -202,6 +202,10 @@ The admin uploads new app builds and edits the server address list from Quản t
 - **App build card:** "Bản SecureInstaller trên máy chủ: x.y.z", "Chọn gói cập nhật (.zip)…", a version box (pre-filled from the zip's exe version) and "Đưa lên máy chủ". It signs the `AppRelease` with the admin key.
 - **Server address card:** the list of addresses, one per line, plus the port and "Lưu danh sách". It signs a v2 `server.json` with version + 1. The text "Các máy nhận danh sách mới ở lần đăng nhập sau." sits below.
 - UI: new tab. **Mockup + .png approval first.**
+- **Approved design (2026-12-02, shot 232):** `D:\SecureInstaller-3.1-anh-duyet\02-12\232-quan-tri-may-chu.png`. A last tab "Máy chủ" (server mode only) with two white cards of equal width:
+  - "Bản SecureInstaller": the note, a blue band "Đang có trên máy chủ: x" + "đưa lên dd/MM/yyyy HH:mm" ("Chưa có bản nào trên máy chủ" when none), "Gói cập nhật (.zip)" with "Chọn file…", "Phiên bản" with its note, "Đưa lên máy chủ".
+  - "Địa chỉ máy chủ": the note, one address per line from the top of the box, "Cổng", the note, "Lưu danh sách".
+  - Both main buttons have the same width (200) at the bottom right of their card; "Chọn file…" is a secondary (white) button.
 
 - [ ] **Step 1: Write the failing tests:**
   - `Publishing_a_release_signs_and_uploads_it`

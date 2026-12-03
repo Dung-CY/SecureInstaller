@@ -54,4 +54,18 @@ public interface IAdminBackend
 
     /// <summary>The server caps Take at 1000, so a server backend must page through the results. Newest first. Folder mode returns every entry (the screen filters); Skip/Take are applied.</summary>
     IReadOnlyList<LogEntry> ReadLogs(LogQuery q);
+
+    // Tab Máy chủ, server only: folder mode throws NotSupportedException.
+
+    /// <summary>The address this PC is connected to.</summary>
+    Uri? ServerAddress { get; }
+    /// <summary>The newest SecureInstaller release on the server; null when none is published.</summary>
+    AppRelease? ReadAppRelease();
+    /// <summary>The version of the program in an update zip; refuses a zip the clients could not use.</summary>
+    string ReadReleaseVersion(string zipPath);
+    /// <summary>Checks the zip and the version, signs the manifest and uploads both; <paramref name="progress"/> gets the bytes sent so far.</summary>
+    AppRelease PublishAppRelease(string zipPath, string version, IProgress<long>? progress = null);
+    /// <summary>The server's address list, else the installed server.json.</summary>
+    ServerConfig ReadServerConfig();
+    void SaveServerConfig(List<string> addresses, int port);
 }

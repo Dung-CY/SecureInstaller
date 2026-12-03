@@ -228,6 +228,30 @@ public static class SelfUpdate
         return staged;
     }
 
+    // What a portable folder keeps next to the exe. The release zip is downloaded without a login, so none of it may be in there.
+    static readonly string[] DataDirs = { "vault", "logs", "sessions", "DuLieu" };
+
+    /// <summary>For the admin who publishes: unpacks the zip into <paramref name="dir"/> as a client does and returns the version of its exe
+    /// (without "+commit", nothing is started). UserMessageException for a zip the clients could not use or that carries vault data.</summary>
+    internal static string ReadRelease(string zip, string dir)
+    {
+        try { InstallService.ExtractZip(zip, dir, default); }
+        catch (Exception ex) when (ex is InvalidDataException or ArgumentException or NotSupportedException
+                                   || ex is IOException && (ex.HResult & 0xFFFF) != 112)   // 112 = disk full
+        {
+            throw new UserMessageException(Strings.ReleaseBadZip);
+        }
+        var program = ProgramDir(dir);
+        var exe = Path.Combine(program, ClientInstall.ExeName);
+        if (!File.Exists(exe)) throw new UserMessageException(Strings.ReleaseNoExe);
+        if (ClientInstall.RequiredFiles.FirstOrDefault(f => !File.Exists(Path.Combine(program, f))) is { } missing)
+            throw new UserMessageException(string.Format(Strings.ReleaseMissingFile, missing));
+        if (new[] { dir, program }.SelectMany(d => DataDirs.Select(n => Path.Combine(d, n)).Where(Directory.Exists)
+                .Concat(Directory.GetFiles(d, "*.csv"))).FirstOrDefault() is { } data)
+            throw new UserMessageException(string.Format(Strings.ReleaseHasData, Path.GetFileName(data)));
+        return ClientInstall.StripCommit(ClientInstall.FileVersion(exe) ?? "");
+    }
+
     static string? KeyOf(UpdateHost host) => ServerConfig.TryLoad(host.InstallDir)?.SigningPublicKeyB64;
 
     static List<StagedFile> FilesOf(string staged, bool flush)

@@ -185,7 +185,7 @@ public partial class AdminViewModel : ObservableObject
     private readonly Func<Installer.Core.Install.TempWorkspace> _workspaceFactory;
     private readonly string? _masterDir;
 
-    /// <summary>Tab order in AdminView: Phần mềm, Bộ cài đặt, Người dùng, Cấu hình quét, Log, Lịch sử quét.</summary>
+    /// <summary>Tab order in AdminView: Phần mềm, Bộ cài đặt, Người dùng, Đơn vị, Cấu hình quét, Nhật ký, Lịch sử quét, Máy chủ (server only).</summary>
     public const int HistoryTabIndex = 6;
     public const int HistoryPageSize = 200;
 
@@ -242,7 +242,7 @@ public partial class AdminViewModel : ObservableObject
         }
         catch (Exception ex) { Error = string.Format(LoadFailed, ErrorText.ForUser(ex)); }   // _ready stays false: nothing can be changed
         finally { IsBusy = false; }
-        if (_ready) await LoadLogsAsync();   // a failed load keeps its message (the log load would clear it)
+        if (_ready) await Task.WhenAll(LoadServerTabAsync(), LoadLogsAsync());   // a failed load keeps its message (the log load would clear it)
     }
 
     /// <summary>A server call runs off the UI thread; folder mode stays synchronous (a completed task), so its behaviour is unchanged.</summary>
@@ -276,11 +276,12 @@ public partial class AdminViewModel : ObservableObject
         nameof(NewBundleCommand), nameof(FillIconsCommand), nameof(OpenAddToBundleCommand), nameof(EditRowCommand), nameof(AddToBundleCommand),
         nameof(DropFromBundleCommand), nameof(MoveRowUpCommand), nameof(MoveRowDownCommand), nameof(RemoveTickedCommand), nameof(HideTickedCommand),
         nameof(ShowTickedCommand), nameof(ToggleForUnitCommand), nameof(ToggleForGuestCommand), nameof(ShowTickedToUnitCommand),
-        nameof(ShowTickedToGuestCommand), nameof(ClearUnitAndGuestCommand))]
+        nameof(ShowTickedToGuestCommand), nameof(ClearUnitAndGuestCommand),
+        nameof(PickReleaseCommand), nameof(PublishReleaseCommand), nameof(SaveAddressesCommand))]
     [NotifyPropertyChangedFor(nameof(BusyMessage))]
     private bool _isBusy;
 
-    public string? BusyMessage => IsBusy ? BusyText : null;
+    public string? BusyMessage => IsBusy ? UploadText ?? BusyText : null;
 
     private bool CanMutate() => _ready && !IsReadOnly && !IsBusy;
     private bool CanMutatePackage() => CanMutate() && SelectedPackage != null;

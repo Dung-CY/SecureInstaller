@@ -10,6 +10,9 @@ namespace Installer.Core.Server;
 /// <summary>One published SecureInstaller program zip. Signed by the admin key over its <see cref="Json.Options"/> bytes; travels as { json, sigB64 }.</summary>
 public sealed record AppRelease(string Version, string Sha256, long Size, DateTimeOffset At)
 {
+    /// <summary>The upload's request headers: base64 of the manifest JSON, and its signature (the body is the zip).</summary>
+    public const string ManifestHeader = "X-Release-Json", SignatureHeader = "X-Release-Sig";
+
     static readonly Regex VersionShape = new(@"^[0-9]{1,9}(\.[0-9]{1,9}){0,3}\z", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     /// <summary>Digits and dots, at most 4 parts: safe to use as a file name and to compare with VersionComparer.</summary>

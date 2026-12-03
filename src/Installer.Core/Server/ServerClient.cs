@@ -130,6 +130,28 @@ public sealed class ServerClient : IDisposable
     /// <summary>The signed manifest of the newest SecureInstaller release, not checked yet; null when none is published. Needs no login.</summary>
     public Task<SignedJson?> GetAppLatestAsync(CancellationToken ct) => OrNull<SignedJson>("api/app/latest", ct);
 
+    /// <summary>Admin. A refused list (400, 409) throws HttpRequestException with its status.</summary>
+    public Task PutServerListAsync(SignedJson list) => Bounded(ct => Ok(() => Http.PutAsJsonAsync("api/admin/server-config", list, ct), ct));
+
+    /// <summary>Admin: uploads a release zip with its signed manifest. A refusal (400, 409, 413) throws UserMessageException naming the reason.</summary>
+    public async Task PutAppAsync(SignedJson manifest, HttpContent zip, CancellationToken ct)
+    {
+        using var m = new HttpRequestMessage(HttpMethod.Put, "api/admin/app") { Content = zip };
+        m.Headers.Add(AppRelease.ManifestHeader, Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(manifest.Json)));
+        m.Headers.Add(AppRelease.SignatureHeader, manifest.SigB64);
+        m.Headers.ExpectContinue = true;   // a refusal arrives before the 90 MB body, instead of as a broken connection
+        using var r = await Send(() => Http.SendAsync(m, ct)).ConfigureAwait(false);
+        var why = r.StatusCode switch
+        {
+            HttpStatusCode.BadRequest => Strings.ReleaseRefused,
+            HttpStatusCode.Conflict => Strings.ReleaseConflict,
+            HttpStatusCode.RequestEntityTooLarge => Strings.ReleaseTooBig,
+            _ => null,
+        };
+        if (why is not null) throw new Errors.UserMessageException(why);
+        await Check(r, ct).ConfigureAwait(false);
+    }
+
     public Task SendLogsAsync(LogUpload[] logs, CancellationToken ct = default) => Ok(() => Http.PostAsJsonAsync("api/logs", logs, ct));
 
     public async Task<(bool HasCatalog, Guid? VaultId)> GetAdminStateAsync(CancellationToken ct = default)

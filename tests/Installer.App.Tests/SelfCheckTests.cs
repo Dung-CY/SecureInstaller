@@ -1,5 +1,9 @@
 using System.Reflection;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Threading;
+using Installer.App.Views;
 
 namespace Installer.App.Tests;
 
@@ -17,9 +21,35 @@ public class SelfCheckTests
     public void The_resources_and_the_main_window_can_be_built()
     {
         var code = -1;
+        OnWpfThread(() => code = App.SelfCheck());
+        Assert.Equal(0, code);
+        Assert.Null(Application.Current);
+    }
+
+    /// <summary>Only the binding of the tab: what IsServer is in each mode is tested in AdminViewModelTests.</summary>
+    [Fact]
+    public void The_server_tab_is_shown_only_when_IsServer()
+    {
+        (object, string?, bool) seen = default;
+        OnWpfThread(() =>
+        {
+            new App().InitializeComponent();   // resources only: the dispatcher never runs, so OnStartup does not either (nor do bindings)
+            var tab = ((Grid)new AdminView().Content).Children.OfType<TabControl>().Single().Items.OfType<TabItem>().Last();
+            var b = BindingOperations.GetBinding(tab, UIElement.VisibilityProperty);
+            seen = (tab.Header, b?.Path.Path, b?.Converter is BooleanToVisibilityConverter);
+            Dispatcher.CurrentDispatcher.InvokeShutdown();
+        });
+        Assert.Equal(("Máy chủ", "IsServer", true), seen);
+        Assert.Null(Application.Current);
+    }
+
+    static void OnWpfThread(Action act)
+    {
+        Exception? error = null;
         var t = new Thread(() =>
         {
-            try { code = App.SelfCheck(); }
+            try { act(); }
+            catch (Exception ex) { error = ex; }
             finally
             {
                 Static("_appInstance").SetValue(null, null);
@@ -29,7 +59,6 @@ public class SelfCheckTests
         t.SetApartmentState(ApartmentState.STA);
         t.Start();
         t.Join();
-        Assert.Equal(0, code);
-        Assert.Null(Application.Current);
+        if (error != null) throw new InvalidOperationException("WPF thread", error);
     }
 }

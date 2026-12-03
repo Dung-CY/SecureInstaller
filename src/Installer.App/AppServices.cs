@@ -151,7 +151,8 @@ public sealed class AppServices
         var key = r.Role == AccountRole.Admin && password is not null ? AdminKey.Unwrap(r.WrappedSigningKeyB64, r.SigningSaltB64, password, pub) : null;
         if (key is not null)
             Interlocked.Exchange(ref _serverAdmin, new ServerAdminBackend(_client!, _cfg.VaultId, _cfg.SigningPublicKeyB64, key, p => Installer.Core.Platform.IconExtractor.FromInstaller(p),
-                open: CatalogCheck, published: v => State().RaiseCatalog(v, LogError)))?.Dispose();   // an earlier login's backend (staging, key) goes
+                open: CatalogCheck, published: v => State().RaiseCatalog(v, LogError),
+                installed: () => ServerConfig.TryLoadList(Path.Combine(_root, ServerConfig.FileName))))?.Dispose();   // an earlier login's backend (staging, key) goes
         // Centre reads and writes the machine books through it; a unit or guest session only appends its scans to the sổ máy quét
         return new ClientSession(r.Role == AccountRole.Guest ? Strings.GuestName : user, r.Role, r.Unit, r.MustChangePassword, catalog,
             _cfg.VaultId, new ServerRepositorySource(_client!, catalog, DownloadDir), null)

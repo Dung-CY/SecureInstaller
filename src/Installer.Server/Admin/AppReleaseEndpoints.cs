@@ -20,8 +20,8 @@ public static class AppReleaseEndpoints
     // { json, sigB64 } as the HTTP API and ServerClient write it (web defaults), not the snake_case of signed documents.
     static readonly JsonSerializerOptions Wire = new(JsonSerializerDefaults.Web);
     const int ConfigMaxBytes = 64 * 1024;
-    public const string ManifestHeader = "X-Release-Json";   // base64 of the manifest JSON
-    public const string SignatureHeader = "X-Release-Sig";
+    public const string ManifestHeader = AppRelease.ManifestHeader;   // base64 of the manifest JSON
+    public const string SignatureHeader = AppRelease.SignatureHeader;
 
     public static void MapAppReleases(this WebApplication app)
     {
