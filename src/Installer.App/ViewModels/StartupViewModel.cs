@@ -80,7 +80,7 @@ public sealed partial class StartupViewModel : ObservableObject
 
     private async Task InstallAsync()
     {
-        Show(Strings.Installing, string.Format(Strings.InstallingNote, _host.InstallDir));
+        Show(Strings.Installing, Strings.InstallingNote);
         Exception? failed = null;
         var progress = new Progress<double>(f => Percent = f * 100);
         if (await Task.Run(() => ClientInstall.InstallIfNeeded(_exeDir, _host.InstallDir, _desktopDir, _startMenuDir,

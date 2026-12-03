@@ -41,7 +41,7 @@ public static class Strings
     public const string CatalogRolledBack = "Danh mục trên máy chủ (bản {0}) cũ hơn bản máy này đã từng thấy (bản {1}). Có thể máy chủ vừa được khôi phục từ bản sao lưu — hãy báo quản trị.";
     public const string ServerConfigBroken = "Tệp server.json bị hỏng hoặc thiếu thông tin — hãy chép lại thư mục cài đặt.";
     public const string Installing = "Đang cài SecureInstaller vào máy…";
-    public const string InstallingNote = "Chương trình được chép vào {0}, có biểu tượng ngoài màn hình.";
+    public const string InstallingNote = "Chương trình đang được cài đặt, vui lòng chờ trong giây lát…";
     public const string InstallFailed = "Không cài được SecureInstaller vào máy: {0}. Hãy thử lại, hoặc dùng bản hiện tại để chạy ngay từ thư mục này.";
     public const string Updating = "Đang cập nhật SecureInstaller lên bản {0}…";
     public const string UpdateDownloaded = "Đã tải {0} / {1} MB";
