@@ -23,15 +23,22 @@ public class SelfUpdateTests : IDisposable
     readonly (byte[] Priv, byte[] Pub) _key = CatalogSigner.NewKeyPair();
     readonly List<ProcessStartInfo> _started = new();
     readonly List<Exception> _log = new();
+    readonly List<ProcessStartInfo> _checked = new();
     bool _others, _oldExits = true;
+    int? _selfCheck = 0;
 
     public SelfUpdateTests()
     {
         Put(Install, "SecureInstaller.exe", "3.3.0");
         foreach (var d in Dlls) Put(Install, d, "old dll");
-        Put(Install, "server.json", "mine");
+        Put(Install, "server.json", Mine = ConfigJson(_key.Pub));
         Put(Install, "tools/BCU/BCU-console.exe", "bcu");
     }
+
+    readonly string Mine;
+
+    static string ConfigJson(byte[] pub) => System.Text.Json.JsonSerializer.Serialize(
+        new ServerConfig(new() { "10.0.0.1" }, 8443, "pin", Guid.NewGuid(), Convert.ToBase64String(pub)), Installer.Core.Model.Json.Options);
 
     public void Dispose() { try { Directory.Delete(Path.GetDirectoryName(_tmp)!, true); } catch { } }
 
@@ -47,6 +54,7 @@ public class SelfUpdateTests : IDisposable
     UpdateHost Host => new(Install, Root, _started.Add, () => _others, (_, _) => _oldExits)
     {
         Version = Ver, LockName = "SI.Test." + Guid.NewGuid().ToString("N"), RetryFor = TimeSpan.FromMilliseconds(50), Log = _log.Add,
+        RunAndWait = (psi, _) => { _checked.Add(psi); return _selfCheck; },
     };
 
     static byte[] Zip(params (string Name, string Text)[] entries)
@@ -86,7 +94,7 @@ public class SelfUpdateTests : IDisposable
     ClientState State() => ClientState.Load(_key.Pub, Path.Combine(_tmp, "state"));
 
     Task<string> Stage(AppRelease r, byte[] served) =>
-        SelfUpdate.StageAsync(Http(_ => new(HttpStatusCode.OK) { Content = new ByteArrayContent(served) }), r, Host, null, default);
+        SelfUpdate.StageAsync(Http(_ => new(HttpStatusCode.OK) { Content = new ByteArrayContent(served) }), r, Host, null, default, _ => TimeSpan.Zero);
 
     async Task<string> Staged(string version = "3.4.0", string top = "SecureInstaller/")
     {
@@ -180,7 +188,7 @@ public class SelfUpdateTests : IDisposable
         var s = Snapshot();
         Assert.Equal("3.4.0", s[Exe]);
         Assert.All(Dlls, d => Assert.Equal("new dll", s[Path.Combine(Install, d)]));
-        Assert.Equal("mine", s[Path.Combine(Install, "server.json")]);
+        Assert.Equal(Mine, s[Path.Combine(Install, "server.json")]);
         Assert.Equal("bcu", s[Path.Combine(Install, "tools", "BCU", "BCU-console.exe")]);
         Assert.Equal("packager", s[Path.Combine(Install, "tools", "SecureInstaller.Packager.exe")]);
         Assert.DoesNotContain(s.Keys, f => f.EndsWith("random.dll") || f.Contains("DuLieu") || f.EndsWith(".new") || f.EndsWith("pending"));
@@ -206,7 +214,7 @@ public class SelfUpdateTests : IDisposable
         var s = Snapshot();
         Assert.Equal("3.4.0", s[Exe]);
         Assert.All(Dlls, d => Assert.Equal("new dll", s[Path.Combine(Install, d)]));
-        Assert.Equal("mine", s[Path.Combine(Install, "server.json")]);
+        Assert.Equal(Mine, s[Path.Combine(Install, "server.json")]);
         Assert.Equal("bcu", s[Path.Combine(Install, "tools", "BCU", "BCU-console.exe")]);
         Assert.DoesNotContain(s.Keys, f => f.EndsWith(".new"));
         Assert.Null(SelfUpdate.FindPending(Host));
@@ -228,6 +236,7 @@ public class SelfUpdateTests : IDisposable
     public async Task A_staged_version_not_newer_than_the_installed_one_is_not_applied_and_the_marker_goes(string installed)
     {
         var staged = await Staged();
+        var marker = File.ReadAllText(Path.Combine(staged, "pending"));
         Put(Install, "SecureInstaller.exe", installed);                 // upgraded from a USB copy meanwhile
         var before = Snapshot();
 
@@ -236,9 +245,11 @@ public class SelfUpdateTests : IDisposable
         Assert.False(File.Exists(Path.Combine(staged, "pending")));
         Assert.Equal(Exe, Assert.Single(_started).FileName);
 
-        Put(staged, "pending", "3.4.0\n0");                             // and the next start of the installed program
+        File.WriteAllText(Path.Combine(staged, "pending"), marker);     // and the next start of the installed program
+        Put(Root, "x.done", "a zip a power cut left behind");
         Assert.Null(SelfUpdate.FindPending(Host));
         Assert.False(Directory.Exists(staged));
+        Assert.Empty(Directory.GetFiles(Root));
     }
 
     [Fact]
@@ -247,7 +258,7 @@ public class SelfUpdateTests : IDisposable
         var staged = await Staged();
         var before = Snapshot();
         var outside = Path.Combine(_tmp, "noi-khac", "3.4.0");
-        Put(outside, "SecureInstaller.exe", "3.4.0"); Put(outside, "pending", "3.4.0\n0");
+        Put(outside, "SecureInstaller.exe", "3.4.0"); File.Copy(Path.Combine(staged, "pending"), Path.Combine(outside, "pending"));
         var other = Path.Combine(_tmp, "Windows"); Directory.CreateDirectory(other);
 
         Assert.NotEqual(0, Run(outside));
@@ -301,12 +312,147 @@ public class SelfUpdateTests : IDisposable
     public async Task A_release_without_the_native_dlls_keeps_the_installed_ones_but_is_refused_when_they_are_missing_too()
     {
         var zip = Zip(("SecureInstaller.exe", "3.4.0"));
-        var staged = await Stage(Rel("3.4.0", zip), zip);
         File.Delete(Path.Combine(Install, Dlls[2]));
-        Assert.NotEqual(0, Run(staged));
-        Assert.Equal("3.3.0", File.ReadAllText(Exe));
+        await Assert.ThrowsAnyAsync<IOException>(() => Stage(Rel("3.4.0", zip), zip));
+        Assert.Null(SelfUpdate.FindPending(Host));
         Put(Install, Dlls[2], "old dll");
+        var staged = await Stage(Rel("3.4.0", zip), zip);
+        Assert.Equal("old dll", File.ReadAllText(Path.Combine(staged, Dlls[2])));   // the staged exe can open by itself
         Assert.Equal(0, Run(staged));
         Assert.Equal("3.4.0", File.ReadAllText(Exe));
+    }
+
+    [Theory]
+    [InlineData("SecureInstaller/wpfgfx_cor3.dll", "\0\0\0\0\0\0\0")]      // the right size, never written to the disk
+    [InlineData("SecureInstaller/SecureInstaller.exe", "")]
+    [InlineData("SecureInstaller/PenImc_cor3.dll", null)]
+    public async Task Staged_files_damaged_by_a_power_cut_are_thrown_away_and_never_applied(string file, string? content)
+    {
+        var staged = await Staged();
+        var before = Snapshot();
+        if (content is null) File.Delete(Path.Combine(staged, file)); else File.WriteAllText(Path.Combine(staged, file), content);
+        Assert.NotEqual(0, Run(staged));
+        Assert.Equal(before, Snapshot());
+
+        staged = await Staged();                                        // and the next start of the installed program
+        if (content is null) File.Delete(Path.Combine(staged, file)); else File.WriteAllText(Path.Combine(staged, file), content);
+        Assert.Null(SelfUpdate.FindPending(Host));
+        Assert.False(Directory.Exists(staged));
+    }
+
+    [Fact]
+    public async Task An_interrupted_replace_is_finished_before_the_window_is_built()
+    {
+        var staged = await Staged();
+        Assert.False(SelfUpdate.ResumeBeforeWindow(Install, Array.Empty<string>(), Host));   // nothing replaced yet: the card does it
+        SelfUpdate.StartApply(SelfUpdate.FindPending(Host)!, Host);
+        _started.Clear();
+
+        Assert.False(SelfUpdate.ResumeBeforeWindow(_tmp, Array.Empty<string>(), Host));      // not the installed copy
+        Assert.False(SelfUpdate.ResumeBeforeWindow(Install, new[] { SelfUpdate.FailedArg }, Host));
+        _others = true;
+        Assert.False(SelfUpdate.ResumeBeforeWindow(Install, Array.Empty<string>(), Host));
+        _others = false;
+        Assert.False(SelfUpdate.ResumeBeforeWindow(Install, Array.Empty<string>(), Host with { UpdaterRuns = () => true }));
+        Assert.Empty(_started);
+
+        Assert.True(SelfUpdate.ResumeBeforeWindow(Install, Array.Empty<string>(), Host));
+        Assert.Equal(new[] { SelfUpdate.ApplyArg, staged }, Assert.Single(_started).ArgumentList.Take(2));
+        Assert.False(SelfUpdate.ResumeBeforeWindow(Install, Array.Empty<string>(), Host));   // attempts used up: the card
+    }
+
+    [Fact]
+    public async Task A_window_opened_while_the_new_files_were_copied_stops_the_replace_before_the_first_move()
+    {
+        var staged = await Staged();
+        var asked = 0;
+        var host = Host with { OtherInstance = () => ++asked > 1 };     // nobody at first, then a second click
+        Assert.NotEqual(0, SelfUpdate.RunApply(new[] { SelfUpdate.ApplyArg, staged, Install, "77" }, Path.Combine(SelfUpdate.ProgramDir(staged), "SecureInstaller.exe"), host));
+        Assert.Equal("3.3.0", File.ReadAllText(Exe));
+        Assert.All(Dlls, d => Assert.Equal("old dll", File.ReadAllText(Path.Combine(Install, d))));
+        Assert.Empty(Directory.GetFiles(Install, "*.new", SearchOption.AllDirectories));
+        Assert.NotNull(SelfUpdate.FindPending(Host));
+    }
+
+    [Fact]
+    public void A_process_whose_path_cannot_be_read_is_not_ours()
+    {
+        // any account can start a program named SecureInstaller that nobody may open
+        Assert.False(UpdateHost.AnyPath(new Func<string?>[] { () => throw new System.ComponentModel.Win32Exception(5), () => throw new InvalidOperationException(), () => null, () => @"D:\x.exe" }, f => f == Exe));
+        Assert.True(UpdateHost.AnyPath(new Func<string?>[] { () => throw new System.ComponentModel.Win32Exception(5), () => Exe }, f => f == Exe));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(null)]   // no answer in 60 s
+    public async Task A_new_program_that_fails_its_self_check_replaces_nothing(int? code)
+    {
+        var staged = await Staged();
+        var before = Snapshot();
+        _selfCheck = code;
+        Assert.NotEqual(0, Run(staged));
+        Assert.Equal(before, Snapshot());
+        var p = Assert.Single(_checked);
+        Assert.Equal((Path.Combine(SelfUpdate.ProgramDir(staged), "SecureInstaller.exe"), SelfUpdate.SelfCheckArg), (p.FileName, Assert.Single(p.ArgumentList)));
+        Assert.Equal(SelfUpdate.FailedArg, Assert.Single(Assert.Single(_started).ArgumentList));
+        Assert.NotNull(SelfUpdate.FindPending(Host));
+
+        _selfCheck = 0;
+        Assert.Equal(0, Run(staged));
+        Assert.Equal("3.4.0", File.ReadAllText(Exe));
+    }
+
+    [Fact]
+    public async Task An_open_template_or_guide_is_skipped_and_logged_the_program_still_updates()
+    {
+        Put(Install, "mau-don-vi.xlsx", "old tpl");
+        var staged = await Staged();
+        using (new FileStream(Path.Combine(Install, "mau-don-vi.xlsx"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.Equal(0, Run(staged));
+        Assert.Equal("3.4.0", File.ReadAllText(Exe));
+        Assert.Equal("old tpl", File.ReadAllText(Path.Combine(Install, "mau-don-vi.xlsx")));
+        Assert.Equal("guide", File.ReadAllText(Path.Combine(Install, "HUONG-DAN-SU-DUNG.txt")));
+        Assert.Contains("mau-don-vi.xlsx", Assert.Single(_log).Message);
+        Assert.Empty(Directory.GetFiles(Install, "*.new", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task An_update_staged_for_another_server_is_thrown_away()
+    {
+        var staged = await Staged();
+        Put(Install, "server.json", ConfigJson(CatalogSigner.NewKeyPair().Item2));
+        Assert.NotEqual(0, Run(staged));
+        Assert.Equal("3.3.0", File.ReadAllText(Exe));
+        Assert.Null(SelfUpdate.FindPending(Host));
+        Assert.False(Directory.Exists(staged));
+    }
+
+    [Fact]
+    public async Task A_refused_zip_is_remembered_but_a_dropped_network_is_not()
+    {
+        var good = ReleaseZip("3.4.0");
+        var bad = (byte[])good.Clone(); bad[100] ^= 1;
+        var r = Rel("3.4.0", good);
+        Assert.Null(SelfUpdate.WhyRefused(r, Host));
+        Assert.Equal(Strings.ServerUnreachable, (await Assert.ThrowsAsync<ServerUnreachableException>(() =>
+            SelfUpdate.StageAsync(Http(_ => throw new IOException("dropped")), r, Host, null, default, _ => TimeSpan.Zero))).Message);
+        Assert.Null(SelfUpdate.WhyRefused(r, Host));
+
+        await Assert.ThrowsAsync<PackageCorruptException>(() => Stage(r, bad));
+        Assert.Equal(Strings.UpdateBadPackage, SelfUpdate.WhyRefused(r, Host));
+        Assert.Null(SelfUpdate.WhyRefused(Rel("3.4.1", bad), Host));
+        await Stage(r, good);
+        Assert.Null(SelfUpdate.WhyRefused(r, Host));
+    }
+
+    [Fact]
+    public async Task A_partial_download_damaged_by_a_power_cut_does_not_condemn_a_good_zip()
+    {
+        var zip = ReleaseZip("3.4.0");
+        var r = Rel("3.4.0", zip);
+        Directory.CreateDirectory(Root);
+        File.WriteAllBytes(Path.Combine(Root, r.Sha256 + ".part"), new byte[zip.Length]);   // full length, all zeros
+        await Stage(r, zip);
+        Assert.NotNull(SelfUpdate.FindPending(Host));
     }
 }

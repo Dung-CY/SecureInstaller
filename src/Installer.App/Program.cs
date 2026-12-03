@@ -1,16 +1,23 @@
+using System.Runtime.CompilerServices;
 using Installer.Core.Platform;
 
 namespace Installer.App;
 
 internal static class Program
 {
-    /// <summary>"--apply-update" runs without WPF: no window, and no need for the native DLLs it may have to replace.</summary>
+    /// <summary>The update runs without WPF: no window, and no need for the native DLLs it may have to replace.</summary>
     [STAThread]
     private static int Main(string[] args)
     {
-        if (args.Length > 0 && args[0] == SelfUpdate.ApplyArg)
-            return SelfUpdate.RunApply(args, Environment.ProcessPath ?? "", UpdateHost.Real(ex => CrashLog.Append(ex)));
-        App.Main();
+        var first = args.Length > 0 ? args[0] : "";
+        if (first == SelfUpdate.SelfCheckArg) return SelfCheck();
+        var host = UpdateHost.Real(ex => CrashLog.Append(ex));
+        if (first == SelfUpdate.ApplyArg) return SelfUpdate.RunApply(args, Environment.ProcessPath ?? "", host);
+        if (!SelfUpdate.ResumeBeforeWindow(AppContext.BaseDirectory, args, host)) RunApp();
         return 0;
     }
+
+    // Not inlined: compiling Main must not load the WPF types.
+    [MethodImpl(MethodImplOptions.NoInlining)] private static int SelfCheck() => App.SelfCheck();
+    [MethodImpl(MethodImplOptions.NoInlining)] private static void RunApp() => App.Main();
 }

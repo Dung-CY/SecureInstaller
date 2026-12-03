@@ -44,6 +44,7 @@ public static class Strings
     public const string InstallingNote = "Chương trình đang được cài đặt, vui lòng chờ trong giây lát…";
     public const string InstallFailed = "Không cài được SecureInstaller vào máy: {0}. Hãy thử lại, hoặc dùng bản hiện tại để chạy ngay từ thư mục này.";
     public const string Updating = "Đang cập nhật SecureInstaller lên bản {0}…";
+    public const string UpdatingNow = "Đang cập nhật SecureInstaller…";
     public const string UpdateDownloaded = "Đã tải {0} / {1} MB";
     public const string UpdateFailed = "Không cập nhật được SecureInstaller: {0}. Hãy thử lại hoặc báo quản trị.";
     public const string UpdateBadPackage = "Gói cập nhật trên máy chủ không đúng chữ ký của quản trị";

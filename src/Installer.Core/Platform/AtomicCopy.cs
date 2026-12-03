@@ -29,8 +29,8 @@ public static class AtomicCopy
     /// <summary>One machine-wide lock for installing/updating the program files. Owned by the calling thread: take it, do
     /// synchronous work, dispose it on the same thread (never await while holding it). Null when the wait ran out or the
     /// mutex cannot be created/opened (access denied): the caller logs it and runs from the current folder.
-    /// Every process taking it is elevated, so the default owner/DACL (Administrators) is enough and no unprivileged
-    /// process can hold it.</summary>
+    /// The mutex we create gets the default owner/DACL of an elevated process. Any account can create the name first, though,
+    /// and then hold it or deny it to us: so a busy or refused lock only ever skips the work, it never stops the program.</summary>
     public static IDisposable? AcquireLock(string? name = null, TimeSpan? wait = null)
     {
         Mutex m;
@@ -69,7 +69,8 @@ public static class AtomicCopy
 
     /// <summary>Throws on the first failure; nothing is half-written, and targets not yet moved keep their old content.</summary>
     /// <param name="progress">Fraction of the bytes staged so far, reported after each file.</param>
-    public static void Replace(IReadOnlyList<(string Source, string Target)> files, IProgress<double>? progress = null)
+    /// <param name="beforeMoves">Runs once everything is staged, right before the first move; throwing there changes no target.</param>
+    public static void Replace(IReadOnlyList<(string Source, string Target)> files, IProgress<double>? progress = null, Action? beforeMoves = null)
     {
         long done = 0, total = progress is null ? 0 : files.Sum(f => File.Exists(f.Source) ? new FileInfo(f.Source).Length : 0);
         var staged = new List<(string Tmp, string Target)>();
@@ -89,6 +90,7 @@ public static class AtomicCopy
                     if (total > 0) progress!.Report((double)(done += i.Length) / total);
                 }
             }
+            beforeMoves?.Invoke();
             foreach (var (tmp, target) in staged)
             {
                 if (File.Exists(target)) File.SetAttributes(target, FileAttributes.Normal);   // read-only would block the next upgrade

@@ -147,6 +147,13 @@ The admin uploads new app builds and edits the server address list from Quản t
   - Version comparison uses `VersionComparer.Compare`.
 - UI: the startup screen is new. **Mockup + .png approval first** (one centred card, progress bar, the strings above).
 
+**Approved design (2026-12-02, shot 231):** one centred white card, 400 px wide: logo, bold title, 8 px rounded bar, muted note line. Server mode only.
+- Installing: `Strings.Installing`, bar, note in the user's wording (2026-12-03): "Chương trình đang được cài đặt, vui lòng chờ trong giây lát…".
+- Updating: `Strings.Updating`, bar, note "Đã tải 62 / 89 MB"; while the zip is checked and unpacked the bar only moves and the note is empty.
+- Failure: title "Không cập nhật được SecureInstaller", the reason, buttons "Thử lại" (primary) and "Dùng bản hiện tại" (secondary), equal widths.
+- Checking (not in shot 231; real shot 244, user approval open): title "SecureInstaller", moving bar, no note. At most 12 s, then the login opens.
+- Second click while files are replaced (string `UpdatingNow`, approval open): "Đang cập nhật SecureInstaller…", moving bar, for 3 s.
+
 - [ ] **Step 1: Write the failing tests:**
   - `Newer_signed_release_is_offered_and_older_or_equal_is_not`
   - `Tampered_zip_fails_sha_and_keeps_the_old_version` (Review Focus 4)

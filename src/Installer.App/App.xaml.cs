@@ -12,7 +12,7 @@ public partial class App : Application
 {
     private AppServices? _services;
 
-    private void OnStartup(object sender, StartupEventArgs e)
+    private async void OnStartup(object sender, StartupEventArgs e)
     {
         DispatcherUnhandledException += (_, a) =>
         {
@@ -35,7 +35,28 @@ public partial class App : Application
         var shell = new MainViewModel();
         shell.NavigateTo(startup);
         ShowWindow(shell);
-        _ = startup.RunAsync();
+        await startup.RunAsync();   // what the login screen throws reaches DispatcherUnhandledException
+    }
+
+    /// <summary>"--self-check": builds the resources, the main window and the login screen, shows nothing and leaves nothing behind; 0 = the
+    /// program can open on this machine. The dispatcher never runs, so OnStartup does not either.</summary>
+    internal static int SelfCheck()
+    {
+        try
+        {
+            var app = new App();
+            app.InitializeComponent();
+            var main = new MainViewModel();
+            main.NavigateTo(new LoginViewModel(() => throw new Installer.Core.Vault.VaultNotFoundException(""), _ => { }, TimeProvider.System));
+            var window = new MainWindow { DataContext = main };
+            var page = (FrameworkElement)window.Content;
+            page.Measure(new Size(1280, 800));
+            page.Arrange(new Rect(0, 0, 1280, 800));
+            new System.Windows.Media.Imaging.RenderTargetBitmap(1, 1, 96, 96, System.Windows.Media.PixelFormats.Pbgra32).Render(page);   // loads wpfgfx too
+            return 0;
+        }
+        catch (Exception ex) { CrashLog.Append(ex); return 1; }
+        finally { System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown(); }
     }
 
     private void ShowLogin(Func<AppServices> services)

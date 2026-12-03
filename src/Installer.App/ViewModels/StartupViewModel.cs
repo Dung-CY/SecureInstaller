@@ -23,6 +23,8 @@ public sealed partial class StartupViewModel : ObservableObject
     private readonly Action<Func<ServerConfig, ServerClient>> _login;
     private readonly string? _stateDir, _desktopDir, _startMenuDir;
     private readonly TimeSpan _checkWait;
+    /// <summary>Waits between download retries (tests shorten them).</summary>
+    internal Func<int, TimeSpan>? Backoff { get; set; }
     /// <summary>The one connection attempt of this start, shared by the update check and the login screen.</summary>
     private Task<ServerClient>? _connecting;
 
@@ -62,23 +64,32 @@ public sealed partial class StartupViewModel : ObservableObject
 
     [RelayCommand] private Task RetryAsync() => RunAsync(manual: true);
 
-    /// <summary>"Dùng bản hiện tại".</summary>
+    /// <summary>"Dùng bản hiện tại". The card may have been open for long: a failed connection attempt is not reused.</summary>
     [RelayCommand]
-    private void UseCurrent() => _login(c => Interlocked.Exchange(ref _connecting, null)?.GetAwaiter().GetResult() ?? _connect(c));
+    private void UseCurrent()
+    {
+        if (_connecting is { IsFaulted: true }) _connecting = null;
+        Login();
+    }
+
+    private void Login() => _login(c => Interlocked.Exchange(ref _connecting, null)?.GetAwaiter().GetResult() ?? _connect(c));
 
     /// <param name="manual">"Thử lại": also starts a staged update whose automatic attempts are used up.</param>
     internal async Task RunAsync(bool manual = false)
     {
         var installed = ClientInstall.IsInstalledCopy(_exeDir, _host.InstallDir);
-        try { await (installed ? UpdateAsync(manual) : InstallAsync()); }
+        var login = false;
+        try { login = await (installed ? UpdateAsync(manual) : InstallAsync()); }
         catch (Exception ex)
         {
             _host.Log?.Invoke(ex);
             Fail(installed ? Strings.UpdateFailed : Strings.InstallFailed, ex is PackageCorruptException ? Strings.UpdateBadPackage : ErrorText.ForUser(ex));
         }
+        if (login) Login();   // outside the try: an error of the login screen is not an update failure
     }
 
-    private async Task InstallAsync()
+    /// <returns>Like UpdateAsync: true = go on to the login.</returns>
+    private async Task<bool> InstallAsync()
     {
         Show(Strings.Installing, Strings.InstallingNote);
         Exception? failed = null;
@@ -90,57 +101,78 @@ public sealed partial class StartupViewModel : ObservableObject
             foreach (var a in _args) psi.ArgumentList.Add(a);
             _host.Start(psi);
             _exit();
+            return false;
         }
-        else if (failed is null) UseCurrent();
-        else Fail(Strings.InstallFailed, ErrorText.ForUser(failed));
+        if (failed is null) return true;
+        Fail(Strings.InstallFailed, ErrorText.ForUser(failed));
+        return false;
     }
 
-    private async Task UpdateAsync(bool manual)
+    /// <returns>True = go on to the login; false = the failure card shows or another process takes over.</returns>
+    private async Task<bool> UpdateAsync(bool manual)
     {
         // Started again by an apply that could not replace the files: the card at once, whatever else is open; a later start tries again.
-        if (!manual && _args.Contains(SelfUpdate.FailedArg)) { Fail(Strings.UpdateFailed, Strings.UpdateNotApplied); return; }
+        if (!manual && _args.Contains(SelfUpdate.FailedArg)) return Failed(Strings.UpdateNotApplied);
         Show("SecureInstaller", waiting: true);
+        if (await Task.Run(_host.UpdaterRuns))
+        {
+            // A second click while files are replaced. This process runs from the very exe the updater replaces, so it cannot wait for the
+            // end: it shows what is going on, then closes, and the updater opens the program. An updater that is only closing lets it go on.
+            Show(Strings.UpdatingNow, waiting: true);
+            for (var sw = Stopwatch.StartNew(); await Task.Run(_host.UpdaterRuns); await Task.Delay(100))
+                if (sw.Elapsed > _host.UpdaterWait) { Log("an update is being applied, this start closes."); _exit(); return false; }
+        }
         // Another window may be installing software: it is never stopped, the update waits for a start that is alone.
-        if (await Task.Run(_host.OtherInstance)) { NotNow(manual); return; }
+        if (await Task.Run(_host.OtherInstance)) return NotNow(manual, OtherWindow);
         SelfUpdate.Pending? pending;
         try { pending = await Task.Run(() => SelfUpdate.FindPending(_host)); }
-        catch (TimeoutException ex) { _host.Log?.Invoke(ex); NotNow(manual); return; }
+        catch (TimeoutException ex) { return NotNow(manual, ex.Message); }
 
-        if (!manual && pending?.Attempts < SelfUpdate.MaxAttempts) { await ApplyAsync(pending); return; }
+        if (pending?.Attempts < SelfUpdate.MaxAttempts) return await ApplyAsync(pending);
 
         var (client, release) = await CheckAsync();
-        if (pending != null && (release is null || ClientInstall.CompareVersions(release.Version, pending.Version) <= 0))
-        {
-            if (manual) await ApplyAsync(pending);
-            else Fail(Strings.UpdateFailed, Strings.UpdateNotApplied);
-            return;
-        }
-        if (release is null) { UseCurrent(); return; }
+        // Its attempts are used up: "Thử lại" downloads it again (staging replaces the old folder), a newer release gets in by itself.
+        if (pending != null && (release is null || !manual && ClientInstall.CompareVersions(release.Version, pending.Version) <= 0))
+            return Failed(manual ? Strings.ServerUnreachable : Strings.UpdateNotApplied);
+        if (release is null) return true;
+        if (!manual && await Task.Run(() => SelfUpdate.WhyRefused(release, _host)) is { } why) return Failed(why);
 
-        Show(string.Format(Strings.Updating, release.Version));
+        Show(string.Format(Strings.Updating, release.Version), waiting: true);
         var progress = new Progress<long>(n =>
         {
             if (IsFailed) return;
+            IsWaiting = n >= release.Size;   // all there: checking and unpacking have nothing to measure
             Percent = 100.0 * n / release.Size;
-            Note = string.Format(Strings.UpdateDownloaded, n >> 20, release.Size >> 20);
+            Note = IsWaiting ? null : string.Format(Strings.UpdateDownloaded, n >> 20, release.Size >> 20);
         });
-        await Task.Run(() => SelfUpdate.StageAsync(client!.Http, release, _host, progress, default));
-        if (await Task.Run(_host.OtherInstance)) { NotNow(manual); return; }   // opened during the download; the next start applies it
-        if (await Task.Run(() => SelfUpdate.FindPending(_host)) is { } staged) await ApplyAsync(staged);
-        else UseCurrent();
+        try
+        {
+            await Task.Run(() => SelfUpdate.StageAsync(client!.Http, release, _host, progress, default, Backoff));
+            if (await Task.Run(_host.OtherInstance)) return NotNow(manual, OtherWindow);   // opened during the download; the next start applies it
+            return await Task.Run(() => SelfUpdate.FindPending(_host)) is not { } staged || await ApplyAsync(staged);
+        }
+        catch (ServerUnreachableException ex) when (ex.Message == Strings.ServerBusy) { Log(ex.Message); return true; }
+        catch (TimeoutException ex) { return NotNow(manual, ex.Message); }
     }
 
-    private void NotNow(bool manual)
+    private const string OtherWindow = "another SecureInstaller window is open.";
+
+    private void Log(string why) => _host.Log?.Invoke(new InvalidOperationException("update skipped: " + why));
+
+    private bool Failed(string reason) { Fail(Strings.UpdateFailed, reason); return false; }
+
+    private bool NotNow(bool manual, string why)
     {
-        if (manual) Fail(Strings.UpdateFailed, Strings.UpdateNotApplied);
-        else UseCurrent();
+        Log(why);
+        return !manual || Failed(Strings.UpdateNotApplied);
     }
 
-    private async Task ApplyAsync(SelfUpdate.Pending p)
+    private async Task<bool> ApplyAsync(SelfUpdate.Pending p)
     {
         Show(string.Format(Strings.Updating, p.Version), waiting: true);
         await Task.Run(() => SelfUpdate.StartApply(p, _host));
         _exit();
+        return false;
     }
 
     /// <summary>The newer release, or null once the wait is over, the server cannot be reached or has nothing newer.</summary>

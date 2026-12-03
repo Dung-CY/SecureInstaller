@@ -26,20 +26,24 @@ public class StartupViewModelTests : IDisposable
     readonly Server _server = new();
     int _connects, _exits, _logins;
     bool _others, _down;
+    int _updaterFor;
+    readonly List<Exception> _log = new();
     ManualResetEventSlim? _connectGate;
+    bool _loginThrows;
 
     sealed class Server : HttpMessageHandler
     {
         public SignedJson? Latest;
         public byte[] Zip = Array.Empty<byte>();
         public int Asked, Downloads;
+        public bool Busy;
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
         {
             var path = r.RequestUri!.AbsolutePath;
             if (path == "/api/app/latest") Asked++; else Downloads++;
             return Task.FromResult<HttpResponseMessage>(path == "/api/app/latest"
                 ? Latest is null ? new(HttpStatusCode.NotFound) : new(HttpStatusCode.OK) { Content = JsonContent.Create(Latest) }
-                : new(HttpStatusCode.OK) { Content = new ByteArrayContent(Zip) });
+                : Busy ? new(HttpStatusCode.ServiceUnavailable) : new(HttpStatusCode.OK) { Content = new ByteArrayContent(Zip) });
         }
     }
 
@@ -72,10 +76,13 @@ public class StartupViewModelTests : IDisposable
         _server.Latest = new(json, sig);
     }
 
-    StartupViewModel? New(string? exeDir = null, params string[] args) => StartupViewModel.For(exeDir ?? Install, args,
+    StartupViewModel? New(string? exeDir = null, params string[] args)
+    {
+        var vm = StartupViewModel.For(exeDir ?? Install, args,
         new UpdateHost(Install, Root, _started.Add, () => _others, (_, _) => true)
         {
             Version = f => File.Exists(f) ? File.ReadAllText(f) : null, LockName = "SI.Test." + Guid.NewGuid().ToString("N"), RetryFor = TimeSpan.Zero,
+            Log = _log.Add, UpdaterRuns = () => _updaterFor > 0 && _updaterFor-- > 0, UpdaterWait = TimeSpan.FromMilliseconds(400),
         },
         _ =>
         {
@@ -83,8 +90,11 @@ public class StartupViewModelTests : IDisposable
             _connectGate?.Wait();
             return _down ? throw new ServerUnreachableException(Strings.ServerUnreachable) : new ServerClient(new HttpClient(_server) { BaseAddress = new Uri("https://may-chu/") });
         },
-        () => _exits++, c => { _logins++; _connect = c; }, Path.Combine(_tmp, "state"), TimeSpan.FromSeconds(_connectGate is null ? 10 : 0.2),
+        () => _exits++, c => { _logins++; _connect = c; if (_loginThrows) throw new InvalidOperationException("login"); }, Path.Combine(_tmp, "state"), TimeSpan.FromSeconds(_connectGate is null ? 10 : 0.2),
         Path.Combine(_tmp, "Desktop"), Path.Combine(_tmp, "Start"));
+        if (vm != null) vm.Backoff = _ => TimeSpan.Zero;
+        return vm;
+    }
 
     Func<ServerConfig, ServerClient>? _connect;
 
@@ -216,11 +226,13 @@ public class StartupViewModelTests : IDisposable
         var again = New()!;
         await again.RunAsync();
         await again.RetryCommand.ExecuteAsync(null);                    // only the user starts it again
-        Assert.Equal(3, _started.Count);
+        Assert.Equal((3, 2), (_started.Count, _server.Downloads));      // with a fresh download, not the old folder
+        await New()!.RunAsync();                                        // which has its own two attempts
+        Assert.Equal((4, 2), (_started.Count, _server.Downloads));
 
         Publish("3.4.1");                                               // a repaired release gets in by itself
         await New()!.RunAsync();
-        Assert.Contains(Path.Combine(Root, "3.4.1"), _started[3].ArgumentList);
+        Assert.Contains(Path.Combine(Root, "3.4.1"), _started[4].ArgumentList);
     }
 
     [Fact]
@@ -248,5 +260,86 @@ public class StartupViewModelTests : IDisposable
         _others = true;
         await New()!.RunAsync();
         Assert.Equal((1, 0, 0), (_logins, _server.Asked, _started.Count));
+        Assert.Single(_log);                                            // every skipped update says why
+    }
+
+    [Fact]
+    public async Task While_an_update_is_being_applied_a_second_click_shows_the_updating_card_and_never_the_login_on_the_old_program()
+    {
+        _updaterFor = int.MaxValue;
+        var titles = new List<string>();
+        var vm = New()!;
+        vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(vm.Title)) titles.Add(vm.Title); };
+        await vm.RunAsync();
+        Assert.Contains(Strings.UpdatingNow, titles);
+        Assert.Equal((1, 0, 0), (_exits, _logins, _server.Asked));      // it closes: the updater replaces this very exe and opens the new one
+
+        _updaterFor = 2;                                                // the updater is just closing: on to the login
+        await New()!.RunAsync();
+        Assert.Equal((1, 1), (_exits, _logins));
+    }
+
+    [Fact]
+    public async Task A_refused_zip_is_not_downloaded_again_until_retry()
+    {
+        Publish("3.4.0", programVersion: "3.3.0");
+        await New()!.RunAsync();
+        Assert.Equal(1, _server.Downloads);
+        var vm = New()!;
+        await vm.RunAsync();
+        Assert.True(vm.IsFailed);
+        Assert.StartsWith(string.Format(Strings.UpdateWrongVersion, "3.4.0"), vm.Note);
+        Assert.Equal(1, _server.Downloads);
+        await vm.RetryCommand.ExecuteAsync(null);
+        Assert.Equal(2, _server.Downloads);
+    }
+
+    [Fact]
+    public async Task A_busy_server_means_not_now()
+    {
+        Publish("3.4.0");
+        _server.Busy = true;
+        var vm = New()!;
+        await vm.RunAsync();
+        Assert.False(vm.IsFailed);
+        Assert.Equal((1, 0, 0), (_logins, _exits, _started.Count));
+        Assert.Contains(Strings.ServerBusy, Assert.Single(_log).Message);
+    }
+
+    [Fact]
+    public async Task Use_current_after_a_failed_connection_connects_again()
+    {
+        Publish("3.4.0");
+        await New()!.RunAsync(); await New()!.RunAsync();               // attempts used up
+        _down = true; _connects = 0;
+        var vm = New()!;
+        await vm.RunAsync();
+        Assert.True(vm.IsFailed);
+        _down = false;
+        vm.UseCurrentCommand.Execute(null);
+        _connect!(null!).Dispose();                                     // not the stale error of the old attempt
+        Assert.Equal(2, _connects);
+    }
+
+    [Fact]
+    public async Task An_error_of_the_login_screen_is_not_shown_as_an_update_failure()
+    {
+        _loginThrows = true;
+        var vm = New()!;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => vm.RunAsync());
+        Assert.False(vm.IsFailed);
+    }
+
+    [Fact]
+    public async Task The_bar_only_moves_while_the_download_is_checked_and_unpacked()
+    {
+        Publish("3.4.0");                                               // arrives in one piece: the only report is "all there"
+        var vm = New()!;
+        var (measured, percent) = (0, 0.0);
+        vm.PropertyChanged += (_, _) => { percent = Math.Max(percent, vm.Percent); if (!vm.IsWaiting || vm.Note != null) measured++; };
+        await vm.RunAsync();
+        await Task.Delay(50);                                           // progress is posted
+        Assert.Equal(100, percent);                                     // it was reported
+        Assert.Equal(0, measured);
     }
 }
