@@ -340,25 +340,69 @@ public class SelfUpdateTests : IDisposable
         Assert.False(Directory.Exists(staged));
     }
 
+    static bool Replacing(string staged)
+    {
+        using var d = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(staged, "pending")));
+        return d.RootElement.TryGetProperty("replacing", out var r) && r.GetBoolean();
+    }
+
     [Fact]
-    public async Task An_interrupted_replace_is_finished_before_the_window_is_built()
+    public async Task A_replace_cut_during_the_second_attempt_is_resumed_before_the_window_and_completed()
     {
         var staged = await Staged();
-        Assert.False(SelfUpdate.ResumeBeforeWindow(Install, Array.Empty<string>(), Host));   // nothing replaced yet: the card does it
         SelfUpdate.StartApply(SelfUpdate.FindPending(Host)!, Host);
-        _started.Clear();
+        SelfUpdate.StartApply(SelfUpdate.FindPending(Host)!, Host);
+        // the second DLL cannot be moved into place: the first one is new by then, the exe still old
+        File.Delete(Path.Combine(Install, Dlls[1]));
+        Directory.CreateDirectory(Path.Combine(Install, Dlls[1]));
+        Assert.NotEqual(0, Run(staged));
+        Assert.Equal(("new dll", "3.3.0"), (File.ReadAllText(Path.Combine(Install, Dlls[0])), File.ReadAllText(Exe)));
+        Assert.True(Replacing(staged));
+        Directory.Delete(Path.Combine(Install, Dlls[1]));
+        _started.Clear(); _checked.Clear();
 
         Assert.False(SelfUpdate.ResumeBeforeWindow(_tmp, Array.Empty<string>(), Host));      // not the installed copy
         Assert.False(SelfUpdate.ResumeBeforeWindow(Install, new[] { SelfUpdate.FailedArg }, Host));
         _others = true;
         Assert.False(SelfUpdate.ResumeBeforeWindow(Install, Array.Empty<string>(), Host));
         _others = false;
-        Assert.False(SelfUpdate.ResumeBeforeWindow(Install, Array.Empty<string>(), Host with { UpdaterRuns = () => true }));
         Assert.Empty(_started);
 
         Assert.True(SelfUpdate.ResumeBeforeWindow(Install, Array.Empty<string>(), Host));
         Assert.Equal(new[] { SelfUpdate.ApplyArg, staged }, Assert.Single(_started).ArgumentList.Take(2));
-        Assert.False(SelfUpdate.ResumeBeforeWindow(Install, Array.Empty<string>(), Host));   // attempts used up: the card
+        _selfCheck = null;                                              // a slow machine must not block the healing: it passed already
+        Assert.Equal(0, Run(staged));
+        Assert.Empty(_checked);
+        Assert.Equal("3.4.0", File.ReadAllText(Exe));
+        Assert.All(Dlls, d => Assert.Equal("new dll", File.ReadAllText(Path.Combine(Install, d))));
+        Assert.Null(SelfUpdate.FindPending(Host));
+    }
+
+    [Fact]
+    public async Task A_failed_attempt_that_moved_nothing_is_not_resumed_without_a_window()
+    {
+        var staged = await Staged();
+        SelfUpdate.StartApply(SelfUpdate.FindPending(Host)!, Host);
+        _selfCheck = 1;
+        Assert.NotEqual(0, Run(staged));
+        _selfCheck = 0;
+        var asked = 0;
+        Assert.NotEqual(0, SelfUpdate.RunApply(new[] { SelfUpdate.ApplyArg, staged, Install, "77" },
+            Path.Combine(SelfUpdate.ProgramDir(staged), "SecureInstaller.exe"), Host with { OtherInstance = () => ++asked > 1 }));
+        Assert.False(Replacing(staged));
+        _started.Clear();
+        Assert.False(SelfUpdate.ResumeBeforeWindow(Install, Array.Empty<string>(), Host));
+        Assert.Empty(_started);
+    }
+
+    [Fact]
+    public async Task A_power_cut_while_counting_an_attempt_does_not_make_the_staging_look_damaged()
+    {
+        var staged = await Staged();
+        Put(staged, "pending.new", "half");
+        Assert.NotNull(SelfUpdate.FindPending(Host));
+        Assert.Equal(0, Run(staged));
+        Assert.Equal("3.4.0", File.ReadAllText(Exe));
     }
 
     [Fact]
@@ -378,8 +422,10 @@ public class SelfUpdateTests : IDisposable
     public void A_process_whose_path_cannot_be_read_is_not_ours()
     {
         // any account can start a program named SecureInstaller that nobody may open
-        Assert.False(UpdateHost.AnyPath(new Func<string?>[] { () => throw new System.ComponentModel.Win32Exception(5), () => throw new InvalidOperationException(), () => null, () => @"D:\x.exe" }, f => f == Exe));
-        Assert.True(UpdateHost.AnyPath(new Func<string?>[] { () => throw new System.ComponentModel.Win32Exception(5), () => Exe }, f => f == Exe));
+        Assert.False(UpdateHost.AnyPath(new[] { 1, 2 }, id => id == 1 ? null : @"D:\x.exe", f => f == Exe));
+        Assert.True(UpdateHost.AnyPath(new[] { 1, 2 }, id => id == 1 ? null : Exe, f => f == Exe));
+        Assert.Equal(Environment.ProcessPath, UpdateHost.ImagePath(Environment.ProcessId), ignoreCase: true);   // the kernel's answer for a real process
+        Assert.Null(UpdateHost.ImagePath(0));
     }
 
     [Theory]
@@ -394,6 +440,7 @@ public class SelfUpdateTests : IDisposable
         Assert.Equal(before, Snapshot());
         var p = Assert.Single(_checked);
         Assert.Equal((Path.Combine(SelfUpdate.ProgramDir(staged), "SecureInstaller.exe"), SelfUpdate.SelfCheckArg), (p.FileName, Assert.Single(p.ArgumentList)));
+        Assert.Equal("1", p.Environment["DOTNET_DISABLE_GUI_ERRORS"]);  // no error box nobody answers
         Assert.Equal(SelfUpdate.FailedArg, Assert.Single(Assert.Single(_started).ArgumentList));
         Assert.NotNull(SelfUpdate.FindPending(Host));
 

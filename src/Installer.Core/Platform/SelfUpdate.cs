@@ -1,5 +1,5 @@
-using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Installer.Core.Errors;
@@ -62,24 +62,42 @@ public sealed record UpdateHost(string InstallDir, string UpdateRoot, Action<Pro
     static bool AnyRuns(Func<string, bool> match)
     {
         var all = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(ClientInstall.ExeName));
-        try { return AnyPath(all.Where(p => p.Id != Environment.ProcessId).Select(p => (Func<string?>)(() => p.MainModule?.FileName)), match); }
+        try { return AnyPath(all.Select(p => p.Id).Where(id => id != Environment.ProcessId), ImagePath, match); }
         finally { foreach (var p in all) p.Dispose(); }
     }
 
-    internal static bool AnyPath(IEnumerable<Func<string?>> exePaths, Func<string, bool> match)
+    /// <summary>Any account can start a program of our name: only the real path of its exe counts, an unreadable one is not ours.</summary>
+    internal static bool AnyPath(IEnumerable<int> pids, Func<int, string?> pathOf, Func<string, bool> match) =>
+        pids.Any(id => pathOf(id) is { } f && match(f));
+
+    /// <summary>The exe a process runs, as the kernel knows it (Process.MainModule reads the other process's own memory, which it can
+    /// forge); null when it is gone or cannot be opened.</summary>
+    internal static string? ImagePath(int pid)
     {
-        foreach (var path in exePaths)
-            try { if (path() is { } f && match(f)) return true; }
-            catch (InvalidOperationException) { }   // it has just exited
-            catch (Win32Exception) { }   // an elevated program can read ours; any account can start an unreadable one of this name
-        return false;
+        const int QueryLimitedInformation = 0x1000;
+        var h = OpenProcess(QueryLimitedInformation, false, pid);
+        if (h == IntPtr.Zero) return null;
+        try
+        {
+            var buf = new char[32768];
+            var n = buf.Length;
+            return QueryFullProcessImageNameW(h, 0, buf, ref n) ? new string(buf, 0, n) : null;
+        }
+        finally { CloseHandle(h); }
     }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern IntPtr OpenProcess(int access, bool inherit, int pid);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool QueryFullProcessImageNameW(IntPtr process, int flags, [Out] char[] name, ref int size);
+    [DllImport("kernel32.dll")]
+    static extern bool CloseHandle(IntPtr handle);
 }
 
 /// <summary>Server mode: the installed program takes a newer signed release before the login.
 /// update\&lt;version&gt; holds the unpacked release and, once it is complete and on the disk, the marker "pending" (version, number of
-/// starts, signing key of its server, size and SHA-256 of every file), which stays until every file is in place. The staged exe itself replaces the installed files one by one (the exe last), so tools\BCU,
-/// server.json and files outside the release stay. Any start that finds the marker goes on with it.</summary>
+/// starts, signing key of its server, size and SHA-256 of every file), which stays until every file is in place. The staged exe itself
+/// replaces the installed files one by one (the exe last), so tools\BCU, server.json and files outside the release stay. Any start that finds the marker goes on with it.</summary>
 public static class SelfUpdate
 {
     public const string ApplyArg = "--apply-update", FailedArg = "--update-failed", SelfCheckArg = "--self-check", Marker = "pending";
@@ -94,7 +112,13 @@ public static class SelfUpdate
     public sealed record StagedFile(string Path, long Size, string Sha256);
 
     /// <param name="Key">The signing key of server.json when it was staged: another server's program never takes over.</param>
-    public sealed record Pending([property: System.Text.Json.Serialization.JsonIgnore] string Dir, string Version, int Attempts, string Key, List<StagedFile> Files);
+    /// <param name="Replacing">Set right before the first program file is moved: the installed program may be half old, half new.</param>
+    public sealed record Pending([property: System.Text.Json.Serialization.JsonIgnore] string Dir, string Version, int Attempts, string Key, List<StagedFile> Files,
+        bool Replacing = false)
+    {
+        /// <summary>Goes on without asking: always once files were being replaced, else while automatic attempts remain.</summary>
+        [System.Text.Json.Serialization.JsonIgnore] public bool Automatic => Replacing || Attempts < MaxAttempts;
+    }
 
     /// <summary>The folder of the unpacked zip that holds the program: its top folder "SecureInstaller", or the root.</summary>
     public static string ProgramDir(string stagedDir)
@@ -209,7 +233,8 @@ public static class SelfUpdate
     static List<StagedFile> FilesOf(string staged, bool flush)
     {
         var l = new List<StagedFile>();
-        foreach (var f in Directory.GetFiles(staged, "*", SearchOption.AllDirectories).Where(f => f != Path.Combine(staged, Marker)).Order(StringComparer.Ordinal))
+        foreach (var f in Directory.GetFiles(staged, "*", SearchOption.AllDirectories)
+                     .Where(f => f != Path.Combine(staged, Marker) && f != Path.Combine(staged, Marker + AtomicCopy.Suffix)).Order(StringComparer.Ordinal))
         {
             if (flush) File.SetAttributes(f, FileAttributes.Normal);
             using var s = new FileStream(f, FileMode.Open, flush ? FileAccess.ReadWrite : FileAccess.Read, FileShare.Read);
@@ -268,7 +293,19 @@ public static class SelfUpdate
         return found;
     }
 
-    static void Discard(string staged)
+    /// <summary>Is there a staged update with its marker in the trusted folder? Takes no lock: an updater at work holds it.</summary>
+    public static bool HasMarker(UpdateHost host)
+    {
+        try
+        {
+            var elevated = SecureDirectory.IsElevated();
+            return SecureDirectory.VerifyChain(host.UpdateRoot, elevated)
+                && Directory.GetDirectories(host.UpdateRoot).Any(d => SecureDirectory.VerifyChain(d, elevated) && ReadMarker(d, host) != null);
+        }
+        catch (Exception) { return false; }
+    }
+
+    public static void Discard(string staged)
     {
         RemoveMarker(staged);
         try { Directory.Delete(staged, true); } catch { }   // the staged exe may still be closing: the next start gets it
@@ -290,15 +327,16 @@ public static class SelfUpdate
         host.Start(psi);
     }
 
-    /// <summary>Before WPF loads: a replace that was started may have been cut off between the DLLs and the exe, and then this exe cannot
-    /// open a window any more. Starts the apply again and returns true (exit at once) while automatic attempts remain. Never throws.</summary>
+    /// <summary>Before WPF loads: a replace that had begun may have been cut off between the DLLs and the exe, and then this exe cannot
+    /// open a window any more. Starts the apply again, however often it was tried, and returns true (exit at once). An update that moved
+    /// nothing yet is left to the card. A failed apply starts the exe with FailedArg, which never resumes, so this cannot loop. Never throws.</summary>
     public static bool ResumeBeforeWindow(string exeDir, string[] args, UpdateHost host)
     {
         try
         {
             if (!ClientInstall.IsInstalledCopy(exeDir, host.InstallDir) || ServerConfig.TryLoad(exeDir) is not { IsUsable: true }) return false;
             if (args.Contains(FailedArg) || host.UpdaterRuns() || host.OtherInstance()) return false;   // the card decides and logs
-            if (FindPending(host) is not { Attempts: >= 1 and < MaxAttempts } p) return false;
+            if (FindPending(host) is not { Replacing: true } p) return false;
             StartApply(p, host);
             return true;
         }
@@ -346,7 +384,7 @@ public static class SelfUpdate
             RemoveMarker(p.Dir);   // the next start throws the folder away and downloads again
             throw new InvalidDataException($"update {p.Version}: damaged staged files.");
         }
-        if (IsNewer(p.Dir, host)) SelfCheck(p, host);
+        if (!p.Replacing && IsNewer(p.Dir, host)) SelfCheck(p, host);   // it passed before the replace began: a slow machine must not block the healing
         using var held = AtomicCopy.AcquireLock(host.LockName, host.ExitWait) ?? throw new TimeoutException("update: the install lock is busy.");
         for (var sw = Stopwatch.StartNew(); ; Thread.Sleep(200))
         {
@@ -357,7 +395,7 @@ public static class SelfUpdate
             }
             try
             {
-                Apply(p.Dir, host);
+                Apply(p, host);
                 return true;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && sw.Elapsed < host.RetryFor) { }
@@ -370,6 +408,7 @@ public static class SelfUpdate
         var dir = ProgramDir(p.Dir);
         var psi = new ProcessStartInfo(Path.Combine(dir, ClientInstall.ExeName)) { UseShellExecute = false, WorkingDirectory = dir };
         psi.ArgumentList.Add(SelfCheckArg);
+        psi.Environment["DOTNET_DISABLE_GUI_ERRORS"] = "1";   // no error box waiting for a click
         var code = host.RunAndWait(psi, SelfCheckWait);
         if (code != 0) throw new InvalidOperationException($"update {p.Version}: the new program failed its self-check ({code?.ToString() ?? "no answer"}), nothing was replaced.");
     }
@@ -378,9 +417,9 @@ public static class SelfUpdate
     /// or nothing, the exe last: they are tested for writing, and other windows looked for, at the start and again right before the first
     /// move. The other files (guide, templates, scripts, tools) come first; one in use is skipped and logged.
     /// Throws on failure, the marker stays.</summary>
-    public static void Apply(string stagedDir, UpdateHost host)
+    static void Apply(Pending p, UpdateHost host)
     {
-        var files = ClientInstall.ProgramFiles(ProgramDir(stagedDir), host.InstallDir, serverJson: false);
+        var files = ClientInstall.ProgramFiles(ProgramDir(p.Dir), host.InstallDir, serverJson: false);
         var required = ClientInstall.RequiredFiles.Select(f => Path.Combine(host.InstallDir, f)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var program = files.Where(f => required.Contains(f.Target)).ToList();
         if (program.Count != required.Count) throw new FileNotFoundException("Incomplete program, not updated.");
@@ -397,8 +436,8 @@ public static class SelfUpdate
         foreach (var f in files.Where(f => !required.Contains(f.Target)))
             try { AtomicCopy.Replace(new[] { f }); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log(host, new IOException("update: skipped a file in use: " + f.Target, ex)); }
-        AtomicCopy.Replace(program, beforeMoves: EnsureFree);
-        RemoveMarker(stagedDir);
+        AtomicCopy.Replace(program, beforeMoves: () => { EnsureFree(); WriteMarker(p with { Replacing = true }); });
+        RemoveMarker(p.Dir);
     }
 
     /// <summary>Best effort: a marker that stays is not newer than the installed program, so the next start drops it.</summary>

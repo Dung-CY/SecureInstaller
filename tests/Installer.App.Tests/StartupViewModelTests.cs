@@ -266,6 +266,9 @@ public class StartupViewModelTests : IDisposable
     [Fact]
     public async Task While_an_update_is_being_applied_a_second_click_shows_the_updating_card_and_never_the_login_on_the_old_program()
     {
+        Publish("3.4.0");
+        await New()!.RunAsync();                                        // staged, the updater takes over
+        (_exits, _server.Asked) = (0, 0);
         _updaterFor = int.MaxValue;
         var titles = new List<string>();
         var vm = New()!;
@@ -274,9 +277,9 @@ public class StartupViewModelTests : IDisposable
         Assert.Contains(Strings.UpdatingNow, titles);
         Assert.Equal((1, 0, 0), (_exits, _logins, _server.Asked));      // it closes: the updater replaces this very exe and opens the new one
 
-        _updaterFor = 2;                                                // the updater is just closing: on to the login
+        _updaterFor = 2;                                                // it ended without finishing: this start goes on with the update
         await New()!.RunAsync();
-        Assert.Equal((1, 1), (_exits, _logins));
+        Assert.Equal((2, 0, 2), (_exits, _logins, _started.Count));
     }
 
     [Fact]
@@ -327,7 +330,11 @@ public class StartupViewModelTests : IDisposable
         _loginThrows = true;
         var vm = New()!;
         await Assert.ThrowsAsync<InvalidOperationException>(() => vm.RunAsync());
-        Assert.False(vm.IsFailed);
+        Assert.Equal(("SecureInstaller", null), (vm.Title, vm.Note));
+        Assert.True(vm.IsFailed);                                       // but the buttons are there: no moving bar without a way out
+        _loginThrows = false;
+        vm.UseCurrentCommand.Execute(null);
+        Assert.Equal(2, _logins);
     }
 
     [Fact]
@@ -341,5 +348,42 @@ public class StartupViewModelTests : IDisposable
         await Task.Delay(50);                                           // progress is posted
         Assert.Equal(100, percent);                                     // it was reported
         Assert.Equal(0, measured);
+    }
+
+    [Fact]
+    public async Task A_program_that_only_claims_to_run_from_the_update_folder_does_not_close_the_start()
+    {
+        _updaterFor = int.MaxValue;                                     // a forged path, and no update is pending
+        await New()!.RunAsync();
+        Assert.Equal((0, 1), (_exits, _logins));
+    }
+
+    [Fact]
+    public async Task Retry_when_the_server_no_longer_offers_the_used_up_release_drops_it_and_goes_to_the_login()
+    {
+        Publish("3.4.0");
+        await New()!.RunAsync(); await New()!.RunAsync();
+        var vm = New()!;
+        await vm.RunAsync();
+        Assert.True(vm.IsFailed);
+        _server.Latest = null;
+        await vm.RetryCommand.ExecuteAsync(null);
+        Assert.False(vm.IsFailed);
+        Assert.Equal(1, _logins);
+        Assert.False(Directory.Exists(Path.Combine(Root, "3.4.0")));
+    }
+
+    [Fact]
+    public async Task Retry_with_a_used_up_release_and_no_server_keeps_it_and_says_so()
+    {
+        Publish("3.4.0");
+        await New()!.RunAsync(); await New()!.RunAsync();
+        _down = true;
+        var vm = New()!;
+        await vm.RunAsync();
+        await vm.RetryCommand.ExecuteAsync(null);
+        Assert.True(vm.IsFailed);
+        Assert.StartsWith(Strings.ServerUnreachable.TrimEnd('.'), vm.Note);
+        Assert.True(Directory.Exists(Path.Combine(Root, "3.4.0")));
     }
 }

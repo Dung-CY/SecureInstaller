@@ -85,7 +85,9 @@ public sealed partial class StartupViewModel : ObservableObject
             _host.Log?.Invoke(ex);
             Fail(installed ? Strings.UpdateFailed : Strings.InstallFailed, ex is PackageCorruptException ? Strings.UpdateBadPackage : ErrorText.ForUser(ex));
         }
-        if (login) Login();   // outside the try: an error of the login screen is not an update failure
+        if (!login) return;
+        try { Login(); }   // an error of the login screen is not an update failure: it goes to the app's error box
+        catch { Show("SecureInstaller"); IsFailed = true; throw; }   // and the card keeps its two buttons
     }
 
     /// <returns>Like UpdateAsync: true = go on to the login.</returns>
@@ -114,12 +116,13 @@ public sealed partial class StartupViewModel : ObservableObject
         // Started again by an apply that could not replace the files: the card at once, whatever else is open; a later start tries again.
         if (!manual && _args.Contains(SelfUpdate.FailedArg)) return Failed(Strings.UpdateNotApplied);
         Show("SecureInstaller", waiting: true);
-        if (await Task.Run(_host.UpdaterRuns))
+        bool Applying() => _host.UpdaterRuns() && SelfUpdate.HasMarker(_host);
+        if (await Task.Run(Applying))
         {
             // A second click while files are replaced. This process runs from the very exe the updater replaces, so it cannot wait for the
             // end: it shows what is going on, then closes, and the updater opens the program. An updater that is only closing lets it go on.
             Show(Strings.UpdatingNow, waiting: true);
-            for (var sw = Stopwatch.StartNew(); await Task.Run(_host.UpdaterRuns); await Task.Delay(100))
+            for (var sw = Stopwatch.StartNew(); await Task.Run(Applying); await Task.Delay(100))
                 if (sw.Elapsed > _host.UpdaterWait) { Log("an update is being applied, this start closes."); _exit(); return false; }
         }
         // Another window may be installing software: it is never stopped, the update waits for a start that is alone.
@@ -128,10 +131,15 @@ public sealed partial class StartupViewModel : ObservableObject
         try { pending = await Task.Run(() => SelfUpdate.FindPending(_host)); }
         catch (TimeoutException ex) { return NotNow(manual, ex.Message); }
 
-        if (pending?.Attempts < SelfUpdate.MaxAttempts) return await ApplyAsync(pending);
+        if (pending is { Automatic: true }) return await ApplyAsync(pending);
 
         var (client, release) = await CheckAsync();
         // Its attempts are used up: "Thử lại" downloads it again (staging replaces the old folder), a newer release gets in by itself.
+        if (manual && pending != null && release is null && client != null && await AnswersAsync(client))
+        {
+            await Task.Run(() => SelfUpdate.Discard(pending.Dir));   // withdrawn: nothing left to try
+            return true;
+        }
         if (pending != null && (release is null || !manual && ClientInstall.CompareVersions(release.Version, pending.Version) <= 0))
             return Failed(manual ? Strings.ServerUnreachable : Strings.UpdateNotApplied);
         if (release is null) return true;
@@ -173,6 +181,13 @@ public sealed partial class StartupViewModel : ObservableObject
         await Task.Run(() => SelfUpdate.StartApply(p, _host));
         _exit();
         return false;
+    }
+
+    private async Task<bool> AnswersAsync(ServerClient client)
+    {
+        using var cts = new CancellationTokenSource(_checkWait);
+        try { await Task.Run(() => client.GetAppLatestAsync(cts.Token)); return true; }
+        catch (Exception) { return false; }
     }
 
     /// <summary>The newer release, or null once the wait is over, the server cannot be reached or has nothing newer.</summary>
