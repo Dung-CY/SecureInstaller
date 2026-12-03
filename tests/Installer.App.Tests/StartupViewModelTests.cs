@@ -108,7 +108,7 @@ public class StartupViewModelTests : IDisposable
         var vm = New(usb, "x")!;
         var run = vm.RunAsync();
         Assert.Equal(Strings.Installing, vm.Title);
-        Assert.Contains(Install, vm.Note);
+        Assert.Equal(Strings.InstallingNote, vm.Note);
         await run;
         Assert.Equal("3.3.0", File.ReadAllText(Path.Combine(Install, "SecureInstaller.exe")));
         var p = Assert.Single(_started);
