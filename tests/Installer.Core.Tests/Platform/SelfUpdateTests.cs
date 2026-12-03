@@ -363,6 +363,7 @@ public class SelfUpdateTests : IDisposable
 
         Assert.False(SelfUpdate.ResumeBeforeWindow(_tmp, Array.Empty<string>(), Host));      // not the installed copy
         Assert.False(SelfUpdate.ResumeBeforeWindow(Install, new[] { SelfUpdate.FailedArg }, Host));
+        Assert.False(SelfUpdate.ResumeBeforeWindow(Install, Array.Empty<string>(), Host with { UpdaterRuns = () => true }));
         _others = true;
         Assert.False(SelfUpdate.ResumeBeforeWindow(Install, Array.Empty<string>(), Host));
         _others = false;
