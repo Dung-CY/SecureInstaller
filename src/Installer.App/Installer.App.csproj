@@ -4,6 +4,7 @@
     <OutputType>WinExe</OutputType>
     <UseWPF>true</UseWPF>
     <AssemblyName>SecureInstaller</AssemblyName>
+    <StartupObject>Installer.App.Program</StartupObject>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- "Khiên cài" (C2): shield holding the install arrow, approved 2026-11-28 -->
     <ApplicationIcon>AppIcon.ico</ApplicationIcon>

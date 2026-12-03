@@ -31,7 +31,7 @@ public static class ClientInstall
         return Versioning.VersionComparer.Compare(Strip(a), Strip(b));
     }
 
-    static string? FileVersion(string exe)
+    internal static string? FileVersion(string exe)
     {
         try { return FileVersionInfo.GetVersionInfo(exe).ProductVersion; } catch { return null; }
     }
@@ -58,7 +58,7 @@ public static class ClientInstall
     /// Any failure is reported through log and returns false: the program then runs from the current folder.</summary>
     public static bool InstallIfNeeded(string exeDir, string installDir, string? desktopDir = null, string? startMenuDir = null,
         Action<Exception>? log = null, Func<string, string?>? version = null,
-        string? lockName = null, TimeSpan? lockWait = null)
+        string? lockName = null, TimeSpan? lockWait = null, IProgress<double>? progress = null)
     {
         try
         {
@@ -67,7 +67,7 @@ public static class ClientInstall
             using (var held = AtomicCopy.AcquireLock(lockName, lockWait))
             {
                 if (held is null) throw new TimeoutException("Another SecureInstaller start is still installing the program.");
-                if (!InstalledIsSameOrNewer(Path.Combine(exeDir, ExeName), installDir, version)) CopyProgram(exeDir, installDir);
+                if (!InstalledIsSameOrNewer(Path.Combine(exeDir, ExeName), installDir, version)) CopyProgram(exeDir, installDir, progress);
                 else SyncServerJson(exeDir, installDir);
             }
             var installedExe = Path.Combine(installDir, ExeName);
@@ -101,10 +101,23 @@ public static class ClientInstall
     /// place with the exe last. The folder keeps the inherited Program Files ACL (users read, admins write):
     /// SecureDirectory.CreateProtected would lock ordinary users out of the folder they start the program from.
     /// Throws on failure (the caller falls back).</summary>
-    public static void CopyProgram(string fromDir, string toDir)
+    public static void CopyProgram(string fromDir, string toDir, IProgress<double>? progress = null)
     {
         Directory.CreateDirectory(toDir);
         AtomicCopy.DeleteLeftovers(toDir);
+        var files = ProgramFiles(fromDir, toDir, NeedsServerJson(fromDir, toDir));
+        foreach (var must in RequiredFiles)
+            if (!files.Any(x => Path.GetFileName(x.Target) == must && Path.GetDirectoryName(x.Target) == Full(toDir)))
+                throw new FileNotFoundException("Incomplete program, not installed: " + must);
+        AtomicCopy.Replace(files, progress);
+    }
+
+    /// <summary>The exe and the WPF native DLLs: without one of them the program cannot start.</summary>
+    internal static IEnumerable<string> RequiredFiles => TopFiles.Where(x => x.EndsWith("_cor3.dll")).Append(ExeName);
+
+    /// <summary>The allow-list: which files of fromDir belong to the program, the exe last. Also what a self-update applies (never server.json).</summary>
+    internal static List<(string Source, string Target)> ProgramFiles(string fromDir, string toDir, bool serverJson)
+    {
         var files = new List<(string, string)>();
         void Add(string rel)
         {
@@ -122,12 +135,9 @@ public static class ClientInstall
         foreach (var t in TreeDirs) Tree(t);
         foreach (var f in TopFiles) Add(f);
         foreach (var x in Directory.GetFiles(fromDir, "mau-*.xlsx")) Add(Path.GetFileName(x));
-        if (NeedsServerJson(fromDir, toDir)) Add(ServerConfig.FileName);
+        if (serverJson) Add(ServerConfig.FileName);
         Add(ExeName);   // last: an exe in place means a complete install
-        foreach (var must in TopFiles.Where(x => x.EndsWith("_cor3.dll")).Append(ExeName))
-            if (!files.Any(x => Path.GetFileName(x.Item2) == must && Path.GetDirectoryName(x.Item2) == Full(toDir)))
-                throw new FileNotFoundException("Incomplete program, not installed: " + must);
-        AtomicCopy.Replace(files);
+        return files;
     }
 
     /// <summary>"SecureInstaller" on the all-users Desktop and Start Menu (folders can be passed in). Never throws.</summary>

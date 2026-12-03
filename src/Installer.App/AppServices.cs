@@ -108,9 +108,11 @@ public sealed class AppServices
         Call<bool>(async (c, ct) => { await call(c, ct).ConfigureAwait(false); return true; });
 
     /// <summary>Frees the account's lock on the server at once (bounded wait, the client has no overall timeout).</summary>
-    private void EndServerSession()
+    private void EndServerSession() => EndServerSession(_client);
+
+    private static void EndServerSession(ServerClient? c)
     {
-        if (_client is { Token: not null } client)
+        if (c is { Token: not null } client)
             try { Bounded(async ct => { await client.LogoutAsync(ct).ConfigureAwait(false); return true; }, TimeSpan.FromSeconds(3)); } catch (Exception) { }
     }
 
@@ -200,12 +202,13 @@ public sealed class AppServices
     private async Task AfterForcedChangeAsync(ClientSession s)
     {
         if (!_serverMode) { OnLoggedIn(s with { MustChangePassword = false }); return; }
-        var gen = _gen;
+        var (gen, client) = (_gen, _client);
         Installer.Core.Model.Catalog catalog;
         try { catalog = await Task.Run(ServerCatalog); }   // the server call and the saved floor stay off the UI thread
         catch (Exception ex)
         {
-            await Task.Run(EndServerSession);
+            if (gen != _gen) return;   // the session was lost meanwhile: _client may already serve the next login
+            await Task.Run(() => EndServerSession(client));
             if (gen == _gen) ShowLogin(Installer.Core.Errors.ErrorText.ForUser(ex));
             return;
         }
@@ -285,9 +288,17 @@ public sealed class AppServices
             Live(async () =>
             {
                 if (leaving) return;   // a second click while the catalog is on its way
-                if (!changed) { ShowLogin(); return; }
+                if (!changed)
+                {
+                    // the login screen at once; the server session ends behind it on its own client
+                    var client = Interlocked.Exchange(ref _client, null);
+                    ShowLogin();
+                    _ = Task.Run(() => { EndServerSession(client); client?.Dispose(); });
+                    return;
+                }
                 leaving = true;
-                await AfterForcedChangeAsync(s);
+                try { await AfterForcedChangeAsync(s); }
+                catch { leaving = false; throw; }   // reported by the app; the button works again
             }), forced: true));
     }
 

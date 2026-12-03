@@ -7,6 +7,9 @@
         WindowStartupLocation="CenterScreen" WindowState="Maximized" Background="{StaticResource WindowBrush}"
         FontFamily="{StaticResource UiFont}">
     <Window.Resources>
+        <DataTemplate DataType="{x:Type vm:StartupViewModel}">
+            <v:StartupView/>
+        </DataTemplate>
         <DataTemplate DataType="{x:Type vm:LoginViewModel}">
             <v:LoginView/>
         </DataTemplate>

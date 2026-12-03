@@ -370,19 +370,23 @@ public class ServerModeTests : IDisposable
         public CatalogView? View;
         public SignedJson? List;
         public int Open;
-        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage r, CancellationToken ct)
+        /// <summary>When set, the catalog / logout answer waits for it (cancelling does not free it).</summary>
+        public Task? CatalogGate, LogoutGate;
+        protected override async Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage r, CancellationToken ct)
         {
             var path = r.RequestUri!.AbsolutePath;
+            if (path == "/api/catalog" && CatalogGate is { } c) await c;
+            if (path == "/api/logout" && LogoutGate is { } l) await l;
             if (path.StartsWith("/api/login")) Open++;
             if (path == "/api/logout") Open--;
-            return Task.FromResult(path switch
+            return path switch
             {
                 "/api/login" or "/api/login/guest" => Json(new LoginResponse("t", Role, null, MustChange)),
                 "/api/catalog" when View != null => Json(View),
                 "/api/server-config" when List != null => Json(List),
                 "/api/logout" or "/api/password" => new(System.Net.HttpStatusCode.NoContent),
                 _ => new(System.Net.HttpStatusCode.NotFound),
-            });
+            };
         }
         static System.Net.Http.HttpResponseMessage Json<T>(T x) => new() { Content = System.Net.Http.Json.JsonContent.Create(x) };
     }
@@ -448,6 +452,75 @@ public class ServerModeTests : IDisposable
         await Until(() => app.Main.Current is LoginViewModel);
         Assert.Equal(string.Format(Strings.CatalogRolledBack, 4, 5), Assert.IsType<LoginViewModel>(app.Main.Current).Error);
         Assert.Equal(0, server.Open);
+    }
+
+    [Fact]
+    public async Task Leaving_the_forced_change_without_changing_ends_the_server_session_off_the_ui_thread()
+    {
+        var gate = new TaskCompletionSource();
+        var server = new AnyServer { MustChange = true, LogoutGate = gate.Task };
+        var (app, _, _) = Pinned(server);
+        await Assert.IsType<LoginViewModel>(app.Main.Current).Connecting;
+        app.OnLoggedIn(app.SignIn("nv1", "pw"));
+        Assert.Equal(1, server.Open);
+        Assert.IsType<ChangePasswordViewModel>(app.Main.Current).BackCommand.Execute(null);
+        Assert.IsType<LoginViewModel>(app.Main.Current);                // at once, while the server still has not answered
+        Assert.Equal(1, server.Open);
+        gate.SetResult();
+        await Until(() => server.Open == 0);
+        Assert.Equal(0, server.Open);
+    }
+
+    [Fact]
+    public async Task A_catalog_that_fails_after_the_session_was_lost_does_not_log_out_the_next_session()
+    {
+        var gate = new TaskCompletionSource();
+        var server = new AnyServer { MustChange = true, CatalogGate = gate.Task };   // no View: the catalog ends in 404
+        var (app, _, _) = Pinned(server);
+        await Assert.IsType<LoginViewModel>(app.Main.Current).Connecting;
+        app.OnLoggedIn(app.SignIn("nv1", "pw"));
+        var change = Assert.IsType<ChangePasswordViewModel>(app.Main.Current);
+        change.Current = "pw"; change.Next = "mat-khau-moi"; change.Confirm = "mat-khau-moi";
+        await change.SaveCommand.ExecuteAsync(null);
+        change.BackCommand.Execute(null);                               // the catalog is on its way
+        await Task.Delay(50);
+        app.LoseSession();
+        await Assert.IsType<LoginViewModel>(app.Main.Current).Connecting;
+        app.SignIn("nv2", "pw");
+        Assert.Equal(2, server.Open);
+        gate.SetResult();
+        await Task.Delay(300);
+        Assert.Equal(2, server.Open);                                   // nv2 is still logged in
+    }
+
+    sealed class Catching : SynchronizationContext
+    {
+        public int Thrown;
+        public override void Post(SendOrPostCallback d, object? state) { try { d(state); } catch (Exception) { Thrown++; } }
+    }
+
+    [Fact]
+    public async Task Quay_lai_after_the_change_works_again_when_entering_failed()
+    {
+        var server = new AnyServer { MustChange = true };
+        var (app, priv, cfg) = Pinned(server);
+        await Assert.IsType<LoginViewModel>(app.Main.Current).Connecting;
+        server.View = View(5, cfg.VaultId, priv);
+        app.OnLoggedIn(app.SignIn("nv1", "pw"));
+        var change = Assert.IsType<ChangePasswordViewModel>(app.Main.Current);
+        change.Current = "pw"; change.Next = "mat-khau-moi"; change.Confirm = "mat-khau-moi";
+        await change.SaveCommand.ExecuteAsync(null);
+        app.Main.PropertyChanging += (_, e) => { if (e.PropertyName == "VaultInfo") throw new InvalidOperationException("OnLoggedIn"); };
+        var ctx = new Catching();
+        foreach (var click in new[] { 1, 2 })
+        {
+            var old = SynchronizationContext.Current;
+            SynchronizationContext.SetSynchronizationContext(ctx);
+            try { change.BackCommand.Execute(null); }
+            finally { SynchronizationContext.SetSynchronizationContext(old); }
+            await Until(() => ctx.Thrown == click);
+            Assert.Equal(click, ctx.Thrown);
+        }
     }
 
     [Fact]

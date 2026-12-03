@@ -1,10 +1,10 @@
-﻿using System.Diagnostics;
-using System.IO;
-using System.Windows;
+﻿using System.Windows;
+using Installer.App.ViewModels;
 using Installer.App.Views;
 using Installer.Core.Errors;
 using Installer.Core.Install;
 using Installer.Core.Platform;
+using Installer.Core.Server;
 
 namespace Installer.App;
 
@@ -28,34 +28,28 @@ public partial class App : Application
             ReportCrash(a.Exception, show: false);
             a.SetObserved();
         };
-        if (InstallToProgramFiles(e.Args)) { Shutdown(); return; }
-        try { TempWorkspace.SweepStale(TimeSpan.FromDays(1)); } catch { }
-        _services = new AppServices();
-        var window = new MainWindow { DataContext = _services.Main };
-        MainWindow = window;
-        window.Show();
+        var startup = StartupViewModel.For(AppContext.BaseDirectory, e.Args, UpdateHost.Real(ex => CrashLog.Append(ex)), ServerClient.Connect,
+            Shutdown, connect => ShowLogin(() => new AppServices(AppContext.BaseDirectory, connect)));
+        if (startup is null) { ShowLogin(() => new AppServices()); return; }
+        // Server mode: the install and the self-update come first, behind a card in the same window.
+        var shell = new MainViewModel();
+        shell.NavigateTo(startup);
+        ShowWindow(shell);
+        _ = startup.RunAsync();
     }
 
-    /// <summary>Server mode only: ClientInstall decides; when the installed exe should run, start it with the same args.
-    /// Any failure is logged and the program keeps running from where it is.</summary>
-    private static bool InstallToProgramFiles(string[] args)
+    private void ShowLogin(Func<AppServices> services)
     {
-        try
-        {
-            var exe = Environment.ProcessPath;
-            if (exe is null) return false;
-            if (!ClientInstall.InstallIfNeeded(Path.GetDirectoryName(exe)!, ClientInstall.DefaultInstallDir, log: ex => CrashLog.Append(ex))) return false;
-            var target = ClientInstall.DefaultInstallDir;
-            var psi = new ProcessStartInfo(Path.Combine(target, ClientInstall.ExeName)) { UseShellExecute = false, WorkingDirectory = target };
-            foreach (var a in args) psi.ArgumentList.Add(a);
-            using var _ = Process.Start(psi);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            CrashLog.Append(ex);
-            return false;
-        }
+        try { TempWorkspace.SweepStale(TimeSpan.FromDays(1)); } catch { }
+        _services = services();
+        ShowWindow(_services.Main);
+    }
+
+    private void ShowWindow(MainViewModel vm)
+    {
+        if (MainWindow is not MainWindow window) MainWindow = window = new MainWindow();
+        window.DataContext = vm;
+        window.Show();
     }
 
     private static void ReportCrash(Exception ex, bool show = true)

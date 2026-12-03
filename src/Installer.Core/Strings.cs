@@ -40,6 +40,15 @@ public static class Strings
     public const string ServerCertMismatch = "Máy chủ không đúng chứng thư đã cấu hình — không kết nối.";
     public const string CatalogRolledBack = "Danh mục trên máy chủ (bản {0}) cũ hơn bản máy này đã từng thấy (bản {1}). Có thể máy chủ vừa được khôi phục từ bản sao lưu — hãy báo quản trị.";
     public const string ServerConfigBroken = "Tệp server.json bị hỏng hoặc thiếu thông tin — hãy chép lại thư mục cài đặt.";
+    public const string Installing = "Đang cài SecureInstaller vào máy…";
+    public const string InstallingNote = "Chương trình được chép vào {0}, có biểu tượng ngoài màn hình.";
+    public const string InstallFailed = "Không cài được SecureInstaller vào máy: {0}. Hãy thử lại, hoặc dùng bản hiện tại để chạy ngay từ thư mục này.";
+    public const string Updating = "Đang cập nhật SecureInstaller lên bản {0}…";
+    public const string UpdateDownloaded = "Đã tải {0} / {1} MB";
+    public const string UpdateFailed = "Không cập nhật được SecureInstaller: {0}. Hãy thử lại hoặc báo quản trị.";
+    public const string UpdateBadPackage = "Gói cập nhật trên máy chủ không đúng chữ ký của quản trị";
+    public const string UpdateWrongVersion = "Gói cập nhật trên máy chủ không chứa đúng bản {0}";
+    public const string UpdateNotApplied = "Chưa thay được tệp chương trình (có thể còn một cửa sổ SecureInstaller khác đang mở)";
     public const string MustChangePassword = "Bạn cần đổi mật khẩu trước khi tiếp tục.";
     public const string SessionLost = "Phiên làm việc đã kết thúc (tài khoản vừa đăng nhập ở máy khác hoặc mất kết nối quá lâu). Hãy đăng nhập lại.";
     public const string ServerAdminLater = "Máy chủ chưa có kho phần mềm. Hãy đẩy kho lên máy chủ (push-server) rồi đăng nhập lại.";

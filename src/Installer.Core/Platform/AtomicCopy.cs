@@ -68,8 +68,10 @@ public static class AtomicCopy
     }
 
     /// <summary>Throws on the first failure; nothing is half-written, and targets not yet moved keep their old content.</summary>
-    public static void Replace(IReadOnlyList<(string Source, string Target)> files)
+    /// <param name="progress">Fraction of the bytes staged so far, reported after each file.</param>
+    public static void Replace(IReadOnlyList<(string Source, string Target)> files, IProgress<double>? progress = null)
     {
+        long done = 0, total = progress is null ? 0 : files.Sum(f => File.Exists(f.Source) ? new FileInfo(f.Source).Length : 0);
         var staged = new List<(string Tmp, string Target)>();
         try
         {
@@ -84,6 +86,7 @@ public static class AtomicCopy
                 {
                     i.CopyTo(o);
                     o.Flush(true);
+                    if (total > 0) progress!.Report((double)(done += i.Length) / total);
                 }
             }
             foreach (var (tmp, target) in staged)

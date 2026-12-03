@@ -127,6 +127,9 @@ public sealed class ServerClient : IDisposable
     /// <summary>The signed server list, not checked yet; null when none is published.</summary>
     public Task<SignedJson?> GetServerListAsync() => GetOr404<SignedJson>("api/server-config");
 
+    /// <summary>The signed manifest of the newest SecureInstaller release, not checked yet; null when none is published. Needs no login.</summary>
+    public Task<SignedJson?> GetAppLatestAsync(CancellationToken ct) => OrNull<SignedJson>("api/app/latest", ct);
+
     public Task SendLogsAsync(LogUpload[] logs, CancellationToken ct = default) => Ok(() => Http.PostAsJsonAsync("api/logs", logs, ct));
 
     public async Task<(bool HasCatalog, Guid? VaultId)> GetAdminStateAsync(CancellationToken ct = default)
@@ -258,13 +261,15 @@ public sealed class ServerClient : IDisposable
         return true;
     });
 
-    Task<T?> GetOr404<T>(string path) where T : class => Bounded(async ct =>
+    Task<T?> GetOr404<T>(string path) where T : class => Bounded(ct => OrNull<T>(path, ct));
+
+    async Task<T?> OrNull<T>(string path, CancellationToken ct) where T : class
     {
         using var r = await Send(() => Http.GetAsync(path, ct)).ConfigureAwait(false);
         if (r.StatusCode == HttpStatusCode.NotFound) return null;
         await Check(r, ct).ConfigureAwait(false);
         return await r.Content.ReadFromJsonAsync<T>(ct).ConfigureAwait(false);
-    });
+    }
 
     static string Pkg(string id, string version) => $"api/packages/{Uri.EscapeDataString(id)}/{Uri.EscapeDataString(version)}";
 
