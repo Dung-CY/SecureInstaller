@@ -29,7 +29,7 @@ public static class AppReleaseEndpoints
         var appDir = Path.Combine(app.Services.GetRequiredService<ServerOptions>().DataDir, "app");
 
         if (Directory.Exists(appDir))   // uploads a crash or kill left behind
-            foreach (var f in Directory.GetFiles(appDir, "upload-*.tmp")) try { File.Delete(f); } catch (IOException) { }
+            foreach (var f in Directory.GetFiles(appDir, "upload-*.tmp")) try { File.Delete(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
 
         // Open routes.
         app.MapGet("/api/app/latest", (ServerDb db, ServerVault v) => Latest(db, v) is { } r ? Results.Ok(new SignedJson(r.Json, r.Sig)) : Results.NotFound());

@@ -242,7 +242,7 @@ public partial class AdminViewModel : ObservableObject
         }
         catch (Exception ex) { Error = string.Format(LoadFailed, ErrorText.ForUser(ex)); }   // _ready stays false: nothing can be changed
         finally { IsBusy = false; }
-        if (_ready) await Task.WhenAll(LoadServerTabAsync(), LoadLogsAsync());   // a failed load keeps its message (the log load would clear it)
+        if (_ready) await Task.WhenAll(_backend.IsServer ? LoadServerTabAsync() : Task.CompletedTask, LoadLogsAsync());   // a failed load keeps its message (the log load would clear it)
     }
 
     /// <summary>A server call runs off the UI thread; folder mode stays synchronous (a completed task), so its behaviour is unchanged.</summary>
