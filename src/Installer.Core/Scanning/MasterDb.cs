@@ -72,6 +72,16 @@ public sealed class MasterDb(string vaultDir, byte[] vaultKey, byte[] signingPub
         catch (Exception) { return null; }
     }
 
+    /// <summary>For the server import: the current version (null when there is none; throws <see cref="MasterTamperedException"/>
+    /// when it fails the check) and the backup (null when missing or failing the check), with their save times.</summary>
+    internal (Payload? Current, Payload? Backup) ReadWithBackup()
+    {
+        var current = File.Exists(Enc) ? Load(Enc) : null;
+        Payload? backup;
+        try { backup = File.Exists(Bak) ? Load(Bak) : null; } catch (Exception) { backup = null; }
+        return (current, backup);
+    }
+
     /// <summary>Admin only: puts the backup back as the current version.</summary>
     public void RestoreBackup()
     {

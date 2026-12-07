@@ -194,22 +194,35 @@ public static class Program
             case "push-server":
             {
                 Need(1);
-                var addr = Opt(p, "server") ?? throw new UsageException("Thiếu --server.");
-                var pin = Opt(p, "pin") ?? throw new UsageException("Thiếu --pin.");
-                var serverUser = Opt(p, "server-user") ?? throw new UsageException("Thiếu --server-user.");
+                var server = ServerArgs(p);
                 var outPw = Opt(p, "out-passwords") ?? throw new UsageException("Thiếu --out-passwords.");
                 if (File.Exists(outPw)) throw new IOException(string.Format(PasswordsFileExists, outPw));
-                if (!int.TryParse(Opt(p, "port") ?? "8443", out var port)) throw new UsageException("--port phải là số.");
                 var old = OpenSession(p, pos[0]);
-                var serverPw = PromptPassword("Mật khẩu quản trị máy chủ: ", confirm: false);
-                var cfg = new Installer.Core.Server.ServerConfig(new() { addr }, port, pin, old.Store.Meta.VaultId, old.Store.Meta.SigningPublicKeyB64);
-                using var client = Installer.Core.Server.ServerClient.Connect(cfg);
-                client.LoginAsync(serverUser, serverPw, Environment.MachineName, Environment.MachineName).GetAwaiter().GetResult();
-                // the passwords file is written before anything is uploaded: a failed write stops the push
-                var rep = Installer.Core.Server.VaultPush.RunAsync(old, client, new Progress<string>(Console.WriteLine), default,
-                    accounts => WritePasswords(outPw, accounts), serverPw).GetAwaiter().GetResult();
-                Console.WriteLine($"Đã nhập {rep.Packages} phần mềm, {rep.Blobs} gói, {rep.Docs} tài liệu, {rep.DataFiles} tệp DuLieu, {rep.Accounts.Count} tài khoản.");
-                Console.WriteLine($"Đã ghi mật khẩu tạm của {rep.Accounts.Count} tài khoản vào {outPw} — mỗi người đổi mật khẩu ở lần đăng nhập đầu. Phát xong thì xóa tệp này.");
+                var (client, serverPw) = SignIn(server, old);
+                using (client)
+                {
+                    // the passwords file is written before anything is uploaded: a failed write stops the push
+                    var rep = Installer.Core.Server.VaultPush.RunAsync(old, client, new Progress<string>(Console.WriteLine), default,
+                        accounts => WritePasswords(outPw, accounts), serverPw).GetAwaiter().GetResult();
+                    Console.WriteLine($"Đã nhập {rep.Packages} phần mềm, {rep.Blobs} gói, {rep.Docs} tài liệu, {rep.DataFiles} tệp DuLieu, {rep.Accounts.Count} tài khoản.");
+                    Console.WriteLine($"Đã ghi mật khẩu tạm của {rep.Accounts.Count} tài khoản vào {outPw} — mỗi người đổi mật khẩu ở lần đăng nhập đầu. Phát xong thì xóa tệp này.");
+                    Console.WriteLine("Tiếp theo: chạy push-data với cùng kho cũ để chuyển Dữ liệu tổng, danh sách chờ duyệt, Sổ sửa chữa, sổ máy quét và nhật ký.");
+                }
+                return 0;
+            }
+            case "push-data":
+            {
+                Need(1);
+                var server = ServerArgs(p);
+                var old = OpenSession(p, pos[0]);
+                var (client, _) = SignIn(server, old);
+                using (client)
+                {
+                    var r = Installer.Core.Server.DataPush.RunAsync(old, pos[0], client, p.Options.ContainsKey("continue"),
+                        new LineProgress(), default).GetAwaiter().GetResult();
+                    Console.WriteLine(string.Format(Installer.Core.Strings.ImportDone, r.Master, r.MasterBackup, r.Pending, r.Ignored, r.Removed, r.Repairs, r.ScanBook, r.Logs));
+                    if (r.SkippedRows > 0) Console.WriteLine($"Bỏ qua {r.SkippedRows} dòng không đọc được hoặc máy chủ không nhận (xem các dòng \"Bỏ qua\" ở trên).");
+                }
                 return 0;
             }
             case "fingerprint":
@@ -231,6 +244,32 @@ public static class Program
                 throw new UsageException($"Lệnh không hợp lệ: {p.Command}");
         }
     }
+
+    sealed record ServerTarget(string Address, int Port, string Pin, string User);
+
+    /// <summary>The server options of push-server and push-data, checked before any password is asked.</summary>
+    private static ServerTarget ServerArgs(ParsedArgs p)
+    {
+        var addr = Opt(p, "server") ?? throw new UsageException("Thiếu --server.");
+        var pin = Opt(p, "pin") ?? throw new UsageException("Thiếu --pin.");
+        var user = Opt(p, "server-user") ?? throw new UsageException("Thiếu --server-user.");
+        if (!int.TryParse(Opt(p, "port") ?? "8443", out var port)) throw new UsageException("--port phải là số.");
+        return new(addr, port, pin, user);
+    }
+
+    /// <summary>Asks the server Admin's password and signs in; returns the client and that password.</summary>
+    private static (Installer.Core.Server.ServerClient Client, string Password) SignIn(ServerTarget t, VaultSession old)
+    {
+        var pw = PromptPassword("Mật khẩu quản trị máy chủ: ", confirm: false);
+        var cfg = new Installer.Core.Server.ServerConfig(new() { t.Address }, t.Port, t.Pin, old.Store.Meta.VaultId, old.Store.Meta.SigningPublicKeyB64);
+        var client = Installer.Core.Server.ServerClient.Connect(cfg);
+        try { client.LoginAsync(t.User, pw, Environment.MachineName, Environment.MachineName).GetAwaiter().GetResult(); }
+        catch { client.Dispose(); throw; }
+        return (client, pw);
+    }
+
+    /// <summary>Prints each progress line at once, in order (Progress&lt;T&gt; would post them to the thread pool).</summary>
+    sealed class LineProgress : IProgress<string> { public void Report(string value) => Console.WriteLine(value); }
 
     private static string? Opt(ParsedArgs p, string name) =>
         p.Options.TryGetValue(name, out var v) ? v : null;

@@ -198,14 +198,16 @@ public sealed class ServerClient : IDisposable
 
     public sealed record MasterBackupInfoReply(DateTimeOffset SavedAt, int Count);
 
-    static async Task<T> Bounded<T>(Func<CancellationToken, Task<T>> call)
+    static async Task<T> Bounded<T>(Func<CancellationToken, Task<T>> call, CancellationToken outer = default)
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(outer);
+        cts.CancelAfter(TimeSpan.FromSeconds(30));
         try { return await call(cts.Token).ConfigureAwait(false); }
-        catch (OperationCanceledException) when (cts.IsCancellationRequested) { throw new ServerUnreachableException(Strings.ServerUnreachable); }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested && !outer.IsCancellationRequested) { throw new ServerUnreachableException(Strings.ServerUnreachable); }
     }
 
-    static Task Bounded(Func<CancellationToken, Task> call) => Bounded<object?>(async ct => { await call(ct).ConfigureAwait(false); return null; });
+    static Task Bounded(Func<CancellationToken, Task> call, CancellationToken outer = default) =>
+        Bounded<object?>(async ct => { await call(ct).ConfigureAwait(false); return null; }, outer);
 
     Task<T[]> List<T>(string path) => Bounded(async ct => (await Get<T[]>(path, ct).ConfigureAwait(false))!);
 
@@ -258,6 +260,19 @@ public sealed class ServerClient : IDisposable
 
     public Task ReleaseSessionAsync(string user) =>
         Bounded(ct => Ok(() => Http.PostAsync($"api/admin/sessions/{Uri.EscapeDataString(user)}/release", null, ct), ct));
+
+    // ---- Importing a folder vault (Plan 2e), admin only. A refused batch (400) throws HttpRequestException with that status. ----
+
+    /// <summary>How many machines Dữ liệu tổng and how many records Sổ sửa chữa hold on the server.</summary>
+    public sealed record ImportLive(int Master, int Repairs);
+    public Task<ImportLive> GetImportLiveAsync(CancellationToken ct = default) =>
+        Bounded(async t => (await Get<ImportLive>("api/admin/import/live", t).ConfigureAwait(false))!, ct);
+    /// <summary>Entries keep their own user names; an id already stored is ignored.</summary>
+    public Task ImportLogsAsync(LogUpload[] batch, CancellationToken ct = default) =>
+        Bounded(t => Ok(() => Http.PostAsJsonAsync("api/admin/import/logs", batch, t), t), ct);
+    /// <summary>Lines keep their own user names; a line already stored is ignored.</summary>
+    public Task ImportScanBookAsync(Installer.Core.Scanning.ScanBookEntry[] batch, CancellationToken ct = default) =>
+        Bounded(t => Ok(() => Http.PostAsJsonAsync("api/admin/import/scanbook", batch, t), t), ct);
 
     public Task<bool> GetGuestAsync() => Bounded(async ct => (await Get<GuestSetting>("api/admin/settings/guest", ct).ConfigureAwait(false))!.Enabled);
 

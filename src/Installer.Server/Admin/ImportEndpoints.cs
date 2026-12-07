@@ -1,10 +1,11 @@
-using System.Text.Json;
 using Installer.Core.Scanning;
 using Installer.Core.Server;
+using Installer.Core.Vault;
 using Installer.Server.Auth;
 using Installer.Server.Data;
 using Installer.Server.Logging;
 using Installer.Server.Machines;
+using Installer.Server.Vault;
 
 namespace Installer.Server.Admin;
 
@@ -12,33 +13,33 @@ namespace Installer.Server.Admin;
 /// (logs by id, scan-book lines by content), so an interrupted import can simply be run again.</summary>
 public static class ImportEndpoints
 {
-    const int MaxUser = 64;
+    const int MaxUser = 128;   // the account name limit (AccountAdminEndpoints.MaxName)
 
     static bool BadUser(string? u) => string.IsNullOrWhiteSpace(u) || u.Length > MaxUser;
 
-    // shortcut: counts the unverified current blob (the import only needs "is there data"), upgrade if a count must be trusted.
-    static int MasterCount(ServerDb db)
+    /// <summary>The machines of the current Dữ liệu tổng; a blob that cannot be opened or verified still counts as data (1).</summary>
+    static int MasterCount(ServerDb db, ServerVault vault)
     {
         using var c = db.Open();
         using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT json FROM master WHERE slot='current'";
-        if (cmd.ExecuteScalar() is not string json) return 0;
-        using var doc = JsonDocument.Parse(json);
-        foreach (var p in doc.RootElement.EnumerateObject())
-            if (p.Name.Equals("machines", StringComparison.OrdinalIgnoreCase) && p.Value.ValueKind == JsonValueKind.Array) return p.Value.GetArrayLength();
-        return 0;
+        cmd.CommandText = "SELECT json, sig FROM master WHERE slot='current'";
+        using var r = cmd.ExecuteReader();
+        if (!r.Read()) return 0;
+        if (vault.SigningPublicSpki is not { } pub) return 1;
+        try { return MasterSigner.Open(r.GetString(0), r.GetString(1), pub).Machines.Count; }
+        catch (MasterTamperedException) { return 1; }
     }
 
     public static void MapImportEndpoints(this WebApplication app)
     {
         var g = app.MapAdmin().MapGroup("/import");
 
-        g.MapGet("/live", (ServerDb db) =>
+        g.MapGet("/live", (ServerDb db, ServerVault vault) =>
         {
             using var c = db.Open();
             using var cmd = c.CreateCommand();
             cmd.CommandText = "SELECT COUNT(*) FROM repairs";
-            return Results.Ok(new { master = MasterCount(db), repairs = Convert.ToInt32(cmd.ExecuteScalar()) });
+            return Results.Ok(new { master = MasterCount(db, vault), repairs = Convert.ToInt32(cmd.ExecuteScalar()) });
         });
 
         g.MapPost("/logs", (LogUpload[]? batch, ServerDb db) =>

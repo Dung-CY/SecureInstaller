@@ -47,6 +47,16 @@ public class ArgsTests : IDisposable
     }
 
     [Fact]
+    public void Push_commands_are_accepted_and_ask_for_their_server_first()
+    {
+        var p = Args.Parse(new[] { "push-data", "r", "--server", "srv", "--pin", "x", "--user", "a", "--server-user", "s", "--continue" });
+        Assert.Equal(("push-data", "r", "srv"), (p.Command, p.Positionals.Single(), p.Options["server"]));
+        Assert.True(p.Options.ContainsKey("continue"));
+        Assert.Equal("push-server", Args.Parse(new[] { "push-server", "r" }).Command);
+        Assert.Equal(2, Program.Run(new[] { "push-data", "r", "--user", "a" }));     // no --server: usage, no password prompt
+    }
+
+    [Fact]
     public void Parse_unknown_command_throws()
     {
         Assert.Throws<ArgumentException>(() => Args.Parse(new[] { "frobnicate", "x" }));

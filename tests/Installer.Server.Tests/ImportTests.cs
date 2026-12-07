@@ -141,7 +141,7 @@ public class ImportTests : IDisposable
         var nul = new StringContent("[null]", System.Text.Encoding.UTF8, "application/json");
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsync("/api/admin/import/logs", nul)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync("/api/admin/import/logs", new[] { Log("z", " ") })).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync("/api/admin/import/logs", new[] { Log("z", new string('u', 65)) })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync("/api/admin/import/logs", new[] { Log("z", new string('u', 129)) })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync("/api/admin/import/scanbook", new[] { Scan("") })).StatusCode);
         Assert.Equal(0, Count("SELECT COUNT(*) FROM logs") + Count("SELECT COUNT(*) FROM scanbook"));
     }
