@@ -5,6 +5,8 @@ public static class Strings
     public const string UnsafePath = "Đường dẫn đích không an toàn.";
     public const string WorkspaceUnsafe = "Không tạo được thư mục làm việc an toàn.";
     public const string VaultTampered = "Kho bị sửa đổi, không thể sử dụng.";
+    public const string VaultChangedElsewhere = "Kho vừa được thay đổi ở cửa sổ hoặc máy khác. Danh sách đã được tải lại — hãy làm lại thao tác.";
+    public const string PackageFileBroken = "gói bị hỏng (thiếu hoặc sai tệp gói) — hãy xóa rồi thêm lại";
     public const string BadCredentials = "Sai tên đăng nhập hoặc mật khẩu.";
     public const string GuestName = "Khách";
     public const string GuestDisabled = "Chế độ khách đang tắt.";

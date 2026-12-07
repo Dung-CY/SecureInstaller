@@ -69,6 +69,7 @@ public sealed class FolderAdminBackend : IAdminBackend
     public IReadOnlyList<string> CreateUnitAccounts(string password) => throw new NotSupportedException();
     public string DuLieuDir(string packageId) => Path.Combine(_s.Store.Root, DataCopier.FolderName, packageId);
     public void DiscardDuLieu() { }
+    public bool BlobOk(PackageEntry p) => _s.Store.BlobOk(p);
     public void HoldDuLieu(bool on) { }
     public void RemoveUser(string username) => Admin.RemoveUser(username);
     public void ReleaseSession(string username) => new SessionLocks(_s.Store.Root).ForceRelease(username);

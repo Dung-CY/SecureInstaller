@@ -15,6 +15,8 @@ public interface IAdminBackend
     string Username { get; }
     Catalog Catalog { get; }
     bool IsServer { get; }
+    /// <summary>The package file is present and whole (folder vault); a server keeps its files itself, so always true there.</summary>
+    bool BlobOk(PackageEntry p) => true;
     bool IsReadOnly { get; }
     string Fingerprint { get; }
     bool GuestEnabled { get; }

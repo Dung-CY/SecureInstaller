@@ -187,19 +187,38 @@ public class VaultStoreTests : IDisposable
     }
 
     [Fact]
-    public void Replaced_blob_with_different_size_throws_VaultTampered_on_unlock()
+    public void Replaced_blob_with_different_size_opens_the_vault_and_marks_only_that_package()
     {
         var (root, e, _) = VaultWithPackage();
         File.WriteAllBytes(Path.Combine(root, "vault", "packages", e.BlobFile), new byte[] { 1, 2, 3 });
-        Assert.Throws<VaultTamperedException>(() => VaultStore.Open(root).Unlock("admin", "pw-1", T0));
+        var s = VaultStore.Open(root).Unlock("admin", "pw-1", T0);
+        Assert.False(s.Store.BlobOk(Assert.Single(s.Catalog.Packages)));
     }
 
     [Fact]
-    public void Missing_blob_throws_VaultTampered_on_unlock()
+    public void Missing_blob_opens_the_vault_marks_the_package_and_the_admin_can_remove_it()
     {
         var (root, e, _) = VaultWithPackage();
         File.Delete(Path.Combine(root, "vault", "packages", e.BlobFile));
-        Assert.Throws<VaultTamperedException>(() => VaultStore.Open(root).Unlock("admin", "pw-1", T0));
+        var s = VaultStore.Open(root).Unlock("admin", "pw-1", T0);
+        Assert.False(s.Store.BlobOk(Assert.Single(s.Catalog.Packages)));
+        new VaultAdmin(s).RemovePackage(e.Id, e.Version);
+        Assert.Empty(VaultStore.Open(root).Unlock("admin", "pw-1", T0).Catalog.Packages);
+    }
+
+    [Fact]
+    public void A_save_from_a_stale_window_is_refused_and_takes_the_newer_catalog()
+    {
+        var (root, e, _) = VaultWithPackage();
+        var stale = VaultStore.Open(root).Unlock("admin", "pw-1", T0);        // a second window, opened earlier
+        var fresh = VaultStore.Open(root).Unlock("admin", "pw-1", T0);
+        new VaultAdmin(fresh).RemovePackage(e.Id, e.Version);                  // deletes the package file
+        var old = Assert.Single(stale.Catalog.Packages);
+        var ex = Assert.Throws<Installer.Core.Errors.UserMessageException>(() =>
+            new VaultAdmin(stale).UpdatePackageInfo(old.Id, old.Version, old with { Hidden = true }));
+        Assert.Equal(Installer.Core.Strings.VaultChangedElsewhere, ex.Message);
+        Assert.Empty(stale.Catalog.Packages);                                 // the window now shows the newer list
+        Assert.Empty(VaultStore.Open(root).Unlock("admin", "pw-1", T0).Catalog.Packages);   // nothing points at the deleted file
     }
 
     [Theory]

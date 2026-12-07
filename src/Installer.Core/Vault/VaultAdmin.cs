@@ -31,6 +31,15 @@ public sealed class VaultAdmin
         List<string>? units = null)
     {
         var c = _s.Catalog;
+        // Another window or PC saved since this session read the catalog: writing ours would undo its change and could point at
+        // package files it deleted. Take the newer catalog instead and let the admin do the change again.
+        Catalog? onDisk = null;
+        try { onDisk = _s.Store.LoadCatalog(_s.VaultKey); } catch (VaultTamperedException) { }   // a damaged file is replaced by ours
+        if (onDisk is not null && onDisk.Version != c.Version)
+        {
+            _s.Catalog = onDisk;
+            throw new Errors.UserMessageException(Strings.VaultChangedElsewhere);
+        }
         var next = c with
         {
             Format = 2,
