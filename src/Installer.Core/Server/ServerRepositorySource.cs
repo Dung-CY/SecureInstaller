@@ -65,11 +65,17 @@ public sealed class ServerRepositorySource(ServerClient client, Catalog catalog,
 
     void Say(string m) { try { Log?.Invoke(m); } catch { } }
 
+    /// <summary>The entry is on disk (client-state.dat) before this returns: a read and a write of the whole file, a few ms with a short
+    /// queue and longer near 5000 entries. Callers run it off the UI thread. If the file cannot be written the entry waits in memory
+    /// for the next flush, which saves again. Then a flush sends it.</summary>
     public void WriteLog(LogEntry entry)
     {
         try
         {
-            lock (_gate) _fresh.Add(new LogUpload(Guid.NewGuid().ToString("N"), entry));
+            var u = new LogUpload(Guid.NewGuid().ToString("N"), entry);
+            var one = new List<LogUpload> { u };
+            TrimReports(one);
+            if (!state.AppendLog(one[0], e => Say("client-state.dat: " + e.Message))) lock (_gate) _fresh.Add(one[0]);
             _ = FlushAsync();
         }
         catch (Exception) { }
@@ -112,6 +118,7 @@ public sealed class ServerRepositorySource(ServerClient client, Catalog catalog,
     // FlushOnce runs one at a time (see FlushAsync), and it is the only code touching `state`: ClientState is not thread-safe.
     async Task FlushOnce()
     {
+        state.Refresh();   // the entries WriteLog saved, and what another window sent
         List<LogUpload> fresh;
         lock (_gate) { fresh = _fresh.ToList(); _fresh.Clear(); }
         foreach (var u in fresh) state.UnsentLogs.Add(u);
@@ -121,9 +128,8 @@ public sealed class ServerRepositorySource(ServerClient client, Catalog catalog,
             state.UnsentLogs.RemoveRange(0, over);
             Say($"Hàng đợi nhật ký chưa gửi quá {MaxUnsent} mục: bỏ {over} mục cũ nhất.");
         }
-        TrimReports(state.UnsentLogs);
-        // on disk before any network call: a closed app or a 30 s wait on a dead line must not lose the entry
-        if (fresh.Count > 0 || _saveFailed) SaveState();
+        var trimmed = TrimReports(state.UnsentLogs);
+        if (fresh.Count > 0 || trimmed || over > 0 || _saveFailed) SaveState();
 
         // The server stamps entries with the session's account: only this account's entries go now, the rest wait for their own login.
         var account = client.User ?? Strings.GuestName;
@@ -183,12 +189,13 @@ public sealed class ServerRepositorySource(ServerClient client, Catalog catalog,
 
     /// <summary>The file is rewritten whole on each save: a scan's report body over 64K chars is dropped, and only the newest 10 scans keep
     /// theirs (the short scan-book line of each scan is stored apart).</summary>
-    static void TrimReports(List<LogUpload> q)
+    static bool TrimReports(List<LogUpload> q)
     {
-        var kept = 0;
+        var kept = 0; var changed = false;
         for (var i = q.Count - 1; i >= 0; i--)
             if (q[i].Entry.ScanReportJson is { } r && (r.Length > ReportChars || ++kept > ReportsKept))
-                q[i] = q[i] with { Entry = q[i].Entry with { ScanReportJson = null } };
+            { q[i] = q[i] with { Entry = q[i].Entry with { ScanReportJson = null } }; changed = true; }
+        return changed;
     }
 
     /// <summary>Downloads the DuLieu files this unit may have into a fresh temp folder (InstallService deletes it after copying).</summary>

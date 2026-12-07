@@ -183,8 +183,11 @@ public class ServerRepositorySourceTests : IDisposable
     {
         using var down = Down();
         var lines = new List<string>();
+        var seed = State(_keyA);   // 4995 waiting from earlier (one write: every WriteLog rewrites the whole file)
+        for (var i = 0; i < 4995; i++) seed.UnsentLogs.Add(new LogUpload("old" + i, Entry("n" + i)));
+        Assert.True(seed.Save());
         var off = new ServerRepositorySource(down, _cat, _dl, State(_keyA)) { Log = lines.Add };
-        for (var i = 0; i < 5005; i++) off.WriteLog(Entry("n" + i));
+        for (var i = 4995; i < 5005; i++) off.WriteLog(Entry("n" + i));
         await off.FlushAsync();
         var q = State(_keyA).UnsentLogs;
         Assert.Equal(5000, q.Count);
@@ -382,5 +385,43 @@ public class ServerRepositorySourceTests : IDisposable
         flaky.Down = false;
         await src.FlushAsync();
         Assert.Equal(2, ServerRows());
+    }
+
+    // ---- Review round 2 ----
+
+    [Fact]
+    public async Task An_entry_written_while_a_send_hangs_is_on_disk_at_once_and_a_new_repo_sends_it()
+    {
+        var hold = new Flaky { Hold = true };
+        using var c = Online(hold);
+        var src = new ServerRepositorySource(c, _cat, _dl, State(_keyA));
+        src.WriteLog(Entry("first"));
+        await hold.FirstSend.Task;          // a pass is now waiting on the network
+        src.WriteLog(Entry("second"));      // not in this pass, not sent before the app could close
+        Assert.Equal(new[] { "first", "second" }, State(_keyA).UnsentLogs.Select(l => l.Entry.Detail));
+
+        using var up = Online(new LogTap());
+        var other = new ServerRepositorySource(up, _cat, _dl, State(_keyA));
+        await other.FlushAsync();
+        Assert.Equal(2, ServerRows());
+        hold.Release.SetResult();
+        await src.FlushAsync();
+        Assert.Equal(2, ServerRows());      // the hung pass ends without sending anything twice
+        Assert.Empty(State(_keyA).UnsentLogs);
+    }
+
+    [Fact]
+    public async Task Trimmed_scan_reports_are_what_lands_on_disk()
+    {
+        using var down = Down();
+        var off = new ServerRepositorySource(down, _cat, _dl, State(_keyA));
+        off.WriteLog(Entry("huge") with { Action = "scan", ScanReportJson = new string('x', 70_000) });
+        for (var i = 0; i < 12; i++) off.WriteLog(Entry("s" + i) with { Action = "scan", ScanReportJson = "{\"n\":" + i + "}" });
+        await off.FlushAsync();
+        var q = State(_keyA).UnsentLogs;
+        Assert.Null(q[0].Entry.ScanReportJson);                                   // over 64K chars
+        Assert.Equal(new[] { "s0", "s1" }, q.Skip(1).Take(2).Where(l => l.Entry.ScanReportJson is null).Select(l => l.Entry.Detail));   // older than the newest 10
+        Assert.Equal(10, q.Count(l => l.Entry.ScanReportJson is not null));
+        Assert.Equal("{\"n\":11}", q[^1].Entry.ScanReportJson);
     }
 }

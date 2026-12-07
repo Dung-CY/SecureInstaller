@@ -171,12 +171,12 @@ public sealed class AppServices
     private Installer.Core.Model.Catalog ServerCatalog() =>
         CatalogCheck()(Call((c, ct) => c.GetCatalogAsync(ct)));
 
-    /// <summary>Read afresh for each check or raise: another SecureInstaller on this machine may have raised a floor since the last one.</summary>
     private ServerRepositorySource? _repo;
 
     private ServerRepositorySource NewServerRepo(Installer.Core.Model.Catalog catalog) =>
         new(_client!, catalog, DownloadDir, State()) { Log = m => LogError(new IOException(m)) };
 
+    /// <summary>Read afresh for each check or raise: another SecureInstaller on this machine may have raised a floor since the last one.</summary>
     private ClientState State() => ClientState.Load(Convert.FromBase64String(_cfg!.SigningPublicKeyB64), _stateDir);
 
     private static void LogError(Exception ex) => CrashLog.Append(ex);
@@ -397,8 +397,8 @@ public sealed class AppServices
             name =>
             {
                 ComputerName.Rename(name);
-                session.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, session.Username, sys.Hostname, serial, "rename", null, null, "ok", null,
-                    $"Đổi tên máy {sys.Hostname} → {name} (có hiệu lực sau khi khởi động lại)"));
+                Task.Run(() => session.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, session.Username, sys.Hostname, serial, "rename", null, null, "ok", null,
+                    $"Đổi tên máy {sys.Hostname} → {name} (có hiệu lực sau khi khởi động lại)")));
             },
             info =>
             {
@@ -755,10 +755,10 @@ public sealed class AppServices
                     "scanbook", null, null, "failed", null, Installer.Core.Errors.ErrorText.ForUser(ex)));
             }
         });
-        session.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, session.Username, r.Hardware.Hostname, r.Hardware.BiosSerial,
+        var full = Task.Run(() => session.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, session.Username, r.Hardware.Hostname, r.Hardware.BiosSerial,
             "scan", null, null, "ok", null,
             $"Windows: {DisplayText.Of(r.Windows.Verdict)}; Office: {DisplayText.Of(r.Office.Verdict)}; File từ khóa: {r.Keywords.MatchedFiles.Count}",
-            System.Text.Json.JsonSerializer.Serialize(r, Installer.Core.Model.Json.Options)));
-        return book;
+            System.Text.Json.JsonSerializer.Serialize(r, Installer.Core.Model.Json.Options))));   // a server write is a file save: off the UI thread
+        return Task.WhenAll(book, full);
     }
 }
