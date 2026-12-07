@@ -79,10 +79,12 @@ public sealed class ClientState
             // no record (file deleted, damaged or quarantined): the logs missing from disk were not sent by another process
             var known = found is null ? new HashSet<string>() : _known;
             var logs = disk.UnsentLogs ?? new();
-            var mine = UnsentLogs.Select(l => l.Id).ToHashSet();
+            var mineBy = UnsentLogs.DistinctBy(l => l.Id).ToDictionary(l => l.Id);
+            var mine = mineBy.Keys;
             var merged = new Stored(Math.Max(disk.CatalogVersion, CatalogVersion), Math.Max(disk.ConfigVersion, ConfigVersion),
                 Higher(disk.AppVersion, AppVersion),
-                logs.Where(l => mine.Contains(l.Id) || !known.Contains(l.Id))
+                logs.Where(l => mine.Contains(l.Id) || !known.Contains(l.Id)).Select(l => mineBy.GetValueOrDefault(l.Id) ?? l)   // this side's copy wins (its report body may be trimmed)
+                    
                     .Concat(UnsentLogs.Where(l => !known.Contains(l.Id))).DistinctBy(l => l.Id).ToList());
             all[_key] = merged;
             AtomicCopy.Write(FilePath, ProtectedData.Protect(JsonSerializer.SerializeToUtf8Bytes(all, Json.Options), null, DataProtectionScope.LocalMachine));

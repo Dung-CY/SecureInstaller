@@ -172,6 +172,8 @@ public sealed class AppServices
         CatalogCheck()(Call((c, ct) => c.GetCatalogAsync(ct)));
 
     /// <summary>Read afresh for each check or raise: another SecureInstaller on this machine may have raised a floor since the last one.</summary>
+    private ServerRepositorySource? _repo;
+
     private ServerRepositorySource NewServerRepo(Installer.Core.Model.Catalog catalog) =>
         new(_client!, catalog, DownloadDir, State()) { Log = m => LogError(new IOException(m)) };
 
@@ -207,8 +209,8 @@ public sealed class AppServices
     {
         if (!_serverMode) { OnLoggedIn(s with { MustChangePassword = false }); return; }
         var (gen, client) = (_gen, _client);
-        Installer.Core.Model.Catalog catalog;
-        try { catalog = await Task.Run(ServerCatalog); }   // the server call and the saved floor stay off the UI thread
+        Installer.Core.Model.Catalog catalog; ServerRepositorySource repo;
+        try { (catalog, repo) = await Task.Run(() => { var c = ServerCatalog(); return (c, NewServerRepo(c)); }); }   // the server call and the saved floor stay off the UI thread
         catch (Exception ex)
         {
             if (gen != _gen) return;   // the session was lost meanwhile: _client may already serve the next login
@@ -217,7 +219,7 @@ public sealed class AppServices
             return;
         }
         if (gen != _gen) return;   // the session was lost meanwhile
-        OnLoggedIn(s with { MustChangePassword = false, Catalog = catalog, Repo = NewServerRepo(catalog) });
+        OnLoggedIn(s with { MustChangePassword = false, Catalog = catalog, Repo = repo });
     }
 
     private void OnServerLoggedIn(ClientSession s)
@@ -337,6 +339,7 @@ public sealed class AppServices
     public void Shutdown()
     {
         _beat?.Dispose();
+        _repo?.WaitIdle(TimeSpan.FromSeconds(3));   // a log being sent is on disk already; this only saves a re-send
         if (_locks != null && _lockUser != null && _machineId != null) _locks.Release(_lockUser, _machineId);
         EndServerSession();
     }
@@ -360,7 +363,8 @@ public sealed class AppServices
         // an Admin account whose login could not unwrap the signing key (none pushed yet) only sees this notice
         if (_serverMode && WaitsForKey(session)) { Main.NavigateTo(new NoticeViewModel(Strings.ServerAdminLater, Logout)); return; }
         Main.SetVault(session.Catalog, session.Vault?.Store.IsReadOnly == true);
-        _ = (session.Repo as ServerRepositorySource)?.FlushAsync();   // logs written offline go now, off the UI thread
+        _repo = session.Repo as ServerRepositorySource;
+        _ = _repo?.FlushAsync();   // logs written offline go now, off the UI thread
 
         var sys = new SystemInfo();
         var cache = Cache(session);

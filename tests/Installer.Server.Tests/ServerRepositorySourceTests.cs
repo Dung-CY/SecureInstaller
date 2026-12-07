@@ -255,4 +255,132 @@ public class ServerRepositorySourceTests : IDisposable
         Assert.Equal(10, tap.Entries);
         Assert.Equal(10, ServerRows());
     }
+
+    // ---- Review round 1 ----
+
+    sealed class Flaky : DelegatingHandler
+    {
+        public volatile bool Down;
+        public readonly TaskCompletionSource FirstSend = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool Hold;
+        public int Posts, MaxBody; public Func<int, int, bool>? Stall;   // (entries in the POST, nth post) -> never answers in time
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+        {
+            if (r.Method == HttpMethod.Post && r.RequestUri!.AbsolutePath == "/api/logs")
+            {
+                var body = await r.Content!.ReadAsStringAsync(ct);
+                var n = System.Text.Json.JsonDocument.Parse(body).RootElement.GetArrayLength();
+                var nth = Interlocked.Increment(ref Posts);
+                MaxBody = Math.Max(MaxBody, body.Length);
+                FirstSend.TrySetResult();
+                if (Hold) { await Release.Task; throw new HttpRequestException("down"); }
+                if (Down) throw new HttpRequestException("down");
+                if (Stall?.Invoke(n, nth) == true) await Task.Delay(Timeout.Infinite, ct);
+            }
+            return await base.SendAsync(r, ct);
+        }
+    }
+
+    [Fact]
+    public async Task An_entry_is_on_disk_before_it_is_sent()
+    {
+        var hold = new Flaky { Hold = true };
+        using var c = Online(hold);
+        var src = new ServerRepositorySource(c, _cat, _dl, State(_keyA));
+        src.WriteLog(Entry("last install"));
+        await hold.FirstSend.Task;   // the send is under way and the app is "closed" now
+        Assert.Equal("last install", State(_keyA).UnsentLogs.Single().Entry.Detail);
+        hold.Release.SetResult();
+        await src.FlushAsync();
+        using var up = Online(new LogTap());
+        await new ServerRepositorySource(up, _cat, _dl, State(_keyA)).FlushAsync();
+        Assert.Equal(1, ServerRows());
+    }
+
+    [Fact]
+    public async Task Only_the_logged_in_accounts_entries_are_sent()
+    {
+        using var down = Down();
+        var off = new ServerRepositorySource(down, _cat, _dl, State(_keyA));
+        off.WriteLog(Entry("mine"));
+        off.WriteLog(Entry("hers") with { Username = "Alice" });
+        off.WriteLog(Entry("mine too") with { Username = "BOB" });
+        await off.FlushAsync();
+
+        var tap = new LogTap();
+        using var up = Online(tap);
+        await new ServerRepositorySource(up, _cat, _dl, State(_keyA)).FlushAsync();
+        Assert.Equal(2, tap.Entries);
+        Assert.Equal("hers", State(_keyA).UnsentLogs.Single().Entry.Detail);   // waits for Alice's own login
+    }
+
+    [Fact]
+    public async Task Batches_are_limited_by_size_and_a_timeout_falls_back_to_one_by_one()
+    {
+        using var down = Down();
+        var off = new ServerRepositorySource(down, _cat, _dl, State(_keyA));
+        for (var i = 0; i < 5; i++) off.WriteLog(Entry(new string('d', 400_000)));
+        await off.FlushAsync();
+        var big = new Flaky();
+        using var up = Online(big);
+        await new ServerRepositorySource(up, _cat, _dl, State(_keyA)).FlushAsync();
+        Assert.Equal(5, ServerRows());
+        Assert.True(big.Posts >= 3);
+        Assert.True(big.MaxBody < 1_500_000);
+
+        // a multi-entry POST that never answers: the batch is retried entry by entry
+        using var d2 = Down();
+        var off2 = new ServerRepositorySource(d2, _cat, _dl, State(_keyB));
+        for (var i = 0; i < 3; i++) off2.WriteLog(Entry("s" + i));
+        await off2.FlushAsync();
+        var slow = new Flaky { Stall = (n, _) => n > 1 };
+        using var up2 = Online(slow);
+        await new ServerRepositorySource(up2, _cat, _dl, State(_keyB)) { SendTimeout = TimeSpan.FromMilliseconds(300) }.FlushAsync();
+        Assert.Equal(8, ServerRows());
+        Assert.Empty(State(_keyB).UnsentLogs);
+    }
+
+    [Fact]
+    public async Task Entries_all_refused_stay_queued()
+    {
+        using var down = Down();
+        var off = new ServerRepositorySource(down, _cat, _dl, State(_keyA));
+        foreach (var d in new[] { "bad", "bad" }) off.WriteLog(Entry(d));
+        await off.FlushAsync();
+        var lines = new List<string>();
+        using var up = Online(new LogTap { RefuseBad = true });
+        var src = new ServerRepositorySource(up, _cat, _dl, State(_keyA)) { Log = lines.Add };
+        await src.FlushAsync(); await src.FlushAsync();
+        Assert.Equal(2, State(_keyA).UnsentLogs.Count);
+        Assert.Single(lines);
+    }
+
+    [Fact]
+    public async Task An_entry_added_while_a_flush_runs_is_sent_in_the_next_pass()
+    {
+        var tap = new LogTap { DelayMs = 300 };
+        using var up = Online(tap);
+        var src = new ServerRepositorySource(up, _cat, _dl, State(_keyA));
+        src.WriteLog(Entry("first"));
+        while (tap.Posts == 0) await Task.Delay(10);
+        src.WriteLog(Entry("second"));
+        await src.FlushAsync();
+        Assert.Equal(2, ServerRows());
+    }
+
+    [Fact]
+    public async Task A_failed_save_keeps_the_entries_for_the_next_flush()
+    {
+        var blocker = Path.Combine(_base, "not-a-folder");
+        File.WriteAllText(blocker, "x");
+        var flaky = new Flaky { Down = true };
+        using var c = Online(flaky);
+        var src = new ServerRepositorySource(c, _cat, _dl, ClientState.Load(_keyA, Path.Combine(blocker, "x"))) { Log = _ => { } };
+        src.WriteLog(Entry("kept")); src.WriteLog(Entry("kept 2"));
+        await src.FlushAsync();
+        flaky.Down = false;
+        await src.FlushAsync();
+        Assert.Equal(2, ServerRows());
+    }
 }

@@ -46,18 +46,24 @@ public sealed class ServerRepositorySource(ServerClient client, Catalog catalog,
     // a restart), sends the queue in order and saves once at the end. An entry that cannot be sent stays queued. ----
 
     public const int MaxUnsent = 5000;
-    const int BatchSize = 200, MaxReportChars = 256 * 1024, ReportsKept = 50;
+    const int ReportChars = 64 * 1024, ReportsKept = 10;
 
     readonly object _gate = new();
     readonly List<LogUpload> _fresh = new();
+    readonly HashSet<string> _stuckLogged = new();
     Task? _flushing;
-    bool _again;
-    bool _onDisk = state.UnsentLogs.Count > 0;
+    bool _again, _allRefusedLogged;
+    // The last save failed: the next flush saves again. Entries sent before that save reach the server twice; it deduplicates by id.
+    bool _saveFailed;
 
     /// <summary>One line into the local crash log (set by the App).</summary>
     public Action<string>? Log { get; set; }
     /// <summary>A package download is waiting for the network (true) or moving again (false).</summary>
     public Action<bool>? Waiting { get; set; }
+    internal TimeSpan SendTimeout { get; set; } = TimeSpan.FromSeconds(30);
+    internal int MaxBatchChars { get; set; } = 1_000_000;
+
+    void Say(string m) { try { Log?.Invoke(m); } catch { } }
 
     public void WriteLog(LogEntry entry)
     {
@@ -80,12 +86,19 @@ public sealed class ServerRepositorySource(ServerClient client, Catalog catalog,
         }
     }
 
+    /// <summary>App exit: waits up to <paramref name="max"/> for a running flush (entries are on disk before any send, so this only saves a re-send).</summary>
+    public void WaitIdle(TimeSpan max)
+    {
+        Task? t; lock (_gate) t = _flushing;
+        try { t?.Wait(max); } catch { }
+    }
+
     async Task FlushLoop()
     {
         while (true)
         {
             try { await FlushOnce().ConfigureAwait(false); }
-            catch (Exception ex) { try { Log?.Invoke("Gửi nhật ký: " + ex.Message); } catch { } }
+            catch (Exception ex) { Say("Gửi nhật ký: " + ex.Message); }
             lock (_gate)
             {
                 if (!_again && _fresh.Count == 0) { _flushing = null; return; }
@@ -94,70 +107,88 @@ public sealed class ServerRepositorySource(ServerClient client, Catalog catalog,
         }
     }
 
+    bool SaveState() => !(_saveFailed = !state.Save(e => Say("client-state.dat: " + e.Message)));
+
     // FlushOnce runs one at a time (see FlushAsync), and it is the only code touching `state`: ClientState is not thread-safe.
     async Task FlushOnce()
     {
         List<LogUpload> fresh;
         lock (_gate) { fresh = _fresh.ToList(); _fresh.Clear(); }
-        foreach (var u in fresh) state.UnsentLogs.Add(u with { Entry = Bounded(u.Entry) });
+        foreach (var u in fresh) state.UnsentLogs.Add(u);
         var over = state.UnsentLogs.Count - MaxUnsent;
         if (over > 0)
         {
             state.UnsentLogs.RemoveRange(0, over);
-            try { Log?.Invoke($"Hàng đợi nhật ký chưa gửi quá {MaxUnsent} mục: bỏ {over} mục cũ nhất."); } catch { }
+            Say($"Hàng đợi nhật ký chưa gửi quá {MaxUnsent} mục: bỏ {over} mục cũ nhất.");
         }
-        DropOldReports(state.UnsentLogs);
-        var queue = state.UnsentLogs.ToList();
-        var sent = new HashSet<string>();
+        TrimReports(state.UnsentLogs);
+        // on disk before any network call: a closed app or a 30 s wait on a dead line must not lose the entry
+        if (fresh.Count > 0 || _saveFailed) SaveState();
+
+        // The server stamps entries with the session's account: only this account's entries go now, the rest wait for their own login.
+        var account = client.User ?? Strings.GuestName;
+        var queue = state.UnsentLogs.Where(u => string.Equals(u.Entry.Username, account, StringComparison.OrdinalIgnoreCase)).ToList();
+        var accepted = new HashSet<string>();
+        var refused = new List<LogUpload>();
         try
         {
-            for (var i = 0; i < queue.Count; i += BatchSize)
+            for (var i = 0; i < queue.Count;)
             {
-                var batch = queue.Skip(i).Take(BatchSize).ToArray();
-                try { await Send(batch).ConfigureAwait(false); foreach (var u in batch) sent.Add(u.Id); }
-                catch (Exception ex) when (Refused(ex))
+                var batch = new List<LogUpload>();
+                for (var size = 0; i < queue.Count; i++)
                 {
-                    // one bad entry must not jam the queue: find it by sending the batch one by one
-                    foreach (var u in batch)
-                    {
-                        try { await Send(new[] { u }).ConfigureAwait(false); sent.Add(u.Id); }
-                        catch (Exception e) when (Refused(e))
-                        {
-                            sent.Add(u.Id);
-                            try { Log?.Invoke($"Máy chủ từ chối mục nhật ký {u.Id} ({u.Entry.Action}); đã bỏ: {e.Message}"); } catch { }
-                        }
-                    }
+                    var w = Weight(queue[i]);
+                    if (batch.Count > 0 && size + w > MaxBatchChars) break;
+                    batch.Add(queue[i]); size += w;
                 }
+                await SendBatch(batch, accepted, refused).ConfigureAwait(false);
             }
         }
-        catch (Exception) { }   // unreachable, timeout, 5xx, session lost: what is not sent stays queued
-        state.UnsentLogs.RemoveAll(u => sent.Contains(u.Id));
-        // The file is written only when it holds logs or must lose some: nothing is written while the network is fine. A failed save
-        // keeps the entries in memory for the next flush.
-        if (state.UnsentLogs.Count > 0 || _onDisk)
+        catch (Exception) { }   // unreachable, timeout of a single entry, 5xx, session lost: what is not sent stays queued
+        var sent = new HashSet<string>(accepted);
+        if (refused.Count > 0)
         {
-            state.Save(e => { try { Log?.Invoke("client-state.dat: " + e.Message); } catch { } });
-            _onDisk = state.UnsentLogs.Count > 0;
+            // entries refused while others went through are bad; refused with nothing accepted can be a proxy or a changed contract: keep them
+            if (accepted.Count > 0)
+                foreach (var u in refused) { sent.Add(u.Id); Say($"Máy chủ từ chối mục nhật ký {u.Id} ({u.Entry.Action}); đã bỏ."); }
+            else if (!_allRefusedLogged) { _allRefusedLogged = true; Say($"Máy chủ từ chối {refused.Count} mục nhật ký và không nhận mục nào: giữ lại trong hàng đợi."); }
         }
+        state.UnsentLogs.RemoveAll(u => sent.Contains(u.Id));
+        if (sent.Count > 0 || _saveFailed) SaveState();
     }
+
+    async Task SendBatch(List<LogUpload> batch, HashSet<string> accepted, List<LogUpload> refused)
+    {
+        try { await Send(batch.ToArray()).ConfigureAwait(false); foreach (var u in batch) accepted.Add(u.Id); return; }
+        catch (Exception ex) when (batch.Count > 1 && (Refused(ex) || ex is OperationCanceledException)) { }
+        catch (Exception ex) when (batch.Count == 1 && Refused(ex)) { refused.Add(batch[0]); return; }
+        catch (OperationCanceledException)
+        {
+            if (_stuckLogged.Add(batch[0].Id)) Say($"Mục nhật ký {batch[0].Id} ({batch[0].Entry.Action}) không gửi được trong {SendTimeout.TotalSeconds:0} giây: để lại hàng đợi.");
+            throw;
+        }
+        // a batch that was refused or timed out: entry by entry finds the culprit
+        foreach (var u in batch) await SendBatch(new List<LogUpload> { u }, accepted, refused).ConfigureAwait(false);
+    }
+
+    static int Weight(LogUpload u) => 400 + (u.Entry.Detail?.Length ?? 0) + (u.Entry.ScanReportJson?.Length ?? 0);
 
     static bool Refused(Exception ex) => ex is HttpRequestException { StatusCode: HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge };
 
     async Task Send(LogUpload[] batch)
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var cts = new CancellationTokenSource(SendTimeout);
         await client.SendLogsAsync(batch, cts.Token).ConfigureAwait(false);
     }
 
-    /// <summary>A queued scan's report body is dropped when it is huge: the file is rewritten whole on each save.</summary>
-    static LogEntry Bounded(LogEntry e) => e.ScanReportJson is { Length: > MaxReportChars } ? e with { ScanReportJson = null } : e;
-
-    /// <summary>Only the newest scans keep their report body; the short line of each scan (unit, host, ids) is in the sổ máy quét.</summary>
-    static void DropOldReports(List<LogUpload> q)
+    /// <summary>The file is rewritten whole on each save: a scan's report body over 64K chars is dropped, and only the newest 10 scans keep
+    /// theirs (the short scan-book line of each scan is stored apart).</summary>
+    static void TrimReports(List<LogUpload> q)
     {
         var kept = 0;
         for (var i = q.Count - 1; i >= 0; i--)
-            if (q[i].Entry.ScanReportJson is not null && ++kept > ReportsKept) q[i] = q[i] with { Entry = q[i].Entry with { ScanReportJson = null } };
+            if (q[i].Entry.ScanReportJson is { } r && (r.Length > ReportChars || ++kept > ReportsKept))
+                q[i] = q[i] with { Entry = q[i].Entry with { ScanReportJson = null } };
     }
 
     /// <summary>Downloads the DuLieu files this unit may have into a fresh temp folder (InstallService deletes it after copying).</summary>

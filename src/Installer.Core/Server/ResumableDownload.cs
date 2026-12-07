@@ -59,7 +59,7 @@ public static class ResumableDownload
                     if (ex is RangeRefusedException) throw new PackageCorruptException(Strings.PackageCorrupt, ex);
                     throw;
                 }
-                wait(true);
+                if (ex is not BusyException) wait(true);   // a busy server is not a network problem
                 await Task.Delay(backoff(attempt), ct).ConfigureAwait(false);
             }
         }

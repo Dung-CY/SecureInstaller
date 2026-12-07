@@ -193,4 +193,28 @@ public class ResumableDownloadTests : IDisposable
     }
 
     sealed class SyncProgress(Action<long> a) : IProgress<long> { public void Report(long v) => a(v); }
+
+    [Fact]
+    public async Task Waiting_is_cleared_when_cancelled_during_the_backoff()
+    {
+        var events = new List<bool>();
+        using var cts = new CancellationTokenSource();
+        var h = new Handler(_ => throw new HttpRequestException("down"));
+        var t = ResumableDownload.FetchAsync(new HttpClient(h), "http://x/blob", _dir, Sha, 0, null, cts.Token, _ => TimeSpan.FromMinutes(5),
+            waiting: events.Add);
+        while (!events.Contains(true)) await Task.Delay(10);
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => t);
+        Assert.False(events[^1]);
+    }
+
+    [Fact]
+    public async Task Server_busy_is_not_reported_as_waiting_for_the_network()
+    {
+        var events = new List<bool>();
+        var n = 0;
+        var h = new Handler(_ => n++ == 0 ? new(HttpStatusCode.ServiceUnavailable) : new(HttpStatusCode.OK) { Content = new ByteArrayContent(_data) });
+        await ResumableDownload.FetchAsync(new HttpClient(h), "http://x/blob", _dir, Sha, 0, null, default, Fast, waiting: events.Add);
+        Assert.DoesNotContain(true, events);
+    }
 }
