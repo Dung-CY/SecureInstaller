@@ -16,10 +16,24 @@ public static class MachineEndpoints
     static readonly JsonSerializerOptions J = Json.Options;
     static readonly IResult Forbidden = Results.StatusCode(StatusCodes.Status403Forbidden);
 
-    const int MaxBatch = 500, MaxScanBytes = 16 * 1024, MaxScanList = 32;
+    internal const int MaxBatch = 500, MaxScanBytes = 16 * 1024, MaxScanList = 32;
     static readonly IResult Bad = Results.BadRequest();
 
-    static bool BadBatch<T>(T[]? a) => a is null || a.Length > MaxBatch || a.Any(x => x is null);
+    internal static bool BadBatch<T>(T[]? a) => a is null || a.Length > MaxBatch || a.Any(x => x is null);
+    /// <summary>The stored JSON of a scan-book line stamped with <paramref name="user"/>, or null when it is malformed or too big.</summary>
+    internal static string? ScanJson(ScanBookEntry? e, string user)
+    {
+        if (e is null || string.IsNullOrWhiteSpace(e.Host)
+            || (e.Macs?.Count ?? 0) > MaxScanList || (e.Disks?.Count ?? 0) > MaxScanList) return null;
+        var json = JsonSerializer.Serialize(e with { User = user, Macs = e.Macs ?? new(), Disks = e.Disks ?? new() }, J);
+        return json.Length > MaxScanBytes ? null : json;
+    }
+
+    /// <summary>Inserts a scan-book line unless an identical one (same ts and JSON) is already there; returns 1 when added.</summary>
+    internal static int InsertScanOnce(SqliteConnection c, SqliteTransaction tx, ScanBookEntry e, string json, string user) =>
+        Cmd(c, tx, "INSERT INTO scanbook(ts, username, json) SELECT $t, $u, $j WHERE NOT EXISTS (SELECT 1 FROM scanbook WHERE ts=$t AND json=$j)",
+            ("$t", e.Ts.ToString("o")), ("$u", user), ("$j", json)).ExecuteNonQuery();
+
     static bool BadMachine(SystemMachine? m) => m is null || string.IsNullOrWhiteSpace(m.Ids);
     static DateTimeOffset Date(string s) => DateTimeOffset.Parse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
 
@@ -105,7 +119,7 @@ public static class MachineEndpoints
             using var c = db.Open();
             using var tx = c.BeginTransaction(deferred: false);
             foreach (var d in add)
-                Cmd(c, tx, "INSERT INTO ignored(ids, at) VALUES($i, $a)", ("$i", d.Ids), ("$a", d.At.ToString("o"))).ExecuteNonQuery();
+                Cmd(c, tx, "INSERT INTO ignored(ids, at) SELECT $i, $a WHERE NOT EXISTS (SELECT 1 FROM ignored WHERE ids=$i AND at=$a)", ("$i", d.Ids), ("$a", d.At.ToString("o"))).ExecuteNonQuery();
             tx.Commit();
             return Results.NoContent();
         });
@@ -123,7 +137,7 @@ public static class MachineEndpoints
             using var c = db.Open();
             using var tx = c.BeginTransaction(deferred: false);
             foreach (var d in add)
-                Cmd(c, tx, "INSERT INTO removed(at, json) VALUES($a, $j)", ("$a", d.At.ToString("o")), ("$j", JsonSerializer.Serialize(d, J))).ExecuteNonQuery();
+                Cmd(c, tx, "INSERT INTO removed(at, json) SELECT $a, $j WHERE NOT EXISTS (SELECT 1 FROM removed WHERE at=$a AND json=$j)", ("$a", d.At.ToString("o")), ("$j", JsonSerializer.Serialize(d, J))).ExecuteNonQuery();
             tx.Commit();
             return Results.NoContent();
         });
@@ -154,15 +168,11 @@ public static class MachineEndpoints
         g.MapPost("/scanbook", (ScanBookEntry? e, HttpContext ctx, ServerDb db) =>
         {
             var s = ctx.CurrentSession();
-            if (e is null || string.IsNullOrWhiteSpace(e.Host)
-                || (e.Macs?.Count ?? 0) > MaxScanList || (e.Disks?.Count ?? 0) > MaxScanList) return Bad;
-            e = e with { User = s.Username, Macs = e.Macs ?? new(), Disks = e.Disks ?? new() };
-            var json = JsonSerializer.Serialize(e, J);
-            if (json.Length > MaxScanBytes) return Bad;
+            if (ScanJson(e, s.Username) is not { } json) return Bad;
             using var c = db.Open();
             using var tx = c.BeginTransaction(deferred: false);
             Cmd(c, tx, "INSERT INTO scanbook(ts, username, json) VALUES($t, $u, $j)",
-                ("$t", e.Ts.ToString("o")), ("$u", s.Username), ("$j", json)).ExecuteNonQuery();
+                ("$t", e!.Ts.ToString("o")), ("$u", s.Username), ("$j", json)).ExecuteNonQuery();
             tx.Commit();
             return Results.NoContent();
         });

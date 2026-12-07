@@ -41,6 +41,9 @@ public sealed class ServerDb
             CREATE TABLE IF NOT EXISTS removed(at TEXT, json TEXT);
             CREATE TABLE IF NOT EXISTS repairs(id TEXT PRIMARY KEY, json TEXT);
             CREATE TABLE IF NOT EXISTS scanbook(ts TEXT, username TEXT, json TEXT);
+            CREATE INDEX IF NOT EXISTS ignored_ids_at ON ignored(ids, at);
+            CREATE INDEX IF NOT EXISTS removed_at ON removed(at);
+            CREATE INDEX IF NOT EXISTS scanbook_ts ON scanbook(ts);
             CREATE TABLE IF NOT EXISTS releases(version TEXT PRIMARY KEY, json TEXT, sig TEXT);
             CREATE TABLE IF NOT EXISTS master(slot TEXT PRIMARY KEY, json TEXT, sig TEXT);
             """;

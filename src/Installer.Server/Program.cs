@@ -55,6 +55,7 @@ app.MapMachineEndpoints();
 app.MapMasterEndpoints();
 app.MapAccountAdmin();
 app.MapLogRead();
+app.MapImportEndpoints();
 
 app.Run();
 return 0;
