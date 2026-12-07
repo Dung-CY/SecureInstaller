@@ -54,6 +54,7 @@ public static class Strings
     public const string ReleaseNoExe = "Gói không có SecureInstaller.exe (trong thư mục SecureInstaller hoặc ngay ở gốc gói).";
     public const string ReleaseMissingFile = "Gói thiếu tệp {0} nên máy trạm không mở được chương trình.";
     public const string ReleaseHasData = "Gói có dữ liệu của kho ({0}). Máy nào trong mạng cũng tải được gói này — hãy đóng gói lại, chỉ gồm chương trình.";
+    public const string ReleaseSelfCheckFailed = "SecureInstaller.exe trong gói không mở được trên máy này (đã thử chạy kiểm tra) — hãy kiểm tra lại bản build.";
     public const string ReleaseBadVersion = "Phiên bản chỉ gồm số và dấu chấm, tối đa 4 phần, ví dụ 3.4.0.";
     public const string ReleaseOtherVersion = "SecureInstaller.exe trong gói là bản {0}, không phải {1}.";
     public const string ReleaseNotNewer = "Bản {0} không mới hơn bản đang có trên máy chủ ({1}).";

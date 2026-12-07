@@ -560,13 +560,22 @@ public class ServerAdminBackendTests : IDisposable
         return path;
     }
 
+    /// <summary>The release's self-check as the backend would start it: recorded and answered, never run.</summary>
+    readonly List<System.Diagnostics.ProcessStartInfo> _selfChecks = new();
+    int? _selfCheckCode = 0;
+
     async Task<(ServerAdminBackend B, ServerClient C)> Backend(ServerList? installed, params DelegatingHandler[] handlers)
     {
         var c = new ServerClient(_f.CreateDefaultClient(handlers));
         var login = await c.LoginAsync("sadmin", "sad", "PC", "M-a");
         var key = AdminKey.Unwrap(login.WrappedSigningKeyB64, login.SigningSaltB64, "sad", Pub)!;
         return (new ServerAdminBackend(c, _vaultId, _pubB64, key, null, () => TempWorkspace.Create(Path.Combine(_base, "work"), () => false),
-            installed: () => installed), c);
+            installed: () => installed, runAndWait: (psi, wait) =>
+            {
+                Assert.Equal(TimeSpan.FromSeconds(60), wait);
+                _selfChecks.Add(psi);
+                return _selfCheckCode;
+            }), c);
     }
 
     static bool AppPut(HttpRequestMessage r) => r.Method == HttpMethod.Put && r.RequestUri!.AbsolutePath == "/api/admin/app";
@@ -594,6 +603,9 @@ public class ServerAdminBackendTests : IDisposable
         using var anon = _f.CreateClient();
         Assert.Equal(File.ReadAllBytes(zip), await anon.GetByteArrayAsync("api/app/package/" + version));
         Assert.Empty(Directory.GetDirectories(Path.Combine(_base, "work")));     // the unpacked copy is gone
+        var check = Assert.Single(_selfChecks);                                  // the zip's own exe proved it opens, before the upload
+        Assert.Equal(("SecureInstaller.exe", "--self-check", "1"), (Path.GetFileName(check.FileName), check.ArgumentList.Single(), check.Environment["DOTNET_DISABLE_GUI_ERRORS"]));
+        Assert.Equal(Path.GetDirectoryName(check.FileName), check.WorkingDirectory);
 
         // what this screen lets through, the client takes
         var host = new Installer.Core.Platform.UpdateHost(Path.Combine(_base, "Cài đặt"), Path.Combine(_base, "update"), _ => Assert.Fail("started"), () => false, (_, _) => true);
@@ -632,11 +644,31 @@ public class ServerAdminBackendTests : IDisposable
         Refused(ReleaseZip(New, extra: "SecureInstaller/vault/vault.meta"), string.Format(Strings.ReleaseHasData, "vault"));
         Refused(ReleaseZip(New, extra: "SecureInstaller/so-sua-chua.csv"), string.Format(Strings.ReleaseHasData, "so-sua-chua.csv"));
         Refused(ReleaseZip(New, extra: "logs/a.enc"), string.Format(Strings.ReleaseHasData, "logs"));
+        Refused(ReleaseZip(New, extra: "SecureInstaller/vault.meta"), string.Format(Strings.ReleaseHasData, "vault.meta"));
+        Refused(ReleaseZip(New, extra: "du-lieu-tong.enc"), string.Format(Strings.ReleaseHasData, "du-lieu-tong.enc"));
+        Refused(ReleaseZip(typeof(ServerAdminBackendTests).Assembly.Location.Replace(".dll", ".runtimeconfig.json")), Strings.ReleaseBadVersion);   // an exe without a version
         Refused(ReleaseZip(New, extra: "../ngoai.txt"), Strings.ReleaseBadZip);
         var notZip = Path.Combine(_base, "không phải zip.zip");
         File.WriteAllText(notZip, "x");
         Refused(notZip, Strings.ReleaseBadZip);
         Assert.Equal(0, puts.Hits);
+        Assert.Empty(Directory.GetDirectories(Path.Combine(_base, "work")));
+        Assert.Empty(_selfChecks);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(null)]                                                           // did not end in 60 s (the runner stops it)
+    public async Task A_release_whose_exe_fails_its_self_check_is_never_uploaded(int? code)
+    {
+        var puts = new Fail(AppPut);
+        var (b, c) = await Backend((ServerList?)null, puts);
+        using var _ = c;
+        _selfCheckCode = code;
+        Assert.Equal(Strings.ReleaseSelfCheckFailed, Assert.Throws<UserMessageException>(() => b.PublishAppRelease(ReleaseZip(New), VersionOf(New))).Message);
+        Assert.Single(_selfChecks);
+        Assert.Equal(0, puts.Hits);
+        Assert.Null(b.ReadAppRelease());
         Assert.Empty(Directory.GetDirectories(Path.Combine(_base, "work")));
     }
 

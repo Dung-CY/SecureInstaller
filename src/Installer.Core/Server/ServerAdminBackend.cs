@@ -29,6 +29,7 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
     readonly Func<Func<CatalogView, Catalog>> _open;
     readonly Action<int>? _published;
     readonly Func<ServerList?>? _installed;
+    readonly Func<System.Diagnostics.ProcessStartInfo, TimeSpan, int?> _runAndWait;
     // Not thread-safe: the App runs admin commands one at a time.
     Catalog? _catalog;
     bool _hasKeys;
@@ -41,15 +42,17 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
     /// <param name="open">Called before each catalog fetch, gives the check for the fetched view (the App takes ClientState's floor there, so a
     /// floor another window raises meanwhile is no false alarm); default: the signature only.</param>
     /// <param name="published">Called with the version of every catalog published here.</param>
+    /// <param name="runAndWait">Runs the release's exe for its --self-check before a publish; default the self-update's runner.</param>
     /// <param name="installed">The server.json of this PC, read afresh: the pin, vault and key of every address list saved here.</param>
     public ServerAdminBackend(ServerClient client, Guid vaultId, string signingPublicKeyB64, byte[] signingPrivateKey,
         Func<string, byte[]?>? iconFromExe, Func<TempWorkspace>? workspace = null,
         Func<Func<CatalogView, Catalog>>? open = null, Action<int>? published = null,
-        Func<ServerList?>? installed = null)
+        Func<ServerList?>? installed = null, Func<System.Diagnostics.ProcessStartInfo, TimeSpan, int?>? runAndWait = null)
     {
         _client = client; _vaultId = vaultId; _pubB64 = signingPublicKeyB64; _pub = Convert.FromBase64String(signingPublicKeyB64);
         _key = signingPrivateKey; _iconFromExe = iconFromExe; _workspace = workspace ?? (() => TempWorkspace.Create());
         _open = open ?? (() => v => CatalogHeader.Open(v, _pub)); _published = published; _installed = installed;
+        _runAndWait = runAndWait ?? UpdateHost.DefaultRunAndWait;
     }
 
     public string Username => _client.User ?? "";
@@ -333,8 +336,14 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
     {
         if (!AppRelease.IsValidVersion(version)) throw new UserMessageException(Strings.ReleaseBadVersion);
         using var f = new FileStream(zipPath, FileMode.Open, FileAccess.Read, FileShare.Read);   // held: what was checked is what is sent
-        var exe = ReadReleaseVersion(zipPath);
-        if (ClientInstall.CompareVersions(exe, version) != 0) throw new UserMessageException(string.Format(Strings.ReleaseOtherVersion, exe, version));
+        using (var ws = _workspace())
+        {
+            var dir = Path.Combine(ws.Path, "zip");
+            var exe = SelfUpdate.ReadRelease(zipPath, dir);
+            if (ClientInstall.CompareVersions(exe, version) != 0) throw new UserMessageException(string.Format(Strings.ReleaseOtherVersion, exe, version));
+            // a release whose window cannot be built would lock every client out once they take it
+            if (SelfUpdate.RunSelfCheck(SelfUpdate.ProgramDir(dir), _runAndWait) != 0) throw new UserMessageException(Strings.ReleaseSelfCheckFailed);
+        }
         if (ReadAppRelease() is { } latest && ClientInstall.CompareVersions(version, latest.Version) is not > 0)
             throw new UserMessageException(string.Format(Strings.ReleaseNotNewer, version, latest.Version));
         var r = new AppRelease(version, Convert.ToHexString(SHA256.HashData(f)).ToLowerInvariant(), f.Length, DateTimeOffset.UtcNow);

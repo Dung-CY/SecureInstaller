@@ -30,13 +30,15 @@ public sealed record UpdateHost(string InstallDir, string UpdateRoot, Action<Pro
     public TimeSpan UpdaterWait { get; init; } = TimeSpan.FromSeconds(3);
 
     /// <summary>Runs a program and waits: its exit code, or null when it did not end in time (it is then stopped).</summary>
-    public Func<ProcessStartInfo, TimeSpan, int?> RunAndWait { get; init; } = (psi, wait) =>
+    public Func<ProcessStartInfo, TimeSpan, int?> RunAndWait { get; init; } = DefaultRunAndWait;
+
+    public static int? DefaultRunAndWait(ProcessStartInfo psi, TimeSpan wait)
     {
         using var p = Process.Start(psi)!;
         if (p.WaitForExit((int)wait.TotalMilliseconds)) return p.ExitCode;
         try { p.Kill(true); } catch (Exception) { }
         return null;
-    };
+    }
 
     public string InstalledExe => Path.Combine(InstallDir, ClientInstall.ExeName);
 
@@ -229,7 +231,7 @@ public static class SelfUpdate
     }
 
     // What a portable folder keeps next to the exe. The release zip is downloaded without a login, so none of it may be in there.
-    static readonly string[] DataDirs = { "vault", "logs", "sessions", "DuLieu" };
+    static readonly string[] DataDirs = { "vault", "logs", "sessions", "DuLieu" }, DataFiles = { "*.csv", "*.enc", "vault.meta" };
 
     /// <summary>For the admin who publishes: unpacks the zip into <paramref name="dir"/> as a client does and returns the version of its exe
     /// (without "+commit", nothing is started). UserMessageException for a zip the clients could not use or that carries vault data.</summary>
@@ -247,9 +249,19 @@ public static class SelfUpdate
         if (ClientInstall.RequiredFiles.FirstOrDefault(f => !File.Exists(Path.Combine(program, f))) is { } missing)
             throw new UserMessageException(string.Format(Strings.ReleaseMissingFile, missing));
         if (new[] { dir, program }.SelectMany(d => DataDirs.Select(n => Path.Combine(d, n)).Where(Directory.Exists)
-                .Concat(Directory.GetFiles(d, "*.csv"))).FirstOrDefault() is { } data)
+                .Concat(DataFiles.SelectMany(f => Directory.GetFiles(d, f)))).FirstOrDefault() is { } data)
             throw new UserMessageException(string.Format(Strings.ReleaseHasData, Path.GetFileName(data)));
-        return ClientInstall.StripCommit(ClientInstall.FileVersion(exe) ?? "");
+        var version = ClientInstall.StripCommit(ClientInstall.FileVersion(exe) ?? "");
+        return AppRelease.IsValidVersion(version) ? version : throw new UserMessageException(Strings.ReleaseBadVersion);
+    }
+
+    /// <summary>Runs "&lt;programDir&gt;\SecureInstaller.exe --self-check" (60 s, no error box) and returns its exit code, null when it did not end in time.</summary>
+    internal static int? RunSelfCheck(string programDir, Func<ProcessStartInfo, TimeSpan, int?> runAndWait)
+    {
+        var psi = new ProcessStartInfo(Path.Combine(programDir, ClientInstall.ExeName)) { UseShellExecute = false, WorkingDirectory = programDir };
+        psi.ArgumentList.Add(SelfCheckArg);
+        psi.Environment["DOTNET_DISABLE_GUI_ERRORS"] = "1";   // no error box waiting for a click
+        return runAndWait(psi, SelfCheckWait);
     }
 
     static string? KeyOf(UpdateHost host) => ServerConfig.TryLoad(host.InstallDir)?.SigningPublicKeyB64;
@@ -429,11 +441,7 @@ public static class SelfUpdate
     /// <summary>A release whose window cannot even be built would lock every client out, so it must prove itself before anything is replaced.</summary>
     static void SelfCheck(Pending p, UpdateHost host)
     {
-        var dir = ProgramDir(p.Dir);
-        var psi = new ProcessStartInfo(Path.Combine(dir, ClientInstall.ExeName)) { UseShellExecute = false, WorkingDirectory = dir };
-        psi.ArgumentList.Add(SelfCheckArg);
-        psi.Environment["DOTNET_DISABLE_GUI_ERRORS"] = "1";   // no error box waiting for a click
-        var code = host.RunAndWait(psi, SelfCheckWait);
+        var code = RunSelfCheck(ProgramDir(p.Dir), host.RunAndWait);
         if (code != 0) throw new InvalidOperationException($"update {p.Version}: the new program failed its self-check ({code?.ToString() ?? "no answer"}), nothing was replaced.");
     }
 
