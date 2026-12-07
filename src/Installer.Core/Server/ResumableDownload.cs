@@ -13,7 +13,23 @@ public static class ResumableDownload
     /// <summary>Downloads <paramref name="url"/> into <c>partDir\&lt;sha&gt;.part</c>, resuming with Range after a dropped stream or a busy
     /// server (503), then returns <c>partDir\&lt;sha&gt;.done</c> once its SHA-256 matches. <paramref name="size"/> 0 = unknown.</summary>
     public static async Task<string> FetchAsync(HttpClient http, string url, string partDir, string sha256Hex, long size,
-        IProgress<long>? progress, CancellationToken ct, Func<int, TimeSpan>? backoff = null, TimeSpan? stall = null)
+        IProgress<long>? progress, CancellationToken ct, Func<int, TimeSpan>? backoff = null, TimeSpan? stall = null, Action<bool>? waiting = null)
+    {
+        // "waiting" is true from a failure until bytes move again (or the call ends), so the screen can say "Chờ mạng…".
+        var isWaiting = false;
+        void Wait(bool on) { if (isWaiting == on) return; isWaiting = on; try { waiting?.Invoke(on); } catch { } }
+        if (waiting is not null) progress = new Moved(progress, () => Wait(false));
+        try { return await FetchCore(http, url, partDir, sha256Hex, size, progress, ct, backoff, stall, Wait).ConfigureAwait(false); }
+        finally { Wait(false); }
+    }
+
+    sealed class Moved(IProgress<long>? inner, Action moved) : IProgress<long>
+    {
+        public void Report(long v) { moved(); inner?.Report(v); }
+    }
+
+    static async Task<string> FetchCore(HttpClient http, string url, string partDir, string sha256Hex, long size,
+        IProgress<long>? progress, CancellationToken ct, Func<int, TimeSpan>? backoff, TimeSpan? stall, Action<bool> wait)
     {
         stall ??= TimeSpan.FromSeconds(60);
         backoff ??= i => TimeSpan.FromSeconds(WaitSeconds[i]);
@@ -43,6 +59,7 @@ public static class ResumableDownload
                     if (ex is RangeRefusedException) throw new PackageCorruptException(Strings.PackageCorrupt, ex);
                     throw;
                 }
+                wait(true);
                 await Task.Delay(backoff(attempt), ct).ConfigureAwait(false);
             }
         }

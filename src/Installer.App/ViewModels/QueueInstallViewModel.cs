@@ -72,7 +72,25 @@ public partial class QueueInstallViewModel : ObservableObject
         foreach (var p in items) Items.Add(new QueueItem(p) { Stt = Items.Count + 1 });
         Header = $"Phần mềm {Math.Min(1, Items.Count)}/{Items.Count}";
         Step = "Đang chuẩn bị";
+        _ui = SynchronizationContext.Current;
         Completion = RunAsync(run, progressFactory);
+    }
+
+    private readonly SynchronizationContext? _ui;
+    private bool _waitingForNetwork;
+    private string _stepText = "";
+
+    /// <summary>A download is retrying after a failure: the step reads "Chờ mạng…" until bytes move again, then goes back to the real
+    /// step. Callable from any thread.</summary>
+    public void SetWaiting(bool waiting)
+    {
+        void Apply()
+        {
+            if (_waitingForNetwork == waiting) return;
+            _waitingForNetwork = waiting;
+            if (Running()) Step = waiting ? Core.Strings.WaitingForNetwork : _stepText;
+        }
+        if (_ui is null || SynchronizationContext.Current == _ui) Apply(); else _ui.Post(_ => Apply(), null);
     }
 
     public string Title { get; }
@@ -173,7 +191,8 @@ public partial class QueueInstallViewModel : ObservableObject
             CurrentItem = item;
             UpdateHeader();
             Percent = null;
-            Step = "Đang chuẩn bị";
+            Step = _stepText = "Đang chuẩn bị";
+            _waitingForNetwork = false;
             Set(item, RunningText, "active");
 
             InstallOutcome outcome;
@@ -183,7 +202,7 @@ public partial class QueueInstallViewModel : ObservableObject
                 // After Cancel the step keeps showing "Đang hủy…" until the item actually stops.
                 var progress = progressFactory(p =>
                 {
-                    if (active && !IsDone && !_cts.IsCancellationRequested) { Percent = p.Percent; Step = p.Step; }
+                    if (active && !IsDone && !_cts.IsCancellationRequested) { Percent = p.Percent; _stepText = p.Step; Step = _waitingForNetwork ? Core.Strings.WaitingForNetwork : p.Step; }
                 });
                 outcome = await run(item.Package, progress, _cts.Token);
             }

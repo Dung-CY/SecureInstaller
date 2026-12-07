@@ -32,6 +32,7 @@ public static class Strings
     public const string ReasonRequireInternet = "Yêu cầu kết nối internet";
     public const string SecureBootDefaultMessage = "Máy cần tắt Secure Boot trước khi cài đặt phần mềm. Vui lòng tắt Secure Boot trong BIOS rồi khởi động lại.";
     public const string ServerUnreachable = "Không kết nối được máy chủ. Kiểm tra mạng hoặc VPN rồi bấm Thử lại.";
+    public const string WaitingForNetwork = "Chờ mạng…";
     public const string ServerBusy = "Máy chủ đang bận, hãy thử lại sau ít phút.";
     public const string ServerNotEmpty = "Máy chủ đã có kho — chỉ nhập vào máy chủ còn trống.";
     public const string PushNameClash = "Tên {0} trùng tài khoản quản trị của máy chủ — đổi tên tài khoản trong kho cũ rồi nhập lại.";

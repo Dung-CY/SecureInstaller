@@ -331,4 +331,27 @@ public class QueueInstallViewModelTests
         await vm.Completion;
         Assert.Equal(0, shown);
     }
+
+    [Fact]
+    public async Task Queue_step_shows_cho_mang_while_waiting()
+    {
+        var gate = new TaskCompletionSource<InstallOutcome>();
+        IProgress<InstallProgress>? progress = null;
+        var vm = Make(new[] { Pkg("A") }, (p, pr, ct) => { progress = pr; return gate.Task; });
+        progress!.Report(new InstallProgress(10, "Đang giải mã"));
+        Assert.Equal("Đang giải mã", vm.Step);
+
+        vm.SetWaiting(true);
+        Assert.Equal("Chờ mạng…", vm.Step);
+        progress.Report(new InstallProgress(20, "Đang giải mã 2"));   // a step reported meanwhile does not hide the wait...
+        Assert.Equal("Chờ mạng…", vm.Step);
+        vm.SetWaiting(false);
+        Assert.Equal("Đang giải mã 2", vm.Step);                      // ...and is what comes back
+
+        vm.SetWaiting(true);
+        gate.SetResult(Out(InstallStatus.Success));
+        await vm.Completion;
+        vm.SetWaiting(false);
+        Assert.Equal("Hoàn tất", vm.Step);
+    }
 }

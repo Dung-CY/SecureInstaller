@@ -161,4 +161,36 @@ public class ResumableDownloadTests : IDisposable
         Assert.Equal(32, a.Length);
         Assert.Equal(a, MachineKey.Get(_dir));
     }
+
+    [Fact]
+    public async Task Retrying_download_reports_waiting_then_clears_it()
+    {
+        var events = new List<string>();
+        var got = new List<long>();
+        var n = 0;
+        var h = new Handler(r => n++ == 0
+            ? new(HttpStatusCode.OK) { Content = new StreamContent(new DropStream(_data, 40_000)) }
+            : new(HttpStatusCode.PartialContent) { Content = new ByteArrayContent(_data[(int)r.Headers.Range!.Ranges.First().From!.Value..]) });
+        var progress = new SyncProgress(v => { events.Add("bytes"); got.Add(v); });
+        await ResumableDownload.FetchAsync(new HttpClient(h), "http://x/blob", _dir, Sha, _data.Length, progress, default, Fast,
+            waiting: w => events.Add(w ? "wait" : "clear"));
+        var at = events.IndexOf("wait");
+        Assert.True(at > 0);                                   // bytes came first, then the cut
+        Assert.Equal("clear", events[events.IndexOf("bytes", at)  - 1]);   // cleared before the first byte after the wait
+        Assert.Equal(1, events.Count(e => e == "wait"));
+        Assert.Equal(1, events.Count(e => e == "clear"));
+    }
+
+    [Fact]
+    public async Task Waiting_is_cleared_when_the_download_gives_up()
+    {
+        var events = new List<bool>();
+        var h = new Handler(_ => throw new HttpRequestException("down"));
+        await Assert.ThrowsAsync<HttpRequestException>(() => ResumableDownload.FetchAsync(new HttpClient(h), "http://x/blob", _dir, Sha, 0, null,
+            default, Fast, waiting: events.Add));
+        Assert.False(events[^1]);
+        Assert.Contains(true, events);
+    }
+
+    sealed class SyncProgress(Action<long> a) : IProgress<long> { public void Report(long v) => a(v); }
 }

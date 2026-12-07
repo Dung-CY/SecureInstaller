@@ -155,7 +155,7 @@ public sealed class AppServices
                 installed: () => ServerConfig.TryLoadList(Path.Combine(_root, ServerConfig.FileName))))?.Dispose();   // an earlier login's backend (staging, key) goes
         // Centre reads and writes the machine books through it; a unit or guest session only appends its scans to the sổ máy quét
         return new ClientSession(r.Role == AccountRole.Guest ? Strings.GuestName : user, r.Role, r.Unit, r.MustChangePassword, catalog,
-            _cfg.VaultId, new ServerRepositorySource(_client!, catalog, DownloadDir), null)
+            _cfg.VaultId, NewServerRepo(catalog), null)
         {
             Data = new ServerMachineData(_client!, pub, key),
             Admin = key is null ? null : _serverAdmin,
@@ -172,6 +172,9 @@ public sealed class AppServices
         CatalogCheck()(Call((c, ct) => c.GetCatalogAsync(ct)));
 
     /// <summary>Read afresh for each check or raise: another SecureInstaller on this machine may have raised a floor since the last one.</summary>
+    private ServerRepositorySource NewServerRepo(Installer.Core.Model.Catalog catalog) =>
+        new(_client!, catalog, DownloadDir, State()) { Log = m => LogError(new IOException(m)) };
+
     private ClientState State() => ClientState.Load(Convert.FromBase64String(_cfg!.SigningPublicKeyB64), _stateDir);
 
     private static void LogError(Exception ex) => CrashLog.Append(ex);
@@ -214,7 +217,7 @@ public sealed class AppServices
             return;
         }
         if (gen != _gen) return;   // the session was lost meanwhile
-        OnLoggedIn(s with { MustChangePassword = false, Catalog = catalog, Repo = new ServerRepositorySource(_client!, catalog, DownloadDir) });
+        OnLoggedIn(s with { MustChangePassword = false, Catalog = catalog, Repo = NewServerRepo(catalog) });
     }
 
     private void OnServerLoggedIn(ClientSession s)
@@ -357,6 +360,7 @@ public sealed class AppServices
         // an Admin account whose login could not unwrap the signing key (none pushed yet) only sees this notice
         if (_serverMode && WaitsForKey(session)) { Main.NavigateTo(new NoticeViewModel(Strings.ServerAdminLater, Logout)); return; }
         Main.SetVault(session.Catalog, session.Vault?.Store.IsReadOnly == true);
+        _ = (session.Repo as ServerRepositorySource)?.FlushAsync();   // logs written offline go now, off the UI thread
 
         var sys = new SystemInfo();
         var cache = Cache(session);
@@ -548,6 +552,7 @@ public sealed class AppServices
             list.OpenDashboard = () => _ = ShowDashboard(data, list);
         list.CanInstall = !serverAdmin;                          // a server admin never installs ("Cài phần mềm" hidden)
         Main.Home = list;                                        // the side panel follows this session's list
+        if (session.Repo is ServerRepositorySource sr) sr.Waiting = w => list.Current?.SetWaiting(w);   // "Chờ mạng…" on the queue step
         list.ShowInBackground = q => Main.BackgroundQueue = q;   // "Thu nhỏ": the corner card
         list.ShowDialog = Views.DialogWindow.Show;               // "Thêm phần mềm…" while installing
         if (!serverAdmin) Main.NavigateTo(list);
