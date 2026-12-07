@@ -212,7 +212,7 @@ public sealed class VaultStore
         return new VaultSession(Strings.GuestName, false, vk, null, LoadCatalog(vk), this, isGuest: true);
     }
 
-    Catalog LoadCatalog(byte[] vk)
+    internal Catalog LoadCatalog(byte[] vk)
     {
         byte[] catalogEnc, sig;
         try
@@ -245,25 +245,23 @@ public sealed class VaultStore
     internal static bool IsSafeFileName(string? name) =>
         !string.IsNullOrEmpty(name) && name == Path.GetFileName(name) && name is not ("." or "..");
 
+    /// <summary>A file name outside packages\ in a signed catalog is tampering. A missing or resized package file is not: it locked every
+    /// account out of the whole vault (user report 2026-12-07), while installing still checks each file's SHA-256 — see <see cref="BlobOk"/>.</summary>
     internal void VerifyBlobs(Catalog catalog)
     {
-        var dir = Path.Combine(VaultDir, "packages");
         foreach (var p in catalog.Packages)
-        {
             if (!IsSafeFileName(p.BlobFile)) throw new VaultTamperedException(Strings.VaultTampered);
-            long len;
-            try
-            {
-                var fi = new FileInfo(Path.Combine(dir, p.BlobFile));
-                if (!fi.Exists) throw new VaultTamperedException(Strings.VaultTampered);
-                len = fi.Length;
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-            {
-                throw new VaultTamperedException(Strings.VaultTampered);
-            }
-            if (p.BlobSize > 0 && p.BlobSize != len) throw new VaultTamperedException(Strings.VaultTampered);
+    }
+
+    /// <summary>The package file is there with the size the catalog recorded (0 = an old entry without a size).</summary>
+    public bool BlobOk(PackageEntry p)
+    {
+        try
+        {
+            var fi = new FileInfo(Path.Combine(VaultDir, "packages", p.BlobFile));
+            return fi.Exists && (p.BlobSize <= 0 || fi.Length == p.BlobSize);
         }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return false; }
     }
 
     void Replace(UserEntry updated)

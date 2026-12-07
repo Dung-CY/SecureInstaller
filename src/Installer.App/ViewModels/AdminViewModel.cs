@@ -17,13 +17,14 @@ namespace Installer.App.ViewModels;
 
 /// <summary>Visible: shown on the users' install list (unticking hides it there, it stays in the vault).</summary>
 public sealed partial class AdminPackageRow(string name, string version, string id, string installerType, int docCount, bool visible = true,
-    string orderText = "", byte[]? icon = null) : ObservableObject, ITickRow
+    string orderText = "", byte[]? icon = null, bool broken = false) : ObservableObject, ITickRow
 {
     public byte[]? Icon => icon;
     /// <summary>The badge: MSI, EXE, ZIP, SCRIPT.</summary>
     public string TypeText => installerType.ToUpperInvariant();
     /// <summary>The id under the name, and whether users see the package.</summary>
-    public string Subtitle => visible ? id : $"{id} · đang ẩn khỏi danh sách cài";
+    public string Subtitle => broken ? $"{id} · {Installer.Core.Strings.PackageFileBroken}" : visible ? id : $"{id} · đang ẩn khỏi danh sách cài";
+    public bool Broken => broken;
     public string Name => name;
     public string Version => version;
     public string Id => id;
@@ -342,7 +343,7 @@ public partial class AdminViewModel : ObservableObject
         _allPackages = _session.Catalog.Packages
             .OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(p => p.Version, StringComparer.Ordinal)
             .Select(p => new AdminPackageRow(p.Name, p.Version, p.Id, p.InstallerType.ToString().ToLowerInvariant(), p.Docs.Count, !p.Hidden,
-                p.Order == InstallOrder.Normal ? "—" : InstallQueue.Label(p.Order), PackageRowViewModel.DecodeIcon(p.IconPngB64)))
+                p.Order == InstallOrder.Normal ? "—" : InstallQueue.Label(p.Order), PackageRowViewModel.DecodeIcon(p.IconPngB64), !_session.Store.BlobOk(p)))
             .ToList();
         FilterPackages();
         LoadPick(PickedItems());
