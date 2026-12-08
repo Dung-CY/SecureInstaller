@@ -1,0 +1,343 @@
+# Hướng dẫn cài và vận hành máy chủ SecureInstaller
+
+Tài liệu này dành cho cán bộ CNTT của trung tâm: cài máy chủ trong mạng LAN, chuyển kho phần mềm và dữ liệu cũ (thư mục USB) lên máy chủ, cấp thư mục cài cho máy trạm, phát hành bản mới, sao lưu và xử lý sự cố.
+
+Quy ước trong tài liệu (thay bằng giá trị của đơn vị mình):
+
+| Ký hiệu | Ý nghĩa | Ví dụ |
+|---|---|---|
+| `may-chu.local` | Tên hoặc địa chỉ IP mà máy trạm dùng để gọi máy chủ | `192.168.1.10` |
+| `C:\SecureInstallerServer` | Thư mục chương trình máy chủ (chép từ máy đóng gói sang) | |
+| `D:\SecureInstallerData` | Thư mục dữ liệu máy chủ, nằm trên ổ dữ liệu riêng | |
+| `E:\SecureInstaller` | Thư mục kho cũ (bản USB đang dùng, có thư mục `vault` bên trong) | |
+| `D:\Claude Code\SecureInstaller` | Mã nguồn trên máy đóng gói (máy có .NET SDK 8) | |
+| `<mã ghim>` | Mã ghim chứng chỉ do `install-server.ps1` in ra | |
+
+Mọi lệnh PowerShell dưới đây giữ nguyên dấu ngoặc kép quanh đường dẫn (đường dẫn có dấu cách hoặc tiếng Việt vẫn chạy đúng).
+
+---
+
+## 1. Chuẩn bị máy chủ
+
+1. Tạo máy ảo Windows Server trên Proxmox: 4 vCPU, 8 GB RAM, một ổ hệ thống và **một ổ dữ liệu riêng** (dùng cho `D:\SecureInstallerData`).
+2. Đặt **IP tĩnh** cho máy chủ, bật **Remote Desktop** để quản trị từ xa.
+3. Chạy **Windows Update** đến khi không còn bản cập nhật nào.
+4. Chọn tên hoặc địa chỉ mà máy trạm sẽ dùng (`may-chu.local` hoặc IP tĩnh). Tên này được ghi vào chứng chỉ và vào `server.json` của máy trạm, nên chọn một lần cho ổn định.
+5. Tắt máy ảo và chụp **snapshot sạch** trên Proxmox (để quay lại khi cài thử bị lỗi).
+
+> **Không bao giờ** đặt thư mục dữ liệu máy chủ (`-DataDir`) bên trong `%ProgramData%\SecureInstaller`: thư mục đó là của chương trình máy trạm (cài tạm, cập nhật, nhật ký) và chương trình tự dọn nó.
+
+## 2. Đóng gói và cài máy chủ
+
+**Trên máy đóng gói** (máy có mã nguồn và .NET SDK 8):
+
+1. Đóng gói chương trình máy chủ:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File "D:\Claude Code\SecureInstaller\build\build-server.ps1" -Out "D:\temp\si-server"
+   ```
+
+   Thư mục `D:\temp\si-server` chứa `Installer.Server.exe`, `appsettings.json` và `install-server.ps1`.
+2. Chép **cả thư mục** sang máy chủ, ví dụ thành `C:\SecureInstallerServer`. Đây là chỗ chương trình chạy lâu dài (dịch vụ chạy thẳng từ đây), không để trên USB.
+
+**Trên máy chủ**, mở PowerShell bằng **Run as administrator**:
+
+3. Chạy script cài:
+
+   ```powershell
+   cd "C:\SecureInstallerServer"
+   powershell -ExecutionPolicy Bypass -File ".\install-server.ps1" -DataDir "D:\SecureInstallerData" -Port 8443 -Admin admin -Address "may-chu.local"
+   ```
+
+   Script làm lần lượt:
+   - tạo `D:\SecureInstallerData`, chỉ cho SYSTEM và Administrators truy cập;
+   - tạo chứng chỉ HTTPS tự ký (10 năm) cho `may-chu.local` và ghi `appsettings.json`;
+   - **hỏi mật khẩu** cho tài khoản quản trị `admin` (nhập hai lần; chỉ hỏi ở lần cài đầu, khi thư mục dữ liệu chưa có cơ sở dữ liệu);
+   - tạo dịch vụ Windows **SecureInstallerServer** (tự chạy khi khởi động) và chạy nó;
+   - mở tường lửa: quy tắc **SecureInstaller Server**, TCP cổng 8443, chiều vào;
+   - in ra dòng `Mã ghim chứng chỉ: ...` — **chép lại mã ghim này**, các lệnh `push-server` / `push-data` cần nó;
+   - ghi `C:\SecureInstallerServer\server.json` (chưa dùng được cho máy trạm cho tới bước 3.3).
+4. Kiểm tra dịch vụ đang chạy:
+
+   ```powershell
+   Get-Service SecureInstallerServer
+   ```
+
+   Cột Status phải là `Running`.
+5. Từ một máy trạm, kiểm tra thông cổng:
+
+   ```powershell
+   Test-NetConnection may-chu.local -Port 8443
+   ```
+
+   Dòng `TcpTestSucceeded` phải là `True`.
+
+Lưu ý:
+- **Máy chủ không có cách lấy lại mật khẩu quản trị.** Mật khẩu này còn mở khóa ký của kho: mất mật khẩu là không ký được kho nữa. Hãy cất mật khẩu ở nơi an toàn.
+- Máy chủ chỉ có **một** tài khoản quản trị.
+- Chạy lại `install-server.ps1` được (để cập nhật chương trình máy chủ): script dừng dịch vụ, cập nhật rồi chạy lại, không bao giờ xóa thư mục dữ liệu, giữ chứng chỉ cũ. Mỗi lần chạy lại **luôn ghi đè** `appsettings.json` và `server.json`, nên:
+  - luôn truyền **đúng** `-DataDir`, `-Port`, `-Address` như lần đầu (bỏ trống thì script dùng giá trị mặc định `D:\SecureInstallerData`, `8443`, tên máy);
+  - sau đó chạy lại lệnh `client-config` ở bước 3.3 trước khi chép `server.json` cho máy trạm.
+
+## 3. Đưa kho lên máy chủ
+
+Làm trên **máy quản trị** (máy Windows nối được tới máy chủ, có thư mục kho cũ `E:\SecureInstaller`). Dùng `SecureInstaller.Packager.exe` của **bản mới** (trong `tools` của thư mục máy trạm đóng gói ở mục 4, ví dụ `D:\temp\si-client\SecureInstaller\tools`); bản Packager cũ trong USB chưa có các lệnh này. Kho cũ chỉ được **đọc**, không bị sửa.
+
+### 3.1. Đẩy kho phần mềm và tài khoản: `push-server`
+
+```powershell
+& "D:\temp\si-client\SecureInstaller\tools\SecureInstaller.Packager.exe" push-server "E:\SecureInstaller" --server may-chu.local --port 8443 --pin "<mã ghim>" --user admin --server-user admin --out-passwords "D:\mat-khau-tam.csv"
+```
+
+- `--user`: tài khoản **quản trị kho cũ**; `--server-user`: tài khoản quản trị máy chủ (tạo ở mục 2). Lệnh hỏi `Mật khẩu: ` (kho cũ) rồi `Mật khẩu quản trị máy chủ: `.
+- Lệnh chuyển phần mềm, gói cài, tài liệu, thư mục `DuLieu` và tài khoản. Tài khoản quản trị kho cũ (`--user`) không được chuyển (máy chủ đã có quản trị riêng); **mọi tài khoản khác** của kho cũ thành **Cán bộ trung tâm** với một mật khẩu tạm.
+- Mật khẩu tạm được ghi vào tệp `--out-passwords` (CSV: Tên đăng nhập, Vai trò, Mật khẩu tạm). Mỗi người đổi mật khẩu ở lần đăng nhập đầu. **Phát mật khẩu cho từng người xong thì xóa tệp này.**
+- Chạy lại (ví dụ lần trước bị dừng giữa chừng) phải dùng **tên tệp mới** cho `--out-passwords` — lệnh không ghi đè tệp có sẵn (`Tệp ... đã có — chọn tên tệp khác (không ghi đè).`). Khi đó dùng mật khẩu trong tệp mới nhất và xóa tệp cũ.
+- Các thông báo có thể gặp:
+  - `Máy chủ đã có kho — chỉ nhập vào máy chủ còn trống.` — máy chủ đã nhận kho rồi, không đẩy lại.
+  - `Tên admin trùng tài khoản quản trị của máy chủ — đổi tên tài khoản trong kho cũ rồi nhập lại.` — kho cũ có một tài khoản (không phải `--user`) trùng tên quản trị máy chủ.
+- Sau khi lệnh xong, tài khoản quản trị máy chủ còn bị giữ phiên tới 3 phút: nếu đăng nhập chương trình bằng `admin` từ máy khác ngay lúc đó bị từ chối, chờ 3 phút rồi thử lại.
+
+### 3.2. Đẩy dữ liệu còn lại: `push-data`
+
+Chạy ngay sau `push-server`, cùng kho cũ:
+
+```powershell
+& "D:\temp\si-client\SecureInstaller\tools\SecureInstaller.Packager.exe" push-data "E:\SecureInstaller" --server may-chu.local --port 8443 --pin "<mã ghim>" --user admin --server-user admin
+```
+
+- Chuyển: Dữ liệu tổng (cả bản sao lưu), danh sách chờ duyệt, danh sách bỏ qua, danh sách máy đã xóa, Sổ sửa chữa, sổ máy quét và nhật ký (giữ nguyên tên người dùng gốc).
+- **Không** chuyển: bộ nhớ quét của từng máy trong `%ProgramData%`, và nhật ký mà máy trạm còn giữ ở thư mục dự phòng riêng của nó (`%ProgramData%\SecureInstaller\logs` trên từng máy).
+- Xong lệnh in một dòng `Đã nhập: Dữ liệu tổng ... máy (bản sao lưu ...), chờ duyệt ..., bỏ qua ..., đã xóa ..., sổ sửa chữa ..., sổ máy quét ..., nhật ký ....` Dòng nào trong CSV cũ không đọc được thì bị bỏ qua và được đếm (`Bỏ qua ... dòng không đọc được hoặc máy chủ không nhận ...`), lệnh vẫn chạy tiếp.
+- Thông báo có thể gặp:
+  - `Máy chủ chưa có kho này. Chạy push-server với cùng kho cũ trước rồi mới chạy push-data.`
+  - `Dữ liệu tổng trong kho cũ không đọc được (sai chữ ký). Hãy khôi phục bản sao lưu trong Danh sách máy của kho cũ rồi nhập lại.` — không có gì được gửi lên.
+  - `Máy chủ đã có Dữ liệu tổng hoặc Sổ sửa chữa. Chỉ nhập vào máy chủ còn trống; nếu lần nhập trước bị dừng giữa chừng, chạy lại với --continue.`
+- **Lần nhập bị dừng giữa chừng** (mất mạng, tắt máy): chạy lại đúng lệnh trên, thêm `--continue` ở cuối. Không có dòng nào bị nhân đôi. Phải dùng **cùng tệp SecureInstaller.Packager.exe** (cùng phiên bản) như lần đầu: nhật ký được nhận diện theo phiên bản Packager, Packager khác bản sẽ gửi lại nhật ký thành bản trùng.
+- Ngày của danh sách máy đã xóa được đọc theo **múi giờ của máy chạy lệnh**: chạy trên máy đặt múi giờ Việt Nam (UTC+07:00) như máy đã dùng kho cũ.
+- Sau khi nhập xong, thôi ghi vào kho cũ: thay đổi làm sau đó trên kho cũ không lên máy chủ.
+
+### 3.3. Tạo `server.json` cho máy trạm: `client-config`
+
+Trên **máy chủ**, PowerShell **Run as administrator**:
+
+```powershell
+cd "C:\SecureInstallerServer"
+.\Installer.Server.exe client-config --out "C:\SecureInstallerServer\server.json"
+```
+
+- Lệnh điền mã kho và khóa công khai vào `server.json` (giữ địa chỉ, cổng, mã ghim) và in `Đã ghi ...`.
+- Nếu báo `Máy chủ chưa có kho — hãy đẩy kho lên trước (push-server).` thì làm lại bước 3.1.
+- Chép tệp `C:\SecureInstallerServer\server.json` này về máy đóng gói (dùng ở mục 4).
+
+## 4. Thư mục cho máy trạm (USB)
+
+1. Trên máy đóng gói, đóng gói chương trình máy trạm **không có kho** (không dùng `-InitVault`), vào một thư mục mới:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File "D:\Claude Code\SecureInstaller\build\build-portable.ps1" -Out "D:\temp\si-client" -Version 3.3.0
+   ```
+
+2. Chép `server.json` (bước 3.3) vào `D:\temp\si-client\SecureInstaller\`, cạnh `SecureInstaller.exe`.
+3. Chép cả thư mục `SecureInstaller` vào USB.
+4. Trên mỗi máy trạm: chạy `SecureInstaller.exe` từ USB, chấp nhận UAC (cần quyền quản trị). Chương trình hiện `Đang cài SecureInstaller vào máy…`, tự cài vào `C:\Program Files\SecureInstaller`, tạo lối tắt **SecureInstaller** trên Desktop và Start menu cho mọi người dùng, rồi tự mở lại từ đó. Lần sau mở bằng lối tắt.
+
+Lưu ý:
+- Thư mục cũ hơn bản đã cài **không bao giờ hạ cấp** máy: chạy USB bản cũ chỉ mở bản đã cài.
+- `server.json` đã cài **không bị thay** bởi một `server.json` cùng khóa ký trên USB (USB cũ không làm mất danh sách địa chỉ mới hơn). Chỉ khi máy chưa có `server.json` dùng được, hoặc `server.json` trên USB thuộc khóa ký khác (máy chủ dựng lại với kho khác), tệp trên USB mới được chép vào.
+- Nếu cài không được, chương trình báo `Không cài được SecureInstaller vào máy: .... Hãy thử lại, hoặc dùng bản hiện tại để chạy ngay từ thư mục này.`
+
+## 5. Tài khoản
+
+Quản lý trong **Quản trị › Người dùng** (đăng nhập bằng tài khoản quản trị).
+
+1. **Quản trị**: chỉ một tài khoản (tạo khi cài máy chủ). Màn hình báo `Máy chủ chỉ có một tài khoản quản trị — không tạo, đổi quyền hay đặt lại mật khẩu quản trị ở đây.` nếu thử tạo thêm.
+2. **Cán bộ trung tâm**: các tài khoản chuyển từ kho cũ, hoặc tạo mới trong form.
+3. **Cán bộ đơn vị**: gắn với một đơn vị trong danh sách **Đơn vị**; chỉ cài được phần mềm được tích cột **Cán bộ đơn vị** (nút **Cho cán bộ đơn vị thấy** ở tab Phần mềm).
+4. **Khách**: bật công tắc **Chế độ khách** trong tab Người dùng; người dùng bấm **Vào chế độ khách** ở màn hình đăng nhập, chỉ thấy phần mềm được tích cột **Khách** (nút **Cho khách thấy**).
+5. **Tạo tài khoản cho các đơn vị**: một tài khoản Cán bộ đơn vị cho mỗi đơn vị chưa có tài khoản, tất cả cùng **một mật khẩu đầu** (nhập hai lần). Mỗi người phải đổi mật khẩu ở lần đăng nhập đầu.
+6. Một tài khoản chỉ mở trên một máy một lúc. Máy treo hoặc mất điện thì sau 3 phút khóa tự hết hạn; muốn gỡ ngay, bấm **Gỡ khóa** ở dòng tài khoản đó.
+
+## 6. Phát hành bản SecureInstaller mới
+
+Máy trạm tự cập nhật khi **mở chương trình, trước khi đăng nhập**.
+
+1. **Tăng số phiên bản mỗi lần phát hành** (mặc định `3.3.0`; tối đa 4 phần, chỉ số và dấu chấm). Phiên bản **chỉ đi lên**: bản đã phát hành không rút lại được, chỉ thay bằng một bản cao hơn.
+2. Đóng gói vào một thư mục **mới, không có kho**:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File "D:\Claude Code\SecureInstaller\build\build-portable.ps1" -Out "D:\temp\si-3.3.1" -Version 3.3.1
+   ```
+
+3. (Tùy chọn, cho gói nhẹ hơn) xóa `D:\temp\si-3.3.1\SecureInstaller\tools\BCU`: gói cập nhật không cần nó, máy trạm giữ bản BCU đang có.
+4. Nén thành `.zip` (thư mục gốc `SecureInstaller\` trong zip, hoặc các tệp nằm ngay ở gốc zip đều được):
+
+   ```powershell
+   Compress-Archive -Path "D:\temp\si-3.3.1\SecureInstaller" -DestinationPath "D:\temp\SecureInstaller-3.3.1.zip"
+   ```
+
+   Gói phải có `SecureInstaller.exe` và đủ năm tệp `D3DCompiler_47_cor3.dll`, `PenImc_cor3.dll`, `PresentationNative_cor3.dll`, `vcruntime140_cor3.dll`, `wpfgfx_cor3.dll`. Gói **bị từ chối** nếu có `vault`, `logs`, `sessions`, `DuLieu`, tệp `*.csv`, `*.enc` hoặc `vault.meta` — vì **máy nào trong mạng cũng tải được gói cập nhật mà không cần đăng nhập**.
+5. **Thử đúng tệp zip này trên máy ảo trước** (máy chủ thử + một máy trạm thử, xem `docs/e2e-server-checklist.md`). Rút một bản hỏng không cứu được các máy đã nhận nó; chỉ một bản cao hơn mới sửa được.
+6. Trên máy quản trị: **Quản trị › Máy chủ** › **Gói cập nhật (.zip)** › **Chọn file…**, kiểm tra ô **Phiên bản** (tự điền từ gói; phải mới hơn bản đang có), bấm **Đưa lên máy chủ**. Máy quản trị giải nén gói và chạy thử chương trình trong gói (`--self-check`, tối đa 60 giây) trước khi gửi.
+7. Các thông báo từ chối có thể gặp:
+   - `Tệp đã chọn không phải gói .zip đọc được.`
+   - `Gói không có SecureInstaller.exe (trong thư mục SecureInstaller hoặc ngay ở gốc gói).`
+   - `Gói thiếu tệp ... nên máy trạm không mở được chương trình.` (thiếu một trong năm tệp `*_cor3.dll`)
+   - `Gói có dữ liệu của kho (...). Máy nào trong mạng cũng tải được gói này — hãy đóng gói lại, chỉ gồm chương trình.`
+   - `SecureInstaller.exe trong gói không mở được trên máy này (đã thử chạy kiểm tra) — hãy kiểm tra lại bản build.`
+   - `SecureInstaller.exe trong gói là bản ..., không phải ....`
+   - `Bản ... không mới hơn bản đang có trên máy chủ (...).`
+   - `Gói cập nhật lớn hơn mức máy chủ cho phép.` (tối đa 1 GiB)
+   - Gửi lên bị dừng nếu 60 giây không có tiến triển (mạng chập chờn): bấm gửi lại.
+8. Ở máy trạm: lần mở chương trình kế tiếp hiện `Đang cập nhật SecureInstaller lên bản ...…`, tải về (không bỏ qua được), thay từng tệp rồi mở lại. Nếu lỗi: `Không cập nhật được SecureInstaller: .... Hãy thử lại hoặc báo quản trị.` với hai nút **Thử lại** / **Dùng bản hiện tại**.
+
+Lưu ý:
+- Lỡ phát hành một số phiên bản quá cao là **vĩnh viễn**: các bản sau phải cao hơn số đó (cách gỡ duy nhất: xóa `%ProgramData%\SecureInstaller\client-state.dat` trên mọi máy).
+- Gói cũ trên máy chủ không tự xóa (chiếm dần ổ dữ liệu).
+
+## 7. Đổi địa chỉ máy chủ, đổi chứng chỉ
+
+### 7.1. Đổi hoặc thêm địa chỉ (cùng máy chủ, cùng chứng chỉ)
+
+1. **Quản trị › Máy chủ** › ô **Địa chỉ máy chủ**: mỗi dòng một địa chỉ (tên hoặc IP); máy trạm thử lần lượt từ trên xuống. Sửa **Cổng** nếu cần. Bấm **Lưu danh sách**.
+2. Máy trạm nhận danh sách mới ở **lần đăng nhập sau** và dùng nó từ **lần mở kế tiếp**.
+3. **Giữ địa chỉ cũ hoạt động** cho tới khi mọi máy đã nhận danh sách mới. Máy nào không còn gọi được địa chỉ nào trong danh sách cũ thì phải chép `server.json` bằng tay (như mục 7.2, bước 4).
+
+### 7.2. Đổi chứng chỉ (hoặc máy chủ mới có chứng chỉ khác)
+
+Chứng chỉ mới = mã ghim mới, máy trạm sẽ báo `Máy chủ không đúng chứng thư đã cấu hình — không kết nối.` cho tới khi có `server.json` mới.
+
+1. Trên máy chủ (Run as administrator), chạy lại script với `-NewCert` và **đúng** các tham số cũ:
+
+   ```powershell
+   cd "C:\SecureInstallerServer"
+   powershell -ExecutionPolicy Bypass -File ".\install-server.ps1" -DataDir "D:\SecureInstallerData" -Port 8443 -Admin admin -Address "may-chu.local" -NewCert
+   ```
+
+2. Ghi lại mã ghim mới in ra.
+3. Tạo lại `server.json`:
+
+   ```powershell
+   .\Installer.Server.exe client-config --out "C:\SecureInstallerServer\server.json"
+   ```
+
+4. Trên **từng máy trạm và máy quản trị**: chép tệp này đè lên `C:\Program Files\SecureInstaller\server.json` (cần quyền quản trị). Chạy USB có `server.json` mới **không đủ**: với cùng khóa ký, chương trình giữ `server.json` đã cài.
+5. Cập nhật `server.json` trong thư mục USB, và dùng mã ghim mới cho `--pin` của Packager.
+
+Lưu ý: danh sách địa chỉ lưu ở mục 7.1 mang theo mã ghim của chứng chỉ hiện tại; máy chủ từ chối danh sách có mã ghim khác (`Máy chủ từ chối danh sách địa chỉ (chứng thư hoặc kho không khớp với tệp server.json trên máy này).`) — sau khi đổi chứng chỉ, lưu lại danh sách từ máy quản trị đã có `server.json` mới.
+
+## 8. Sao lưu và khôi phục
+
+### 8.1. Cần sao lưu gì
+
+- Thư mục dữ liệu `D:\SecureInstallerData` (cơ sở dữ liệu `secureinstaller.db` và các tệp đi kèm, kho, `DuLieu`, gói cập nhật).
+- `C:\SecureInstallerServer\appsettings.json` và `C:\SecureInstallerServer\server.json`.
+- **Chứng chỉ**: script tạo chứng chỉ **không xuất được khóa** (NonExportable), nên không chép riêng được. Cách giữ chứng chỉ là sao lưu/snapshot **cả máy ảo** trên Proxmox. Nếu phải cài lại Windows, chứng chỉ sẽ mới: làm theo mục 7.2.
+
+Sao lưu thư mục dữ liệu (dừng dịch vụ để cơ sở dữ liệu không đang ghi dở), PowerShell **Run as administrator**:
+
+```powershell
+Stop-Service SecureInstallerServer
+robocopy "D:\SecureInstallerData" "F:\SaoLuu\SecureInstallerData-2026-12-08" /E /COPYALL
+Start-Service SecureInstallerServer
+```
+
+Cất bản sao lưu ở nơi chỉ quản trị đọc được.
+
+### 8.2. Khôi phục
+
+```powershell
+Stop-Service SecureInstallerServer
+robocopy "F:\SaoLuu\SecureInstallerData-2026-12-08" "D:\SecureInstallerData" /MIR /COPYALL
+Start-Service SecureInstallerServer
+```
+
+(`/MIR` xóa trong `D:\SecureInstallerData` mọi thứ không có trong bản sao lưu.)
+
+### 8.3. Sau khi khôi phục một bản sao lưu cũ hơn: máy trạm báo `CatalogRolledBack`
+
+Mỗi máy nhớ số phiên bản danh mục cao nhất đã thấy (theo từng khóa ký) và không nhận bản thấp hơn. Sau khi khôi phục bản cũ, máy trạm báo:
+
+`Danh mục trên máy chủ (bản X) cũ hơn bản máy này đã từng thấy (bản Y). Có thể máy chủ vừa được khôi phục từ bản sao lưu — hãy báo quản trị.`
+
+Cũng xảy ra khi một máy chủ trống được nạp lại từ kho thư mục có số phiên bản thấp hơn.
+
+Cách gỡ:
+1. Trên **máy quản trị**, xóa tệp:
+
+   ```powershell
+   Remove-Item "$env:ProgramData\SecureInstaller\client-state.dat"
+   ```
+
+2. Mở SecureInstaller, đăng nhập quản trị.
+3. Phát hành lại danh mục: vào **Quản trị**, bấm **Lưu cấu hình** (mỗi lần lưu tăng số phiên bản một bậc). Lặp lại cho tới khi số phiên bản **vượt** số Y lớn nhất mà các máy trạm báo.
+4. Máy trạm mở lại chương trình là nhận bình thường.
+
+Lưu ý: xóa `client-state.dat` cũng xóa các nhật ký chưa gửi của máy đó (mục 9.4).
+
+Số phiên bản tối thiểu được nhớ **theo khóa ký**: một máy chủ dựng lại với khóa ký mới (kho khác) bắt đầu lại từ đầu, nhưng máy trạm cần `server.json` mới (chạy lại USB có `server.json` mới, hoặc chép tay như mục 7.2).
+
+## 9. Khi có sự cố
+
+### 9.1. Xem lý do lỗi ở đâu
+
+- **Máy trạm**: `%LOCALAPPDATA%\SecureInstaller\crash.log` của tài khoản Windows đã chạy chương trình. Vì chương trình chạy bằng UAC, đó là hồ sơ của **tài khoản quản trị** đã nhập ở hộp UAC, ví dụ `C:\Users\<tài khoản quản trị>\AppData\Local\SecureInstaller\crash.log`. Lỗi chạy thử bản cập nhật (`--self-check`) cũng ghi ở đây.
+- **Máy chủ**: dịch vụ chạy dưới Windows, lỗi của dịch vụ xem trong **Event Viewer** (`eventvwr.msc`) › Windows Logs › Application. Kiểm tra dịch vụ bằng `Get-Service SecureInstallerServer`.
+- Nhật ký thao tác của mọi máy: **Quản trị › Nhật ký**.
+
+### 9.2. Máy kẹt ở bản cập nhật dở dang
+
+1. Khởi động lại máy, mở lại SecureInstaller.
+2. Nếu vẫn kẹt: xóa thư mục cập nhật tạm (PowerShell Run as administrator):
+
+   ```powershell
+   Remove-Item "$env:ProgramData\SecureInstaller\update" -Recurse -Force
+   ```
+
+   rồi chạy `SecureInstaller.exe` từ một thư mục USB **bản mới hơn** bản đang cài, hoặc chép tay các tệp chương trình vào `C:\Program Files\SecureInstaller`. Thư mục **cùng bản** không chép gì (kể cả khi một DLL trong `Program Files` đã mất).
+
+### 9.3. Máy không chịu cập nhật
+
+- Còn một cửa sổ SecureInstaller khác đang mở (ở bất kỳ phiên đăng nhập Windows nào): chương trình hoãn cập nhật, có thể báo `Chưa thay được tệp chương trình (có thể còn một cửa sổ SecureInstaller khác đang mở)`. Đóng mọi cửa sổ SecureInstaller rồi mở lại.
+- Một người dùng trên chính máy đó có thể làm chậm cập nhật (ví dụ mở bản đã cài không qua quyền quản trị). Chương trình vẫn mở được và việc bỏ qua cập nhật được ghi lại; đóng chương trình của người đó rồi mở lại.
+- Tải lỗi: bấm **Thử lại**, hoặc **Dùng bản hiện tại** để làm việc tạm với bản cũ.
+
+### 9.4. Máy làm việc khi mất kết nối máy chủ (nhật ký ngoại tuyến)
+
+- Nhật ký chưa gửi được lưu trong `%ProgramData%\SecureInstaller\client-state.dat` (mã hóa DPAPI), tối đa **5000** mục cho mỗi máy chủ; chỉ 10 lần quét mới nhất còn giữ nội dung báo cáo.
+- Chúng được gửi ở **lần đăng nhập sau của cùng tài khoản** (mục của khách do lần vào chế độ khách sau gửi). Tài khoản không bao giờ đăng nhập lại trên máy đó thì nhật ký của nó chờ cho tới khi bị đẩy ra bởi mức 5000.
+- Xóa `client-state.dat` làm mất các nhật ký chưa gửi và số phiên bản đã nhớ.
+
+### 9.5. Thông báo kết nối thường gặp ở máy trạm
+
+- `Không kết nối được máy chủ. Kiểm tra mạng hoặc VPN rồi bấm Thử lại.` — kiểm tra dịch vụ, tường lửa, `Test-NetConnection` (mục 2).
+- `Máy chủ đang bận, hãy thử lại sau ít phút.`
+- `Máy chủ không đúng chứng thư đã cấu hình — không kết nối.` — xem mục 7.2.
+- `Tệp server.json bị hỏng hoặc thiếu thông tin — hãy chép lại thư mục cài đặt.` — thường do quên bước 3.3 (`client-config`).
+
+### 9.6. Những gì máy chủ mở cho mọi máy (không cần đăng nhập)
+
+Chỉ ba đường: `/api/app/latest`, `/api/app/package/{v}` (tải gói cập nhật) và `/api/server-config` (danh sách địa chỉ đã ký). Vì vậy gói cập nhật không được chứa dữ liệu kho (mục 6). Tải gói cập nhật dùng một nhóm lượt tải riêng, không chặn việc cài phần mềm.
+
+## 10. Bảng tra nhanh
+
+| Việc | Lệnh / nơi làm |
+|---|---|
+| Đóng gói máy chủ | `powershell -ExecutionPolicy Bypass -File "D:\Claude Code\SecureInstaller\build\build-server.ps1" -Out "D:\temp\si-server"` |
+| Cài / cập nhật máy chủ (quản trị) | `powershell -ExecutionPolicy Bypass -File ".\install-server.ps1" -DataDir "D:\SecureInstallerData" -Port 8443 -Admin admin -Address "may-chu.local"` |
+| Đổi chứng chỉ | như trên, thêm `-NewCert` |
+| Đẩy kho + tài khoản | `SecureInstaller.Packager.exe push-server "E:\SecureInstaller" --server may-chu.local --port 8443 --pin "<mã ghim>" --user admin --server-user admin --out-passwords "D:\mat-khau-tam.csv"` |
+| Đẩy dữ liệu còn lại | `SecureInstaller.Packager.exe push-data "E:\SecureInstaller" --server may-chu.local --port 8443 --pin "<mã ghim>" --user admin --server-user admin` |
+| Tiếp tục lần nhập dở | lệnh `push-data` như trên, thêm `--continue` (cùng tệp Packager) |
+| Tạo `server.json` cho máy trạm | `.\Installer.Server.exe client-config --out "C:\SecureInstallerServer\server.json"` |
+| Đóng gói máy trạm / bản mới | `powershell -ExecutionPolicy Bypass -File "D:\Claude Code\SecureInstaller\build\build-portable.ps1" -Out "D:\temp\si-client" -Version 3.3.0` |
+| Nén gói cập nhật | `Compress-Archive -Path "D:\temp\si-3.3.1\SecureInstaller" -DestinationPath "D:\temp\SecureInstaller-3.3.1.zip"` |
+| Phát hành bản mới | Quản trị › Máy chủ › Chọn file… › Đưa lên máy chủ |
+| Đổi địa chỉ máy chủ | Quản trị › Máy chủ › Địa chỉ máy chủ › Lưu danh sách |
+| Tài khoản, chế độ khách, gỡ khóa | Quản trị › Người dùng |
+| Trạng thái dịch vụ | `Get-Service SecureInstallerServer` |
+| Thông cổng từ máy trạm | `Test-NetConnection may-chu.local -Port 8443` |
+| Sao lưu dữ liệu | `Stop-Service SecureInstallerServer`; `robocopy "D:\SecureInstallerData" "<nơi sao lưu>" /E /COPYALL`; `Start-Service SecureInstallerServer` |
+| Gỡ `CatalogRolledBack` (máy quản trị) | `Remove-Item "$env:ProgramData\SecureInstaller\client-state.dat"`, đăng nhập, Lưu cấu hình đến khi vượt số máy trạm báo |
+| Gỡ cập nhật kẹt | `Remove-Item "$env:ProgramData\SecureInstaller\update" -Recurse -Force`, rồi chạy USB bản mới hơn |
+| Lý do lỗi máy trạm | `%LOCALAPPDATA%\SecureInstaller\crash.log` (hồ sơ tài khoản quản trị UAC) |

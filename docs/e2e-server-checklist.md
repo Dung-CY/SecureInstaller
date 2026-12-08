@@ -1,0 +1,51 @@
+# Checklist kiểm thử máy chủ trên máy ảo (cổng trước mọi bản build thử)
+
+Đây là cổng của `docs/superpowers/backlog-server-2d.md` ("Gate before any test build or release"): đường cập nhật chưa từng chạy thật. Chưa đạt hết các mục dưới đây thì không làm bản build thử hay phát hành.
+
+Chuẩn bị:
+- Một máy ảo Windows Server cài theo `docs/HUONG-DAN-MAY-CHU.md` mục 1–3 (snapshot sạch trước khi cài).
+- Ít nhất một máy ảo máy trạm Windows 10/11 sạch, có snapshot.
+- Một bản sao của một kho thư mục thật (không dùng bản gốc).
+- Thư mục máy trạm đóng gói theo mục 4 của hướng dẫn, bản `3.3.0`, có `server.json`.
+
+Mỗi mục tick sau khi đạt; ghi lại lỗi và `crash.log` (`%LOCALAPPDATA%\SecureInstaller\crash.log` của tài khoản quản trị UAC) nếu không đạt.
+
+1. **Đẩy dữ liệu từ kho thật (`push-data`)**
+   - [ ] Làm: trên bản sao kho thật chạy `push-server` rồi `push-data` (hướng dẫn mục 3.1–3.2). Ngắt mạng giữa chừng một lần, rồi chạy lại `push-data` với `--continue` bằng cùng tệp Packager.
+   - Kết quả mong đợi: dòng `Đã nhập: ...` khớp số liệu kho cũ (Dữ liệu tổng, chờ duyệt, bỏ qua, đã xóa, sổ sửa chữa, sổ máy quét, nhật ký); không dòng nào bị nhân đôi sau `--continue`; nhật ký trong Quản trị › Nhật ký giữ đúng tên người dùng cũ; kho cũ không bị sửa.
+
+2. **Cài lần đầu từ USB**
+   - [ ] Làm: trên máy trạm sạch chạy `SecureInstaller.exe` từ USB, chấp nhận UAC.
+   - Kết quả mong đợi: hiện `Đang cài SecureInstaller vào máy…`; có `C:\Program Files\SecureInstaller` (có `server.json`, không có `vault`, `logs`, `DuLieu`); lối tắt SecureInstaller trên Desktop và Start menu của mọi người dùng; chương trình tự mở lại từ `Program Files`. Chạy lại một USB bản cũ hơn: máy không bị hạ cấp.
+
+3. **Đăng nhập từng vai trò**
+   - [ ] Làm: đăng nhập lần lượt Quản trị, Cán bộ trung tâm (tài khoản chuyển từ kho cũ, mật khẩu tạm), Cán bộ đơn vị (tạo bằng "Tạo tài khoản cho các đơn vị"), và "Vào chế độ khách" (sau khi bật "Chế độ khách").
+   - Kết quả mong đợi: mật khẩu tạm / mật khẩu đầu bắt đổi mật khẩu ở lần đăng nhập đầu; mỗi vai trò thấy đúng màn hình của mình; cùng tài khoản đăng nhập ở máy thứ hai bị từ chối cho tới khi "Gỡ khóa" hoặc quá 3 phút.
+
+4. **Cài phần mềm theo vai trò**
+   - [ ] Làm: cài một phần mềm bằng Cán bộ trung tâm, một phần mềm được tích "Cán bộ đơn vị" bằng Cán bộ đơn vị, một phần mềm được tích "Khách" bằng Khách.
+   - Kết quả mong đợi: cài thành công; Cán bộ đơn vị và Khách chỉ thấy phần mềm được tích cho mình; nhật ký cài hiện trong Quản trị › Nhật ký (khách ghi là "Khách").
+
+5. **Tải lên bị từ chối và tải lên 90 MB**
+   - [ ] Làm: ở Quản trị › Máy chủ chọn một gói `.zip` có thư mục `vault`; rồi một gói thiếu `wpfgfx_cor3.dll`. Sau đó thêm/cập nhật một phần mềm có bộ cài khoảng 90 MB qua Quản trị.
+   - Kết quả mong đợi: hai gói đầu bị từ chối với `Gói có dữ liệu của kho (vault). ...` và `Gói thiếu tệp wpfgfx_cor3.dll ...`, không có gì lên máy chủ; phần mềm 90 MB lên đủ và cài được trên máy trạm.
+
+6. **Phát hành bản mới, máy trạm tự cập nhật**
+   - [ ] Làm: đóng gói `-Version 3.3.1`, nén zip (hướng dẫn mục 6), "Đưa lên máy chủ" từ máy quản trị; mở SecureInstaller trên máy trạm bản 3.3.0.
+   - Kết quả mong đợi: máy quản trị chạy kiểm tra gói rồi gửi lên; máy trạm hiện `Đang cập nhật SecureInstaller lên bản 3.3.1…`, tải, thay tệp, mở lại; Thuộc tính của `C:\Program Files\SecureInstaller\SecureInstaller.exe` là 3.3.1. Đưa lên lại một bản 3.3.1 hoặc thấp hơn: `Bản ... không mới hơn bản đang có trên máy chủ (...).`
+
+7. **Tắt ngang lúc đang thay tệp, rồi khởi động lại**
+   - [ ] Làm: phát hành 3.3.2; trên máy trạm, trong lúc đang thay tệp, tắt cứng máy ảo (Stop trên Proxmox); bật lại, mở SecureInstaller.
+   - Kết quả mong đợi: lần mở sau hoàn tất bản 3.3.2 hoặc mở lại được (không mất chương trình); nếu kẹt, cách gỡ ở hướng dẫn mục 9.2 đưa máy về chạy được.
+
+8. **Cài khi mất mạng, nhật ký về sau**
+   - [ ] Làm: trên máy trạm đã đăng nhập, ngắt mạng tới máy chủ, thực hiện vài thao tác được ghi nhật ký (quét lại); nối mạng, đăng xuất, đăng nhập lại **cùng tài khoản**.
+   - Kết quả mong đợi: thao tác không báo lỗi; sau lần đăng nhập lại, các mục nhật ký hiện trong Quản trị › Nhật ký với đúng tài khoản và giờ gốc. Đăng nhập bằng tài khoản khác trên máy đó không gửi các mục này.
+
+9. **Đổi danh sách địa chỉ**
+   - [ ] Làm: Quản trị › Máy chủ thêm địa chỉ thứ hai (IP), Lưu danh sách; máy trạm đăng nhập một lần, thoát, mở lại; rồi tạm làm địa chỉ đầu không gọi được.
+   - Kết quả mong đợi: máy trạm nhận danh sách mới ở lần đăng nhập, dùng từ lần mở sau, và kết nối qua địa chỉ thứ hai khi địa chỉ đầu không gọi được.
+
+10. **Khôi phục bản sao lưu cũ của máy chủ và gỡ**
+    - [ ] Làm: sao lưu `DataDir` (hướng dẫn mục 8.1); bấm "Lưu cấu hình" vài lần để tăng phiên bản danh mục; máy trạm mở để nhận; khôi phục bản sao lưu (mục 8.2); mở máy trạm.
+    - Kết quả mong đợi: máy trạm báo `Danh mục trên máy chủ (bản X) cũ hơn bản máy này đã từng thấy (bản Y). ...`; làm theo mục 8.3 (xóa `client-state.dat` trên máy quản trị, "Lưu cấu hình" đến khi vượt Y) thì máy trạm nhận lại bình thường.

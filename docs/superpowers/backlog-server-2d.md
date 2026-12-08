@@ -3,7 +3,7 @@
 Carried from the SDD ledger (2026-12-02 to 2026-12-07). The final whole-plan review (9cd2ebb..4b86735) found no Critical issue; its two one-line fixes (folder mode does not load the Máy chủ tab; the startup sweep also catches UnauthorizedAccessException) are in ba2a016.
 
 ## Gate before any test build or release
-- The update path has never run for real. On a VM: fresh USB install, an update (download, self-check, file-by-file apply, restart), a kill during the apply and a restart, plus one refused and one 90 MB upload against the Windows Server VM.
+- The update path has never run for real. On a VM: fresh USB install, an update (download, self-check, file-by-file apply, restart), a kill during the apply and a restart, plus one refused and one 90 MB upload against the Windows Server VM. Steps: docs/e2e-server-checklist.md.
 
 ## Rulings made during execution
 - Ruling R1: order 1,2,4,3,5,6 — Task 3 consumes ClientState of Task 4 — cost: none
@@ -31,7 +31,7 @@ Carried from the SDD ledger (2026-12-02 to 2026-12-07). The final whole-plan rev
 - User 2026-12-07: approved shots 251/252. Reported portable bug: after adding a package and hiding it, every login (admin too) shows VaultTampered
 
 ## Deferred minor findings
-- Task 1: minor (deferred): a program DLL lost later is not repaired by a same-version source; -Version must be raised for every release (put it in the release guide)
+- Task 1: minor (deferred): a program DLL lost later is not repaired by a same-version source; -Version must be raised for every release (put it in the release guide) [both written in docs/HUONG-DAN-MAY-CHU.md §6, §9.2]
 - Task 1: minor (deferred): an installed folder missing a DLL at the same version is not repaired (carry to Task 3 if cheap); BOM in ClientInstallTests.cs
 - Task 2: minor (deferred): hash-and-save loop close to ServerVault.SaveAsync; old release zips never pruned
 - Task 2: minor (deferred): startup sweep does not catch UnauthorizedAccessException; release list verified on every open call; ServerVault.Validate NRE on null EntryHashes (admin only)
@@ -46,20 +46,20 @@ Carried from the SDD ledger (2026-12-02 to 2026-12-07). The final whole-plan rev
 - Ask the user: zips without the five *_cor3.dll files are refused although clients could fill them in (proposed: keep refusing).
 
 ## For the server guide
-- restoring an older server backup → clients refuse (VaultTampered); recovery steps needed
-- recovery after restoring an older server backup: on the admin PC delete %ProgramData%\SecureInstaller\client-state.dat, log in, publish (e.g. save Cấu hình) until the version passes the number the clients show. Backlog: let the admin publish past the floor in one step, with a confirmation
-- the same lockout when an empty server is filled again from the folder vault with a lower version
-- never put the server DataDir under %ProgramData%\SecureInstaller
-- test the exact release zip on a VM before publishing; withdrawing a broken release does not help clients that took it, only a higher version does
-- a machine stuck in a half-done update: restart, else delete %ProgramData%\SecureInstaller\update and copy the program folder again; a failed self-check's reason is in crash.log
-- Release versions only go up: build with -Version x.y.z raised every time (default 3.3.0); a published release cannot be withdrawn, only replaced by a higher one; a too-high version by mistake is permanent (recovery: delete %ProgramData%\SecureInstaller\client-state.dat on every machine).
-- The release zip: the published SecureInstaller folder (top folder SecureInstaller\ or the root), with the exe and the five *_cor3.dll; tools\BCU not needed; refused with vault, logs, sessions, DuLieu, *.csv, *.enc or vault.meta (anyone on the LAN can download it); the admin PC runs its --self-check (up to 60 s) before uploading.
-- Clients update only when the program is opened, before login; the download cannot be skipped; an open SecureInstaller window in any session postpones it; failures show "Thử lại" / "Dùng bản hiện tại".
-- Reasons are logged in %LOCALAPPDATA%\SecureInstaller\crash.log of the account that ran the program (with UAC: the admin profile).
-- A stuck half-done update: restart; else delete %ProgramData%\SecureInstaller\update and run a USB folder of a NEWER version, or copy the files by hand into C:\Program Files\SecureInstaller (a same-version folder copies nothing).
-- First install: run SecureInstaller.exe from a USB folder with server.json, as admin; it installs to C:\Program Files\SecureInstaller, makes all-users shortcuts and restarts from there; an older folder never downgrades.
-- Address list: clients take a new list after their next login and use it from the next start; keep the old address alive during a move; the list carries the current certificate pin; a new key pair = new pin = hand-copied server.json.
-- Floors are per signing key: a server rebuilt with a new key starts from empty floors and needs a hand-copied server.json.
-- Offline logs: in client-state.dat (DPAPI), at most 5000 per server, sent at the next login of the same account (guest entries by the next guest), only the newest 10 queued scans keep their report body; deleting the file drops the floors and the unsent logs.
-- Server: three open routes (/api/app/latest, /api/app/package/{v}, /api/server-config); app zips have their own download pool; MaxAppZipBytes 1 GiB; old zips are never pruned; uploads fail after 60 s without progress.
-- A local user can delay updates (holding the mutex name, running the installed exe unelevated); the program still opens and the skip is logged.
+- [written in docs/HUONG-DAN-MAY-CHU.md] restoring an older server backup → clients refuse (VaultTampered); recovery steps needed
+- [written in docs/HUONG-DAN-MAY-CHU.md] recovery after restoring an older server backup: on the admin PC delete %ProgramData%\SecureInstaller\client-state.dat, log in, publish (e.g. save Cấu hình) until the version passes the number the clients show. Backlog: let the admin publish past the floor in one step, with a confirmation
+- [written in docs/HUONG-DAN-MAY-CHU.md] the same lockout when an empty server is filled again from the folder vault with a lower version
+- [written in docs/HUONG-DAN-MAY-CHU.md] never put the server DataDir under %ProgramData%\SecureInstaller
+- [written in docs/HUONG-DAN-MAY-CHU.md] test the exact release zip on a VM before publishing; withdrawing a broken release does not help clients that took it, only a higher version does
+- [written in docs/HUONG-DAN-MAY-CHU.md] a machine stuck in a half-done update: restart, else delete %ProgramData%\SecureInstaller\update and copy the program folder again; a failed self-check's reason is in crash.log
+- [written in docs/HUONG-DAN-MAY-CHU.md] Release versions only go up: build with -Version x.y.z raised every time (default 3.3.0); a published release cannot be withdrawn, only replaced by a higher one; a too-high version by mistake is permanent (recovery: delete %ProgramData%\SecureInstaller\client-state.dat on every machine).
+- [written in docs/HUONG-DAN-MAY-CHU.md] The release zip: the published SecureInstaller folder (top folder SecureInstaller\ or the root), with the exe and the five *_cor3.dll; tools\BCU not needed; refused with vault, logs, sessions, DuLieu, *.csv, *.enc or vault.meta (anyone on the LAN can download it); the admin PC runs its --self-check (up to 60 s) before uploading.
+- [written in docs/HUONG-DAN-MAY-CHU.md] Clients update only when the program is opened, before login; the download cannot be skipped; an open SecureInstaller window in any session postpones it; failures show "Thử lại" / "Dùng bản hiện tại".
+- [written in docs/HUONG-DAN-MAY-CHU.md] Reasons are logged in %LOCALAPPDATA%\SecureInstaller\crash.log of the account that ran the program (with UAC: the admin profile).
+- [written in docs/HUONG-DAN-MAY-CHU.md] A stuck half-done update: restart; else delete %ProgramData%\SecureInstaller\update and run a USB folder of a NEWER version, or copy the files by hand into C:\Program Files\SecureInstaller (a same-version folder copies nothing).
+- [written in docs/HUONG-DAN-MAY-CHU.md] First install: run SecureInstaller.exe from a USB folder with server.json, as admin; it installs to C:\Program Files\SecureInstaller, makes all-users shortcuts and restarts from there; an older folder never downgrades.
+- [written in docs/HUONG-DAN-MAY-CHU.md] Address list: clients take a new list after their next login and use it from the next start; keep the old address alive during a move; the list carries the current certificate pin; a new key pair = new pin = hand-copied server.json.
+- [written in docs/HUONG-DAN-MAY-CHU.md] Floors are per signing key: a server rebuilt with a new key starts from empty floors and needs a hand-copied server.json.
+- [written in docs/HUONG-DAN-MAY-CHU.md] Offline logs: in client-state.dat (DPAPI), at most 5000 per server, sent at the next login of the same account (guest entries by the next guest), only the newest 10 queued scans keep their report body; deleting the file drops the floors and the unsent logs.
+- [written in docs/HUONG-DAN-MAY-CHU.md] Server: three open routes (/api/app/latest, /api/app/package/{v}, /api/server-config); app zips have their own download pool; MaxAppZipBytes 1 GiB; old zips are never pruned; uploads fail after 60 s without progress.
+- [written in docs/HUONG-DAN-MAY-CHU.md] A local user can delay updates (holding the mutex name, running the installed exe unelevated); the program still opens and the skip is logged.

@@ -4,12 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-SecureInstaller — a Windows desktop app that scans a machine and silently installs approved software from an encrypted repository. Plan 1 (core + portable) is merged to `main` (2026-11-11). Plan 1.1 (UX, uninstall, bundles, automatic installer detection; Tasks 1–27 plus user feedback rounds) is merged to `main` (2026-11-13). Release 3.0 (addenda 6–9: repair log, unit list, install order, machine list, session lock, guest mode) is merged to `main` (2026-11-22). Release 3.1 (uninstall by version, machine index, sổ máy quét, Dữ liệu tổng dialog, STT + select-all on every list) is merged to `main` (2026-11-27). Release 3.2 (Soft UI on every screen, side-panel rail, admin Tổng quan, update-all, folding, dim-behind-dialogs, Esc closes dialogs; plan 1.1 addendum 10) is merged to `main` (2026-11-29). Plan 2 (LAN server) is in progress on `feat/server-2a`, not merged: plans 2a (foundation), 2b (shared machine data) and 2c (Quản trị over the server, one admin account, guest login) and 2d (first-run install to Program Files, self-update before login, anti-rollback floors, signed server list, offline log queue, Quản trị › Máy chủ) are done; before any test build the elevated update must pass on a VM (`backlog-server-2d.md`); next is the server install guide. Plan 2 decision logs: `docs/superpowers/backlog-server-2a.md`, `-2b.md`, `-2c.md`, `-2d.md`. Plan 1 decision log: `docs/superpowers/backlog-plan-1.1.md`.
+SecureInstaller — a Windows desktop app that scans a machine and silently installs approved software from an encrypted repository. Plan 1 (core + portable) is merged to `main` (2026-11-11). Plan 1.1 (UX, uninstall, bundles, automatic installer detection; Tasks 1–27 plus user feedback rounds) is merged to `main` (2026-11-13). Release 3.0 (addenda 6–9: repair log, unit list, install order, machine list, session lock, guest mode) is merged to `main` (2026-11-22). Release 3.1 (uninstall by version, machine index, sổ máy quét, Dữ liệu tổng dialog, STT + select-all on every list) is merged to `main` (2026-11-27). Release 3.2 (Soft UI on every screen, side-panel rail, admin Tổng quan, update-all, folding, dim-behind-dialogs, Esc closes dialogs; plan 1.1 addendum 10) is merged to `main` (2026-11-29). Plan 2 (LAN server) is in progress on `feat/server-2a`, not merged: plans 2a (foundation), 2b (shared machine data) 2c (Quản trị over the server, one admin account, guest login), 2d (first-run install to Program Files, self-update before login, anti-rollback floors, signed server list, offline log queue, Quản trị › Máy chủ) and 2e (`push-data` import of the remaining folder data, server guide `docs/HUONG-DAN-MAY-CHU.md`, VM checklist `docs/e2e-server-checklist.md`) are done; the VM gate of `backlog-server-2d.md` is still open: before any test build the elevated update must pass on a VM (`docs/e2e-server-checklist.md`). Plan 2 decision logs: `docs/superpowers/backlog-server-2a.md`, `-2b.md`, `-2c.md`, `-2d.md`. Plan 1 decision log: `docs/superpowers/backlog-plan-1.1.md`.
 
 - Spec (source of truth, Vietnamese): `docs/spec.md`, plus Plan 1.1 additions in `docs/spec-1.1.md`
 - Plan 1 — Core + Portable mode, 20 tasks: `docs/superpowers/plans/2026-11-10-secureinstaller-portable.md`
 - Plan 1.1: `docs/superpowers/plans/2026-11-11-secureinstaller-plan-1.1.md` (addenda 2 and 3 hold Tasks 20–27)
-- Plan 2 — LAN server mode (spec requirements 10–13): spec `docs/superpowers/specs/2026-11-29-secureinstaller-server-design.md`, plans 2a–2d `docs/superpowers/plans/2026-11-29…2026-11-30-secureinstaller-server-2*.md`, backlogs `docs/superpowers/backlog-server-2*.md`.
+- Plan 2 — LAN server mode (spec requirements 10–13): spec `docs/superpowers/specs/2026-11-29-secureinstaller-server-design.md`, plans 2a–2e `docs/superpowers/plans/2026-11-29…2026-12-07-secureinstaller-server-2*.md`, backlogs `docs/superpowers/backlog-server-2*.md`.
 
 The user communicates in Vietnamese; reply in Vietnamese. All UI strings are Vietnamese and fixed verbatim in the plan's **Global Constraints** (`Strings.*`, verdict/version labels) — copy them exactly.
 
@@ -33,7 +33,17 @@ powershell -ExecutionPolicy Bypass -File build/build-portable.ps1 -Out D:\temp\u
 
 `-WithDemo` downloads the real installers listed in `samples/demo-installers.json` (pinned SHA-256, cached in the gitignored `samples/.cache/installers`) and adds 9 packages plus a bundle. Never execute downloaded installers in tests. Without `-InitVault` the script only republishes the exe and leaves an existing vault untouched. The 120 MB size budget covers the program only, not the vault.
 
-Packager CLI (admin tooling): `SecureInstaller.Packager <init|add-package|update-package|remove-package|add-bundle|remove-bundle|add-user|remove-user|list|fingerprint|export-logs> <root> ... --user <admin>`.
+Server (details and every switch: `docs/HUONG-DAN-MAY-CHU.md`):
+
+```
+powershell -ExecutionPolicy Bypass -File build/build-server.ps1 -Out D:\temp\si-server
+install-server.ps1 -DataDir D:\SecureInstallerData -Port 8443 -Admin admin -Address <name> [-NewCert]   # on the server, elevated; prints the pin
+SecureInstaller.Packager push-server <root> --server <addr> [--port 8443] --pin <b64> --user <old admin> --server-user <server admin> --out-passwords <new.csv>
+SecureInstaller.Packager push-data <root> --server <addr> [--port 8443] --pin <b64> --user <old admin> --server-user <server admin> [--continue]
+Installer.Server.exe client-config --out server.json      # on the server after push-server; copy beside SecureInstaller.exe
+```
+
+Packager CLI (admin tooling): `SecureInstaller.Packager <init|add-package|update-package|remove-package|add-bundle|remove-bundle|add-user|remove-user|list|fingerprint|export-logs|push-server|push-data> <root> ... --user <admin>`.
 
 ## Architecture
 
