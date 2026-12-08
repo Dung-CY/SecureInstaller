@@ -20,6 +20,5 @@ Carried from the SDD ledger (2026-12-07 to 2026-12-08). Plan: `plans/2026-12-07-
 - No session heartbeat during a long import (push-server too): an Admin login elsewhere after 3 minutes takes the lock and the import must be rerun.
 - `install-server.ps1` does not refuse a DataDir under `%ProgramData%\SecureInstaller` (guide only); Event Viewer as the server's log is unverified until the VM pass.
 
-## Still open with the user
-- Approve the texts of `Strings.ImportNeedsVault` and `Strings.ImportTooLate`.
-- Keep refusing release zips without the five `*_cor3.dll` files (proposed: keep).
+## User decisions
+- User 2026-12-08: approved the texts of `Strings.ImportNeedsVault` and `Strings.ImportTooLate`, and keeping the refusal of release zips without the five `*_cor3.dll` files.
