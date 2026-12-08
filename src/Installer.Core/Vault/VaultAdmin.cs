@@ -98,10 +98,10 @@ public sealed class VaultAdmin
             Hidden = prior.Any(p => p.Hidden),
             ForUnit = prior.Any(p => p.ForUnit),
             ForGuest = prior.Any(p => p.ForGuest),
-            UpdateSource = entry.UpdateSource ?? prior.Select(p => p.UpdateSource).FirstOrDefault(s => s != null),
-            Signer = entry.Signer ?? prior.Select(p => p.Signer).FirstOrDefault(s => s != null),
-            UpgradeCode = entry.UpgradeCode ?? prior.Select(p => p.UpgradeCode).FirstOrDefault(s => s != null),
-            UninstallBelow = entry.UninstallBelow ?? prior.Select(p => p.UninstallBelow).FirstOrDefault(s => s != null),
+            UpdateSource = entry.UpdateSource ?? prior.AsEnumerable().Reverse().Select(p => p.UpdateSource).FirstOrDefault(s => s != null),
+            Signer = entry.Signer ?? prior.AsEnumerable().Reverse().Select(p => p.Signer).FirstOrDefault(s => s != null),
+            UpgradeCode = entry.UpgradeCode ?? prior.AsEnumerable().Reverse().Select(p => p.UpgradeCode).FirstOrDefault(s => s != null),
+            UninstallBelow = entry.UninstallBelow ?? prior.AsEnumerable().Reverse().Select(p => p.UninstallBelow).FirstOrDefault(s => s != null),
             Order = manifest.OrderGiven || prior.Count == 0 ? entry.Order : prior[0].Order
         };
         var removed = _s.Catalog.Packages.Where(p => Same(p.Id, id) && (keepOld ? Same(p.Version, m.Version)

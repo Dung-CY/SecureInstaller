@@ -162,6 +162,8 @@ public class PackageListViewModelTests
         Assert.Equal(VersionStatus.Equal, h.Vm.Rows[0].Status);
         Assert.Equal("Cập nhật tất cả (0)", h.Vm.UpdateAllLabel);
         Assert.False(h.Vm.UpdateAllCommand.CanExecute(null));
+        Assert.False(h.Vm.Rows[0].NeedsInstall);
+        Assert.False(h.Vm.Rows[0].InstallCommand.CanExecute(null));
 
         var h2 = Harness.Create(Cat(ext, Pkg("M", "2.0") with { UpdateSource = "manual" }), Report(),
             x => x.Installed = p => p.Name == "E" ? "12.6" : "1.0");

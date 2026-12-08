@@ -90,6 +90,33 @@ public class EditPackageTests : IDisposable
     }
 
     [Fact]
+    public void Update_source_fields_are_not_written_when_null_so_old_entry_hashes_hold()
+    {
+        var e = new PackageEntry("a", "A", "1.0", InstallerType.Zip, "a.zip", "", null, 60, new DetectRule(null, "^A$"),
+            new(), new(), new(), "b.enc", "00", "AA==");
+        var json = System.Text.Json.JsonSerializer.Serialize(e, Json.Options);
+        foreach (var k in new[] { "update_source", "signer", "upgrade_code", "uninstall_below" }) Assert.DoesNotContain(k, json);
+        Assert.Contains("update_source", System.Text.Json.JsonSerializer.Serialize(e with { UpdateSource = "pinned" }, Json.Options));
+    }
+
+    [Fact]
+    public void A_new_version_and_a_repack_keep_the_update_source_fields_of_the_newest_prior_version()
+    {
+        var (_, s, a) = NewVault();
+        var v1 = a.AddPackage(SamplePackage.Create(_tmp));
+        a.UpdatePackageInfo(v1.Id, v1.Version, v1 with { UpdateSource = "winget:X" });
+        var v2 = a.UpdatePackage(v1.Id, SamplePackage.Create(_tmp, version: "2.0"), keepOld: true);
+        a.UpdatePackageInfo(v2.Id, v2.Version, v2 with { UpdateSource = "pinned", Signer = "Acme", UpgradeCode = "{U}", UninstallBelow = "2.0" });
+        Assert.Equal("winget:X", s.Catalog.Packages.Single(p => p.Version == "1.0").UpdateSource);
+
+        var v3 = a.UpdatePackage(v1.Id, SamplePackage.Create(_tmp, version: "3.0"), keepOld: true);
+        Assert.Equal(("pinned", "Acme", "{U}", "2.0"), (v3.UpdateSource, v3.Signer, v3.UpgradeCode, v3.UninstallBelow));
+
+        var r = a.UpdatePackage(v1.Id, SamplePackage.Create(_tmp, version: "2.0"), keepOld: false, replaceVersion: "2.0");
+        Assert.Equal(("pinned", "Acme", "{U}", "2.0"), (r.UpdateSource, r.Signer, r.UpgradeCode, r.UninstallBelow));
+    }
+
+    [Fact]
     public async Task Repacking_one_version_keeps_the_other_versions()
     {
         var (_, s, a) = NewVault();
