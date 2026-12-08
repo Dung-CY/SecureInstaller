@@ -72,8 +72,8 @@ public class DataPushTests : IDisposable
         RepairStore.Upsert(Csv("so-sua-chua.csv"), Repair("R1"));
         RepairStore.Upsert(Csv("so-sua-chua.csv"), Repair("R2"));
         ScanBook.Append(_logs, VaultId, _session.VaultKey, new[] { Book("bob", "PC1"), Book("ann", "PC2") });
-        // the book was never marked built: the one scan in the old logs is added to it
-        WriteLogs(new[] { Log("bob", 0), Log("ann", 1), Log("bob", 2), ScanLog("ann", "PC9") });
+        // the book was never marked built: the scan logged before the book is added to it, a later one is in the book already
+        WriteLogs(new[] { Log("bob", 0), Log("ann", 1), ScanLog("bob", "PC1", 30), ScanLog("ann", "PC9", -30) });
     }
 
     public void Dispose() { _f.Dispose(); try { Directory.Delete(_base, true); } catch { } }
@@ -85,13 +85,13 @@ public class DataPushTests : IDisposable
     static ScanBookEntry Book(string user, string host) => new(T0, user, "LamThao", host, "Dell", "X", "S-" + host, new() { "M-" + host }, new() { "D-" + host });
     static LogEntry Log(string user, int i) => new(T0.AddMinutes(i), user, "PC1", "S1", "install", "demo", "1.0", "Success", 0, null);
 
-    static LogEntry ScanLog(string user, string host)
+    static LogEntry ScanLog(string user, string host, int minutes)
     {
         var lic = new LicenseInfo("Windows", "Pro", LicenseChannel.Retail, true, null, null, LicenseVerdict.Genuine, new());
         var hw = new HardwareInfo(host, "Dell Inc.", "OptiPlex", "S-" + host, new() { new DiskInfo("SSD", "D-" + host, "SCSI") },
             new() { new NicInfo("Eth", "AA:AA:AA:AA:AA:09", @"PCI\VEN_1") }, new(), new());
         var report = new ScanReport(T0, hw, new(new(), true), lic, lic, new(new(), false, false), Unit: "LamThao");
-        return new LogEntry(T0.AddMinutes(30), user, host, "S-" + host, "scan", null, null, "Success", null, null, JsonSerializer.Serialize(report, Json.Options));
+        return new LogEntry(T0.AddMinutes(minutes), user, host, "S-" + host, "scan", null, null, "Success", null, null, JsonSerializer.Serialize(report, Json.Options));
     }
 
     // Written as EncryptedLog does (one AES-GCM line per entry), without its per-line flush.
@@ -235,6 +235,19 @@ public class DataPushTests : IDisposable
         Assert.Equal(3, Count("SELECT COUNT(*) FROM scanbook"));
         Assert.Equal(2, Count("SELECT COUNT(*) FROM ignored"));
         Assert.Equal(1, Count("SELECT COUNT(*) FROM removed"));
+    }
+
+    [Fact]
+    public async Task Continue_is_refused_once_the_server_master_changed_after_the_import()
+    {
+        using var c = await AdminClient();
+        await Push(c);
+        await Push(c, cont: true);                         // right after the import: the server still holds the folder's list
+        new ServerMachineData(c, Pub, _session.SigningPrivateKey).SaveMaster(new[] { M("A", "P1", "X1") });   // an approval on the server
+        var writes = _spy.Writes();
+        var ex = await Assert.ThrowsAsync<UserMessageException>(() => Push(c, cont: true));
+        Assert.Equal(Strings.ImportTooLate, ex.Message);
+        Assert.Equal(writes, _spy.Writes());
     }
 
     [Fact]

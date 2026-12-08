@@ -39,6 +39,7 @@ public static class Strings
     public const string ServerNotEmpty = "Máy chủ đã có kho — chỉ nhập vào máy chủ còn trống.";
     public const string PushNameClash = "Tên {0} trùng tài khoản quản trị của máy chủ — đổi tên tài khoản trong kho cũ rồi nhập lại.";
     public const string PushNeedsAdmin = "Thiếu tài khoản và mật khẩu quản trị máy chủ để nhập kho.";
+    public const string ImportTooLate = "Dữ liệu tổng trên máy chủ đã thay đổi sau lần nhập trước (máy chủ đã được dùng). Không nhập lại kho cũ để khỏi ghi đè dữ liệu mới.";
     public const string ServerHasData = "Máy chủ đã có Dữ liệu tổng hoặc Sổ sửa chữa. Chỉ nhập vào máy chủ còn trống; nếu lần nhập trước bị dừng giữa chừng, chạy lại với --continue.";
     public const string ImportDone = "Đã nhập: Dữ liệu tổng {0} máy (bản sao lưu {1}), chờ duyệt {2}, bỏ qua {3}, đã xóa {4}, sổ sửa chữa {5}, sổ máy quét {6}, nhật ký {7}.";
     public const string ImportMasterBroken = "Dữ liệu tổng trong kho cũ không đọc được (sai chữ ký). Hãy khôi phục bản sao lưu trong Danh sách máy của kho cũ rồi nhập lại.";

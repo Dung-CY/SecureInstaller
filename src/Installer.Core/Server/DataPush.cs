@@ -62,14 +62,26 @@ public static class DataPush
         // that method writes the book and its marker into the folder. One entry at a time, so full reports are not kept.
         var book = ScanBook.ReadAll(logsDir, meta.VaultId, vk);
         if (!ScanBook.IsBuilt(logsDir, meta.VaultId))
+        {
+            // only the scans older than the book: a later scan is in the book already, under its own (slightly different) time
+            var before = book.Count > 0 ? book.Min(e => e.Ts) : DateTimeOffset.MaxValue;
             book.AddRange(EncryptedLog.ReadAll(logsDir, meta.VaultId, vk).SelectMany(e => ScanHistory.From(new[] { e }))
-                .Select(h => ScanBookEntry.From(h.Ts, h.Username, h.Report)));
+                .Where(h => h.Ts < before).Select(h => ScanBookEntry.From(h.Ts, h.Username, h.Report)));
+        }
 
         // 2. The server must hold this vault (push-server) and, unless continuing, no live machine data.
         var state = await admin.GetAdminStateAsync(ct).ConfigureAwait(false);
         if (!state.HasCatalog || state.VaultId != meta.VaultId) throw new UserMessageException(Strings.ImportNeedsVault);
         var live = await admin.GetImportLiveAsync(ct).ConfigureAwait(false);
         if ((live.Master > 0 || live.Repairs > 0) && !continueImport) throw new UserMessageException(Strings.ServerHasData);
+        // --continue only finishes an import: once the server's list is not one this folder sent (an approval changed it), re-sending would overwrite newer data.
+        if (continueImport && live.Master > 0)
+        {
+            DateTimeOffset? onServer;
+            try { onServer = await admin.GetMasterAsync().ConfigureAwait(false) is { } b ? MasterSigner.Open(b.Json, b.SigB64, Convert.FromBase64String(meta.SigningPublicKeyB64)).SavedAt : null; }
+            catch (MasterTamperedException) { onServer = null; }
+            if (onServer is not { } at || (at != master.Current?.SavedAt && at != master.Backup?.SavedAt)) throw new UserMessageException(Strings.ImportTooLate);
+        }
 
         // 3. A refused batch (400, or 413 too big) is sent again one entry at a time; the entries still refused are skipped and named.
         async Task<int> Send<T>(string what, IEnumerable<T[]> batches, Func<T[], Task> send, Func<T, string> name)

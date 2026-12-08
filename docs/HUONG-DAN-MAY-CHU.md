@@ -142,7 +142,9 @@ Chạy ngay sau `push-server`, cùng kho cũ:
   - `Máy chủ chưa có kho này. Chạy push-server với cùng kho cũ trước rồi mới chạy push-data.`
   - `Dữ liệu tổng trong kho cũ không đọc được (sai chữ ký). Hãy khôi phục bản sao lưu trong Danh sách máy của kho cũ rồi nhập lại.` — không có gì được gửi lên.
   - `Máy chủ đã có Dữ liệu tổng hoặc Sổ sửa chữa. Chỉ nhập vào máy chủ còn trống; nếu lần nhập trước bị dừng giữa chừng, chạy lại với --continue.`
-- **Lần nhập bị dừng giữa chừng** (mất mạng, tắt máy): chạy lại đúng lệnh trên, thêm `--continue` ở cuối. Không có dòng nào bị nhân đôi. Phải dùng **cùng tệp SecureInstaller.Packager.exe** (cùng phiên bản) như lần đầu: nhật ký được nhận diện theo phiên bản Packager, Packager khác bản sẽ gửi lại nhật ký thành bản trùng.
+  - `Dữ liệu tổng trên máy chủ đã thay đổi sau lần nhập trước (máy chủ đã được dùng). Không nhập lại kho cũ để khỏi ghi đè dữ liệu mới.` — không có gì được gửi lên.
+- **Chạy `push-data` ngay sau `push-server`, trên mạng LAN, trước khi phát thư mục máy trạm** (mục 4): máy trạm đăng nhập giữa hai lệnh có thể bị dòng chờ duyệt cũ của kho thay dòng của nó; qua đường mạng chậm, mỗi lô nhật ký có thể quá thời gian chờ.
+- **Lần nhập bị dừng giữa chừng** (mất mạng, tắt máy): chạy lại đúng lệnh trên, thêm `--continue` ở cuối. Không có dòng nào bị nhân đôi. **Chỉ dùng `--continue` ngay sau lần nhập bị dừng, trước khi mọi người bắt đầu dùng máy chủ**: nó gửi lại toàn bộ kho cũ, đè lên Sổ sửa chữa và danh sách chờ duyệt đã sửa trên máy chủ. Khi Dữ liệu tổng trên máy chủ đã đổi (đã duyệt máy), lệnh từ chối. Phải dùng **cùng tệp SecureInstaller.Packager.exe** (cùng phiên bản) như lần đầu: nhật ký được nhận diện theo phiên bản Packager, Packager khác bản sẽ gửi lại nhật ký thành bản trùng.
 - Ngày của danh sách máy đã xóa được đọc theo **múi giờ của máy chạy lệnh**: chạy trên máy đặt múi giờ Việt Nam (UTC+07:00) như máy đã dùng kho cũ.
 - Sau khi nhập xong, thôi ghi vào kho cũ: thay đổi làm sau đó trên kho cũ không lên máy chủ.
 
