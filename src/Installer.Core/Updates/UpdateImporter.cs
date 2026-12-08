@@ -57,23 +57,28 @@ public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> work
     {
         using var ws = workspace();
         var items = new List<(UpdateItem, string)>();
+        var unreadable = new List<string>();
         var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (src, n) in installers.Select((s, n) => (s, n)))
         {
             var name = Path.GetFileName(src);
-            var dir = Path.Combine(ws.Path, "files", n.ToString(CultureInfo.InvariantCulture));   // two picked files may share a name
-            Directory.CreateDirectory(dir);
-            var file = Path.Combine(dir, name);
-            File.Copy(src, file);                                                       // checked and stored from the copy only
-            var key = name;
-            for (var k = 2; !keys.Add(key); k++) key = $"{name} ({k})";
-            var (product, version, code) = InstallerInfoReader.Read(file);
-            var sig = Authenticode.Read(file);
-            var signer = sig is { Valid: true } ? sig.Name : null;
-            items.Add((new UpdateItem(key, UpdateSources.Manual, product ?? Path.GetFileNameWithoutExtension(name), null, version ?? "",
-                name, Sha(file), signer, signer is null, InstallerKindDetector.Detect(file).ToString(), code, UpgradeOf(file), null), file));
+            try
+            {
+                var dir = Path.Combine(ws.Path, "files", n.ToString(CultureInfo.InvariantCulture));   // two picked files may share a name
+                Directory.CreateDirectory(dir);
+                var file = Path.Combine(dir, name);
+                File.Copy(src, file);                                                       // checked and stored from the copy only
+                var key = name;
+                for (var k = 2; !keys.Add(key); k++) key = $"{name} ({k})";
+                var (product, version, code) = InstallerInfoReader.Read(file);
+                var sig = Authenticode.Read(file);
+                var signer = sig is { Valid: true } ? sig.Name : null;
+                items.Add((new UpdateItem(key, UpdateSources.Manual, product ?? Path.GetFileNameWithoutExtension(name), null, version ?? "",
+                    name, Sha(file), signer, signer is null, InstallerKindDetector.Detect(file).ToString(), code, UpgradeOf(file), null), file));
+            }
+            catch (Exception ex) when (Recoverable(ex)) { unreadable.Add($"{name}: {ErrorText.ForUser(ex)}"); }
         }
-        return await ImportAsync(items, ws.Path, map, ct).ConfigureAwait(false);
+        return await ImportAsync(items, ws.Path, map, ct, unreadable).ConfigureAwait(false);
     }
 
     /// <summary>An item that passed the file checks. Codes are the file's own (MSI) where it has them, else the item's claim.</summary>
@@ -82,9 +87,9 @@ public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> work
     static string Label(string name, string version) => version.Length > 0 ? $"{name} {version}" : name;
 
     async Task<ImportReport> ImportAsync(List<(UpdateItem Item, string File)> items, string workDir,
-        Func<IReadOnlyList<Unmapped>, IReadOnlyDictionary<string, string?>> map, CancellationToken ct)
+        Func<IReadOnlyList<Unmapped>, IReadOnlyDictionary<string, string?>> map, CancellationToken ct, List<string>? skipped = null)
     {
-        var report = new ImportReport(0, 0, new(), new(), new());
+        var report = new ImportReport(0, 0, skipped ?? new(), new(), new());
         int updated = 0, added = 0;
         void Skip(UpdateItem i, string version, string reason) => report.Skipped.Add($"{Label(i.Name, version)}: {reason}");
 
@@ -103,7 +108,7 @@ public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> work
                 var (_, fileVersion, fileCode) = InstallerInfoReader.Read(file);
                 ok.Add(new Checked(i, file, sig?.Name, msi, fileVersion, msi ? fileCode : null, (msi ? UpgradeOf(file) : null) ?? Blank(i.UpgradeCode)));
             }
-            catch (Exception ex) when (ex is not OperationCanceledException) { Skip(i, i.Version, ex.Message); }
+            catch (Exception ex) when (Recoverable(ex)) { Skip(i, i.Version, ErrorText.ForUser(ex)); }
         }
 
         // Pairing: by source, or for a manual item by one unambiguous package; everything else is asked once.
@@ -165,7 +170,7 @@ public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> work
                 }
                 if (c.Signer is null) report.Unverified.Add($"{Label(i.Name, version)}: {Strings.ImportUnverified}");
             }
-            catch (Exception ex) when (ex is not OperationCanceledException) { Skip(i, label, ex.Message); }
+            catch (Exception ex) when (Recoverable(ex)) { Skip(i, label, ErrorText.ForUser(ex)); }
         }
         return report with { Updated = updated, Added = added };
     }
@@ -175,7 +180,7 @@ public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> work
     {
         if (wanted == e) return;
         try { admin.UpdatePackageInfo(e.Id, e.Version, wanted); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { report.Notes.Add($"{Label(e.Name, e.Version)}: {ex.Message}"); }
+        catch (Exception ex) when (Recoverable(ex)) { report.Notes.Add($"{Label(e.Name, e.Version)}: {ErrorText.ForUser(ex)}"); }
     }
 
     /// <summary>A vault-safe version, or "" when the value has none (a value like "10.1 (x64)" keeps only its leading digits).</summary>
@@ -207,12 +212,15 @@ public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> work
     {
         var kind = InstallerKindDetector.Detect(c.File);
         var type = TypeOf(c.File, kind);
-        var redo = type != ex.InstallerType || (kind != ex.Kind && ex.SilentArgs == InstallerKindDetector.SilentArgsFor(ex.Kind));
+        // An unrecognised exe of the same type keeps the admin's switches.
+        var redo = type != ex.InstallerType
+            || (kind != ex.Kind && kind != InstallerKind.Unknown && ex.SilentArgs == InstallerKindDetector.SilentArgsFor(ex.Kind));
         var (useType, useKind, args) = redo ? (type, kind, ArgsFor(type, kind)) : (ex.InstallerType, ex.Kind, ex.SilentArgs);
-        var code = useType == InstallerType.Msi ? c.ProductCode ?? (ex.InstallerType == InstallerType.Msi ? ex.Detect.ProductCode : null)
-            : ex.InstallerType == InstallerType.Msi ? null : ex.Detect.ProductCode;
+        // An MSI is detected by its own ProductCode only: unreadable means none, never the old version's.
+        var code = useType == InstallerType.Msi ? c.ProductCode : ex.InstallerType == InstallerType.Msi ? null : ex.Detect.ProductCode;
+        var targetDir = useType == InstallerType.Zip && ex.TargetDir is null ? DefaultZipDir(ex.Name, ex.Id) : ex.TargetDir;
         var kept = new KeptFiles(null, null, ex.Docs, ex.PreScript, ex.PostScript, ex.UninstallScript);
-        var d = new PackageDraft(ex.Id, ex.Name, version, useType, c.File, args, ex.TargetDir, ex.TimeoutSec,
+        var d = new PackageDraft(ex.Id, ex.Name, version, useType, c.File, args, targetDir, ex.TimeoutSec,
             ex.Detect with { ProductCode = code }, new(), new(), null, null, null, ex.ScriptTimeoutSec,
             ex.Rules, ex.Uninstall, ex.PostActions, ex.IconPngB64, useKind, null, null, new PackageEdit(ex, kept, true), ex.Data, ex.Order);
         return admin.UpdatePackageFilesAsync(d, keepOld: true, workspace, ct);
@@ -227,8 +235,7 @@ public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> work
         var stem = Slug(i.Name) is { Length: > 0 } s ? s : Slug(Path.GetFileNameWithoutExtension(c.File));
         var id = stem;
         for (var n = 2; admin.Catalog.Packages.Any(p => Same(p.Id, id)); n++) id = $"{stem}-{n}";
-        var folder = string.Concat(i.Name.Where(ch => !Path.GetInvalidFileNameChars().Contains(ch))).Trim();
-        var targetDir = type == InstallerType.Zip ? @"%ProgramFiles%\" + (folder.Length > 0 ? folder : id) : null;
+        var targetDir = type == InstallerType.Zip ? DefaultZipDir(i.Name, id) : null;
         var d = new PackageDraft(id, i.Name, version, type, c.File, ArgsFor(type, kind), targetDir, 1800,
             new DetectRule(c.ProductCode, AutoRegex(i.Name)), new(), new(), null, null, null, 600, new(), null, Kind: kind, Hidden: true);
         return admin.AddPackage(PackageSource.Create(d, Path.Combine(workDir, "goi-" + Guid.NewGuid().ToString("N")[..8])));
@@ -245,7 +252,7 @@ public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> work
             if (pin is not null) report.Notes.Add($"{p.Name} {p.Version}: {string.Format(Strings.ImportSkipPinned, pin.Name)}");
             else
                 try { admin.RemovePackage(p.Id, p.Version); }
-                catch (Exception ex) when (ex is not OperationCanceledException) { report.Notes.Add($"{Label(p.Name, p.Version)}: {ex.Message}"); }
+                catch (Exception ex) when (Recoverable(ex)) { report.Notes.Add($"{Label(p.Name, p.Version)}: {ErrorText.ForUser(ex)}"); }
         }
     }
 
@@ -272,6 +279,15 @@ public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> work
     {
         using var s = File.OpenRead(file);
         return Convert.ToHexString(SHA256.HashData(s));
+    }
+
+    // A pending catalog commit is not a failure of one item: it goes up so the screen shows its own message.
+    static bool Recoverable(Exception ex) => ex is not (OperationCanceledException or CatalogCommitPendingException);
+
+    static string DefaultZipDir(string name, string id)
+    {
+        var folder = string.Concat(name.Where(ch => !Path.GetInvalidFileNameChars().Contains(ch))).Trim();
+        return @"%ProgramFiles%\" + (folder.Length > 0 ? folder : id);
     }
 
     static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();

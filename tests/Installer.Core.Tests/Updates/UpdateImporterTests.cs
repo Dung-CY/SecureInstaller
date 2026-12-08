@@ -257,22 +257,50 @@ public class UpdateImporterTests : IDisposable
         Assert.Null(p.UpdateSource);                                                     // a manual import never records a source
     }
 
-    /// <summary>Forwards to the real backend but fails every UpdatePackageInfo, like a lost connection after the add.</summary>
+    /// <summary>Forwards to the real backend but throws <see cref="Error"/> from the named method.</summary>
     public class FailingInfo : DispatchProxy
     {
         public IAdminBackend Inner = null!;
+        public string Method = nameof(IAdminBackend.UpdatePackageInfo);
+        public Exception Error = new Installer.Core.Errors.UserMessageException("mất kết nối");
         protected override object? Invoke(MethodInfo? m, object?[]? args)
         {
-            if (m!.Name == nameof(IAdminBackend.UpdatePackageInfo)) throw new IOException("mất kết nối");
+            if (m!.Name == Method) throw Error;
             try { return m.Invoke(Inner, args); }
             catch (TargetInvocationException ex) { throw ex.InnerException!; }
         }
-        public static IAdminBackend Wrap(IAdminBackend inner)
+        public static IAdminBackend Wrap(IAdminBackend inner, string? method = null, Exception? error = null)
         {
             var p = Create<IAdminBackend, FailingInfo>();
-            ((FailingInfo)(object)p).Inner = inner;
+            var f = (FailingInfo)(object)p;
+            f.Inner = inner; f.Method = method ?? f.Method; f.Error = error ?? f.Error;
             return p;
         }
+    }
+
+    [Theory]
+    [InlineData(nameof(IAdminBackend.AddPackage))]
+    [InlineData(nameof(IAdminBackend.UpdatePackageFilesAsync))]
+    public async Task A_pending_catalog_commit_is_not_swallowed(string method)
+    {
+        var a = NewVault();
+        AddScriptPackage(a, "app", "1.0");
+        var pending = FailingInfo.Wrap(a, method, new CatalogCommitPendingException(new IOException("ký chưa xong")));
+        var zip = Zip(Item(File_("s2.cmd", "y"), "2.0"), Item(File_("n.cmd", "n"), "1.0", "k2", "winget:N", "New"));
+        await Assert.ThrowsAsync<CatalogCommitPendingException>(() =>
+            new UpdateImporter(pending, Ws).ImportZipAsync(zip, u => u.ToDictionary(x => x.Item.Key, _ => (string?)null), default));
+    }
+
+    [Fact]
+    public async Task An_unreadable_picked_file_is_a_skip_line_and_the_rest_import()
+    {
+        var a = NewVault();
+        AddScriptPackage(a, "app", "1.0", source: null, exe: true);
+        var missing = Path.Combine(_tmp, "khong-co.exe");
+        var r = await Importer(a).ImportFilesAsync([missing, Signed("vendor-setup.exe")],
+            u => u.ToDictionary(x => x.Item.Key, _ => (string?)"app"), default);
+        Assert.Equal("khong-co.exe: " + Strings.IoError, r.Skipped.Single());
+        Assert.Equal(1, r.Updated);
     }
 
     [Fact]
