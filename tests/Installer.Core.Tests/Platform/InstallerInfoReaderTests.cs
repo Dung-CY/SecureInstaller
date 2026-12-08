@@ -27,6 +27,23 @@ public class InstallerInfoReaderTests : IDisposable
     }
 
     [Fact]
+    public void UpgradeCode_is_read_from_a_minimal_msi()
+    {
+        var p = Path.Combine(_tmp, "nhỏ.msi");
+        TestMsi.Create(p, "{C1DFDF69-5945-32F2-A35E-EE94C99C7CF4}");
+        Assert.Equal("{C1DFDF69-5945-32F2-A35E-EE94C99C7CF4}", InstallerInfoReader.ReadUpgradeCode(p));
+    }
+
+    [Fact]
+    public void UpgradeCode_of_a_broken_file_is_null()
+    {
+        var p = Path.Combine(_tmp, "hỏng.msi");
+        File.WriteAllText(p, "not an msi");
+        Assert.Null(InstallerInfoReader.ReadUpgradeCode(p));
+        Assert.Null(InstallerInfoReader.ReadUpgradeCode(Path.Combine(_tmp, "không có.msi")));
+    }
+
+    [Fact]
     public void Broken_msi_or_missing_file_returns_nulls()
     {
         var p = Path.Combine(_tmp, "hỏng.msi");

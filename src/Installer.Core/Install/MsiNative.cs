@@ -46,6 +46,28 @@ internal static class MsiNative
     [DllImport("msi.dll", CharSet = CharSet.Unicode)]
     public static extern uint MsiGetProductPropertyW(IntPtr hProduct, string szProperty, char[]? lpValueBuf, ref uint pcchValueBuf);
 
+    // The persist argument is a small integer passed in the LPCWSTR slot (MSIDBOPEN_x), hence IntPtr here.
+    public static readonly IntPtr MSIDBOPEN_READONLY = (IntPtr)0;
+    public static readonly IntPtr MSIDBOPEN_CREATE = (IntPtr)3;
+
+    [DllImport("msi.dll", CharSet = CharSet.Unicode)]
+    public static extern uint MsiOpenDatabaseW(string szDatabasePath, IntPtr szPersist, out IntPtr phDatabase);
+
+    [DllImport("msi.dll", CharSet = CharSet.Unicode)]
+    public static extern uint MsiDatabaseOpenViewW(IntPtr hDatabase, string szQuery, out IntPtr phView);
+
+    [DllImport("msi.dll")]
+    public static extern uint MsiViewExecute(IntPtr hView, IntPtr hRecord);
+
+    [DllImport("msi.dll")]
+    public static extern uint MsiViewFetch(IntPtr hView, out IntPtr phRecord);
+
+    [DllImport("msi.dll")]
+    public static extern uint MsiDatabaseCommit(IntPtr hDatabase);
+
+    [DllImport("msi.dll", CharSet = CharSet.Unicode)]
+    public static extern uint MsiRecordGetStringW(IntPtr hRecord, uint iField, char[]? szValueBuf, ref uint pcchValueBuf);
+
     [DllImport("msi.dll")]
     public static extern uint MsiCloseHandle(IntPtr hAny);
 }
