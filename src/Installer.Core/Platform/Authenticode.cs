@@ -14,39 +14,25 @@ public static class Authenticode
         try
         {
             if (!File.Exists(path)) return null;
-            using var cert = new X509Certificate2(X509Certificate.CreateFromSignedFile(path));
-            return new SignerInfo(NameOf(cert), Verify(path));
+            using var raw = X509Certificate.CreateFromSignedFile(path);
+            using var cert = new X509Certificate2(raw);
+            return new SignerInfo(NameOf(cert.SubjectName), Verify(path));
         }
         catch { return null; }
     }
 
-    // Keeps only CN and O of the leaf certificate, in that order; O is left out when absent.
-    static string NameOf(X509Certificate2 cert)
+    // Keeps only CN and O of the leaf certificate, in that order; a missing part is left out.
+    internal static string NameOf(X500DistinguishedName subject)
     {
-        var cn = cert.GetNameInfo(X509NameType.SimpleName, false);
-        var o = Part(cert.Subject, "O");
-        return o is null ? $"CN={cn}" : $"CN={cn}, O={o}";
-    }
-
-    static string? Part(string subject, string key)
-    {
-        // Values may be quoted ("Foo, Inc."), so split on commas outside quotes.
-        var parts = new List<string>();
-        var sb = new System.Text.StringBuilder();
-        var quoted = false;
-        foreach (var c in subject)
+        string? cn = null, o = null;
+        foreach (var rdn in subject.EnumerateRelativeDistinguishedNames())
         {
-            if (c == '"') quoted = !quoted;
-            if (c == ',' && !quoted) { parts.Add(sb.ToString()); sb.Clear(); } else sb.Append(c);
+            if (rdn.HasMultipleElements) continue;
+            var oid = rdn.GetSingleElementType().Value;
+            if (oid == "2.5.4.3") cn ??= rdn.GetSingleElementValue();
+            else if (oid == "2.5.4.10") o ??= rdn.GetSingleElementValue();
         }
-        parts.Add(sb.ToString());
-        foreach (var p in parts)
-        {
-            var t = p.Trim();
-            if (!t.StartsWith(key + "=", StringComparison.OrdinalIgnoreCase)) continue;
-            return t[(key.Length + 1)..].Trim('"');
-        }
-        return null;
+        return string.Join(", ", new[] { cn is null ? null : "CN=" + cn, o is null ? null : "O=" + o }.Where(x => x != null));
     }
 
     const uint WTD_UI_NONE = 2, WTD_REVOKE_NONE = 0, WTD_CHOICE_FILE = 1;

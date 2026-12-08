@@ -49,4 +49,11 @@ public class AuthenticodeTests : IDisposable
 
     [Fact]
     public void Missing_file_reads_null() => Assert.Null(Authenticode.Read(Path.Combine(_tmp, "không có.exe")));
+
+    [Theory]
+    [InlineData("CN=Google LLC, O=Google LLC, L=Mountain View, C=US", "CN=Google LLC, O=Google LLC")]
+    [InlineData("O=\"Foo, Inc.\", C=VN", "O=Foo, Inc.")]                // no CN: nothing invented
+    [InlineData("CN=Bộ gõ, OU=Dev + O=Mixed", "CN=Bộ gõ")]              // a multi-valued part is ignored
+    public void Name_keeps_only_cn_and_o(string subject, string expected) =>
+        Assert.Equal(expected, Authenticode.NameOf(new System.Security.Cryptography.X509Certificates.X500DistinguishedName(subject)));
 }
