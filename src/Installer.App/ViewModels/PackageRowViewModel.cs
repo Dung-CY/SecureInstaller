@@ -6,6 +6,7 @@ using Installer.Core.Model;
 using Installer.Core.Platform;
 using Installer.Core.Rules;
 using Installer.Core.Scanning;
+using Installer.Core.Updates;
 using Installer.Core.Versioning;
 
 namespace Installer.App.ViewModels;
@@ -88,8 +89,8 @@ public partial class PackageRowViewModel : ObservableObject
         var rule = RuleEvaluator.Evaluate(_scan, Package, check);
         InstalledVersionRaw = check.InstalledVersion;
         InstalledVersion = FormatInstalled(matches, Package.Version) ?? check.InstalledVersion ?? "—";
-        Status = check.Status;
-        StatusText = DisplayText.Of(check.Status);
+        Status = UpdateSources.Effective(Package, check.Status);
+        StatusText = DisplayText.Of(Status);
         Allowed = rule.Allowed;
         ReasonsText = string.Join("; ", rule.Reasons);
         NeedsDowngradeConfirm = rule.NeedsDowngradeConfirm;

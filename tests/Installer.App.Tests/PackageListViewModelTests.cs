@@ -155,6 +155,20 @@ public class PackageListViewModelTests
     }
 
     [Fact]
+    public void External_package_with_an_older_vault_version_is_not_offered()
+    {
+        var ext = Pkg("E", "12.5") with { UpdateSource = "external" };
+        var h = Harness.Create(Cat(ext), Report(), x => x.Installed = p => "12.6");
+        Assert.Equal(VersionStatus.Equal, h.Vm.Rows[0].Status);
+        Assert.Equal("Cập nhật tất cả (0)", h.Vm.UpdateAllLabel);
+        Assert.False(h.Vm.UpdateAllCommand.CanExecute(null));
+
+        var h2 = Harness.Create(Cat(ext, Pkg("M", "2.0") with { UpdateSource = "manual" }), Report(),
+            x => x.Installed = p => p.Name == "E" ? "12.6" : "1.0");
+        Assert.Equal("Cập nhật tất cả (1)", h2.Vm.UpdateAllLabel);
+    }
+
+    [Fact]
     public async Task Update_all_installs_every_package_with_a_newer_version_and_nothing_else()
     {
         // A and C are on the machine in an older version, B is missing, D is up to date.

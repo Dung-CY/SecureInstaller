@@ -16,7 +16,8 @@ public record PackageEntry(string Id, string Name, string Version, InstallerType
     string? PreScript = null, string? PostScript = null, int ScriptTimeoutSec = 600,
     InstallerKind Kind = InstallerKind.Unknown, string? UninstallScript = null, List<string>? Extras = null,
     DataCopy? Data = null, bool Hidden = false, ScriptTexts? Scripts = null, InstallOrder Order = InstallOrder.Normal,
-    bool ForUnit = false, bool ForGuest = false);
+    bool ForUnit = false, bool ForGuest = false,
+    string? UpdateSource = null, string? Signer = null, string? UpgradeCode = null, string? UninstallBelow = null);
 
 /// <summary>Where a package goes when several are installed in one run: First (runtimes, token drivers…), Normal, Last.
 /// Normal is 0 so packages stored before this field existed read as Normal.</summary>
