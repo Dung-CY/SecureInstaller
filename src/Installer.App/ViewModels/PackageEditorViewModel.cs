@@ -8,6 +8,7 @@ using CommunityToolkit.Mvvm.Input;
 using Installer.Core.Errors;
 using Installer.Core.Model;
 using Installer.Core.Platform;
+using Installer.Core.Updates;
 using Installer.Core.Vault;
 
 namespace Installer.App.ViewModels;
@@ -136,7 +137,6 @@ public sealed partial class ScriptBox : ObservableObject
 public partial class PackageEditorViewModel : ObservableObject
 {
     static readonly Regex SafeId = new(@"^[A-Za-z0-9._-]+\z");
-    static readonly Regex SlugBad = new(@"[^a-z0-9._-]+");
     static readonly Regex SafeVersion = new(@"^[A-Za-z0-9._-]+\z");
     static readonly Regex LeadingVersion = new(@"^\d+(\.\d+)*");
     private readonly List<PostAction> _postActions = new();
@@ -246,13 +246,12 @@ public partial class PackageEditorViewModel : ObservableObject
     private readonly string? _loadedRegex;
     private readonly string _loadedText = "";
     static readonly Regex AutoPattern = new(@"^\(\?<!\[A-Za-z0-9\]\)(.+)\(\?!\[A-Za-z\]\)$");
-    static string AutoRegex(string name) => "(?<![A-Za-z0-9])" + Regex.Escape(name) + "(?![A-Za-z])";
     static string TextOf(string? regex) =>
         regex is null ? "" : AutoPattern.Match(regex) is { Success: true } m ? Regex.Unescape(m.Groups[1].Value) : regex;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(DisplayNameRegex))] private string _displayNameText = "";
     public string? DisplayNameRegex => DisplayNameText.Trim() is not { Length: > 0 } t ? null
-        : DisplayNameText == _loadedText && _loadedRegex is not null ? _loadedRegex : AutoRegex(t);
+        : DisplayNameText == _loadedText && _loadedRegex is not null ? _loadedRegex : UpdateImporter.AutoRegex(t);
     [ObservableProperty] private bool _keepOld;
 
     partial void OnInstallerPathChanged(string? value) { if (IsEdit && value is null) KeepOld = false; }
@@ -394,16 +393,6 @@ public partial class PackageEditorViewModel : ObservableObject
     public bool IsIdle => !IsBusy;
     public string? BusyMessage => IsBusy ? AdminViewModel.BusyText : null;
 
-    /// <summary>"Công cụ Đồ họa" → "cong-cu-do-hoa": strip Vietnamese marks, then keep only id-safe characters.</summary>
-    internal static string Slug(string name)
-    {
-        var sb = new StringBuilder();
-        foreach (var c in name.Normalize(NormalizationForm.FormD))
-            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
-                sb.Append(c is 'đ' or 'Đ' ? 'd' : c);
-        return SlugBad.Replace(sb.ToString().ToLowerInvariant(), "-").Trim('-');
-    }
-
     [RelayCommand]
     private void PickInstaller()
     {
@@ -415,7 +404,7 @@ public partial class PackageEditorViewModel : ObservableObject
             // A script is the whole package: it runs as is, with no silent switches and no installer metadata to read.
             Type = InstallerType.Script; Kind = InstallerKind.Script; SilentArgs = ""; _pickedUnknown = false;
             OnPropertyChanged(nameof(KindWarning));
-            if (string.IsNullOrWhiteSpace(Id) && !string.IsNullOrWhiteSpace(Name)) Id = Slug(Name);
+            if (string.IsNullOrWhiteSpace(Id) && !string.IsNullOrWhiteSpace(Name)) Id = UpdateImporter.Slug(Name);
             return;
         }
         Type = Path.GetExtension(path).ToLowerInvariant() switch
@@ -435,7 +424,7 @@ public partial class PackageEditorViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(Name) && name is not null) Name = name;
         // File versions like "10.0.1 (build 5)" would fail the vault's version rule, so only the numeric part is used.
         if (string.IsNullOrWhiteSpace(Version) && version is not null) Version = LeadingVersion.Match(version).Value;
-        if (string.IsNullOrWhiteSpace(Id) && !string.IsNullOrWhiteSpace(Name)) Id = Slug(Name);
+        if (string.IsNullOrWhiteSpace(Id) && !string.IsNullOrWhiteSpace(Name)) Id = UpdateImporter.Slug(Name);
         if (Type == InstallerType.Msi && string.IsNullOrWhiteSpace(_productCode) && code is not null) _productCode = code;
         if (Type == InstallerType.Exe && string.IsNullOrWhiteSpace(DisplayNameText) && name is not null
             && TrailingVersion.Replace(name.Trim(), "") is { Length: > 0 } baseName)

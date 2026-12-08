@@ -231,7 +231,7 @@ public class PackageEditorViewModelTests
     [InlineData("Công cụ Đồ họa", "cong-cu-do-hoa")]
     [InlineData("  7-Zip 24.08 (x64)  ", "7-zip-24.08-x64")]
     public void Slug_strips_vietnamese_marks_and_collapses_dashes(string name, string id) =>
-        Assert.Equal(id, PackageEditorViewModel.Slug(name));
+        Assert.Equal(id, Installer.Core.Updates.UpdateImporter.Slug(name));
 
     [Fact]
     public async Task Edit_keeps_post_actions_and_icon_unless_dropped()

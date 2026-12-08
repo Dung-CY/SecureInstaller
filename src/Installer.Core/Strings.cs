@@ -81,6 +81,19 @@ public static class Strings
     public const string PasswordChangeUnknown = "Mất kết nối máy chủ khi đổi mật khẩu nên chưa rõ mật khẩu đã đổi hay chưa. Nếu đăng nhập được bằng mật khẩu cũ thì chưa có gì thay đổi; nếu chỉ đăng nhập được bằng mật khẩu mới, hãy đổi mật khẩu về mật khẩu cũ rồi đổi lại khi mạng ổn định.";
     public const string SigningKeyMismatch = "Mật khẩu đã đổi nhưng khóa ký trên máy chủ vẫn theo mật khẩu cũ. Hãy đổi mật khẩu về mật khẩu cũ (mật khẩu hiện tại là mật khẩu mới vừa đặt) rồi thử lại khi mạng ổn định.";
     public const string SigningKeyUnsure = "Mật khẩu vẫn là mật khẩu cũ, nhưng khóa ký trên máy chủ có thể đang theo mật khẩu mới vừa nhập. Đừng đăng xuất hay thoát: hãy đổi mật khẩu lại khi mạng ổn định để lưu lại khóa ký.";
-    public const string ImportNotBundle = "Tệp đã chọn không phải gói cập nhật đọc được.";
+    public const string ImportUpdatesDone = "Đã cập nhật {0} phần mềm";
+    public const string ImportUpdatesNew = ", thêm {0} phần mềm mới (đang ẩn — bật Hiện sau khi cài thử)";
+    public const string ImportUpdatesSkipped = ", bỏ qua {0}";
+    public const string ImportSkipSame = "đã có trong kho";
+    public const string ImportSkipOlder = "cũ hơn bản đang có";
+    public const string ImportSkipExternal = "phần mềm do hệ thống khác cập nhật hoặc không cập nhật";
+    public const string ImportSkipHash = "tệp bị sửa hoặc hỏng (sai mã SHA-256)";
+    public const string ImportSkipSigner = "chữ ký không đúng hãng {0}";
+    public const string ImportSkipUnsigned = "tệp không có chữ ký số trong khi phần mềm này có chữ ký";
+    public const string ImportSkipPinned = "bản đang được bộ phần mềm {0} ghim nên không xóa";
+    public const string ImportUnverified = "chưa xác minh được hãng";
+    // Not in the plan's list: a bare file (a script) with no version anywhere. Awaiting the user's approval of the text.
+    public const string ImportSkipNoVersion = "không đọc được phiên bản trong tệp";
+    public const string ImportNotBundle ="Tệp đã chọn không phải gói cập nhật đọc được.";
     public const string UpdaterNoInstaller = "Không có bộ cài cho toàn máy (chỉ có bản cho từng người dùng hoặc Microsoft Store) — không hỗ trợ.";
 }
