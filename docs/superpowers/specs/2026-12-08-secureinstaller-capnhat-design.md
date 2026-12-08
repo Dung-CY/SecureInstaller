@@ -1,6 +1,6 @@
 # SecureInstaller Cập nhật — thiết kế
 
-Ngày: 2026-12-08. Trạng thái: người dùng duyệt mô hình năm nguồn 2026-12-08; chờ duyệt bản đầy đủ. Nhánh: `feat/server-2a`. Đây là mục C1 trong phần "làm sau" của thiết kế máy chủ (`2026-11-29-secureinstaller-server-design.md`). Phần driver máy in/máy scan (C2) có thiết kế riêng, làm sau.
+Ngày: 2026-12-08. Trạng thái: người dùng duyệt 2026-12-08. Nhánh: `feat/server-2a`. Đây là mục C1 trong phần "làm sau" của thiết kế máy chủ (`2026-11-29-secureinstaller-server-design.md`). Phần driver máy in/máy scan (C2) có thiết kế riêng, làm sau.
 
 ## 1. Mục đích
 
