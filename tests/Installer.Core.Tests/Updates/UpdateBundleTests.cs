@@ -13,7 +13,7 @@ public class UpdateBundleTests : IDisposable
     public void Dispose() { try { Directory.Delete(_d, true); } catch { } }
 
     static UpdateItem Item(string name, string file) =>
-        new("k-" + file, "winget:X.Y", name, "Pub", "1.2.3", file, "AB", "CN=Pub", false, "exe", null, null, "1.2");
+        new("k-" + file, "winget:X.Y", name, "Pub", "1.2.3", file, new string('a', 64), "CN=Pub", false, "exe", null, null, "1.2");
 
     (UpdateItem, string) Make(string name, string file, byte[] bytes)
     {
@@ -70,7 +70,30 @@ public class UpdateBundleTests : IDisposable
         foreach (var z in bad)
             Assert.Equal(Strings.ImportNotBundle, Assert.Throws<UserMessageException>(() => UpdateBundle.Read(z, Path.Combine(_d, "y"))).Message);
         var notZip = Path.Combine(_d, "n.zip"); File.WriteAllText(notZip, "hello");
-        Assert.Throws<UserMessageException>(() => UpdateBundle.Read(notZip, Path.Combine(_d, "y")));
+        Assert.Equal(Strings.ImportNotBundle, Assert.Throws<UserMessageException>(() => UpdateBundle.Read(notZip, Path.Combine(_d, "y"))).Message);
+        Assert.Equal(Strings.ImportNotBundle, Assert.Throws<UserMessageException>(() => UpdateBundle.Read(Path.Combine(_d, "none.zip"), Path.Combine(_d, "y"))).Message);
+    }
+
+    [Fact]
+    public void Read_refuses_case_duplicates_trailing_dot_and_bad_items()
+    {
+        string Two(string a, string b) => JsonSerializer.Serialize(
+            new UpdateManifest(1, DateTimeOffset.Now, [Item("A", a), Item("B", b)]), Json.Options);
+        var dup = Raw("dup.zip", Two("a.exe", "A.exe"), "files/a.exe", "files/A.exe");
+        var dot = Raw("dot.zip", Manifest("a.exe."), "files/a.exe.");
+        var nosha = Raw("nosha.zip", Manifest("a.exe").Replace(new string('a', 64), ""), "files/a.exe");
+        foreach (var z in new[] { dup, dot, nosha })
+            Assert.Equal(Strings.ImportNotBundle, Assert.Throws<UserMessageException>(() => UpdateBundle.Read(z, Path.Combine(_d, "y"))).Message);
+        Assert.Equal(16 * 1024 * 1024, UpdateBundle.MaxManifestBytes);
+    }
+
+    [Fact]
+    public void Write_refuses_a_bad_or_duplicate_file_name()
+    {
+        var a = Make("A", "a.exe", [1]); var b = Make("B", "A.exe", [1]);
+        Assert.Throws<ArgumentException>(() => UpdateBundle.Write(Path.Combine(_d, "out"), DateTimeOffset.Now, [a, b]));
+        var bad = (Item("C", "x/c.exe"), a.Item2);
+        Assert.Throws<ArgumentException>(() => UpdateBundle.Write(Path.Combine(_d, "out"), DateTimeOffset.Now, [bad]));
     }
 
     [Fact]

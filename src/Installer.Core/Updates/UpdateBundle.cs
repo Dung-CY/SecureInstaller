@@ -17,6 +17,8 @@ public static class UpdateBundle
 
     public static string Write(string folder, DateTimeOffset now, IReadOnlyList<(UpdateItem Item, string Path)> items)
     {
+        if (!ValidItems(items.Select(i => i.Item).ToList(), requireFields: false))
+            throw new ArgumentException("Tên tệp trong gói cập nhật không hợp lệ hoặc bị trùng.", nameof(items));
         Directory.CreateDirectory(folder);
         var stamp = $"CapNhat-{now:yyyyMMdd-HHmm}";
         var final = Path.Combine(folder, stamp + ".zip");
@@ -42,15 +44,23 @@ public static class UpdateBundle
         catch { try { File.Delete(tmp); } catch { } throw; }
     }
 
+    public const long MaxManifestBytes = 16 * 1024 * 1024;
+
+    /// <summary>extractDir must be a fresh workspace (no existing files or reparse points): files are written into it by name.</summary>
     public static UpdateManifest Read(string zip, string extractDir)
     {
+        ZipArchive z;
+        try { z = ZipFile.OpenRead(zip); }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException)
+        { throw new UserMessageException(Strings.ImportNotBundle); }
+        using (z)
         try
         {
-            using var z = ZipFile.OpenRead(zip);
             var me = z.GetEntry(ManifestName) ?? throw new UserMessageException(Strings.ImportNotBundle);
+            if (me.Length > MaxManifestBytes) throw new UserMessageException(Strings.ImportNotBundle);
             UpdateManifest? m;
             using (var s = me.Open()) m = JsonSerializer.Deserialize<UpdateManifest>(s, Json.Options);
-            if (m is not { Format: 1, Items: not null } || m.Items.Any(i => i is null || !BareName(i.File)))
+            if (m is not { Format: 1, Items: not null } || !ValidItems(m.Items, requireFields: true))
                 throw new UserMessageException(Strings.ImportNotBundle);
             var entries = m.Items.Select(i => (i, e: z.GetEntry($"{FilesDir}/{i.File}"))).ToList();
             if (entries.Any(x => x.e is null)) throw new UserMessageException(Strings.ImportNotBundle);
@@ -69,6 +79,14 @@ public static class UpdateBundle
         }
     }
 
-    static bool BareName(string? f) => !string.IsNullOrWhiteSpace(f) && f is not ("." or "..")
+    static bool ValidItems(List<UpdateItem> items, bool requireFields)
+    {
+        if (items.Any(i => i is null || !BareName(i.File))) return false;
+        if (items.Select(i => i.File.ToLowerInvariant()).Distinct().Count() != items.Count) return false;
+        return !requireFields || items.All(i => new[] { i.Key, i.Source, i.Name, i.Version }.All(v => !string.IsNullOrWhiteSpace(v))
+            && i.Sha256 is { Length: 64 } h && h.All(Uri.IsHexDigit));
+    }
+
+    static bool BareName(string? f) => !string.IsNullOrWhiteSpace(f) && f is not ("." or "..") && !f.EndsWith('.') && !f.EndsWith(' ')
         && f.IndexOfAny(['/', '\\', ':']) < 0 && !f.Contains("..") && f.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
 }
