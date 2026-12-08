@@ -18,7 +18,7 @@ public class UpgradeRunnerTests
     sealed class Rig
     {
         public List<InstalledApp> Rows = new();
-        public Func<PackageEntry, IReadOnlyList<InstalledApp>>? Find;
+        public Func<DetectRule?, IReadOnlyList<InstalledApp>>? Find;
         public List<string> Removed = new(), Notes = new();
         public int Installs;
         public InstallOutcome RemoveResult = Ok;
@@ -65,7 +65,7 @@ public class UpgradeRunnerTests
     {
         var old = Pkg("1.0", rx: "^Old App$");
         var p = Pkg("3.0", "3.0");
-        var rig = new Rig { Find = x => x.Detect?.DisplayNameRegex == "^Old App$" ? new[] { Row("1.0", "Old") } : new List<InstalledApp>() };
+        var rig = new Rig { Find = d => d?.DisplayNameRegex == "^Old App$" ? new[] { Row("1.0", "Old") } : new List<InstalledApp>() };
         await rig.Make().RunAsync(p, new[] { old, p }, NoProgress, default);
         Assert.Equal(new[] { "1.0" }, rig.Removed);
     }
@@ -88,5 +88,35 @@ public class UpgradeRunnerTests
         await rig.Make().RunAsync(p, new[] { p }, NoProgress, default);
         Assert.Empty(rig.Removed);
         Assert.Empty(rig.Notes);
+    }
+
+    [Fact]
+    public async Task Rows_are_looked_up_only_by_each_versions_detect_rule()
+    {
+        var old = Pkg("1.0", rx: "^Old App$");
+        var p = Pkg("3.0", "3.0");
+        var asked = new List<DetectRule?>();
+        var rig = new Rig { Find = d => { asked.Add(d); return new List<InstalledApp>(); } };
+        await rig.Make().RunAsync(p, new[] { old, p }, NoProgress, default);
+        Assert.All(asked, d => Assert.True(ReferenceEquals(d, old.Detect) || ReferenceEquals(d, p.Detect)));
+    }
+
+    [Fact]
+    public async Task Newer_or_unreadable_rows_are_not_noted_as_leftovers()
+    {
+        var rig = new Rig { Rows = { Row("3.0", "A"), Row("x", "B") } };
+        var p = Pkg("2.0");
+        await rig.Make().RunAsync(p, new[] { p }, NoProgress, default);
+        Assert.Empty(rig.Notes);
+    }
+
+    [Fact]
+    public async Task Failing_lookup_after_install_keeps_the_success()
+    {
+        var calls = 0;
+        var rig = new Rig { Find = _ => ++calls > 0 ? throw new IOException("registry") : new List<InstalledApp>() };
+        var p = Pkg("2.0");
+        var o = await rig.Make().RunAsync(p, new[] { p }, NoProgress, default);
+        Assert.Equal(InstallStatus.Success, o.Status);
     }
 }

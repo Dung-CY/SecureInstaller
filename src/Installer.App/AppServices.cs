@@ -521,7 +521,7 @@ public sealed class AppServices
             Unit = () => _info?.Unit,
         };
         var uninstallService = new UninstallService(session.Repo, marker, new InstallerRunnerFactory().For, apps.KeyExists);
-        var runner = new UpgradeRunner(pkg => apps.FindForPackage(pkg),
+        var runner = new UpgradeRunner(rule => rule == null ? Array.Empty<InstalledApp>() : apps.Find(rule),
             (pkg, progress, ct) => installService.InstallAsync(pkg, session.Username, report.Hardware, progress, ct),
             (pkg, row, progress, ct) => uninstallService.RemoveEntryAsync(pkg, row, session.Username, report.Hardware, progress, ct),
             (pkg, text) => session.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, session.Username, report.Hardware.Hostname,

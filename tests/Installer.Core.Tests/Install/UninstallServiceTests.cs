@@ -396,4 +396,46 @@ public class UninstallServiceTests : IDisposable
         Assert.False(Directory.Exists(installed));
         Assert.True(File.Exists(Path.Combine(other, "giu.txt")));
     }
+
+    (UninstallService, Repo) MkRemove(FakeRunner runner, Func<InstalledApp, bool> exists)
+    {
+        var reg = new FakeRegistry(); var repo = new Repo();
+        return (new UninstallService(repo, new InstallMarker(reg, reg), _ => runner, exists, (_, _) => Task.CompletedTask,
+            workspaceFactory: Ws, bcuConsole: _bcu), repo);
+    }
+
+    [Fact]
+    public async Task RemoveEntry_fails_when_the_key_stays_and_logs_the_rows_version()
+    {
+        var runner = new FakeRunner();
+        var (svc, repo) = MkRemove(runner, _ => true);
+        var o = await svc.RemoveEntryAsync(Pkg(InstallerType.Exe), new("App", "0.9", "K", true, false), "u", Hw, NoProgress, default);
+        Assert.Equal(InstallStatus.Failed, o.Status);
+        Assert.Equal(Strings.UninstallIncomplete, o.Message);
+        var l = Assert.Single(repo.Logs);
+        Assert.Equal("uninstall", l.Action);
+        Assert.Equal("0.9", l.PackageVersion);
+    }
+
+    [Fact]
+    public async Task RemoveEntry_refuses_per_user_and_marker_rows_without_running_anything()
+    {
+        var runner = new FakeRunner();
+        var (svc, _) = MkRemove(runner, _ => false);
+        var o1 = await svc.RemoveEntryAsync(Pkg(InstallerType.Exe), new("App", "0.9", "K", true, true), "u", Hw, NoProgress, default);
+        var o2 = await svc.RemoveEntryAsync(Pkg(InstallerType.Exe), new("App", "0.9", "marker:p1", true, false, IsMarker: true), "u", Hw, NoProgress, default);
+        Assert.Equal(InstallStatus.Blocked, o1.Status);
+        Assert.Equal(InstallStatus.Blocked, o2.Status);
+        Assert.Empty(runner.Requests);
+    }
+
+    [Fact]
+    public async Task RemoveEntry_cancelled_is_logged_then_rethrown()
+    {
+        var runner = new FakeRunner { Throw = new OperationCanceledException() };
+        var (svc, repo) = MkRemove(runner, _ => true);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            svc.RemoveEntryAsync(Pkg(InstallerType.Exe), new("App", "0.9", "K", true, false), "u", Hw, NoProgress, default));
+        Assert.Single(repo.Logs);
+    }
 }

@@ -204,13 +204,19 @@ public sealed class UninstallService(IRepositorySource repo, InstallMarker marke
     {
         InstallOutcome outcome;
         string? detail = null;
+        OperationCanceledException? cancelled = null;
         try
         {
-            outcome = await RunBcuAsync(row, new[] { row }, TimeSpan.FromSeconds(pkg.TimeoutSec), progress, ct).ConfigureAwait(false);
-            if (outcome.Status == InstallStatus.Success) outcome = outcome with { Message = Strings.Uninstalled };
-            else if (outcome.Status == InstallStatus.Timeout) outcome = outcome with { Message = Strings.UninstallTimeout };
+            // keyExists cannot see HKCU or a marker row, so it would report them gone without removing anything.
+            if (row.PerUser || row.IsMarker) outcome = new InstallOutcome(InstallStatus.Blocked, null, Strings.NoUninstall);
+            else
+            {
+                outcome = await RunBcuAsync(row, new[] { row }, TimeSpan.FromSeconds(pkg.TimeoutSec), progress, ct).ConfigureAwait(false);
+                if (outcome.Status == InstallStatus.Success) outcome = outcome with { Message = Strings.Uninstalled };
+                else if (outcome.Status == InstallStatus.Timeout) outcome = outcome with { Message = Strings.UninstallTimeout };
+            }
         }
-        catch (OperationCanceledException) { throw; }
+        catch (OperationCanceledException ex) { cancelled = ex; outcome = new InstallOutcome(InstallStatus.Failed, null, ErrorText.Cancelled); }
         catch (Exception ex)
         {
             outcome = new InstallOutcome(InstallStatus.Failed, null, ErrorText.ForUser(ex));
@@ -226,6 +232,7 @@ public sealed class UninstallService(IRepositorySource repo, InstallMarker marke
                 pkg.Id, row.DisplayVersion ?? pkg.Version, outcome.Status.ToString(), outcome.ExitCode, string.Join("; ", parts)));
         }
         catch { }
+        if (cancelled != null) throw cancelled;
         return outcome;
     }
 
