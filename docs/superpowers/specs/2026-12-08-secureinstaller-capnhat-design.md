@@ -1,6 +1,6 @@
 # SecureInstaller Cập nhật — thiết kế
 
-Ngày: 2026-12-08. Trạng thái: chờ người dùng duyệt. Nhánh: `feat/server-2a`. Đây là mục C1 trong phần "làm sau" của thiết kế máy chủ (`2026-11-29-secureinstaller-server-design.md`). Phần driver máy in/máy scan (C2) có thiết kế riêng, làm sau.
+Ngày: 2026-12-08. Trạng thái: người dùng duyệt mô hình năm nguồn 2026-12-08; chờ duyệt bản đầy đủ. Nhánh: `feat/server-2a`. Đây là mục C1 trong phần "làm sau" của thiết kế máy chủ (`2026-11-29-secureinstaller-server-design.md`). Phần driver máy in/máy scan (C2) có thiết kế riêng, làm sau.
 
 ## 1. Mục đích
 
@@ -13,13 +13,25 @@ Người dùng thường xuyên phải cập nhật các phần mềm như Googl
 
 ## 2. Mục tiêu, không làm, không được xảy ra
 
+**Năm nguồn cập nhật (người dùng duyệt 2026-12-08).** Thiết kế phải bao quát mọi phần mềm, không có ngoại lệ riêng cho phần mềm nào. Mỗi gói trong kho có một ô **"Nguồn cập nhật"** thuộc một trong năm loại:
+
+| # | Nguồn | Cách làm | Ví dụ |
+|---|---|---|---|
+| 1 | Danh mục winget | Gõ tên để tìm; ứng dụng Cập nhật tự kiểm tra và tải | Chrome, Firefox, Foxit, 7-Zip, Zoom |
+| 2 | Link tải của hãng | Dán link một lần, ứng dụng tự xem có bản mới. Link trả về tệp nén thì lần đầu chỉ tệp cài nằm ở đâu trong đó, các lần sau tự lấy ra | Zalo, UniKey |
+| 3 | Tải tay | Người dùng tự lấy tệp cài, kéo vào ứng dụng Cập nhật hoặc nhập thẳng ở máy quản trị; chương trình vẫn tự đọc phiên bản, kiểm chữ ký, ghép gói, tạo bản mới | phần mềm phải đăng nhập mới tải, có bản quyền, gói cài độc lập tạo từ KSC, phần mềm nội bộ |
+| 4 | Do hệ thống khác cập nhật | SecureInstaller chỉ cài lần đầu; máy trạm không báo "Cần cập nhật", không cập nhật, không bao giờ hạ cấp bản hệ thống kia đã nâng | Kaspersky (KSC), Office tự cập nhật |
+| 5 | Không cập nhật | Giữ một bản cố định; máy trạm không báo "Cần cập nhật" | phần mềm chuyên ngành bắt buộc một bản |
+
+Gói đã có và gói chưa đặt nguồn đọc là loại 3 (Tải tay), tức đúng như hành vi hiện nay.
+
 **Mục tiêu**
 - Ứng dụng Cập nhật trên máy Internet:
   - danh sách theo dõi do người dùng tự thêm (gõ tên để tìm, hoặc dán link của hãng);
   - nút kiểm tra bản mới;
   - tải về và kiểm tra (SHA-256 và chữ ký số của hãng);
   - xuất ra một tệp `.zip`.
-- Trên máy quản trị, nút **"Nhập gói cập nhật…"** ở Quản trị › Phần mềm. Chọn tệp zip là chương trình tự làm hết:
+- Trên máy quản trị, nút **"Nhập gói cập nhật…"** ở Quản trị › Phần mềm. Chọn tệp zip của ứng dụng Cập nhật, **hoặc một hay nhiều tệp cài `.exe`/`.msi`** (nguồn 3), là chương trình tự làm hết:
   - kiểm tra lại từng tệp;
   - ghép mỗi tệp với gói của nó;
   - tạo bản mới thừa hưởng mọi thiết lập của bản trước;
@@ -30,8 +42,8 @@ Người dùng thường xuyên phải cập nhật các phần mềm như Googl
   - kiểm tra sau khi cài xem máy còn đúng một bản không.
 
 **Không làm (đợt này)**
-- **Kaspersky** (cả cơ sở dữ liệu lẫn phiên bản chương trình): đơn vị đã quản lý bằng Kaspersky Security Center, KSC cập nhật cả hai. SecureInstaller không cập nhật Kaspersky, để hai hệ thống không giẫm chân nhau (người dùng, 2026-12-08).
-- Link hãng phải đăng nhập mới tải được, hoặc bộ cài nằm trong tệp nén. Link hãng chỉ hỗ trợ link tải thẳng ra tệp `.exe` hoặc `.msi`.
+- Tự đăng nhập vào cổng của hãng để tải: các phần mềm này đi nguồn 3 (Tải tay).
+- Ứng dụng chỉ có trên Microsoft Store (`msix`/`appx`), và bộ cài chỉ cho từng người dùng (`Scope: user`): báo "không hỗ trợ" ngay khi thêm vào theo dõi.
 - Tự đẩy cập nhật xuống máy trạm khi chưa mở chương trình. Việc này thuộc tác nhân chạy nền (mục B), người dùng chưa chọn cách làm.
 - Danh mục Chocolatey.
 - Ký kho trên máy Internet.
@@ -39,7 +51,8 @@ Người dùng thường xuyên phải cập nhật các phần mềm như Googl
 - Driver máy in/máy scan (C2).
 
 **Không được xảy ra**
-- Một bộ cài không mang chữ ký của đúng hãng đã ghi khi thêm vào theo dõi lọt vào kho.
+- Một bộ cài không mang chữ ký của đúng hãng đã ghi khi thêm vào theo dõi lọt vào kho. Ngoại lệ có ghi rõ: phần mềm **không có chữ ký số** (nhiều phần mềm Việt Nam). Người dùng xác nhận "không có chữ ký" khi thêm vào theo dõi; mỗi bản mới khi nhập được đánh dấu **"chưa xác minh được hãng"** trong báo cáo. Một tệp không chữ ký cho phần mềm đã ghi là có chữ ký thì luôn bị từ chối.
+- SecureInstaller hạ cấp một phần mềm nguồn 4.
 - Máy Internet giữ bất kỳ khóa, mật khẩu hay dữ liệu nào của kho.
 - Mỗi lần cập nhật admin phải điền form.
 - Chương trình chạy thử bộ cài đã tải. Quy tắc của dự án: chỉ đọc nội dung tệp, không bao giờ thực thi.
@@ -87,13 +100,15 @@ Người dùng thường xuyên phải cập nhật các phần mềm như Googl
 - Dữ liệu cạnh exe, dạng JSON thường (không có gì bí mật): `theo-doi.json` (danh sách theo dõi, bản đã tải gần nhất), thư mục `tai-ve\` (bộ cài đã tải, dùng lại giữa các lần).
 - **Thêm phần mềm:**
   - Gõ tên để tìm trong `index.db`: theo tên, id, moniker, tên chuẩn hóa, hãng. Kết quả hiện tên, hãng, bản mới nhất.
-  - Hoặc dán link tải của hãng: chương trình tải về, đọc tên và phiên bản trong tệp (`InstallerInfoReader`).
+  - Hoặc dán link tải của hãng: chương trình tải về, đọc tên và phiên bản trong tệp (`InstallerInfoReader`). Link trả về tệp nén: hiện danh sách tệp bên trong để người dùng chỉ tệp cài một lần (lưu đường dẫn trong tệp nén vào mục theo dõi); chương trình chỉ đọc, không giải nén ra đĩa ngoài thư mục làm việc của nó, và kiểm chống zip-slip.
+  - Hoặc **"Thêm tệp…"** (nguồn 3): chọn hay kéo thả tệp cài đã có; chương trình đọc tên, phiên bản, chữ ký và đưa vào lần xuất kế tiếp. Lần đầu của một phần mềm thì nó cũng thành một mục theo dõi (không tự kiểm tra bản mới).
   - Khi thêm, chương trình tải bản hiện tại, đọc **chữ ký số** và hiện "Hãng ký: Google LLC" để người dùng xác nhận. Tên chủ thể chứng chỉ của người ký được ghi vào mục theo dõi; từ đó mọi bản sau phải cùng người ký.
 - **Chọn bộ cài** trong tệp mô tả winget:
   - ưu tiên `x64`, rồi `x86`, rồi `neutral`;
   - ưu tiên `Scope: machine` hoặc không ghi scope;
   - ưu tiên loại `msi`/`wix`, sau đó `inno`, `nullsoft`, `burn`, `exe`;
-  - bỏ `msix`, `appx`, `portable`, `pwa`, `zip` và bộ cài chỉ cho người dùng riêng (`user`).
+  - `zip`/`portable` (chương trình giải nén chạy luôn) dùng kiểu gói zip mà SecureInstaller đã hỗ trợ (giải vào thư mục đích);
+  - bỏ `msix`, `appx`, `pwa` và bộ cài chỉ cho người dùng riêng (`user`).
 
   Không có bộ cài phù hợp thì báo rõ.
 - **Kiểm tra bản mới:**
@@ -128,7 +143,7 @@ Người dùng thường xuyên phải cập nhật các phần mềm như Googl
 
 ### 5.3. Quy tắc nâng cấp và kiểm tra sau khi cài
 - `PackageEntry` có thêm:
-  - `UpdateSource` (string?);
+  - `UpdateSource` (string?): `winget:<id>`, `url:<link>[#đường dẫn trong tệp nén]`, `manual`, `external`, `pinned`. Không có giá trị là `manual`;
   - `Signer` (string?);
   - `UpgradeCode` (string?);
   - `UninstallBelow` (string?): máy đang có bản thấp hơn giá trị này thì gỡ bản cũ rồi mới cài. Để trống là nâng cấp tại chỗ (như hiện nay).
@@ -137,6 +152,7 @@ Người dùng thường xuyên phải cập nhật các phần mềm như Googl
   - Cả bản mới lẫn bản trước đều là MSI có UpgradeCode, và hai mã khác nhau (hãng đổi dòng sản phẩm): đặt `UninstallBelow` = phiên bản bản mới.
   - Còn lại: nâng cấp tại chỗ.
   - Admin vẫn sửa được ô này trong trình sửa gói, khi thấy nhật ký báo.
+- **Nguồn 4 và 5 trên máy trạm:** gói không bao giờ hiện "Cần cập nhật", không có trong "Cập nhật tất cả". Máy đang có bản cao hơn bản trong kho thì coi là "Đã cài", không bao giờ cài bản trong kho đè lên. Admin đặt nguồn này trong trình sửa gói (một ô chọn); nhập một tệp cho gói nguồn 4/5 bị bỏ qua và ghi trong báo cáo.
 - **Kiểm tra sau khi cập nhật trên máy trạm:** cài xong, đọc lại các mục Uninstall HKLM khớp quy tắc tên của gói. Nếu còn bản khác bản vừa cài, ghi vào nhật ký "Còn sót bản cũ X — cần quy tắc gỡ trước cho bản này". Không tự gỡ.
 
 ## 6. Phần để người lập kế hoạch quyết
