@@ -25,7 +25,9 @@ public static class Strings
     public const string UninstallIncomplete = "Gỡ chưa hoàn tất";
     public const string UninstallFolderFailed = "Không xóa được thư mục cài đặt";
     public const string BcuMissing = "Thiếu công cụ gỡ Bulk Crap Uninstaller (thư mục tools\\BCU cạnh SecureInstaller.exe) — chép lại đủ thư mục tools";
-    public const string NotInVault = "Không có trong kho";
+    public const string UpdateLeftover = "Còn sót bản cũ {0} — cần quy tắc gỡ trước cho bản này";
+    public const string UpdateUninstallOldFailed = "Không gỡ được bản cũ {0} nên chưa cài bản mới";
+    public const string NotInVault ="Không có trong kho";
     public const string PackageHidden = "Phần mềm đang ẩn";
     public const string ReasonWindowsCracked = "Windows có dấu hiệu crack";
     public const string ReasonOfficeCracked = "Office có dấu hiệu crack";

@@ -198,6 +198,37 @@ public sealed class UninstallService(IRepositorySource repo, InstallMarker marke
             : new InstallOutcome(InstallStatus.Failed, o.ExitCode, Strings.UninstallIncomplete, o.Detail);
     }
 
+    /// <summary>Removes exactly this visible HKLM Uninstall row through BCU (success = its key disappeared); logged as "uninstall".</summary>
+    public async Task<InstallOutcome> RemoveEntryAsync(PackageEntry pkg, InstalledApp row, string username, HardwareInfo hw,
+        IProgress<InstallProgress> progress, CancellationToken ct)
+    {
+        InstallOutcome outcome;
+        string? detail = null;
+        try
+        {
+            outcome = await RunBcuAsync(row, new[] { row }, TimeSpan.FromSeconds(pkg.TimeoutSec), progress, ct).ConfigureAwait(false);
+            if (outcome.Status == InstallStatus.Success) outcome = outcome with { Message = Strings.Uninstalled };
+            else if (outcome.Status == InstallStatus.Timeout) outcome = outcome with { Message = Strings.UninstallTimeout };
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            outcome = new InstallOutcome(InstallStatus.Failed, null, ErrorText.ForUser(ex));
+            detail = ex.ToString();
+        }
+        var parts = new List<string> { $"{row.DisplayName} {row.DisplayVersion}".Trim() };
+        if (!string.IsNullOrEmpty(outcome.Message)) parts.Add(outcome.Message);
+        if (detail != null) parts.Add(detail);
+        if (!string.IsNullOrEmpty(outcome.Detail)) parts.Add(outcome.Detail);
+        try
+        {
+            repo.WriteLog(new LogEntry(DateTimeOffset.Now, username, hw.Hostname, hw.BiosSerial, "uninstall",
+                pkg.Id, row.DisplayVersion ?? pkg.Version, outcome.Status.ToString(), outcome.ExitCode, string.Join("; ", parts)));
+        }
+        catch { }
+        return outcome;
+    }
+
     public async Task<InstallOutcome> UninstallAsync(PackageEntry pkg, IReadOnlyList<InstalledApp> installed, string username,
         HardwareInfo hw, IProgress<InstallProgress> progress, CancellationToken ct)
     {

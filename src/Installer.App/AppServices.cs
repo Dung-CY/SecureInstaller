@@ -521,9 +521,14 @@ public sealed class AppServices
             Unit = () => _info?.Unit,
         };
         var uninstallService = new UninstallService(session.Repo, marker, new InstallerRunnerFactory().For, apps.KeyExists);
+        var runner = new UpgradeRunner(pkg => apps.FindForPackage(pkg),
+            (pkg, progress, ct) => installService.InstallAsync(pkg, session.Username, report.Hardware, progress, ct),
+            (pkg, row, progress, ct) => uninstallService.RemoveEntryAsync(pkg, row, session.Username, report.Hardware, progress, ct),
+            (pkg, text) => session.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, session.Username, report.Hardware.Hostname,
+                report.Hardware.BiosSerial, "update-check", pkg.Id, pkg.Version, "note", null, text)));
         var list = new PackageListViewModel(session.Catalog, report,
             pkg => apps.FindForPackage(pkg),
-            (pkg, progress, ct) => installService.InstallAsync(pkg, session.Username, report.Hardware, progress, ct),
+            (pkg, progress, ct) => runner.RunAsync(pkg, session.Catalog.Packages, progress, ct),
             (pkg, doc, ct) => installService.ExtractDocAsync(pkg, doc, ct),
             ConfirmYesNo,
             path => Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }),
