@@ -34,6 +34,7 @@ public sealed class WingetIndex
         var msix = Path.Combine(cacheDir, "source2.msix");
         var tags = Path.Combine(cacheDir, "source2.tags");   // line 1 ETag, line 2 Last-Modified
         var db = Path.Combine(cacheDir, "index.db");
+        var tmp = msix + ".tmp";
         try
         {
             using var req = new HttpRequestMessage(HttpMethod.Get, Base + "source2.msix");
@@ -47,7 +48,6 @@ public sealed class WingetIndex
             if (r.StatusCode != HttpStatusCode.NotModified)
             {
                 r.EnsureSuccessStatusCode();
-                var tmp = msix + ".tmp";
                 await using (var f = File.Create(tmp)) await r.Content.CopyToAsync(f, ct).ConfigureAwait(false);
                 Extract(tmp, db);   // a broken download never replaces the cached copy
                 File.Move(tmp, msix, true);
@@ -56,6 +56,7 @@ public sealed class WingetIndex
         }
         catch (Exception ex) when ((ex is HttpRequestException or IOException or InvalidDataException
             || ex is OperationCanceledException && !ct.IsCancellationRequested) && File.Exists(msix)) { }
+        finally { try { File.Delete(tmp); } catch { } }
         if (!File.Exists(db)) Extract(msix, db);
         return new WingetIndex(http, db);
     }

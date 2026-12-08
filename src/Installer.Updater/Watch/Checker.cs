@@ -10,7 +10,8 @@ public sealed class Checker(HttpClient http, WingetIndex? index)
     /// <summary>"?" = the vendor link changed or tells nothing: download to know ("tải để biết").</summary>
     public const string Unknown = "?";
 
-    /// <summary>The newer version, <see cref="Unknown"/>, or null when nothing is newer (or the source is manual).</summary>
+    /// <summary>The newer version, <see cref="Unknown"/>, or null when nothing is newer (or the source is manual).
+    /// Network failures of the HEAD request propagate: the caller catches and reports them.</summary>
     public async Task<string?> NewerVersionAsync(WatchItem w, CancellationToken ct)
     {
         switch (UpdateSources.KindOf(w.Source))

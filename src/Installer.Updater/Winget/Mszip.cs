@@ -6,6 +6,7 @@ namespace Installer.Updater.Winget;
 public static class Mszip
 {
     const uint COMPRESS_ALGORITHM_MSZIP = 2;
+    const ulong MaxSize = 64UL << 20;   // a versionData list is a few KB
 
     public static byte[] Decompress(byte[] data)
     {
@@ -28,6 +29,7 @@ public static class Mszip
     static byte[] Run(Call call, string what)
     {
         if (!call(null, 0, out var size) && Marshal.GetLastWin32Error() != 122) throw Fail(what);
+        if (size > MaxSize) throw new InvalidDataException("Dữ liệu MSZIP lớn bất thường (trên 64 MB).");
         var buf = new byte[(int)size];
         if (!call(buf, size, out var written)) throw Fail(what);
         return written == size ? buf : buf[..(int)written];

@@ -29,7 +29,10 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
         return hash < 0 ? (s, null) : (s[..hash], s[(hash + 1)..]);
     }
 
-    /// <summary>Never throws except on cancellation; a refusal or failure comes back as a Vietnamese Problem naming the file.</summary>
+    /// <summary>Never throws except on cancellation; a refusal or failure comes back as a Vietnamese Problem naming the file.
+    /// The item's trust state (Signer, Unsigned) is never changed here: <see cref="FetchResult.Updated"/> keeps it as it was, and the
+    /// observed signer is reported in <see cref="UpdateItem.Signer"/> / <see cref="UpdateItem.Unsigned"/> so the add dialog asks the
+    /// user and sets it. Until then (Signer null, not Unsigned) a winget file is only taken when its SHA matches the catalog.</summary>
     public async Task<FetchResult> FetchAsync(WatchItem w, CancellationToken ct)
     {
         try
@@ -63,21 +66,20 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
         var name = Path.GetFileName(path);
         var sha = Sha(path);
         var sig = CheckSigner(w, path);
-        string version = v.Version;
-        string? display = m.DisplayVersion;
         if (sha != expected)
         {
-            // SHA drift (spec §5.1): the vendor link already serves a newer build than winget lists. The signer protects it.
-            if (w.Unsigned || sig is null)
+            // SHA drift (spec §5.1): the vendor link already serves a newer build than winget lists. Only a confirmed signer
+            // protects it; on a first fetch the winget SHA is the only anchor.
+            if (w.Unsigned || w.Signer is null || sig is null)
                 throw Refuse($"Tệp {name} sai mã SHA-256 so với danh mục winget và không có chữ ký số để xác nhận — không nhận.", path);
             var fileVersion = InstallerInfoReader.Read(path).Version;
             if (fileVersion is null || !(VersionComparer.Compare(fileVersion, v.Version) >= 0))
                 throw Refuse($"Tệp {name} sai mã SHA-256 so với danh mục winget và phiên bản trong tệp ({fileVersion ?? "không đọc được"}) "
                     + $"thấp hơn bản {v.Version} — không nhận.", path);
-            version = fileVersion;
-            display = null;   // winget's DisplayVersion belongs to its own version
+            // winget's codes and DisplayVersion belong to its own version: a drifted file speaks for itself only
+            return Done(w, dl, path, sha, sig, fileVersion, m.Publisher, null, null, null);
         }
-        return Done(w, dl, path, sha, sig, version, m.Publisher, m.UpgradeCode, inst.ProductCode, display);
+        return Done(w, dl, path, sha, sig, v.Version, m.Publisher, m.UpgradeCode, inst.ProductCode, m.DisplayVersion);
     }
 
     async Task<FetchResult> FromUrl(WatchItem w, CancellationToken ct)
@@ -104,8 +106,6 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
             (msi ? InstallerInfoReader.ReadUpgradeCode(path) : null) ?? wingetUpgradeCode, display);
         var updated = w with
         {
-            Signer = w.Signer ?? sig?.Name,
-            Unsigned = w.Unsigned || w.Signer is null && sig is null,
             LastVersion = version, LastSha256 = sha, LastFile = path,
             ETag = dl.ETag, LastModified = dl.LastModified, Length = new FileInfo(dl.Path).Length,
         };
@@ -113,7 +113,7 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
     }
 
     /// <summary>A file of a signed item must carry a valid signature of the same signer. Without a confirmed signer yet
-    /// (first download), any valid signature or none is taken and recorded.</summary>
+    /// (first download), any valid signature or none passes and is only reported. Returns the valid signature seen, if any.</summary>
     static SignerInfo? CheckSigner(WatchItem w, string path)
     {
         var name = Path.GetFileName(path);
@@ -133,7 +133,10 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
         return new Refused(message);
     }
 
-    /// <summary>Only the chosen entry is extracted, next to the zip; a path leaving the zip root or a missing entry is refused.</summary>
+    const long MaxEntry = 4L << 30;
+
+    /// <summary>Only the chosen entry is extracted, into an "entry" subfolder (never over the zip); a path leaving the zip root,
+    /// a missing entry or one declared over 4 GB is refused.</summary>
     static string ExtractEntry(string zipPath, string entry)
     {
         var zipName = Path.GetFileName(zipPath);
@@ -147,48 +150,90 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
         {
             var e = z.Entries.FirstOrDefault(x => x.FullName.Replace('\\', '/').Equals(norm, StringComparison.OrdinalIgnoreCase))
                 ?? throw new Refused($"Tệp nén {zipName} không có tệp {entry} (hãng có thể đã đổi cấu trúc tệp nén) — không nhận.");
-            var target = Path.Combine(Path.GetDirectoryName(zipPath)!, Path.GetFileName(norm));
+            if (e.Length > MaxEntry) throw Refuse($"Tệp {entry} trong {zipName} lớn quá 4 GB — không nhận.", zipPath);
+            var dir = Path.Combine(Path.GetDirectoryName(zipPath)!, "entry");
+            Directory.CreateDirectory(dir);
+            var target = Path.Combine(dir, Path.GetFileName(norm));
             e.ExtractToFile(target, true);
             return target;
         }
     }
 
-    /// <summary>GET into &lt;name&gt;.part; a later call resumes it with Range. The .part is kept when the stream drops.</summary>
+    /// <summary>GET into &lt;name&gt;.part; a later call resumes it with Range + If-Range (the validator of the response that
+    /// started the .part, kept in .part.tag). Without a validator, or when the server's answer does not continue exactly where the
+    /// .part ends, the download starts again, so bytes of two different files are never joined. The .part is kept when the stream drops.</summary>
     async Task<Download> Get(WatchItem w, string url, CancellationToken ct)
     {
         var dir = Path.Combine(downloadDir, Safe(w.Key));
         Directory.CreateDirectory(dir);
         var name = NameOf(url);
         var part = Path.Combine(dir, name + ".part");
+        var tag = part + ".tag";
         try
         {
-            var have = File.Exists(part) ? new FileInfo(part).Length : 0;
-            using var req = new HttpRequestMessage(HttpMethod.Get, url);
-            if (have > 0) req.Headers.Range = new RangeHeaderValue(have, null);
-            using var r = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-            if (r.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
+            for (var attempt = 0; ; attempt++)
             {
-                File.Delete(part);
-                throw new IOException("máy chủ không cho tải tiếp, hãy tải lại");
+                var have = File.Exists(part) ? new FileInfo(part).Length : 0;
+                var validator = have > 0 && File.Exists(tag) ? File.ReadAllText(tag) : "";
+                if (validator == "") have = 0;
+                using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                if (have > 0)
+                {
+                    req.Headers.Range = new RangeHeaderValue(have, null);
+                    req.Headers.TryAddWithoutValidation("If-Range", validator);
+                }
+                using var r = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+                if (r.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable && attempt == 0) { Drop(part, tag); continue; }
+                r.EnsureSuccessStatusCode();
+                var seen = r.Headers.ETag?.ToString() ?? r.Content.Headers.LastModified?.ToString("R") ?? "";
+                long? total;
+                if (r.StatusCode == HttpStatusCode.PartialContent)
+                {
+                    // A 206 must continue this very file at this very byte; anything else means start again.
+                    if (have == 0 || r.Content.Headers.ContentRange?.From != have || seen != validator)
+                    {
+                        if (attempt > 0) throw new IOException("máy chủ trả sai phần tệp");
+                        Drop(part, tag);
+                        continue;
+                    }
+                    total = r.Content.Headers.ContentRange.Length;
+                }
+                else
+                {
+                    have = 0;   // 200: the server sent everything again (or the file changed)
+                    total = r.Content.Headers.ContentLength;
+                    if (seen != "") File.WriteAllText(tag, seen); else if (File.Exists(tag)) File.Delete(tag);
+                }
+                await using (var src = await r.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
+                await using (var dst = new FileStream(part, have > 0 ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
+                    await src.CopyToAsync(dst, ct).ConfigureAwait(false);
+                var got = new FileInfo(part).Length;
+                if (total is { } t && got != t)
+                {
+                    if (got > t) Drop(part, tag);
+                    throw new IOException($"nhận {got} / {t} byte");   // short: the next call resumes
+                }
+                // The server's own file name when it gives one (links like .../download?id=1); only the bare name is kept.
+                var served = Clean(r.Content.Headers.ContentDisposition?.FileNameStar ?? r.Content.Headers.ContentDisposition?.FileName);
+                if (served is not null) name = served;
+                if (Path.GetExtension(name).Length == 0)
+                    name += InstallerKindDetector.Detect(part) switch { Core.Model.InstallerKind.Msi => ".msi", Core.Model.InstallerKind.Zip => ".zip", _ => ".exe" };
+                var path = Path.Combine(dir, name);
+                File.Move(part, path, true);
+                if (File.Exists(tag)) File.Delete(tag);
+                return new Download(path, r.Headers.ETag?.ToString(), r.Content.Headers.LastModified?.ToString("R"));
             }
-            r.EnsureSuccessStatusCode();
-            var append = have > 0 && r.StatusCode == HttpStatusCode.PartialContent;   // 200 = the server sent everything again
-            await using (var src = await r.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
-            await using (var dst = new FileStream(part, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
-                await src.CopyToAsync(dst, ct).ConfigureAwait(false);
-            // The server's own file name when it gives one (links like .../download?id=1); only the bare name is kept.
-            var served = Clean(r.Content.Headers.ContentDisposition?.FileNameStar ?? r.Content.Headers.ContentDisposition?.FileName);
-            if (served is not null) name = served;
-            if (Path.GetExtension(name).Length == 0)
-                name += InstallerKindDetector.Detect(part) switch { Core.Model.InstallerKind.Msi => ".msi", Core.Model.InstallerKind.Zip => ".zip", _ => ".exe" };
-            var path = Path.Combine(dir, name);
-            File.Move(part, path, true);
-            return new Download(path, r.Headers.ETag?.ToString(), r.Content.Headers.LastModified?.ToString("R"));
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             throw new Refused($"Không tải được {name}: {ex.Message}");
         }
+    }
+
+    static void Drop(string part, string tag)
+    {
+        File.Delete(part);
+        File.Delete(tag);
     }
 
     static string NameOf(string url) =>
@@ -201,7 +246,11 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
         return string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
     }
 
-    static string Safe(string key) => string.Concat(key.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+    static string Safe(string key)
+    {
+        var s = string.Concat(key.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+        return s.Trim('.', ' ').Length == 0 ? "_" + s.Length : s;   // "." / ".." would leave the download folder
+    }
 
     static string Sha(string path)
     {

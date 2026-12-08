@@ -155,26 +155,95 @@ public class FetchTests
         public override void SetLength(long v) => throw new NotSupportedException(); public override void Write(byte[] b, int o, int c) => throw new NotSupportedException();
     }
 
-    [Fact]
-    public async Task Interrupted_download_resumes_with_range()
+    const int Cut = 100_000;
+
+    static HttpResponseMessage Full(string etag, Stream? body = null)
     {
-        const int cut = 100_000;
-        var h = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new Dropping(Signed, cut)) });
+        var r = new HttpResponseMessage(HttpStatusCode.OK) { Content = body is null ? new ByteArrayContent(Signed) : new StreamContent(body) };
+        r.Headers.ETag = new EntityTagHeaderValue(etag);
+        return r;
+    }
+
+    static HttpResponseMessage Partial(int from, string etag)
+    {
+        var rest = new ByteArrayContent(Signed[from..]);
+        rest.Headers.ContentRange = new ContentRangeHeaderValue(from, Signed.Length - 1, Signed.Length);
+        var r = new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = rest };
+        r.Headers.ETag = new EntityTagHeaderValue(etag);
+        return r;
+    }
+
+    /// <summary>A first fetch whose stream drops after <see cref="Cut"/> bytes of a file tagged "e1".</summary>
+    static async Task<(Fetcher, FakeHandler, WatchItem)> Interrupted()
+    {
+        var h = new FakeHandler(_ => Full("\"e1\"", new Dropping(Signed, Cut)));
         var f = new Fetcher(new HttpClient(h), Fixtures.NewDir());
         var w = Item("url:" + Vendor, SignedBy);
-
         var first = await f.FetchAsync(w, default);
         Assert.Null(first.Item);
         Assert.Contains("setup.exe", first.Problem);
+        return (f, h, w);
+    }
 
+    [Fact]
+    public async Task Resume_answered_at_the_wrong_byte_starts_again()
+    {
+        var (f, h, w) = await Interrupted();
+        h.Answer = r => r.Headers.Range is null ? Full("\"e1\"") : Partial(Cut + 5, "\"e1\"");
+        var res = await f.FetchAsync(w, default);
+        Assert.Null(res.Problem);
+        Assert.Equal(Signed, File.ReadAllBytes(res.FilePath!));
+        Assert.Null(h.Requests[^1].Headers.Range);
+    }
+
+    [Fact]
+    public async Task Resume_of_a_changed_file_starts_again()
+    {
+        var (f, h, w) = await Interrupted();
+        h.Answer = r => r.Headers.Range is null ? Full("\"e2\"") : Partial(Cut, "\"e2\"");   // a server ignoring If-Range
+        var res = await f.FetchAsync(w, default);
+        Assert.Null(res.Problem);
+        Assert.Equal(Signed, File.ReadAllBytes(res.FilePath!));
+        Assert.Equal("\"e2\"", res.Updated.ETag);
+        Assert.Null(h.Requests[^1].Headers.Range);   // the old bytes were not kept
+    }
+
+    [Fact]
+    public async Task Drifted_hash_on_a_first_fetch_is_refused()
+    {
+        var (f, _, _) = await Winget(new string('a', 64), r => Fixtures.Bytes(Signed));
+        var res = await f.FetchAsync(Item("winget:Acme.App", null), default);
+        Assert.Null(res.Item);
+        Assert.Contains("SHA-256", res.Problem);
+    }
+
+    [Fact]
+    public async Task First_fetch_reports_the_signer_but_leaves_the_trust_state()
+    {
+        var unsignedExe = File.ReadAllBytes(typeof(FetchTests).Assembly.Location);   // the test dll: no signature, has a version
+        var h = new FakeHandler(_ => Fixtures.Bytes(unsignedExe));
+        var f = new Fetcher(new HttpClient(h), Fixtures.NewDir());
+        var res = await f.FetchAsync(Item("url:" + Vendor, null), default);
+        Assert.Null(res.Problem);
+        Assert.Equal((true, (string?)null), (res.Item!.Unsigned, res.Item.Signer));
+        Assert.Equal((false, (string?)null), (res.Updated.Unsigned, res.Updated.Signer));
+
+        h.Answer = _ => Fixtures.Bytes(Signed);
+        res = await f.FetchAsync(Item("url:" + Vendor, null, unsigned: true), default);
+        Assert.Null(res.Problem);
+        Assert.Equal((false, SignedBy), (res.Item!.Unsigned, res.Item.Signer));
+        Assert.Equal((true, (string?)null), (res.Updated.Unsigned, res.Updated.Signer));
+    }
+
+    [Fact]
+    public async Task Interrupted_download_resumes_with_range()
+    {
+        var (f, h, w) = await Interrupted();
         h.Answer = r =>
         {
-            Assert.Equal(new RangeItemHeaderValue(cut, null), r.Headers.Range!.Ranges.Single());
-            var rest = new ByteArrayContent(Signed[cut..]);
-            rest.Headers.ContentRange = new ContentRangeHeaderValue(cut, Signed.Length - 1, Signed.Length);
-            var resp = new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = rest };
-            resp.Headers.ETag = new EntityTagHeaderValue("\"e1\"");
-            return resp;
+            Assert.Equal(new RangeItemHeaderValue(Cut, null), r.Headers.Range!.Ranges.Single());
+            Assert.Equal("\"e1\"", r.Headers.GetValues("If-Range").Single());
+            return Partial(Cut, "\"e1\"");
         };
         var second = await f.FetchAsync(w, default);
         Assert.Null(second.Problem);
