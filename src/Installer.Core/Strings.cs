@@ -82,4 +82,5 @@ public static class Strings
     public const string SigningKeyMismatch = "Mật khẩu đã đổi nhưng khóa ký trên máy chủ vẫn theo mật khẩu cũ. Hãy đổi mật khẩu về mật khẩu cũ (mật khẩu hiện tại là mật khẩu mới vừa đặt) rồi thử lại khi mạng ổn định.";
     public const string SigningKeyUnsure = "Mật khẩu vẫn là mật khẩu cũ, nhưng khóa ký trên máy chủ có thể đang theo mật khẩu mới vừa nhập. Đừng đăng xuất hay thoát: hãy đổi mật khẩu lại khi mạng ổn định để lưu lại khóa ký.";
     public const string ImportNotBundle = "Tệp đã chọn không phải gói cập nhật đọc được.";
+    public const string UpdaterNoInstaller = "Không có bộ cài cho toàn máy (chỉ có bản cho từng người dùng hoặc Microsoft Store) — không hỗ trợ.";
 }
