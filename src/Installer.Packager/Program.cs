@@ -27,6 +27,7 @@ public static class Program
           SecureInstaller.Packager list <root> --user <u> [--password <pw>]
           SecureInstaller.Packager fingerprint <root>
           SecureInstaller.Packager push-server <root> --server <địa chỉ> [--port 8443] --pin <b64> --user <admin> --server-user <admin máy chủ> --out-passwords <tệp.csv>
+          SecureInstaller.Packager push-data <root> --server <địa chỉ> [--port 8443] --pin <b64> --user <admin kho cũ> --server-user <admin máy chủ> [--continue]
         """;
 
     const string PasswordsFileExists = "Tệp {0} đã có — chọn tên tệp khác (không ghi đè).";

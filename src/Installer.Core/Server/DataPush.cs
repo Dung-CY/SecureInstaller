@@ -71,13 +71,13 @@ public static class DataPush
         var live = await admin.GetImportLiveAsync(ct).ConfigureAwait(false);
         if ((live.Master > 0 || live.Repairs > 0) && !continueImport) throw new UserMessageException(Strings.ServerHasData);
 
-        // 3. A refused batch (400) is sent again one entry at a time; the entries still refused are skipped and named.
+        // 3. A refused batch (400, or 413 too big) is sent again one entry at a time; the entries still refused are skipped and named.
         async Task<int> Send<T>(string what, IEnumerable<T[]> batches, Func<T[], Task> send, Func<T, string> name)
         {
             async Task<bool> Try(T[] items)
             {
                 try { await send(items).ConfigureAwait(false); return true; }
-                catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.BadRequest) { return false; }
+                catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge) { return false; }   // too big for the server: skipped and named, never blocks every rerun
             }
             progress?.Report($"Đang gửi {what}…");
             var sent = 0;
