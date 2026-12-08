@@ -38,7 +38,7 @@ Mỗi mục tick sau khi đạt; ghi lại lỗi và `crash.log` (`%LOCALAPPDATA
    - [ ] Làm: phát hành 3.3.2; trên máy trạm, trong lúc đang thay tệp, tắt cứng máy ảo (Stop trên Proxmox); bật lại, mở SecureInstaller.
    - Kết quả mong đợi: lần mở sau hoàn tất bản 3.3.2 hoặc mở lại được (không mất chương trình); nếu kẹt, cách gỡ ở hướng dẫn mục 9.2 đưa máy về chạy được.
 
-8. **Cài khi mất mạng, nhật ký về sau**
+8. **Làm việc khi mất mạng, nhật ký về sau**
    - [ ] Làm: trên máy trạm đã đăng nhập, ngắt mạng tới máy chủ, thực hiện vài thao tác được ghi nhật ký (quét lại); nối mạng, đăng xuất, đăng nhập lại **cùng tài khoản**.
    - Kết quả mong đợi: thao tác không báo lỗi; sau lần đăng nhập lại, các mục nhật ký hiện trong Quản trị › Nhật ký với đúng tài khoản và giờ gốc. Đăng nhập bằng tài khoản khác trên máy đó không gửi các mục này.
 
@@ -49,3 +49,11 @@ Mỗi mục tick sau khi đạt; ghi lại lỗi và `crash.log` (`%LOCALAPPDATA
 10. **Khôi phục bản sao lưu cũ của máy chủ và gỡ**
     - [ ] Làm: sao lưu `DataDir` (hướng dẫn mục 8.1); bấm "Lưu cấu hình" vài lần để tăng phiên bản danh mục; máy trạm mở để nhận; khôi phục bản sao lưu (mục 8.2); mở máy trạm.
     - Kết quả mong đợi: máy trạm báo `Danh mục trên máy chủ (bản X) cũ hơn bản máy này đã từng thấy (bản Y). ...`; làm theo mục 8.3 (xóa `client-state.dat` trên máy quản trị, "Lưu cấu hình" đến khi vượt Y) thì máy trạm nhận lại bình thường.
+
+11. **Cập nhật chương trình máy chủ giữ chứng chỉ**
+    - [ ] Làm: đóng gói lại máy chủ, cập nhật theo hướng dẫn mục 2.1 (dừng dịch vụ, `robocopy ... /XF appsettings.json server.json`, chạy lại `install-server.ps1`).
+    - Kết quả mong đợi: dòng `Mã ghim chứng chỉ: ...` giống hệt trước khi cập nhật; máy trạm đăng nhập bình thường không cần chép `server.json`.
+
+12. **Đổi chứng chỉ sau khi đã lưu danh sách địa chỉ**
+    - [ ] Làm: sau bước 9 (đã có danh sách đã ký), chạy `install-server.ps1 ... -NewCert`, `client-config`; làm mục 7.2 theo thứ tự (máy quản trị chép `server.json`, Lưu danh sách; rồi từng máy trạm chép `server.json`); máy trạm đăng nhập, thoát, mở lại hai lần.
+    - Kết quả mong đợi: máy trạm vẫn kết nối ở mọi lần mở (danh sách cũ mang mã ghim cũ bị bỏ qua, danh sách mới được nhận).

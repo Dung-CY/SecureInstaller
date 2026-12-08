@@ -79,6 +79,20 @@ public class ServerConfigUpdateTests : IDisposable
     }
 
     [Fact]
+    public void A_list_with_another_certificate_pin_is_ignored_and_leaves_the_floor()
+    {
+        // after a certificate change the hand-copied file has the new pin; the list stored before still has the old one
+        var s = State(); s.ConfigVersion = 3; s.Save();
+        var (json, sig) = ServerList.Sign(new(Config("10.0.0.9") with { PinSha256B64 = Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray()) }, 3), _key.Priv);
+        Assert.False(ServerConfig.TryReplace(_dir, json, sig, _key.Pub, State(), _log.Add, _lock));
+        Assert.Single(_log);
+        Assert.Equal("10.0.0.1", Address);
+        Assert.Equal(3, State().ConfigVersion);
+        Assert.True(Offer(4, "10.0.0.4"));                 // the admin saves the list again with the new pin
+        Assert.Equal("10.0.0.4", Address);
+    }
+
+    [Fact]
     public void Server_config_signed_by_another_key_is_ignored()
     {
         var other = CatalogSigner.NewKeyPair();

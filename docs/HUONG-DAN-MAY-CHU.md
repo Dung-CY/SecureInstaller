@@ -25,7 +25,7 @@ Mọi lệnh PowerShell dưới đây giữ nguyên dấu ngoặc kép quanh đ�
 4. Chọn tên hoặc địa chỉ mà máy trạm sẽ dùng (`may-chu.local` hoặc IP tĩnh). Tên này được ghi vào chứng chỉ và vào `server.json` của máy trạm, nên chọn một lần cho ổn định.
 5. Tắt máy ảo và chụp **snapshot sạch** trên Proxmox (để quay lại khi cài thử bị lỗi).
 
-> **Không bao giờ** đặt thư mục dữ liệu máy chủ (`-DataDir`) bên trong `%ProgramData%\SecureInstaller`: thư mục đó là của chương trình máy trạm (cài tạm, cập nhật, nhật ký) và chương trình tự dọn nó.
+> **Không bao giờ** đặt thư mục dữ liệu máy chủ (`-DataDir`) bên trong `%ProgramData%\SecureInstaller`: thư mục đó là của chương trình máy trạm (cài tạm, cập nhật, nhật ký). Thư mục dữ liệu mặc định của máy chủ khi `appsettings.json` không ghi `DataDir` lại chính là `%ProgramData%\SecureInstaller\server`, nên luôn để `appsettings.json` do `install-server.ps1` ghi (mục 2.1).
 
 ## 2. Đóng gói và cài máy chủ
 
@@ -75,9 +75,38 @@ Mọi lệnh PowerShell dưới đây giữ nguyên dấu ngoặc kép quanh đ�
 Lưu ý:
 - **Máy chủ không có cách lấy lại mật khẩu quản trị.** Mật khẩu này còn mở khóa ký của kho: mất mật khẩu là không ký được kho nữa. Hãy cất mật khẩu ở nơi an toàn.
 - Máy chủ chỉ có **một** tài khoản quản trị.
-- Chạy lại `install-server.ps1` được (để cập nhật chương trình máy chủ): script dừng dịch vụ, cập nhật rồi chạy lại, không bao giờ xóa thư mục dữ liệu, giữ chứng chỉ cũ. Mỗi lần chạy lại **luôn ghi đè** `appsettings.json` và `server.json`, nên:
+- Chạy lại `install-server.ps1` được: script dừng dịch vụ, cập nhật rồi chạy lại, không bao giờ xóa thư mục dữ liệu, giữ chứng chỉ cũ (chứng chỉ được tìm qua `CertThumbprint` trong `appsettings.json` hiện có). Mỗi lần chạy lại **luôn ghi đè** `appsettings.json` và `server.json`, nên:
   - luôn truyền **đúng** `-DataDir`, `-Port`, `-Address` như lần đầu (bỏ trống thì script dùng giá trị mặc định `D:\SecureInstallerData`, `8443`, tên máy);
   - sau đó chạy lại lệnh `client-config` ở bước 3.3 trước khi chép `server.json` cho máy trạm.
+
+### 2.1. Cập nhật chương trình máy chủ (bản máy chủ mới)
+
+**Không** chép đè cả thư mục đóng gói mới lên `C:\SecureInstallerServer`: `appsettings.json` đi kèm bản mới không có `CertThumbprint` và `DataDir`, script sẽ tạo **chứng chỉ mới** (mọi máy trạm mất kết nối, phải chép tay `server.json` như mục 7.2) và máy chủ có thể dùng thư mục dữ liệu mặc định. Hơn nữa `Installer.Server.exe` bị khóa khi dịch vụ đang chạy.
+
+Trên máy chủ, PowerShell **Run as administrator** (bản mới đã chép sang, ví dụ `C:\Temp\si-server-moi`):
+
+1. Ghi lại mã ghim hiện tại:
+
+   ```powershell
+   cd "C:\SecureInstallerServer"
+   .\Installer.Server.exe pin --thumbprint ((Get-Content .\appsettings.json -Raw | ConvertFrom-Json).SecureInstaller.CertThumbprint)
+   ```
+
+2. Dừng dịch vụ và chép tệp mới, **trừ** `appsettings.json` và `server.json`:
+
+   ```powershell
+   Stop-Service SecureInstallerServer
+   robocopy "C:\Temp\si-server-moi" "C:\SecureInstallerServer" /E /XF appsettings.json server.json
+   ```
+
+3. Chạy lại script với **đúng** các tham số cũ (không có `-NewCert`):
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File ".\install-server.ps1" -DataDir "D:\SecureInstallerData" -Port 8443 -Admin admin -Address "may-chu.local"
+   ```
+
+4. So dòng `Mã ghim chứng chỉ: ...` in ra với mã ở bước 1: **phải giống hệt**. Khác thì chứng chỉ đã đổi — làm tiếp mục 7.2.
+5. Chạy lại `client-config` (bước 3.3).
 
 ## 3. Đưa kho lên máy chủ
 
@@ -221,10 +250,11 @@ Chứng chỉ mới = mã ghim mới, máy trạm sẽ báo `Máy chủ không �
    .\Installer.Server.exe client-config --out "C:\SecureInstallerServer\server.json"
    ```
 
-4. Trên **từng máy trạm và máy quản trị**: chép tệp này đè lên `C:\Program Files\SecureInstaller\server.json` (cần quyền quản trị). Chạy USB có `server.json` mới **không đủ**: với cùng khóa ký, chương trình giữ `server.json` đã cài.
-5. Cập nhật `server.json` trong thư mục USB, và dùng mã ghim mới cho `--pin` của Packager.
+4. Trên **máy quản trị** trước: chép tệp này đè lên `C:\Program Files\SecureInstaller\server.json`, mở SecureInstaller, đăng nhập quản trị, vào **Quản trị › Máy chủ** và bấm **Lưu danh sách** ngay (danh sách mới mang mã ghim mới; danh sách lưu trước khi đổi chứng chỉ mang mã ghim cũ và được máy trạm bỏ qua).
+5. Trên **từng máy trạm**: chép tệp này đè lên `C:\Program Files\SecureInstaller\server.json` (cần quyền quản trị). Chạy USB có `server.json` mới **không đủ**: với cùng khóa ký, chương trình giữ `server.json` đã cài.
+6. Cập nhật `server.json` trong thư mục USB, và dùng mã ghim mới cho `--pin` của Packager.
 
-Lưu ý: danh sách địa chỉ lưu ở mục 7.1 mang theo mã ghim của chứng chỉ hiện tại; máy chủ từ chối danh sách có mã ghim khác (`Máy chủ từ chối danh sách địa chỉ (chứng thư hoặc kho không khớp với tệp server.json trên máy này).`) — sau khi đổi chứng chỉ, lưu lại danh sách từ máy quản trị đã có `server.json` mới.
+Lưu ý: danh sách địa chỉ lưu ở mục 7.1 mang theo mã ghim của chứng chỉ hiện tại; máy chủ từ chối danh sách có mã ghim khác (`Máy chủ từ chối danh sách địa chỉ (chứng thư hoặc kho không khớp với tệp server.json trên máy này).`), và máy trạm bỏ qua danh sách có mã ghim khác tệp `server.json` đã cài. Vì vậy bước 4 phải làm từ máy quản trị đã có `server.json` mới.
 
 ## 8. Sao lưu và khôi phục
 
@@ -270,7 +300,7 @@ Cách gỡ:
    ```
 
 2. Mở SecureInstaller, đăng nhập quản trị.
-3. Phát hành lại danh mục: vào **Quản trị**, bấm **Lưu cấu hình** (mỗi lần lưu tăng số phiên bản một bậc). Lặp lại cho tới khi số phiên bản **vượt** số Y lớn nhất mà các máy trạm báo.
+3. Phát hành lại danh mục: vào **Quản trị › Cấu hình quét**, bấm **Lưu cấu hình** (mỗi lần lưu tăng số phiên bản một bậc). Lặp lại cho tới khi số phiên bản **vượt** số Y lớn nhất mà các máy trạm báo.
 4. Máy trạm mở lại chương trình là nhận bình thường.
 
 Lưu ý: xóa `client-state.dat` cũng xóa các nhật ký chưa gửi của máy đó (mục 9.4).
@@ -325,7 +355,8 @@ Chỉ ba đường: `/api/app/latest`, `/api/app/package/{v}` (tải gói cập 
 |---|---|
 | Đóng gói máy chủ | `powershell -ExecutionPolicy Bypass -File "D:\Claude Code\SecureInstaller\build\build-server.ps1" -Out "D:\temp\si-server"` |
 | Cài / cập nhật máy chủ (quản trị) | `powershell -ExecutionPolicy Bypass -File ".\install-server.ps1" -DataDir "D:\SecureInstallerData" -Port 8443 -Admin admin -Address "may-chu.local"` |
-| Đổi chứng chỉ | như trên, thêm `-NewCert` |
+| Cập nhật chương trình máy chủ | `Stop-Service SecureInstallerServer`; `robocopy "<bản mới>" "C:\SecureInstallerServer" /E /XF appsettings.json server.json`; chạy lại `install-server.ps1` như trên; so mã ghim (mục 2.1) |
+| Đổi chứng chỉ | như trên, thêm `-NewCert`; rồi mục 7.2 (máy quản trị Lưu danh sách trước) |
 | Đẩy kho + tài khoản | `SecureInstaller.Packager.exe push-server "E:\SecureInstaller" --server may-chu.local --port 8443 --pin "<mã ghim>" --user admin --server-user admin --out-passwords "D:\mat-khau-tam.csv"` |
 | Đẩy dữ liệu còn lại | `SecureInstaller.Packager.exe push-data "E:\SecureInstaller" --server may-chu.local --port 8443 --pin "<mã ghim>" --user admin --server-user admin` |
 | Tiếp tục lần nhập dở | lệnh `push-data` như trên, thêm `--continue` (cùng tệp Packager) |

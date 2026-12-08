@@ -53,6 +53,10 @@ public sealed record ServerConfig(List<string> Addresses, int Port, string PinSh
             if (TryLoadList(path) is not { } cur || !SameKey(cur.Config, anchorSpki)) throw new InvalidDataException("server.json: the installed file changed or cannot be read.");
             if (ServerList.Open(json, sigB64, anchorSpki) is not { } list || list.Config.VaultId != cur.Config.VaultId || !SameKey(list.Config, anchorSpki))
                 throw new InvalidDataException("server.json: the server's list is not valid for this vault, ignored.");
+            // The server only stores a list with its current pin, so another pin is a list saved before a certificate change
+            // (the file was copied by hand since): taking it would lock this machine out.
+            if (list.Config.PinSha256B64 != cur.Config.PinSha256B64)
+                throw new InvalidDataException("server.json: the server's list carries another certificate pin (saved before a certificate change), ignored.");
             if (list.Version < Math.Max(cur.Version, state.ConfigVersion))
                 throw new InvalidDataException($"server.json: the server's list {list.Version} is older than one already seen, ignored.");
             var newer = list.Version > cur.Version;
