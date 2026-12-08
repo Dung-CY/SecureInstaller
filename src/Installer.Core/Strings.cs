@@ -94,6 +94,7 @@ public static class Strings
     public const string ImportUnverified = "chưa xác minh được hãng";
     // Not in the plan's list: a bare file (a script) with no version anywhere. Awaiting the user's approval of the text.
     public const string ImportSkipNoVersion = "không đọc được phiên bản trong tệp";
-    public const string ImportNotBundle ="Tệp đã chọn không phải gói cập nhật đọc được.";
+    public const string ImportSkipUnmapped = "chưa ghép gói";
+    public const string ImportNotBundle = "Tệp đã chọn không phải gói cập nhật đọc được.";
     public const string UpdaterNoInstaller = "Không có bộ cài cho toàn máy (chỉ có bản cho từng người dùng hoặc Microsoft Store) — không hỗ trợ.";
 }

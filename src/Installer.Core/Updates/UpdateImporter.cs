@@ -49,153 +49,193 @@ public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> work
         using var ws = workspace();
         var dir = Path.Combine(ws.Path, "files");
         var m = UpdateBundle.Read(zip, dir);
-        return await ImportAsync(m.Items, dir, map, ct).ConfigureAwait(false);
+        return await ImportAsync(m.Items.Select(i => (i, Path.Combine(dir, i.File))).ToList(), ws.Path, map, ct).ConfigureAwait(false);
     }
 
     public async Task<ImportReport> ImportFilesAsync(IReadOnlyList<string> installers,
         Func<IReadOnlyList<Unmapped>, IReadOnlyDictionary<string, string?>> map, CancellationToken ct)
     {
         using var ws = workspace();
-        var dir = Path.Combine(ws.Path, "files");
-        Directory.CreateDirectory(dir);
-        var items = new List<UpdateItem>();
-        foreach (var src in installers)
+        var items = new List<(UpdateItem, string)>();
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (src, n) in installers.Select((s, n) => (s, n)))
         {
             var name = Path.GetFileName(src);
+            var dir = Path.Combine(ws.Path, "files", n.ToString(CultureInfo.InvariantCulture));   // two picked files may share a name
+            Directory.CreateDirectory(dir);
             var file = Path.Combine(dir, name);
             File.Copy(src, file);                                                       // checked and stored from the copy only
+            var key = name;
+            for (var k = 2; !keys.Add(key); k++) key = $"{name} ({k})";
             var (product, version, code) = InstallerInfoReader.Read(file);
             var sig = Authenticode.Read(file);
             var signer = sig is { Valid: true } ? sig.Name : null;
-            items.Add(new UpdateItem(name, UpdateSources.Manual, product ?? Path.GetFileNameWithoutExtension(name), null, version ?? "",
-                name, Sha(file), signer, signer is null, InstallerKindDetector.Detect(file).ToString(), code, UpgradeOf(file), null));
+            items.Add((new UpdateItem(key, UpdateSources.Manual, product ?? Path.GetFileNameWithoutExtension(name), null, version ?? "",
+                name, Sha(file), signer, signer is null, InstallerKindDetector.Detect(file).ToString(), code, UpgradeOf(file), null), file));
         }
-        return await ImportAsync(items, dir, map, ct).ConfigureAwait(false);
+        return await ImportAsync(items, ws.Path, map, ct).ConfigureAwait(false);
     }
 
-    sealed record Checked(UpdateItem Item, string File, string? Signer);
+    /// <summary>An item that passed the file checks. Codes are the file's own (MSI) where it has them, else the item's claim.</summary>
+    sealed record Checked(UpdateItem Item, string File, string? Signer, bool Msi, string? FileVersion, string? ProductCode, string? UpgradeCode);
 
-    async Task<ImportReport> ImportAsync(List<UpdateItem> items, string dir,
+    static string Label(string name, string version) => version.Length > 0 ? $"{name} {version}" : name;
+
+    async Task<ImportReport> ImportAsync(List<(UpdateItem Item, string File)> items, string workDir,
         Func<IReadOnlyList<Unmapped>, IReadOnlyDictionary<string, string?>> map, CancellationToken ct)
     {
         var report = new ImportReport(0, 0, new(), new(), new());
         int updated = 0, added = 0;
-        void Skip(UpdateItem i, string version, string reason) => report.Skipped.Add($"{i.Name} {version}: {reason}");
+        void Skip(UpdateItem i, string version, string reason) => report.Skipped.Add($"{Label(i.Name, version)}: {reason}");
 
-        // 1-2a. Checks on the file itself: hash first, then its own signature.
+        // 1-2a. Checks on the file itself: hash first, then its own signature against what the item claims.
         var ok = new List<Checked>();
-        foreach (var i in items)
+        foreach (var (i, file) in items)
         {
-            var file = Path.Combine(dir, i.File);
-            if (!string.Equals(Sha(file), i.Sha256, StringComparison.OrdinalIgnoreCase)) { Skip(i, i.Version, Strings.ImportSkipHash); continue; }
-            var sig = Authenticode.Read(file);
-            if (sig is not null && (!sig.Valid || (i.Signer is { } claimed && claimed != sig.Name)))
-            { Skip(i, i.Version, string.Format(Strings.ImportSkipSigner, i.Signer ?? sig.Name)); continue; }
-            ok.Add(new Checked(i, file, sig?.Name));
+            try
+            {
+                if (!string.Equals(Sha(file), i.Sha256, StringComparison.OrdinalIgnoreCase)) { Skip(i, i.Version, Strings.ImportSkipHash); continue; }
+                var sig = Authenticode.Read(file);
+                if (sig is not null && (!sig.Valid || (i.Signer is { } claimed && claimed != sig.Name)))
+                { Skip(i, i.Version, string.Format(Strings.ImportSkipSigner, i.Signer ?? sig.Name)); continue; }
+                if (sig is null && (i.Signer is not null || !i.Unsigned)) { Skip(i, i.Version, Strings.ImportSkipUnsigned); continue; }
+                var msi = Path.GetExtension(file).Equals(".msi", StringComparison.OrdinalIgnoreCase);
+                var (_, fileVersion, fileCode) = InstallerInfoReader.Read(file);
+                ok.Add(new Checked(i, file, sig?.Name, msi, fileVersion, msi ? fileCode : null, (msi ? UpgradeOf(file) : null) ?? Blank(i.UpgradeCode)));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Skip(i, i.Version, ex.Message); }
         }
 
-        // Pairing: by source; everything else is asked once. A manual source names no package, so it is always asked.
-        string? BySource(UpdateItem i) => UpdateSources.KindOf(i.Source) == UpdateSourceKind.Manual ? null
-            : admin.Catalog.Packages.FirstOrDefault(p => p.UpdateSource == i.Source)?.Id;
-        var target = new Dictionary<Checked, (bool Known, string? Id)>();
+        // Pairing: by source, or for a manual item by one unambiguous package; everything else is asked once.
+        var target = new Dictionary<Checked, string?>();
         var unmapped = new List<Unmapped>();
         foreach (var c in ok)
-            if (BySource(c.Item) is { } id) target[c] = (true, id);
+            if (Auto(c) is { } id) target[c] = id;
             else unmapped.Add(new Unmapped(c.Item, Suggest(c.Item)));
         if (unmapped.Count > 0)
         {
             var answer = map(unmapped);
             foreach (var c in ok.Where(c => !target.ContainsKey(c)))
-                if (answer.TryGetValue(c.Item.Key, out var id)) target[c] = (true, id);  // a key left out of the answer is not imported
+                if (answer.TryGetValue(c.Item.Key, out var id)) target[c] = id;
+                else Skip(c.Item, c.Item.Version, Strings.ImportSkipUnmapped);
         }
 
         foreach (var c in ok.Where(target.ContainsKey))
         {
             ct.ThrowIfCancellationRequested();
             var i = c.Item;
-            var versions = admin.Catalog.Packages.Where(p => target[c].Id is { } id && Same(p.Id, id)).ToList();
-            var newest = versions.Count == 0 ? null : versions.Aggregate((x, y) => (VersionComparer.Compare(y.Version, x.Version) ?? 0) > 0 ? y : x);
-            var msi = Path.GetExtension(c.File).Equals(".msi", StringComparison.OrdinalIgnoreCase);
-            var (_, fileVersion, fileCode) = InstallerInfoReader.Read(c.File);
-            var raw = Blank(i.DisplayVersion) ?? (msi ? Blank(fileVersion) : null) ?? Blank(i.Version) ?? Blank(fileVersion) ?? "";
-            var version = SafeVersion.IsMatch(raw) ? raw : LeadingVersion.Match(raw).Value;
-            var label = version.Length > 0 ? version : i.Version;
-
-            // 2b. Signature against the package's recorded signer.
-            if (newest?.Signer is { } want && c.Signer is { } got && got != want) { Skip(i, label, string.Format(Strings.ImportSkipSigner, want)); continue; }
-            if (newest?.Signer is not null && c.Signer is null) { Skip(i, label, Strings.ImportSkipUnsigned); continue; }
-            // 3. Packages another system updates (or nobody does).
-            if (newest is not null && !UpdateSources.Updatable(newest)) { Skip(i, label, Strings.ImportSkipExternal); continue; }
-            // 4. Version.
-            if (version.Length == 0) { Skip(i, label, Strings.ImportSkipNoVersion); continue; }
-            if (versions.Any(p => Same(p.Version, version) || VersionComparer.Compare(p.Version, version) == 0)) { Skip(i, version, Strings.ImportSkipSame); continue; }
-            if (newest is not null && VersionComparer.Compare(version, newest.Version) < 0) { Skip(i, version, Strings.ImportSkipOlder); continue; }
-            if (c.Signer is null) report.Unverified.Add($"{i.Name} {version}: {Strings.ImportUnverified}");
-
-            var upgrade = (msi ? UpgradeOf(c.File) : null) ?? Blank(i.UpgradeCode);
-            var productCode = msi ? fileCode : null;
-            var source = UpdateSources.KindOf(i.Source) == UpdateSourceKind.Manual ? null : i.Source;
+            var version = new[] { i.DisplayVersion, c.Msi ? c.FileVersion : null, i.Version, c.FileVersion }
+                .Select(Usable).FirstOrDefault(v => v.Length > 0) ?? "";
+            var label = version.Length > 0 ? version : Usable(i.Version);
             try
             {
+                var versions = admin.Catalog.Packages.Where(p => target[c] is { } id && Same(p.Id, id)).ToList();
+                var newest = versions.Count == 0 ? null : versions.Aggregate((x, y) => (VersionComparer.Compare(y.Version, x.Version) ?? 0) > 0 ? y : x);
+
+                // 2b. Signature against the package's recorded signer.
+                if (newest?.Signer is { } want && c.Signer is { } got && got != want) { Skip(i, label, string.Format(Strings.ImportSkipSigner, want)); continue; }
+                if (newest?.Signer is not null && c.Signer is null) { Skip(i, label, Strings.ImportSkipUnsigned); continue; }
+                // 3. Packages another system updates (or nobody does).
+                if (newest is not null && !UpdateSources.Updatable(newest)) { Skip(i, label, Strings.ImportSkipExternal); continue; }
+                // 4. Version.
+                if (version.Length == 0) { Skip(i, label, Strings.ImportSkipNoVersion); continue; }
+                if (versions.Any(p => Same(p.Version, version) || VersionComparer.Compare(p.Version, version) == 0)) { Skip(i, version, Strings.ImportSkipSame); continue; }
+                if (newest is not null && VersionComparer.Compare(version, newest.Version) < 0) { Skip(i, version, Strings.ImportSkipOlder); continue; }
+
+                var source = UpdateSources.KindOf(i.Source) == UpdateSourceKind.Manual ? null : i.Source;
+                PackageEntry e;
                 if (newest is not null)
                 {
-                    await AddVersionAsync(newest, c.File, version, productCode, ct).ConfigureAwait(false);
-                    var e = admin.Catalog.Packages.First(p => Same(p.Id, newest.Id) && Same(p.Version, version));
-                    admin.UpdatePackageInfo(e.Id, e.Version, e with
+                    e = await AddVersionAsync(newest, c, version, ct).ConfigureAwait(false);
+                    updated++;
+                    Settle(e, e with
                     {
                         UpdateSource = UpdateSources.KindOf(newest.UpdateSource) == UpdateSourceKind.Manual && source is not null ? source : newest.UpdateSource,
                         Signer = newest.Signer ?? c.Signer,
-                        UpgradeCode = upgrade ?? newest.UpgradeCode,
-                        UninstallBelow = newest.UpgradeCode is { } was && upgrade is not null && !Same(was, upgrade) ? version : newest.UninstallBelow,
-                    });
-                    updated++;
-                    Prune(newest.Id, version, report);
+                        UpgradeCode = c.UpgradeCode ?? newest.UpgradeCode,
+                        UninstallBelow = newest.UpgradeCode is { } was && c.UpgradeCode is { } now && !Same(was, now) ? version : newest.UninstallBelow,
+                    }, report);
+                    Prune(newest.Id, report);
                 }
                 else
                 {
-                    AddNew(c, version, productCode, source, upgrade, dir);
+                    e = AddNew(c, version, workDir);
                     added++;
+                    Settle(e, e with { UpdateSource = source, Signer = c.Signer, UpgradeCode = c.UpgradeCode }, report);
                 }
+                if (c.Signer is null) report.Unverified.Add($"{Label(i.Name, version)}: {Strings.ImportUnverified}");
             }
-            catch (Exception ex) when (ex is UserMessageException or InvalidDataException or IOException or UnauthorizedAccessException)
-            {
-                Skip(i, version, ex.Message);
-            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Skip(i, label, ex.Message); }
         }
         return report with { Updated = updated, Added = added };
     }
 
-    /// <summary>A new version from the newest one: every setting and file kept, only the installer replaced; the old version stays.</summary>
-    Task<PackageEntry> AddVersionAsync(PackageEntry ex, string file, string version, string? productCode, CancellationToken ct)
+    /// <summary>The source, signer and codes written after the version exists; a failure leaves the version in and is noted.</summary>
+    void Settle(PackageEntry e, PackageEntry wanted, ImportReport report)
     {
+        if (wanted == e) return;
+        try { admin.UpdatePackageInfo(e.Id, e.Version, wanted); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { report.Notes.Add($"{Label(e.Name, e.Version)}: {ex.Message}"); }
+    }
+
+    /// <summary>A vault-safe version, or "" when the value has none (a value like "10.1 (x64)" keeps only its leading digits).</summary>
+    static string Usable(string? v) => Blank(v) is not { } t ? "" : SafeVersion.IsMatch(t) ? t : LeadingVersion.Match(t).Value;
+
+    /// <summary>The package an item pairs with without asking: its source; for a manual item, exactly one package with the
+    /// same UpgradeCode, the same MSI ProductCode, or the same verified signer and a matching id or name rule.</summary>
+    string? Auto(Checked c)
+    {
+        var i = c.Item;
+        var ps = admin.Catalog.Packages;
+        if (UpdateSources.KindOf(i.Source) != UpdateSourceKind.Manual) return ps.FirstOrDefault(p => p.UpdateSource == i.Source)?.Id;
+        var ids = ps.Where(p => (c.UpgradeCode is { } u && p.UpgradeCode is { } pu && Same(u, pu))
+                || (c.ProductCode is { } pc && p.Detect.ProductCode is { } q && Same(pc, q))
+                || (c.Signer is { } s && p.Signer == s && (Same(Slug(i.Name), p.Id) || NameRule(p, i.Name))))
+            .Select(p => p.Id).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return ids.Count == 1 ? ids[0] : null;
+    }
+
+    static InstallerType TypeOf(string file, InstallerKind kind) => kind == InstallerKind.Script ? InstallerType.Script
+        : Path.GetExtension(file).ToLowerInvariant() switch { ".msi" => InstallerType.Msi, ".zip" => InstallerType.Zip, _ => InstallerType.Exe };
+
+    static string ArgsFor(InstallerType type, InstallerKind kind) => type is InstallerType.Script or InstallerType.Msi ? "" : InstallerKindDetector.SilentArgsFor(kind);
+
+    /// <summary>A new version from the newest one: every setting and file kept, only the installer replaced; the old version stays.
+    /// When the installer technology changed (type, or a kind whose default switches the admin never edited) the detector's
+    /// type, kind and switches replace the old ones.</summary>
+    Task<PackageEntry> AddVersionAsync(PackageEntry ex, Checked c, string version, CancellationToken ct)
+    {
+        var kind = InstallerKindDetector.Detect(c.File);
+        var type = TypeOf(c.File, kind);
+        var redo = type != ex.InstallerType || (kind != ex.Kind && ex.SilentArgs == InstallerKindDetector.SilentArgsFor(ex.Kind));
+        var (useType, useKind, args) = redo ? (type, kind, ArgsFor(type, kind)) : (ex.InstallerType, ex.Kind, ex.SilentArgs);
+        var code = useType == InstallerType.Msi ? c.ProductCode ?? (ex.InstallerType == InstallerType.Msi ? ex.Detect.ProductCode : null)
+            : ex.InstallerType == InstallerType.Msi ? null : ex.Detect.ProductCode;
         var kept = new KeptFiles(null, null, ex.Docs, ex.PreScript, ex.PostScript, ex.UninstallScript);
-        var d = new PackageDraft(ex.Id, ex.Name, version, ex.InstallerType, file, ex.SilentArgs, ex.TargetDir, ex.TimeoutSec,
-            ex.Detect with { ProductCode = productCode ?? ex.Detect.ProductCode }, new(), new(), null, null, null, ex.ScriptTimeoutSec,
-            ex.Rules, ex.Uninstall, ex.PostActions, ex.IconPngB64, ex.Kind, null, null, new PackageEdit(ex, kept, true), ex.Data, ex.Order);
+        var d = new PackageDraft(ex.Id, ex.Name, version, useType, c.File, args, ex.TargetDir, ex.TimeoutSec,
+            ex.Detect with { ProductCode = code }, new(), new(), null, null, null, ex.ScriptTimeoutSec,
+            ex.Rules, ex.Uninstall, ex.PostActions, ex.IconPngB64, useKind, null, null, new PackageEdit(ex, kept, true), ex.Data, ex.Order);
         return admin.UpdatePackageFilesAsync(d, keepOld: true, workspace, ct);
     }
 
-    void AddNew(Checked c, string version, string? productCode, string? source, string? upgrade, string dir)
+    /// <summary>A new package with the detector's settings, stored hidden in the same commit that adds it.</summary>
+    PackageEntry AddNew(Checked c, string version, string workDir)
     {
         var i = c.Item;
         var kind = InstallerKindDetector.Detect(c.File);
-        var type = kind == InstallerKind.Script ? InstallerType.Script : Path.GetExtension(c.File).ToLowerInvariant() switch
-        {
-            ".msi" => InstallerType.Msi,
-            ".zip" => InstallerType.Zip,
-            _ => InstallerType.Exe,
-        };
+        var type = TypeOf(c.File, kind);
         var stem = Slug(i.Name) is { Length: > 0 } s ? s : Slug(Path.GetFileNameWithoutExtension(c.File));
         var id = stem;
         for (var n = 2; admin.Catalog.Packages.Any(p => Same(p.Id, id)); n++) id = $"{stem}-{n}";
-        var d = new PackageDraft(id, i.Name, version, type, c.File, type == InstallerType.Script ? "" : InstallerKindDetector.SilentArgsFor(kind),
-            null, 1800, new DetectRule(productCode, AutoRegex(i.Name)), new(), new(), null, null, null, 600, new(), null, Kind: kind);
-        var e = admin.AddPackage(PackageSource.Create(d, Path.Combine(dir, "..", "goi-" + id)));
-        admin.UpdatePackageInfo(e.Id, e.Version, e with { Hidden = true, UpdateSource = source, Signer = c.Signer, UpgradeCode = upgrade });
+        var folder = string.Concat(i.Name.Where(ch => !Path.GetInvalidFileNameChars().Contains(ch))).Trim();
+        var targetDir = type == InstallerType.Zip ? @"%ProgramFiles%\" + (folder.Length > 0 ? folder : id) : null;
+        var d = new PackageDraft(id, i.Name, version, type, c.File, ArgsFor(type, kind), targetDir, 1800,
+            new DetectRule(c.ProductCode, AutoRegex(i.Name)), new(), new(), null, null, null, 600, new(), null, Kind: kind, Hidden: true);
+        return admin.AddPackage(PackageSource.Create(d, Path.Combine(workDir, "goi-" + Guid.NewGuid().ToString("N")[..8])));
     }
 
     /// <summary>Keeps the new version and the one before it; an older version pinned by a bundle stays and is noted.</summary>
-    void Prune(string id, string version, ImportReport report)
+    void Prune(string id, ImportReport report)
     {
         var old = admin.Catalog.Packages.Where(p => Same(p.Id, id))
             .OrderByDescending(p => p.Version, Comparer<string>.Create((a, b) => VersionComparer.Compare(a, b) ?? 0)).Skip(2).ToList();
@@ -203,7 +243,9 @@ public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> work
         {
             var pin = (admin.Catalog.Bundles ?? new()).FirstOrDefault(b => b.Items.Any(x => Same(x.PackageId, id) && x.Version is { } v && Same(v, p.Version)));
             if (pin is not null) report.Notes.Add($"{p.Name} {p.Version}: {string.Format(Strings.ImportSkipPinned, pin.Name)}");
-            else admin.RemovePackage(p.Id, p.Version);
+            else
+                try { admin.RemovePackage(p.Id, p.Version); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { report.Notes.Add($"{Label(p.Name, p.Version)}: {ex.Message}"); }
         }
     }
 
@@ -211,15 +253,16 @@ public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> work
     string? Suggest(UpdateItem i)
     {
         var ps = admin.Catalog.Packages;
-        bool NameRule(PackageEntry p)
-        {
-            try { return p.Detect.DisplayNameRegex is { } r && Regex.IsMatch(i.Name, r, RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(200)); }
-            catch (Exception ex) when (ex is ArgumentException or RegexMatchTimeoutException) { return false; }
-        }
         return (ps.FirstOrDefault(p => i.ProductCode is { } pc && p.Detect.ProductCode is { } q && Same(pc, q))
              ?? ps.FirstOrDefault(p => i.UpgradeCode is { } uc && p.UpgradeCode is { } q && Same(uc, q))
              ?? ps.FirstOrDefault(p => Same(p.Name, i.Name))
-             ?? ps.FirstOrDefault(NameRule))?.Id;
+             ?? ps.FirstOrDefault(p => NameRule(p, i.Name)))?.Id;
+    }
+
+    static bool NameRule(PackageEntry p, string name)
+    {
+        try { return p.Detect.DisplayNameRegex is { } r && Regex.IsMatch(name, r, RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(200)); }
+        catch (Exception ex) when (ex is ArgumentException or RegexMatchTimeoutException) { return false; }
     }
 
     static string? UpgradeOf(string file) =>

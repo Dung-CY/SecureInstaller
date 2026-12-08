@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Security.Cryptography;
 using Installer.Core.Install;
 using Installer.Core.Model;
@@ -254,6 +255,115 @@ public class UpdateImporterTests : IDisposable
         Assert.StartsWith(p.Version, v);
         Assert.Equal(MsSigner, p.Signer);
         Assert.Null(p.UpdateSource);                                                     // a manual import never records a source
+    }
+
+    /// <summary>Forwards to the real backend but fails every UpdatePackageInfo, like a lost connection after the add.</summary>
+    public class FailingInfo : DispatchProxy
+    {
+        public IAdminBackend Inner = null!;
+        protected override object? Invoke(MethodInfo? m, object?[]? args)
+        {
+            if (m!.Name == nameof(IAdminBackend.UpdatePackageInfo)) throw new IOException("mất kết nối");
+            try { return m.Invoke(Inner, args); }
+            catch (TargetInvocationException ex) { throw ex.InnerException!; }
+        }
+        public static IAdminBackend Wrap(IAdminBackend inner)
+        {
+            var p = Create<IAdminBackend, FailingInfo>();
+            ((FailingInfo)(object)p).Inner = inner;
+            return p;
+        }
+    }
+
+    [Fact]
+    public async Task Claimed_signer_on_an_unsigned_file_is_refused()
+    {
+        var a = NewVault();
+        AddScriptPackage(a, "app", "1.0");
+        AddScriptPackage(a, "b", "1.0", source: "winget:B");
+        var (claimsSigner, p1) = Item(File_("s2.cmd", "y"), "2.0", signer: MsSigner);
+        var (claimsSigned, p2) = Item(File_("b2.cmd", "z"), "2.0", "k2", "winget:B", "B");
+        var r = await Importer(a).ImportZipAsync(Zip((claimsSigner, p1), (claimsSigned with { Unsigned = false }, p2)), NoAsk, default);
+        Assert.Equal(["Vendor App 2.0: " + Strings.ImportSkipUnsigned, "B 2.0: " + Strings.ImportSkipUnsigned], r.Skipped);
+        Assert.Equal(2, a.Catalog.Packages.Count);
+    }
+
+    [Fact]
+    public async Task New_package_is_added_hidden_in_one_step_and_a_failed_follow_up_is_a_note()
+    {
+        var a = NewVault();
+        var r = await new UpdateImporter(FailingInfo.Wrap(a), Ws).ImportZipAsync(Zip(Item(File_("t.cmd", "x"), "1.5", source: "winget:T", name: "Tool")),
+            u => u.ToDictionary(x => x.Item.Key, _ => (string?)null), default);
+        var p = Versions(a, "tool").Single();
+        Assert.True(p.Hidden);
+        Assert.Null(p.UpdateSource);
+        Assert.Equal(1, r.Added);
+        Assert.Empty(r.Skipped);
+        Assert.Equal("Tool 1.5: mất kết nối", r.Notes.Single());
+        Assert.Equal("Tool 1.5: " + Strings.ImportUnverified, r.Unverified.Single());     // the version itself was written
+    }
+
+    [Fact]
+    public async Task A_new_installer_technology_takes_the_detected_type_and_switches()
+    {
+        var a = NewVault();
+        var inst = File_("setup-1.0.exe", "MZ fake");
+        var d = new PackageDraft("app", "Vendor App", "1.0", InstallerType.Exe, inst, InstallerKindDetector.SilentArgsFor(InstallerKind.Inno), null, 900,
+            new DetectRule(null, UpdateImporter.AutoRegex("Vendor App")), new(), new(), null, null, null, 300, new(), null, Kind: InstallerKind.Inno);
+        var e = a.AddPackage(PackageSource.Create(d, Path.Combine(_tmp, "src-inno")));
+        a.UpdatePackageInfo("app", "1.0", e with { UpdateSource = Src });
+        var r = await Importer(a).ImportZipAsync(Zip(Item(File_("app-2.0.msi", "not really an msi"), "2.0")), NoAsk, default);
+        Assert.Equal(1, r.Updated);
+        var n = Versions(a, "app").Single(p => p.Version == "2.0");
+        Assert.Equal(InstallerType.Msi, n.InstallerType);
+        Assert.Equal(InstallerKind.Msi, n.Kind);
+        Assert.Equal("", n.SilentArgs);
+        Assert.Null(n.Detect.ProductCode);
+    }
+
+    [Fact]
+    public async Task The_same_signed_program_picked_again_is_paired_without_asking()
+    {
+        var a = NewVault();
+        var calls = 0;
+        await Importer(a).ImportFilesAsync([Signed("vendor-setup.exe")], u => { calls++; return u.ToDictionary(x => x.Item.Key, _ => (string?)null); }, default);
+        var r = await Importer(a).ImportFilesAsync([Signed("vendor-setup.exe")], u => { calls++; return new Dictionary<string, string?>(); }, default);
+        Assert.Equal(1, calls);
+        Assert.EndsWith(Strings.ImportSkipSame, r.Skipped.Single());
+        Assert.Equal(MsSigner, a.Catalog.Packages.Single().Signer);
+    }
+
+    [Fact]
+    public async Task Files_with_one_name_get_their_own_keys_and_an_unanswered_item_is_skipped()
+    {
+        var a = NewVault();
+        IReadOnlyList<Unmapped>? seen = null;
+        var r = await Importer(a).ImportFilesAsync([File_("tool.cmd", "a"), File_("tool.cmd", "b")],
+            u => { seen = u; return new Dictionary<string, string?>(); }, default);
+        Assert.Equal(["tool.cmd", "tool.cmd (2)"], seen!.Select(u => u.Item.Key));
+        Assert.Equal(["tool: " + Strings.ImportSkipUnmapped, "tool: " + Strings.ImportSkipUnmapped], r.Skipped);
+        Assert.Empty(a.Catalog.Packages);
+    }
+
+    [Fact]
+    public async Task A_bare_file_without_a_version_is_skipped_without_a_double_space()
+    {
+        var a = NewVault();
+        var r = await Importer(a).ImportFilesAsync([File_("tool.cmd", "a")], u => u.ToDictionary(x => x.Item.Key, _ => (string?)null), default);
+        Assert.Equal("tool: " + Strings.ImportSkipNoVersion, r.Skipped.Single());
+    }
+
+    [Fact]
+    public async Task A_new_zip_package_installs_under_program_files()
+    {
+        var a = NewVault();
+        var zipFile = Path.Combine(_tmp, "zt.zip");
+        using (var z = System.IO.Compression.ZipFile.Open(zipFile, System.IO.Compression.ZipArchiveMode.Create))
+            using (var w = new StreamWriter(z.CreateEntry("a.txt").Open())) w.Write("hi");
+        var r = await Importer(a).ImportZipAsync(Zip(Item(zipFile, "1.0", source: "winget:Z", name: "Zip Tool")),
+            u => u.ToDictionary(x => x.Item.Key, _ => (string?)null), default);
+        Assert.Equal(1, r.Added);
+        Assert.Equal(@"%ProgramFiles%\Zip Tool", a.Catalog.Packages.Single().TargetDir);
     }
 
     [Fact]

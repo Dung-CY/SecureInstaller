@@ -34,6 +34,8 @@ public static class PackageBuilder
         public int? ScriptTimeoutSec { get; set; }
         public string? UninstallScript { get; set; }
         public DataCopy? Data { get; set; }
+        /// <summary>A package added hidden from the start (imported updates), so it is never visible before it is tried.</summary>
+        public bool? Hidden { get; set; }
     }
 
     /// <summary>OrderGiven: the manifest named install_order (otherwise an update keeps the stored one, like Hidden).</summary>
@@ -108,7 +110,7 @@ public static class PackageBuilder
             m.ScriptTimeoutSec ?? 600, m.InstallerKind ?? Model.InstallerKind.Unknown,
             string.IsNullOrEmpty(m.UninstallScript) ? null : m.UninstallScript, Data: m.Data,
             Scripts: Texts(sourceFolder, isScript ? m.InstallerFile : null, m.PreScript, m.PostScript, m.UninstallScript),
-            Order: m.InstallOrder ?? Model.InstallOrder.Normal);
+            Order: m.InstallOrder ?? Model.InstallOrder.Normal, Hidden: m.Hidden ?? false);
         return new Manifest(entry, docs, m.InstallOrder is not null);
     }
 

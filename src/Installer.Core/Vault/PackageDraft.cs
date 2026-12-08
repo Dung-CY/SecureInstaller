@@ -11,7 +11,7 @@ public record PackageDraft(string Id, string Name, string Version, InstallerType
     List<RuleSpec> Rules, UninstallSpec? Uninstall, List<PostAction>? PostActions = null, string? KeepIconPngB64 = null,
     InstallerKind Kind = InstallerKind.Unknown, string? UninstallScriptPath = null,
     List<ExtraFile>? ExtraEntries = null, PackageEdit? Edit = null, DataCopy? Data = null,
-    InstallOrder Order = InstallOrder.Normal);
+    InstallOrder Order = InstallOrder.Normal, bool Hidden = false);
 
 /// <summary>An extra file with the relative path (forward slashes) it keeps under installer.</summary>
 public record ExtraFile(string Source, string Rel);
@@ -34,7 +34,8 @@ public static class PackageSource
         InstallerKind InstallerKind,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? UninstallScript,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DataCopy? Data,
-        InstallOrder InstallOrder);
+        InstallOrder InstallOrder,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Hidden);
 
     /// <summary>Writes installer\, docs\, scripts\, icon.png and manifest.json into <paramref name="tempDir"/> and returns it.</summary>
     public static string Create(PackageDraft d, string tempDir)
@@ -68,7 +69,7 @@ public static class PackageSource
         var manifest = new ManifestOut(d.Id, d.Name, d.Version, d.Type, installerFile, d.SilentArgs, d.TargetDir,
             d.TimeoutSec, d.Detect, docs, postActions, d.Rules, d.Uninstall, pre, post,
             scripts.Count > 0 ? d.ScriptTimeoutSec : null, d.Kind,
-            d.UninstallScriptPath is null ? null : Path.GetFileName(d.UninstallScriptPath), d.Data, d.Order);
+            d.UninstallScriptPath is null ? null : Path.GetFileName(d.UninstallScriptPath), d.Data, d.Order, d.Hidden);
         File.WriteAllBytes(Path.Combine(tempDir, "manifest.json"), JsonSerializer.SerializeToUtf8Bytes(manifest, Json.Options));
         return tempDir;
     }
