@@ -37,6 +37,7 @@ public class AuthenticodeTests : IDisposable
         Assert.NotNull(s);
         Assert.Contains("O=Microsoft Corporation", s!.Name);
         Assert.False(s.Valid);
+        Assert.False(s.ChainUntrusted);   // tampered is not "root missing on this PC"
     }
 
     [Fact]

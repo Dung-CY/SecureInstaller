@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -24,8 +25,13 @@ public sealed record ImportReport(int Updated, int Added, List<string> Skipped, 
 
 /// <summary>Brings the installers of an update zip (or bare installer files) into the vault on the admin PC (spec 5.2/5.3).
 /// Never runs a file: only its bytes, signature and metadata are read. The zip's claims never override what the file shows.</summary>
-public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> workspace)
+public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> workspace, Func<string, SignerInfo?>? signature = null)
 {
+    /// <summary>Item kind of a winget "portable" program: a bare exe stored as a zip package (spec §5.1).</summary>
+    public const string Portable = "Portable";
+
+    readonly Func<string, SignerInfo?> _signature = signature ?? Authenticode.Read;
+
     static readonly Regex SlugBad = new(@"[^a-z0-9._-]+");
     static readonly Regex SafeVersion = new(@"^[A-Za-z0-9._-]+\z");
     static readonly Regex LeadingVersion = new(@"^\d+(\.\d+)*");
@@ -71,7 +77,7 @@ public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> work
                 var key = name;
                 for (var k = 2; !keys.Add(key); k++) key = $"{name} ({k})";
                 var (product, version, code) = InstallerInfoReader.Read(file);
-                var sig = Authenticode.Read(file);
+                var sig = _signature(file);
                 var signer = sig is { Valid: true } ? sig.Name : null;
                 items.Add((new UpdateItem(key, UpdateSources.Manual, product ?? Path.GetFileNameWithoutExtension(name), null, version ?? "",
                     name, Sha(file), signer, signer is null, InstallerKindDetector.Detect(file).ToString(), code, UpgradeOf(file), null), file));
@@ -81,8 +87,10 @@ public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> work
         return await ImportAsync(items, ws.Path, map, ct, unreadable).ConfigureAwait(false);
     }
 
-    /// <summary>An item that passed the file checks. Codes are the file's own (MSI) where it has them, else the item's claim.</summary>
-    sealed record Checked(UpdateItem Item, string File, string? Signer, bool Msi, string? FileVersion, string? ProductCode, string? UpgradeCode);
+    /// <summary>An item that passed the file checks. Codes are the file's own (MSI) where it has them, else the item's claim;
+    /// MsiUpgradeCode is only the file's own.</summary>
+    sealed record Checked(UpdateItem Item, string File, string? Signer, bool Msi, string? FileVersion, string? ProductCode, string? UpgradeCode,
+        string? MsiUpgradeCode);
 
     static string Label(string name, string version) => version.Length > 0 ? $"{name} {version}" : name;
 
@@ -100,13 +108,17 @@ public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> work
             try
             {
                 if (!string.Equals(Sha(file), i.Sha256, StringComparison.OrdinalIgnoreCase)) { Skip(i, i.Version, Strings.ImportSkipHash); continue; }
-                var sig = Authenticode.Read(file);
-                if (sig is not null && (!sig.Valid || (i.Signer is { } claimed && claimed != sig.Name)))
-                { Skip(i, i.Version, string.Format(Strings.ImportSkipSigner, i.Signer ?? sig.Name)); continue; }
+                var sig = _signature(file);
+                if (sig is not null && i.Signer is { } claimed && claimed != sig.Name) { Skip(i, i.Version, string.Format(Strings.ImportSkipSigner, claimed)); continue; }
+                // an offline admin PC missing a root cannot tell; that is not the vendor's signature being wrong
+                if (sig is { Valid: false, ChainUntrusted: true }) { Skip(i, i.Version, Strings.ImportSkipChainUntrusted); continue; }
+                if (sig is { Valid: false }) { Skip(i, i.Version, string.Format(Strings.ImportSkipSigner, i.Signer ?? sig.Name)); continue; }
                 if (sig is null && (i.Signer is not null || !i.Unsigned)) { Skip(i, i.Version, Strings.ImportSkipUnsigned); continue; }
                 var msi = Path.GetExtension(file).Equals(".msi", StringComparison.OrdinalIgnoreCase);
                 var (_, fileVersion, fileCode) = InstallerInfoReader.Read(file);
-                ok.Add(new Checked(i, file, sig?.Name, msi, fileVersion, msi ? fileCode : null, (msi ? UpgradeOf(file) : null) ?? Blank(i.UpgradeCode)));
+                var fileUpgrade = msi ? UpgradeOf(file) : null;
+                var stored = Same(i.Kind, Portable) ? WrapInZip(file, workDir) : file;
+                ok.Add(new Checked(i, stored, sig?.Name, msi, fileVersion, msi ? fileCode : null, fileUpgrade ?? Blank(i.UpgradeCode), fileUpgrade));
             }
             catch (Exception ex) when (Recoverable(ex)) { Skip(i, i.Version, ErrorText.ForUser(ex)); }
         }
@@ -144,10 +156,18 @@ public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> work
                 if (newest is not null && !UpdateSources.Updatable(newest)) { Skip(i, label, Strings.ImportSkipExternal); continue; }
                 // 4. Version.
                 if (version.Length == 0) { Skip(i, label, Strings.ImportSkipNoVersion); continue; }
-                if (versions.Any(p => Same(p.Version, version) || VersionComparer.Compare(p.Version, version) == 0)) { Skip(i, version, Strings.ImportSkipSame); continue; }
-                if (newest is not null && VersionComparer.Compare(version, newest.Version) < 0) { Skip(i, version, Strings.ImportSkipOlder); continue; }
-
                 var source = UpdateSources.KindOf(i.Source) == UpdateSourceKind.Manual ? null : i.Source;
+                var older = versions.Any(p => Same(p.Version, version) || VersionComparer.Compare(p.Version, version) == 0) ? Strings.ImportSkipSame
+                    : newest is not null && VersionComparer.Compare(version, newest.Version) < 0 ? Strings.ImportSkipOlder : null;
+                if (older is not null)
+                {
+                    Skip(i, version, older);
+                    // the pairing the admin chose is kept, so the next zip does not ask again (step 3 already left external/pinned)
+                    if (newest is not null && source is not null && UpdateSources.KindOf(newest.UpdateSource) == UpdateSourceKind.Manual)
+                        Settle(newest, newest with { UpdateSource = source }, report);
+                    continue;
+                }
+
                 PackageEntry e;
                 if (newest is not null)
                 {
@@ -158,7 +178,9 @@ public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> work
                         UpdateSource = UpdateSources.KindOf(newest.UpdateSource) == UpdateSourceKind.Manual && source is not null ? source : newest.UpdateSource,
                         Signer = newest.Signer ?? c.Signer,
                         UpgradeCode = c.UpgradeCode ?? newest.UpgradeCode,
-                        UninstallBelow = newest.UpgradeCode is { } was && c.UpgradeCode is { } now && !Same(was, now) ? version : newest.UninstallBelow,
+                        // only an MSI to MSI change of product line: other installers' codes are claims, not what Windows Installer upgrades by
+                        UninstallBelow = c.Msi && newest.InstallerType == InstallerType.Msi && newest.UpgradeCode is { } was
+                            && c.MsiUpgradeCode is { } now && !Same(was, now) ? version : newest.UninstallBelow,
                     }, report);
                     Prune(newest.Id, report);
                 }
@@ -270,6 +292,17 @@ public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> work
     {
         try { return p.Detect.DisplayNameRegex is { } r && Regex.IsMatch(name, r, RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(200)); }
         catch (Exception ex) when (ex is ArgumentException or RegexMatchTimeoutException) { return false; }
+    }
+
+    /// <summary>A portable program as a one-entry zip beside the work files; its signature was checked on the exe itself.</summary>
+    static string WrapInZip(string exe, string workDir)
+    {
+        var dir = Path.Combine(workDir, "portable-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        var zip = Path.Combine(dir, Path.GetFileNameWithoutExtension(exe) + ".zip");
+        using var z = ZipFile.Open(zip, ZipArchiveMode.Create);
+        z.CreateEntryFromFile(exe, Path.GetFileName(exe));
+        return zip;
     }
 
     static string? UpgradeOf(string file) =>

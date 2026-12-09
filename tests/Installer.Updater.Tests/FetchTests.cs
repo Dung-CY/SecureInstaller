@@ -19,7 +19,8 @@ public class FetchTests
         new("k1", source, "Phần mềm A", signer, unsigned, null, null, null, null, null, null, null);
 
     /// <summary>A winget index whose only package lists version 1.0, its x64 exe at <see cref="Vendor"/> with SHA <paramref name="sha"/>.</summary>
-    static async Task<(Fetcher Fetcher, FakeHandler Handler, string Dir)> Winget(string sha, Func<HttpRequestMessage, HttpResponseMessage?> vendor)
+    static async Task<(Fetcher Fetcher, FakeHandler Handler, string Dir)> Winget(string sha, Func<HttpRequestMessage, HttpResponseMessage?> vendor,
+        string type = "exe")
     {
         var manifest = Encoding.UTF8.GetBytes($"""
             PackageIdentifier: Acme.App
@@ -27,7 +28,7 @@ public class FetchTests
             Publisher: Acme
             Installers:
             - Architecture: x64
-              InstallerType: exe
+              InstallerType: {type}
               InstallerUrl: {Vendor}
               InstallerSha256: {sha}
             """);
@@ -68,6 +69,15 @@ public class FetchTests
         var res = await f.FetchAsync(Item("winget:Acme.App", SignedBy), default);
         Assert.Null(res.Problem);
         Assert.Equal(("1.0", "Acme"), (res.Item!.Version, res.Item.Publisher));
+    }
+
+    [Fact]
+    public async Task A_portable_installer_is_exported_as_kind_portable()
+    {
+        var (f, _, _) = await Winget(Fixtures.Sha(Signed), r => Fixtures.Bytes(Signed), "portable");
+        var res = await f.FetchAsync(Item("winget:Acme.App", SignedBy), default);
+        Assert.Null(res.Problem);
+        Assert.Equal("Portable", res.Item!.Kind);
     }
 
     [Fact]

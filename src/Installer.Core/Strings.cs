@@ -26,6 +26,7 @@ public static class Strings
     public const string UninstallFolderFailed = "Không xóa được thư mục cài đặt";
     public const string BcuMissing = "Thiếu công cụ gỡ Bulk Crap Uninstaller (thư mục tools\\BCU cạnh SecureInstaller.exe) — chép lại đủ thư mục tools";
     public const string UpdateLeftover = "Còn sót bản cũ {0} — cần quy tắc gỡ trước cho bản này";
+    public const string UpdateVersionMismatch = "Phiên bản trên máy {0} khác phiên bản gói {1}";
     public const string UpdateUninstallOldFailed = "Không gỡ được bản cũ {0} nên chưa cài bản mới";
     public const string NotInVault = "Không có trong kho";
     public const string PackageHidden = "Phần mềm đang ẩn";
@@ -92,6 +93,7 @@ public static class Strings
     public const string ImportSkipHash = "tệp bị sửa hoặc hỏng (sai mã SHA-256)";
     public const string ImportSkipSigner = "chữ ký không đúng hãng {0}";
     public const string ImportSkipUnsigned = "tệp không có chữ ký số trong khi phần mềm này có chữ ký";
+    public const string ImportSkipChainUntrusted = "không kiểm tra được chữ ký số trên máy này (thiếu chứng chỉ gốc — cập nhật chứng chỉ gốc Windows cho máy quản trị)";
     public const string ImportSkipPinned = "bản đang được bộ phần mềm {0} ghim nên không xóa";
     public const string ImportUnverified = "chưa xác minh được hãng";
     // Not in the plan's list: a bare file (a script) with no version anywhere. Awaiting the user's approval of the text.

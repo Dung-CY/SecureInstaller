@@ -2,7 +2,8 @@ using YamlDotNet.Serialization;
 
 namespace Installer.Updater.Winget;
 
-public sealed record WingetInstaller(string Architecture, string Url, string Sha256, string? Type, string? Scope, string? ProductCode)
+public sealed record WingetInstaller(string Architecture, string Url, string Sha256, string? Type, string? Scope, string? ProductCode,
+    string? UpgradeCode = null, string? DisplayVersion = null)
 {
     static readonly string[] Archs = { "x64", "x86", "neutral" };
     static readonly string[][] Types = { new[] { "msi", "wix" }, new[] { "inno" }, new[] { "nullsoft" }, new[] { "burn" }, new[] { "exe" }, new[] { "zip", "portable" } };
@@ -21,17 +22,19 @@ public sealed record WingetManifest(string Id, string Version, string? Publisher
 {
     static readonly IDeserializer Yaml = new DeserializerBuilder().IgnoreUnmatchedProperties().Build();
 
-    /// <summary>Reads a merged winget manifest; root InstallerType/Scope/ProductCode apply to installers that leave them out.</summary>
+    /// <summary>Reads a merged winget manifest; root InstallerType/Scope/ProductCode and AppsAndFeaturesEntries apply to installers
+    /// that leave them out (x86 and x64 builds often carry different UpgradeCodes).</summary>
     internal static WingetManifest Parse(string yaml, WingetVersion v)
     {
         var d = Yaml.Deserialize<Dto>(yaml) ?? new Dto();
-        var arp = (d.AppsAndFeaturesEntries ?? new()).Concat((d.Installers ?? new()).SelectMany(i => i.AppsAndFeaturesEntries ?? new())).ToList();
-        return new WingetManifest(d.PackageIdentifier ?? v.Id, d.PackageVersion ?? v.Version, d.Publisher, d.InstallerType,
-            arp.Select(a => a.UpgradeCode).FirstOrDefault(c => !string.IsNullOrWhiteSpace(c)),
-            arp.Select(a => a.DisplayVersion).FirstOrDefault(c => !string.IsNullOrWhiteSpace(c)),
+        static string? First(List<Arp>? arp, Func<Arp, string?> f) => (arp ?? new()).Select(f).FirstOrDefault(c => !string.IsNullOrWhiteSpace(c));
+        var (rootCode, rootDisplay) = (First(d.AppsAndFeaturesEntries, a => a.UpgradeCode), First(d.AppsAndFeaturesEntries, a => a.DisplayVersion));
+        return new WingetManifest(d.PackageIdentifier ?? v.Id, d.PackageVersion ?? v.Version, d.Publisher, d.InstallerType, rootCode, rootDisplay,
             (d.Installers ?? new()).Where(i => i.InstallerUrl is not null && i.InstallerSha256 is not null)
                 .Select(i => new WingetInstaller(i.Architecture ?? "", i.InstallerUrl!, i.InstallerSha256!, i.InstallerType ?? d.InstallerType,
-                    i.Scope ?? d.Scope, i.ProductCode ?? d.ProductCode)).ToList());
+                    i.Scope ?? d.Scope, i.ProductCode ?? d.ProductCode,
+                    First(i.AppsAndFeaturesEntries, a => a.UpgradeCode) ?? rootCode,
+                    First(i.AppsAndFeaturesEntries, a => a.DisplayVersion) ?? rootDisplay)).ToList());
     }
 
     sealed class Dto

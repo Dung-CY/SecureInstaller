@@ -72,6 +72,7 @@ public sealed class VaultAdmin
             throw new Errors.UserMessageException($"Phần mềm {m.Id} phiên bản {m.Version} đã tồn tại");
         var entry = PackageBuilder.Build(sourceFolder, _s.Store.Root, _iconFromExe);
         if (entry.UninstallBelow is "") entry = entry with { UninstallBelow = null };
+        entry = NoManual(entry);
         try { Commit(_s.Catalog.Packages.Append(entry).ToList()); }
         catch (Exception ex) when (ex is not CatalogCommitPendingException) { DeleteFiles(entry); throw; }
         return entry;
@@ -105,6 +106,7 @@ public sealed class VaultAdmin
             UninstallBelow = (entry.UninstallBelow ?? prior.AsEnumerable().Reverse().Select(p => p.UninstallBelow).FirstOrDefault(s => s != null)) is { Length: > 0 } below ? below : null,
             Order = manifest.OrderGiven || prior.Count == 0 ? entry.Order : prior[0].Order
         };
+        entry = NoManual(entry);
         var removed = _s.Catalog.Packages.Where(p => Same(p.Id, id) && (keepOld ? Same(p.Version, m.Version)
             : replaceVersion == null || Same(p.Version, replaceVersion))).ToList();
         var packages = _s.Catalog.Packages.Except(removed).Append(entry).ToList();
@@ -150,6 +152,9 @@ public sealed class VaultAdmin
     }
 
     /// <summary>Rewrites only the metadata of one stored package and re-signs the catalog; blob, hash and keys are kept.</summary>
+    // "manual" is the default (null): stored as null so an editor save leaves the entry (and its hash) unchanged.
+    static PackageEntry NoManual(PackageEntry e) => e.UpdateSource == Updates.UpdateSources.Manual ? e with { UpdateSource = null } : e;
+
     public PackageEntry UpdatePackageInfo(string id, string version, PackageEntry updated)
     {
         var old = _s.Catalog.Packages.FirstOrDefault(p => Same(p.Id, id) && Same(p.Version, version))
@@ -163,7 +168,7 @@ public sealed class VaultAdmin
             PackageBuilder.MsiTokens(updated.SilentArgs).Any(t => t[0] is '/' or '-'))
             throw new InvalidDataException("silent_args của phần mềm MSI chỉ được chứa thuộc tính dạng TÊN=giá_trị (không dùng /qn, /norestart...)");
         if (updated.Data is { } data && Install.DataCopier.Validate(data) is { } dataErr) throw new InvalidDataException(dataErr);
-        var entry = updated with
+        var entry = NoManual(updated) with
         {
             InstallerType = old.InstallerType, InstallerFile = old.InstallerFile, Docs = old.Docs, PreScript = old.PreScript,
             PostScript = old.PostScript, UninstallScript = old.UninstallScript, Scripts = old.Scripts, Extras = old.Extras,

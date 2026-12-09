@@ -66,6 +66,24 @@ public class EditPackageTests : IDisposable
     }
 
     [Fact]
+    public async Task Manual_source_is_stored_as_null_and_still_clears_an_old_source()
+    {
+        var (_, s, a) = NewVault();
+        var e = AddWithExtras(a);
+        var kept = new KeptFiles("setup.exe", null, new() { "HuongDan.docx" }, null, null, null);
+        // An ordinary editor save (source "manual", the box off) leaves the entry as it was.
+        var same = a.UpdatePackageInfo(e.Id, e.Version, e with { UpdateSource = "manual" });
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(e, Json.Options), System.Text.Json.JsonSerializer.Serialize(same, Json.Options));
+        Assert.Null(a.UpdatePackageInfo(e.Id, e.Version, PackageSource.ApplyMeta(e, Draft(e, kept) with { UpdateSource = "manual", UninstallBelow = "" })).UpdateSource);
+        var ext = a.UpdatePackageInfo(e.Id, e.Version, e with { UpdateSource = "external" });
+        Assert.Null(a.UpdatePackageInfo(e.Id, e.Version, PackageSource.ApplyMeta(ext, Draft(ext, kept) with { UpdateSource = "manual" })).UpdateSource);
+        ext = a.UpdatePackageInfo(e.Id, e.Version, e with { UpdateSource = "pinned" });
+        var u = await a.UpdatePackageFilesAsync(Draft(ext, kept) with { UpdateSource = "manual" }, false, Ws);
+        Assert.Null(u.UpdateSource);
+        Assert.Null(Assert.Single(s.Catalog.Packages).UpdateSource);
+    }
+
+    [Fact]
     public async Task Repack_writes_the_editor_update_source_and_an_off_uninstall_below_is_not_inherited()
     {
         var (_, _, a) = NewVault();

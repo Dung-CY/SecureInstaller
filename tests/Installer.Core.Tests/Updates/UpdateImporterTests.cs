@@ -211,19 +211,90 @@ public class UpdateImporterTests : IDisposable
         Assert.Single(a.Catalog.Packages);
     }
 
+    string Msi(string name, string upgrade)
+    {
+        var dir = Path.Combine(_tmp, "m-" + Guid.NewGuid().ToString("N")[..6]);
+        Directory.CreateDirectory(dir);
+        var p = Path.Combine(dir, name); Installer.Core.Tests.Platform.TestMsi.Create(p, upgrade); return p;
+    }
+
+    const string UcA = "{11111111-1111-1111-1111-111111111111}", UcB = "{22222222-2222-2222-2222-222222222222}";
+
     [Fact]
     public async Task Changed_upgrade_code_sets_uninstall_below()
     {
         var a = NewVault();
-        AddScriptPackage(a, "app", "1.0", upgrade: "{AAAA}");
-        await Importer(a).ImportZipAsync(Zip(Item(File_("s2.cmd", "y"), "2.0", upgrade: "{AAAA}")), NoAsk, default);
+        var d = new PackageDraft("app", "Vendor App", "1.0", InstallerType.Msi, Msi("app-1.0.msi", UcA), "", null, 900,
+            new DetectRule(null, UpdateImporter.AutoRegex("Vendor App")), new(), new(), null, null, null, 300, new(), null, Kind: InstallerKind.Msi);
+        var e = a.AddPackage(PackageSource.Create(d, Path.Combine(_tmp, "src-msi")));
+        a.UpdatePackageInfo("app", "1.0", e with { UpdateSource = Src, UpgradeCode = UcA });
+        // The file's own UpgradeCode counts, not the zip's claim.
+        await Importer(a).ImportZipAsync(Zip(Item(Msi("app-2.0.msi", UcA), "2.0", upgrade: UcB)), NoAsk, default);
         Assert.Null(Versions(a, "app").Single(p => p.Version == "2.0").UninstallBelow);
-        await Importer(a).ImportZipAsync(Zip(Item(File_("s3.cmd", "z"), "3.0", upgrade: "{BBBB}")), NoAsk, default);
+        await Importer(a).ImportZipAsync(Zip(Item(Msi("app-3.0.msi", UcB), "3.0", upgrade: UcA)), NoAsk, default);
         var p3 = Versions(a, "app").Single(p => p.Version == "3.0");
         Assert.Equal("3.0", p3.UninstallBelow);
-        Assert.Equal("{BBBB}", p3.UpgradeCode);
-        await Importer(a).ImportZipAsync(Zip(Item(File_("s4.cmd", "w"), "4.0", upgrade: "{BBBB}")), NoAsk, default);
+        Assert.Equal(UcB, p3.UpgradeCode);
+        await Importer(a).ImportZipAsync(Zip(Item(Msi("app-4.0.msi", UcB), "4.0")), NoAsk, default);
         Assert.Equal("3.0", Versions(a, "app").Single(p => p.Version == "4.0").UninstallBelow);
+    }
+
+    [Fact]
+    public async Task A_claimed_upgrade_code_change_on_a_non_msi_package_does_not_set_uninstall_below()
+    {
+        var a = NewVault();
+        AddScriptPackage(a, "app", "1.0", upgrade: UcA);
+        await Importer(a).ImportZipAsync(Zip(Item(File_("s2.cmd", "y"), "2.0", upgrade: UcB)), NoAsk, default);
+        Assert.Null(Versions(a, "app").Single(p => p.Version == "2.0").UninstallBelow);
+        AddScriptPackage(a, "exe", "1.0", source: "winget:E", upgrade: UcA, exe: true);
+        await Importer(a).ImportZipAsync(Zip(Item(Msi("exe-2.0.msi", UcB), "2.0", "k2", "winget:E", "E")), NoAsk, default);
+        Assert.Null(Versions(a, "exe").Single(p => p.Version == "2.0").UninstallBelow);   // old one was not an MSI
+    }
+
+    [Fact]
+    public async Task A_chain_not_trusted_here_has_its_own_reason_and_a_different_name_stays_a_signer_mismatch()
+    {
+        var a = NewVault();
+        AddScriptPackage(a, "app", "1.0");
+        AddScriptPackage(a, "b", "1.0", source: "winget:B");
+        var untrusted = Signed("app2.exe");
+        var other = Signed("b2.exe");
+        var imp = new UpdateImporter(a, Ws, f => f.EndsWith(".exe") ? new SignerInfo(MsSigner, false, ChainUntrusted: true) : Authenticode.Read(f));
+        var r = await imp.ImportZipAsync(Zip(Item(untrusted, "2.0", signer: MsSigner),
+            Item(other, "2.0", "k2", "winget:B", "B", signer: "CN=Other")), NoAsk, default);
+        Assert.Equal(["Vendor App 2.0: " + Strings.ImportSkipChainUntrusted, "B 2.0: " + string.Format(Strings.ImportSkipSigner, "CN=Other")], r.Skipped);
+        Assert.Equal(0, r.Updated);
+    }
+
+    [Fact]
+    public async Task A_mapped_item_skipped_as_same_or_older_still_records_its_source()
+    {
+        var a = NewVault();
+        AddScriptPackage(a, "app", "2.0", source: null);
+        AddScriptPackage(a, "ext", "2.0", source: UpdateSources.External);
+        var calls = 0;
+        var zip = Zip(Item(File_("s1.cmd", "x"), "1.0", source: "winget:V.A"), Item(File_("e1.cmd", "e"), "1.0", "k2", "winget:V.E", "E"));
+        var r = await Importer(a).ImportZipAsync(zip, u => { calls++; return new Dictionary<string, string?> { ["k1"] = "app", ["k2"] = "ext" }; }, default);
+        Assert.Equal("Vendor App 1.0: " + Strings.ImportSkipOlder, r.Skipped[0]);
+        Assert.Equal("winget:V.A", Versions(a, "app").Single().UpdateSource);
+        Assert.Equal(UpdateSources.External, Versions(a, "ext").Single().UpdateSource);
+        await Importer(a).ImportZipAsync(Zip(Item(File_("s2.cmd", "y"), "2.0", source: "winget:V.A")), NoAsk, default);   // not asked again
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task A_winget_portable_exe_becomes_a_zip_package()
+    {
+        var a = NewVault();
+        var (item, path) = Item(Signed("tool.exe"), "1.0", source: "winget:P", name: "Portable Tool", signer: MsSigner);
+        var r = await Importer(a).ImportZipAsync(Zip((item with { Kind = "Portable" }, path)),
+            u => u.ToDictionary(x => x.Item.Key, _ => (string?)null), default);
+        Assert.Equal(1, r.Added);
+        var p = a.Catalog.Packages.Single();
+        Assert.Equal(InstallerType.Zip, p.InstallerType);
+        Assert.Equal("tool.zip", p.InstallerFile);
+        Assert.Equal(@"%ProgramFiles%\Portable Tool", p.TargetDir);
+        Assert.Equal(MsSigner, p.Signer);
     }
 
     [Fact]

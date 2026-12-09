@@ -102,12 +102,14 @@ public class UpgradeRunnerTests
     }
 
     [Fact]
-    public async Task Newer_or_unreadable_rows_are_not_noted_as_leftovers()
+    public async Task Newer_or_unreadable_rows_are_logged_as_a_version_mismatch_not_a_leftover()
     {
-        var rig = new Rig { Rows = { Row("3.0", "A"), Row("x", "B") } };
+        var rig = new Rig { Rows = { Row("3.0", "A"), Row("x", "B"), Row("2.0", "C"), new InstalledApp("App", null, "D", true, false) } };
         var p = Pkg("2.0");
         await rig.Make().RunAsync(p, new[] { p }, NoProgress, default);
-        Assert.Empty(rig.Notes);
+        Assert.Equal(new[] { string.Format(Strings.UpdateVersionMismatch, "3.0", "2.0"), string.Format(Strings.UpdateVersionMismatch, "x", "2.0") },
+            rig.Notes);
+        Assert.Equal("Phiên bản trên máy 3.0 khác phiên bản gói 2.0", rig.Notes[0]);
     }
 
     [Fact]

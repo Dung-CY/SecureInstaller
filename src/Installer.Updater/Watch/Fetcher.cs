@@ -92,9 +92,9 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
                 throw Refuse($"Tệp {name} sai mã SHA-256 so với danh mục winget và phiên bản trong tệp ({fileVersion ?? "không đọc được"}) "
                     + $"thấp hơn bản {v.Version} — không nhận.", path);
             // winget's codes and DisplayVersion belong to its own version: a drifted file speaks for itself only
-            return Done(w, dl, path, sha, sig, fileVersion, m.Publisher, null, null, null) with { DriftFrom = v.Version };
+            return Done(w, dl, path, sha, sig, fileVersion, m.Publisher, null, null, null, Portable(inst)) with { DriftFrom = v.Version };
         }
-        return Done(w, dl, path, sha, sig, v.Version, m.Publisher, m.UpgradeCode, inst.ProductCode, m.DisplayVersion);
+        return Done(w, dl, path, sha, sig, v.Version, m.Publisher, inst.UpgradeCode, inst.ProductCode, inst.DisplayVersion, Portable(inst));
     }
 
     async Task<FetchResult> FromUrl(WatchItem w, CancellationToken ct, IProgress<int>? progress)
@@ -116,12 +116,12 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
     }
 
     FetchResult Done(WatchItem w, Download dl, string path, string sha, SignerInfo? sig, string version, string? publisher,
-        string? wingetUpgradeCode, string? wingetProductCode, string? display)
+        string? wingetUpgradeCode, string? wingetProductCode, string? display, bool portable = false)
     {
         var info = InstallerInfoReader.Read(path);
         var msi = Path.GetExtension(path).Equals(".msi", StringComparison.OrdinalIgnoreCase);
         var item = new UpdateItem(w.Key, w.Source, w.Name, publisher, version, Path.GetFileName(path), sha, sig?.Name, sig is null,
-            InstallerKindDetector.Detect(path).ToString(), info.ProductCode ?? wingetProductCode,
+            portable ? UpdateImporter.Portable : InstallerKindDetector.Detect(path).ToString(), info.ProductCode ?? wingetProductCode,
             (msi ? InstallerInfoReader.ReadUpgradeCode(path) : null) ?? wingetUpgradeCode, display);
         var length = new FileInfo(dl.Path).Length;
         // checked: now it may replace the earlier file
@@ -162,6 +162,8 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
             throw Refuse($"Tệp {name}: chữ ký không đúng hãng {w.Signer} (tệp do {sig.Name} ký) — không nhận.", path);
         return sig;
     }
+
+    static bool Portable(WingetInstaller i) => string.Equals(i.Type, "portable", StringComparison.OrdinalIgnoreCase);
 
     static Refused Refuse(string message, string path)
     {

@@ -32,8 +32,14 @@ public sealed class UpgradeRunner(
         if (outcome.Status is InstallStatus.Success or InstallStatus.RebootRequired)
             try
             {
-                foreach (var row in OldRows(pkg, catalog).Where(r => VersionComparer.Check(new[] { r }, pkg.Version).Status == VersionStatus.Older))
-                    note(pkg, string.Format(Strings.UpdateLeftover, row.DisplayVersion));
+                foreach (var row in OldRows(pkg, catalog).Where(r => r.DisplayVersion != null))
+                    switch (VersionComparer.Check(new[] { row }, pkg.Version).Status)
+                    {
+                        case VersionStatus.Older: note(pkg, string.Format(Strings.UpdateLeftover, row.DisplayVersion)); break;
+                        // a wrong stored version shows up here: the vault's version is what clients compare with
+                        case VersionStatus.Newer or VersionStatus.Incomparable:
+                            note(pkg, string.Format(Strings.UpdateVersionMismatch, row.DisplayVersion, pkg.Version)); break;
+                    }
             }
             catch (Exception) { } // a registry read failing after the install must not turn it into a failure
         return outcome;

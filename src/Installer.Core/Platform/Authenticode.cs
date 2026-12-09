@@ -3,7 +3,8 @@ using System.Security.Cryptography.X509Certificates;
 
 namespace Installer.Core.Platform;
 
-public sealed record SignerInfo(string Name, bool Valid);
+/// <param name="ChainUntrusted">Not valid only because the chain does not reach a root this PC trusts (an offline PC missing a root).</param>
+public sealed record SignerInfo(string Name, bool Valid, bool ChainUntrusted = false);
 
 /// <summary>Reads the embedded Authenticode signer of a file; never runs it and never goes to the network.</summary>
 public static class Authenticode
@@ -16,7 +17,8 @@ public static class Authenticode
             if (!File.Exists(path)) return null;
             using var raw = X509Certificate.CreateFromSignedFile(path);
             using var cert = new X509Certificate2(raw);
-            return new SignerInfo(NameOf(cert.SubjectName), Verify(path));
+            var rc = Verify(path);
+            return new SignerInfo(NameOf(cert.SubjectName), rc == 0, rc is CERT_E_UNTRUSTEDROOT or CERT_E_CHAINING);
         }
         catch { return null; }
     }
@@ -35,6 +37,7 @@ public static class Authenticode
         return string.Join(", ", new[] { cn is null ? null : "CN=" + cn, o is null ? null : "O=" + o }.Where(x => x != null));
     }
 
+    const int CERT_E_UNTRUSTEDROOT = unchecked((int)0x800B0109), CERT_E_CHAINING = unchecked((int)0x800B010A);
     const uint WTD_UI_NONE = 2, WTD_REVOKE_NONE = 0, WTD_CHOICE_FILE = 1;
     const uint WTD_STATEACTION_VERIFY = 1, WTD_STATEACTION_CLOSE = 2, WTD_CACHE_ONLY_URL_RETRIEVAL = 0x1000;
 
@@ -68,7 +71,7 @@ public static class Authenticode
     [DllImport("wintrust.dll", CharSet = CharSet.Unicode)]
     static extern int WinVerifyTrust(IntPtr hwnd, ref Guid action, ref WinTrustData data);
 
-    static bool Verify(string path)
+    static int Verify(string path)
     {
         var action = new Guid("00AAC56B-CD44-11d0-8CC2-00C04FC295EE"); // WINTRUST_ACTION_GENERIC_VERIFY_V2
         var file = Marshal.AllocHGlobal(Marshal.SizeOf<WinTrustFileInfo>());
@@ -89,9 +92,9 @@ public static class Authenticode
                 dwProvFlags = WTD_CACHE_ONLY_URL_RETRIEVAL,
             };
             opened = true;
-            return WinVerifyTrust(new IntPtr(-1), ref action, ref data) == 0;
+            return WinVerifyTrust(new IntPtr(-1), ref action, ref data);
         }
-        catch { return false; }
+        catch { return -1; }
         finally
         {
             if (opened)

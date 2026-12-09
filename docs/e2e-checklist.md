@@ -118,4 +118,8 @@ Chuẩn bị: chạy `powershell -ExecutionPolicy Bypass -File build\build-porta
     - [ ] Làm: Quản trị → Sửa một phần mềm, chỉ đổi tên rồi lưu; sau đó sửa lại và "Thêm thư mục" đi kèm.
     - Kết quả mong đợi: lần đầu lưu ngay, không bắt chọn lại file cài; lần hai cài thử thấy thư mục đi kèm nằm cạnh file cài.
 
+30. **Nâng cấp MSI có gỡ bản cũ trước (UninstallBelow)**
+    - [ ] Làm: trên VM cài bản cũ một phần mềm MSI từ kho; trên máy quản trị nhập (Nhập gói cập nhật…) bản mới có UpgradeCode khác — gói mới tự có ô "gỡ bản cũ dưới" = phiên bản mới; trên VM cài bản mới. Lặp lại khi bản cũ không gỡ được (ví dụ khóa tệp gỡ cài hoặc làm hỏng mục Uninstall của bản cũ).
+    - Kết quả mong đợi: bản cũ được gỡ (BCU) trước rồi bản mới mới được cài; gỡ hỏng thì không cài bản mới, báo "Không gỡ được bản cũ X nên chưa cài bản mới". Một gói không đặt gỡ trước mà vẫn còn bản cũ sau khi cài: nhật ký có dòng "Còn sót bản cũ X — cần quy tắc gỡ trước cho bản này"; DisplayVersion khác phiên bản gói: nhật ký có "Phiên bản trên máy X khác phiên bản gói Y".
+
 Dọn dẹp sau khi thử: xóa `%ProgramData%\SecureInstallerDemo`, và xóa tài khoản thử trước khi phát hành: `tools\SecureInstaller.Packager.exe remove-user . nguoidung --user admin`.

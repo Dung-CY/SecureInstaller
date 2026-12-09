@@ -351,6 +351,10 @@ Số phiên bản tối thiểu được nhớ **theo khóa ký**: một máy ch
 
 Chỉ ba đường: `/api/app/latest`, `/api/app/package/{v}` (tải gói cập nhật) và `/api/server-config` (danh sách địa chỉ đã ký). Vì vậy gói cập nhật không được chứa dữ liệu kho (mục 6). Tải gói cập nhật dùng một nhóm lượt tải riêng, không chặn việc cài phần mềm.
 
+### 9.7. Nhập gói cập nhật báo «không kiểm tra được chữ ký số trên máy này»
+
+Khi nhập gói cập nhật (Quản trị › Phần mềm › **Nhập gói cập nhật…**), máy quản trị kiểm chữ ký số của từng bộ cài mà không lên mạng, nên cần có sẵn chứng chỉ gốc của hãng ký. Máy quản trị không nối Internet lâu ngày sẽ thiếu chứng chỉ gốc mới và bỏ qua tệp với lý do `không kiểm tra được chữ ký số trên máy này (thiếu chứng chỉ gốc — cập nhật chứng chỉ gốc Windows cho máy quản trị)`. Đây không phải tệp bị sửa (tệp bị sửa hoặc sai hãng báo `chữ ký không đúng hãng ...`). Cách xử lý: giữ chứng chỉ gốc của máy quản trị luôn mới — trên một máy có Internet chạy `certutil -generateSSTFromWU roots.sst`, chép `roots.sst` sang máy quản trị rồi nhập vào kho Trusted Root Certification Authorities của máy (chạy quyền quản trị: `Get-ChildItem roots.sst | Import-Certificate -CertStoreLocation Cert:\LocalMachine\Root`), hoặc cài gói cập nhật chứng chỉ gốc của Microsoft; sau đó nhập lại gói cập nhật. Làm lại định kỳ, ví dụ mỗi lần mang gói cập nhật sang.
+
 ## 10. Bảng tra nhanh
 
 | Việc | Lệnh / nơi làm |

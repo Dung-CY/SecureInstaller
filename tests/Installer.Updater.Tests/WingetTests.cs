@@ -62,6 +62,38 @@ public class WingetTests
         Assert.EndsWith("GoogleChromeStandaloneEnterprise64.msi", x64.Url);
     }
 
+    [Fact]
+    public void Codes_and_display_version_come_from_the_picked_installer_else_the_root()
+    {
+        var m = WingetManifest.Parse("""
+            PackageIdentifier: A.B
+            PackageVersion: 2.0
+            InstallerType: msi
+            AppsAndFeaturesEntries:
+            - DisplayVersion: 2.0.0
+              UpgradeCode: '{00000000-0000-0000-0000-000000000000}'
+            Installers:
+            - Architecture: x86
+              InstallerUrl: https://a/x86.msi
+              InstallerSha256: 2222222222222222222222222222222222222222222222222222222222222222
+              AppsAndFeaturesEntries:
+              - UpgradeCode: '{86868686-0000-0000-0000-000000000000}'
+                DisplayVersion: 2.0.86
+            - Architecture: x64
+              InstallerUrl: https://a/x64.msi
+              InstallerSha256: 1111111111111111111111111111111111111111111111111111111111111111
+              AppsAndFeaturesEntries:
+              - UpgradeCode: '{64646464-0000-0000-0000-000000000000}'
+            - Architecture: neutral
+              InstallerUrl: https://a/n.msi
+              InstallerSha256: 3333333333333333333333333333333333333333333333333333333333333333
+            """, new WingetVersion("A.B", "2.0", "m.yaml", ""));
+        var x64 = WingetInstaller.Pick(m)!;
+        Assert.Equal(("x64", "{64646464-0000-0000-0000-000000000000}", "2.0.0"), (x64.Architecture, x64.UpgradeCode, x64.DisplayVersion));
+        Assert.Equal(("{86868686-0000-0000-0000-000000000000}", "2.0.86"), (m.Installers[0].UpgradeCode, m.Installers[0].DisplayVersion));
+        Assert.Equal(("{00000000-0000-0000-0000-000000000000}", "2.0.0"), (m.Installers[2].UpgradeCode, m.Installers[2].DisplayVersion));
+    }
+
     static WingetInstaller I(string arch, string? type, string? scope = null, string url = "u") => new(arch, url, new string('1', 64), type, scope, null);
 
     [Fact]
