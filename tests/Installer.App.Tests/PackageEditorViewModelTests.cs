@@ -336,6 +336,9 @@ public class PackageEditorViewModelTests
         next = "d.exe";
         d.PickCommand.Execute(null);
         Assert.Equal("Hãng ký mới: CN=Moi  ✓ chữ ký hợp lệ", d.NewSignerText);
+        Assert.False(d.Verified);                           // a new file clears the tick given for the previous one
+        Assert.False(d.ConfirmCommand.CanExecute(null));
+        d.Verified = true;
         Assert.True(d.ConfirmCommand.CanExecute(null));
         d.Verified = false;
         Assert.False(d.ConfirmCommand.CanExecute(null));   // the admin must tick the check box
@@ -355,24 +358,32 @@ public class PackageEditorViewModelTests
     [Fact]
     public async Task Change_signer_line_shows_the_new_signer_and_the_save_uses_it()
     {
-        var vm = new PackageEditorViewModel(Stored() with { Signer = "CN=Cu" }, () => null, () => _nextFiles, d => Task.FromResult(_saved = d), () => { },
-            _ => (null, null, null), _ => InstallerKind.Unknown, changeSigner: e => Task.FromResult<string?>(e.Signer == "CN=Cu" ? "CN=Moi" : null));
+        PackageEditorViewModel? vm = null;
+        var busy = new List<bool>();
+        vm = new PackageEditorViewModel(Stored() with { Signer = "CN=Cu" }, () => null, () => _nextFiles, d => Task.FromResult(_saved = d), () => { },
+            _ => (null, null, null), _ => InstallerKind.Unknown, changeSigner: e =>
+            {
+                busy.Add(vm!.IsBusy);                                       // the dialog is open: not busy
+                return e.Signer == "CN=Cu" ? () => { busy.Add(vm!.IsBusy); return Task.FromResult("CN=Moi"); } : null;
+            });
         Assert.True(vm.CanChangeSigner);
         Assert.Equal("Hãng ký số: CN=Cu", vm.SignerText);
         await vm.ChangeSignerCommand.ExecuteAsync(null);
         Assert.Equal("Hãng ký số: CN=Moi", vm.SignerText);
+        Assert.Equal(new[] { false, true }, busy);                         // busy only while saving
+        Assert.False(vm.IsBusy);
         await vm.SaveCommand.ExecuteAsync(null);
         Assert.Equal("CN=Moi", _saved!.Edit!.Existing.Signer);
 
         var failing = new PackageEditorViewModel(Stored(), () => null, () => _nextFiles, d => Task.CompletedTask, () => { },
-            _ => (null, null, null), _ => InstallerKind.Unknown, changeSigner: _ => throw new Installer.Core.Errors.UserMessageException("lỗi lưu"));
+            _ => (null, null, null), _ => InstallerKind.Unknown, changeSigner: _ => () => throw new Installer.Core.Errors.UserMessageException("lỗi lưu"));
         Assert.Equal("Hãng ký số: " + Installer.Core.Strings.ImportUnverified, failing.SignerText);
         await failing.ChangeSignerCommand.ExecuteAsync(null);
         Assert.Equal("lỗi lưu", failing.Error);
 
         Assert.False(Make(Stored()).CanChangeSigner);   // no admin save path given
         Assert.False(new PackageEditorViewModel(null, () => null, () => _nextFiles, d => Task.CompletedTask, () => { },
-            changeSigner: _ => Task.FromResult<string?>(null)).CanChangeSigner);   // a new package has no signer to change
+            changeSigner: _ => null).CanChangeSigner);   // a new package has no signer to change
     }
 
     [Fact]

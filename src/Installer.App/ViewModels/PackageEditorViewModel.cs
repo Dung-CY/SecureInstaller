@@ -153,7 +153,7 @@ public partial class PackageEditorViewModel : ObservableObject
     private readonly Func<string?>? _pickFolder;
     // replaced after "Đổi hãng ký…" so a later save keeps the new signer (the info save starts from this entry)
     private PackageEntry? _existing;
-    private readonly Func<PackageEntry, Task<string?>>? _changeSigner;
+    private readonly Func<PackageEntry, Func<Task<string>>?>? _changeSigner;
     private readonly InstallerType _origType;
     private readonly InstallerKind _origKind;
     private ExistingFileRow? _preRow, _postRow, _uninstRow;
@@ -167,7 +167,7 @@ public partial class PackageEditorViewModel : ObservableObject
         Func<PackageDraft, Task> save, Action onCancel,
         Func<string, (string?, string?, string?)>? readInfo = null, Func<string, InstallerKind>? detectKind = null,
         Func<string?>? pickFolder = null, string? dataRoot = null, Action<string>? openFolder = null,
-        Func<string, string>? dataDirFor = null, Func<PackageEntry, Task<string?>>? changeSigner = null)
+        Func<string, string>? dataDirFor = null, Func<PackageEntry, Func<Task<string>>?>? changeSigner = null)
     {
         _dataDirFor = dataDirFor;
         _changeSigner = changeSigner;
@@ -410,7 +410,8 @@ public partial class PackageEditorViewModel : ObservableObject
         UpdateSourceKind.Url => "Link hãng: " + _fixedSource!["url:".Length..],
         _ => null,
     };
-    /// <summary>"Hãng ký số: …" with "Đổi hãng ký…" (an admin editing a stored package; the delegate shows the dialog and saves).</summary>
+    /// <summary>"Hãng ký số: …" with "Đổi hãng ký…" (an admin editing a stored package). The delegate shows the dialog and gives
+    /// the save to run, or null when cancelled.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(SignerText))] private string? _signer;
     public string SignerText => "Hãng ký số: " + (Signer ?? Strings.ImportUnverified);
     public bool CanChangeSigner => _changeSigner is not null && _existing is not null;
@@ -420,8 +421,9 @@ public partial class PackageEditorViewModel : ObservableObject
     {
         if (!CanChangeSigner) return;
         Error = null;
+        if (_changeSigner!(_existing!) is not { } save) return;
         IsBusy = true;   // no Lưu while the signer is being saved: it would write the old one back
-        try { if (await _changeSigner!(_existing!) is { } s) { _existing = _existing! with { Signer = s }; Signer = s; } }
+        try { var s = await save(); _existing = _existing! with { Signer = s }; Signer = s; }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); }
         finally { IsBusy = false; }
     }

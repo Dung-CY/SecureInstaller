@@ -24,6 +24,7 @@ public sealed partial class ChangeSignerViewModel(string? current, Func<string?>
     {
         if (pickFile() is not { } p) return;
         Path = p;
+        Verified = false;   // a tick given for one file never carries over to another
         NewSigner = read(p) is { Valid: true } s ? s.Name : null;
         Error = NewSigner is null ? NotSigned : null;
     }

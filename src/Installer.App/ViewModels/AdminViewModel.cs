@@ -528,15 +528,21 @@ public partial class AdminViewModel : ObservableObject
     /// <summary>Writes a log line: action, package, detail (the app adds user, machine and time).</summary>
     public Action<string, PackageEntry, string>? Log { get; set; }
 
-    /// <summary>"Đổi hãng ký…": the dialog, then every version of the package gets the new signer, logged. Null when cancelled.</summary>
-    private async Task<string?> ChangeSigner(PackageEntry e)
+    /// <summary>"Đổi hãng ký…": the dialog, then the save that gives every version of the package the new signer, logged.
+    /// Null when cancelled. The current signer is the enforced one: the newest version's, which the importer checks.</summary>
+    private Func<Task<string>>? ChangeSigner(PackageEntry e)
     {
         if (ShowDialog is null || PickInstallerFile is null) return null;
-        var dlg = new ChangeSignerViewModel(e.Signer, PickInstallerFile, Installer.Core.Platform.Authenticode.Read);
+        var current = _backend.Catalog.Packages.Where(p => string.Equals(p.Id, e.Id, StringComparison.OrdinalIgnoreCase))
+            .Aggregate((x, y) => (VersionComparer.Compare(y.Version, x.Version) ?? 0) > 0 ? y : x).Signer;
+        var dlg = new ChangeSignerViewModel(current, PickInstallerFile, Installer.Core.Platform.Authenticode.Read);
         if (!ShowDialog(dlg) || dlg.NewSigner is not { } signer) return null;
-        await Task.Run(() => Admin.SetSigner(e.Id, signer));
-        Log?.Invoke("signer-change", e, $"Đổi hãng ký: {e.Signer ?? Strings.ImportUnverified} → {signer}");
-        return signer;
+        return async () =>
+        {
+            await Task.Run(() => Admin.SetSigner(e.Id, signer));
+            Log?.Invoke("signer-change", e, $"Đổi hãng ký: {current ?? Strings.ImportUnverified} → {signer}");
+            return signer;
+        };
     }
 
     /// <summary>Builds a temporary source folder from the form and feeds it to the same backend calls as the folder flow.

@@ -917,6 +917,44 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
     }
 
     [Fact]
+    public async Task Change_signer_shows_and_logs_the_newest_versions_signer_when_an_older_version_is_open()
+    {
+        var s = Login();
+        var adm = new VaultAdmin(s);
+        adm.AddPackage(MakePackage(_tmp, "demo", "1.0"));
+        var v2 = adm.UpdatePackage("demo", MakePackage(_tmp, "demo", "2.0"), keepOld: true);
+        adm.UpdatePackageInfo("demo", "2.0", v2 with { Signer = "CN=A" });
+        var signed = typeof(object).Assembly.Location;
+        var ms = Installer.Core.Platform.Authenticode.Read(signed)!.Name;
+        var logs = new List<string>();
+        string? shown = null;
+        object? current = null;
+        var vm = new AdminViewModel(Backend(s), () => null, () => null, _ => true, () => { }, o => current = o, () => null, Array.Empty<string>)
+        {
+            PickInstallerFile = () => signed,
+            Log = (_, _, d) => logs.Add(d),
+            ShowDialog = o =>
+            {
+                var d = Assert.IsType<ChangeSignerViewModel>(o);
+                shown = d.CurrentText;
+                d.PickCommand.Execute(null);
+                d.Verified = true;
+                return true;
+            },
+        };
+        vm.SelectedPackage = vm.Packages.Single(p => p.Version == "1.0");
+        vm.EditPackageCommand.Execute(null);
+        var ed = Assert.IsType<PackageEditorViewModel>(current);
+        Assert.Equal("Hãng ký số: " + Strings.ImportUnverified, ed.SignerText);   // the open version's own value
+
+        await ed.ChangeSignerCommand.ExecuteAsync(null);
+
+        Assert.Equal("Hãng ký hiện tại: CN=A", shown);
+        Assert.Equal($"Đổi hãng ký: CN=A → {ms}", logs.Single());
+        Assert.All(s.Catalog.Packages, p => Assert.Equal(ms, p.Signer));
+    }
+
+    [Fact]
     public async Task Import_runs_the_importer_and_shows_the_summary()
     {
         var vm = Make(Login());
