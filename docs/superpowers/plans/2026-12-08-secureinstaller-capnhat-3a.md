@@ -402,3 +402,13 @@ The design is recorded in this plan after approval.
 - [ ] **Step 2: Run, expect FAIL.** **Step 3: Implement** per the approved mockups. **Step 4: Run, expect PASS. Run the full suite.**
 - [ ] **Step 5: Live check on this PC**, which has Internet: add "Google Chrome", check, download and export. Confirm the zip holds `googlechromestandaloneenterprise64.msi` with signer `CN=Google LLC, O=Google LLC`. Never run the MSI.
 - [ ] **Step 6: Render PNGs for approval. Commit:** `feat(updater): SecureInstaller Cập nhật app and build script`
+
+### Task 9 (addendum, user-approved 2026-12-09): "Đổi hãng ký…" in the package editor
+
+Why: a vendor's signer can legitimately change (company rename); without this every later import is refused forever.
+
+**Approved design:**
+- Editor, group "Nguồn cập nhật": a line "Hãng ký số: <Signer>" (or "Hãng ký số: " + `Strings.ImportUnverified` when Unsigned / none) with a SecondaryButton "Đổi hãng ký…" on the right (admin only).
+- Dialog "Đổi hãng ký số" (DialogWindow, dims behind, Esc closes): text "Chọn một tệp cài của hãng (bản mới) để lấy hãng ký từ chính tệp đó."; a read-only path box + "Chọn tệp…" (`*.exe;*.msi`, through Dim.While); "Hãng ký hiện tại: <old or chưa xác minh được hãng>"; "Hãng ký mới: <signer>  ✓ chữ ký hợp lệ" read with `Authenticode.Read` from the picked file (never executed, never added to the vault); a file without a valid signature shows red "Tệp này không có chữ ký số hợp lệ — không dùng để đổi hãng được."; checkbox "Tôi đã kiểm tra hãng ký mới là đúng hãng của phần mềm này"; Hủy / Đổi equal width, Đổi enabled only with a valid signer, a signer different from the current one, and the box ticked.
+- Đổi saves `Signer = new`, `Unsigned = false` on the package (every version of the same Id, so the importer's newest-version check uses it) through the existing VaultAdmin save path (catalog-changed-elsewhere refusal kept), and writes a log entry action "signer-change", detail "Đổi hãng ký: <old> → <new>".
+- Tests: dialog refuses unsigned/invalid and same signer; Đổi persists Signer/Unsigned on all versions and logs; a subsequent import with the new signer is accepted and with the old one refused.
