@@ -10,7 +10,7 @@ public static class Dim
 
     public static T While<T>(Func<T> show)
     {
-        var layer = (Application.Current?.MainWindow as MainWindow)?.DimLayer;
+        var layer = Application.Current?.MainWindow?.FindName("DimLayer") as UIElement;   // any main window with a DimLayer (the client, SecureInstaller Cập nhật)
         if (layer != null && _depth++ == 0)
         {
             layer.Visibility = Visibility.Visible;

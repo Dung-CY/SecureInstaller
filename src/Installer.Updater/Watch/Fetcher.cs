@@ -32,15 +32,17 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
     /// <summary>Never throws except on cancellation; a refusal or failure comes back as a Vietnamese Problem naming the file.
     /// The item's trust state (Signer, Unsigned) is never changed here: <see cref="FetchResult.Updated"/> keeps it as it was, and the
     /// observed signer is reported in <see cref="UpdateItem.Signer"/> / <see cref="UpdateItem.Unsigned"/> so the add dialog asks the
-    /// user and sets it. Until then (Signer null, not Unsigned) a winget file is only taken when its SHA matches the catalog.</summary>
-    public async Task<FetchResult> FetchAsync(WatchItem w, CancellationToken ct)
+    /// user and sets it. Until then (Signer null, not Unsigned) a winget file is only taken when its SHA matches the catalog, except with
+    /// <paramref name="confirming"/>: the add dialog shows the file's valid signer and keeps nothing unless the admin confirms it
+    /// (Chrome's winget link usually serves a newer build than winget lists).</summary>
+    public async Task<FetchResult> FetchAsync(WatchItem w, CancellationToken ct, IProgress<int>? progress = null, bool confirming = false)
     {
         try
         {
             return UpdateSources.KindOf(w.Source) switch
             {
-                UpdateSourceKind.Winget => await FromWinget(w, ct).ConfigureAwait(false),
-                UpdateSourceKind.Url => await FromUrl(w, ct).ConfigureAwait(false),
+                UpdateSourceKind.Winget => await FromWinget(w, ct, progress, confirming).ConfigureAwait(false),
+                UpdateSourceKind.Url => await FromUrl(w, ct, progress).ConfigureAwait(false),
                 _ => new FetchResult(w, null, w.LastFile, null),
             };
         }
@@ -49,7 +51,7 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
         catch (Exception ex) { return new FetchResult(w, null, null, $"{w.Name}: {ex.Message}"); }
     }
 
-    async Task<FetchResult> FromWinget(WatchItem w, CancellationToken ct)
+    async Task<FetchResult> FromWinget(WatchItem w, CancellationToken ct, IProgress<int>? progress, bool confirming)
     {
         if (index is null) throw new Refused($"{w.Name}: chưa đọc được danh mục winget.");
         var versions = await index.VersionsAsync(WingetId(w.Source), ct).ConfigureAwait(false);
@@ -61,7 +63,7 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
 
         var dl = w.LastFile is { } last && File.Exists(last) && Sha(last) == expected
             ? new Download(last, w.ETag, w.LastModified)   // already here from an earlier run
-            : await Get(w, inst.Url, ct).ConfigureAwait(false);
+            : await Get(w, inst.Url, ct, progress).ConfigureAwait(false);
         var path = dl.Path;
         var name = Path.GetFileName(path);
         var sha = Sha(path);
@@ -69,8 +71,8 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
         if (sha != expected)
         {
             // SHA drift (spec §5.1): the vendor link already serves a newer build than winget lists. Only a confirmed signer
-            // protects it; on a first fetch the winget SHA is the only anchor.
-            if (w.Unsigned || w.Signer is null || sig is null)
+            // protects it; on a first fetch the winget SHA is the only anchor, unless the admin is about to confirm the signer.
+            if (w.Unsigned || w.Signer is null && !confirming || sig is null)
                 throw Refuse($"Tệp {name} sai mã SHA-256 so với danh mục winget và không có chữ ký số để xác nhận — không nhận.", path);
             var fileVersion = InstallerInfoReader.Read(path).Version;
             if (fileVersion is null || !(VersionComparer.Compare(fileVersion, v.Version) >= 0))
@@ -82,10 +84,10 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
         return Done(w, dl, path, sha, sig, v.Version, m.Publisher, m.UpgradeCode, inst.ProductCode, m.DisplayVersion);
     }
 
-    async Task<FetchResult> FromUrl(WatchItem w, CancellationToken ct)
+    async Task<FetchResult> FromUrl(WatchItem w, CancellationToken ct, IProgress<int>? progress)
     {
         var (link, entry) = Split(w.Source);
-        var dl = await Get(w, link, ct).ConfigureAwait(false);
+        var dl = await Get(w, link, ct, progress).ConfigureAwait(false);
         var path = entry is null ? dl.Path : ExtractEntry(dl.Path, entry);
         var sha = Sha(path);
         if (sha == w.LastSha256 && w.LastVersion is not null)
@@ -107,7 +109,7 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
         var updated = w with
         {
             LastVersion = version, LastSha256 = sha, LastFile = path,
-            ETag = dl.ETag, LastModified = dl.LastModified, Length = new FileInfo(dl.Path).Length,
+            ETag = dl.ETag, LastModified = dl.LastModified, Length = new FileInfo(dl.Path).Length, LastItem = item,
         };
         return new FetchResult(updated, item, path, null);
     }
@@ -162,7 +164,7 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
     /// <summary>GET into &lt;name&gt;.part; a later call resumes it with Range + If-Range (the validator of the response that
     /// started the .part, kept in .part.tag). Without a validator, or when the server's answer does not continue exactly where the
     /// .part ends, the download starts again, so bytes of two different files are never joined. The .part is kept when the stream drops.</summary>
-    async Task<Download> Get(WatchItem w, string url, CancellationToken ct)
+    async Task<Download> Get(WatchItem w, string url, CancellationToken ct, IProgress<int>? progress)
     {
         var dir = Path.Combine(downloadDir, Safe(w.Key));
         Directory.CreateDirectory(dir);
@@ -206,7 +208,14 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
                 }
                 await using (var src = await r.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
                 await using (var dst = new FileStream(part, have > 0 ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
-                    await src.CopyToAsync(dst, ct).ConfigureAwait(false);
+                {
+                    var buf = new byte[81920];
+                    for (int n; (n = await src.ReadAsync(buf, ct).ConfigureAwait(false)) > 0;)
+                    {
+                        await dst.WriteAsync(buf.AsMemory(0, n), ct).ConfigureAwait(false);
+                        if (total is > 0) progress?.Report((int)(dst.Length * 100 / total.Value));
+                    }
+                }
                 var got = new FileInfo(part).Length;
                 if (total is { } t && got != t)
                 {
@@ -246,7 +255,7 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
         return string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
     }
 
-    static string Safe(string key)
+    internal static string Safe(string key)
     {
         var s = string.Concat(key.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
         return s.Trim('.', ' ').Length == 0 ? "_" + s.Length : s;   // "." / ".." would leave the download folder

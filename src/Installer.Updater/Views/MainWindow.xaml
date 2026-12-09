@@ -1,0 +1,134 @@
+<Window x:Class="Installer.Updater.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ctl="clr-namespace:Installer.App.Controls;assembly=SecureInstaller"
+        xmlns:vm="clr-namespace:Installer.Updater.ViewModels"
+        Title="SecureInstaller Cập nhật" Width="1240" Height="760" MinWidth="980" MinHeight="520"
+        WindowStartupLocation="CenterScreen" Background="{StaticResource WindowBrush}" FontFamily="{StaticResource UiFont}"
+        Icon="pack://application:,,,/SecureInstaller;component/AppIcon.ico" AllowDrop="True" Drop="OnDrop">
+    <Grid>
+        <DockPanel Margin="28,24,28,22">
+            <!-- heading + add buttons -->
+            <DockPanel DockPanel.Dock="Top">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                    <Button Command="{Binding AddCommand}" Style="{StaticResource SecondaryButton}" Padding="16,9" MinWidth="170" Content="+ Thêm phần mềm…"/>
+                    <Button Command="{Binding AddFilesCommand}" Style="{StaticResource SecondaryButton}" Padding="16,9" MinWidth="170" Margin="10,0,0,0" Content="Thêm tệp…"/>
+                </StackPanel>
+                <ctl:Heading Style="{StaticResource ScreenHeading}" Text="Theo dõi phần mềm"
+                             Subtitle="Tìm bản mới, tải về rồi xuất ra thư mục để chép sang máy chủ."/>
+            </DockPanel>
+
+            <!-- status line; after an export, a link opens the folder -->
+            <TextBlock DockPanel.Dock="Top" Margin="0,12,0,12" TextWrapping="Wrap" FontSize="13.5" MinHeight="20">
+                <Run Text="{Binding Status, Mode=OneWay}"/>
+                <InlineUIContainer BaselineAlignment="Center">
+                    <TextBlock Margin="10,0,0,0" Visibility="{Binding ExportedZip, Converter={StaticResource NullToCollapsed}}">
+                        <Hyperlink Command="{Binding OpenExportedCommand}" Foreground="{StaticResource AccentBrush}">Mở thư mục</Hyperlink>
+                    </TextBlock>
+                </InlineUIContainer>
+            </TextBlock>
+
+            <!-- actions: remove on the left; check, download, export on the right (export is the only primary button) -->
+            <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+                <Button DockPanel.Dock="Left" Command="{Binding RemoveCommand}" Style="{StaticResource SecondaryButton}" Padding="16,9" MinWidth="170"
+                        Content="Xóa khỏi danh sách"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Command="{Binding CheckCommand}" Style="{StaticResource SecondaryButton}" Padding="16,9" MinWidth="170" Content="Kiểm tra bản mới"/>
+                    <Button Command="{Binding DownloadCommand}" Style="{StaticResource SecondaryButton}" Padding="16,9" MinWidth="170" Margin="10,0,0,0"
+                            Content="{Binding DownloadLabel}"/>
+                    <Button Command="{Binding ExportCommand}" Padding="16,9" MinWidth="170" Margin="10,0,0,0" Content="Xuất ra thư mục…"/>
+                </StackPanel>
+            </DockPanel>
+
+            <ContentControl Style="{StaticResource Raised}" Padding="10,8">
+                <DockPanel>
+                    <!-- column headers: same widths as the rows, offset by the row padding -->
+                    <Grid DockPanel.Dock="Top" Margin="14,4,14,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="40"/>
+                            <ColumnDefinition Width="44"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="230"/>
+                            <ColumnDefinition Width="140"/>
+                            <ColumnDefinition Width="140"/>
+                            <ColumnDefinition Width="230"/>
+                            <ColumnDefinition Width="70"/>
+                        </Grid.ColumnDefinitions>
+                        <CheckBox Style="{StaticResource RowCheck}" HorizontalAlignment="Left" IsThreeState="True" IsChecked="{Binding Ticks.AllChecked}"
+                                  ToolTip="Chọn tất cả" AutomationProperties.Name="Chọn tất cả"/>
+                        <TextBlock Grid.Column="1" Text="STT" Style="{StaticResource ColumnHeader}"/>
+                        <TextBlock Grid.Column="2" Text="Tên" Style="{StaticResource ColumnHeader}"/>
+                        <TextBlock Grid.Column="3" Text="Nguồn" Style="{StaticResource ColumnHeader}"/>
+                        <TextBlock Grid.Column="4" Text="Bản đã tải" Style="{StaticResource ColumnHeader}"/>
+                        <TextBlock Grid.Column="5" Text="Bản mới" Style="{StaticResource ColumnHeader}"/>
+                        <TextBlock Grid.Column="6" Text="Trạng thái" Style="{StaticResource ColumnHeader}"/>
+                        <TextBlock Grid.Column="7" Text="Xuất lại" Style="{StaticResource ColumnHeader}"/>
+                    </Grid>
+                    <ListBox ItemsSource="{Binding Ticks.Rows}" ItemContainerStyle="{StaticResource TickRow}" Style="{StaticResource SoftList}"
+                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Phần mềm theo dõi">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:WatchRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="40"/>
+                                        <ColumnDefinition Width="44"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="230"/>
+                                        <ColumnDefinition Width="140"/>
+                                        <ColumnDefinition Width="140"/>
+                                        <ColumnDefinition Width="230"/>
+                                        <ColumnDefinition Width="70"/>
+                                    </Grid.ColumnDefinitions>
+                                    <CheckBox Style="{StaticResource RowCheck}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                              IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding Item.Name, StringFormat='Chọn {0}'}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Stt}" FontSize="13" FontWeight="Medium" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding Item.Name}" FontSize="14.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0"
+                                               TextTrimming="CharacterEllipsis" ToolTip="{Binding Item.Name}"/>
+                                    <TextBlock Grid.Column="3" Text="{Binding SourceText}" VerticalAlignment="Center" Margin="0,0,12,0"
+                                               TextTrimming="CharacterEllipsis" ToolTip="{Binding Item.Source}"/>
+                                    <TextBlock Grid.Column="4" Text="{Binding Downloaded}" VerticalAlignment="Center" Margin="0,0,10,0" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Grid.Column="5" Text="{Binding NewerText}" VerticalAlignment="Center" Margin="0,0,10,0" TextTrimming="CharacterEllipsis"/>
+                                    <Border Grid.Column="6" x:Name="Pill" Style="{StaticResource Pill}" Margin="0,0,10,0" ToolTip="{Binding StateText}">
+                                        <TextBlock x:Name="PillText" Text="{Binding StateText}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                    </Border>
+                                    <CheckBox Grid.Column="7" Style="{StaticResource RowCheck}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                              IsChecked="{Binding Reexport, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding Item.Name, StringFormat='Xuất lại {0}'}"/>
+                                </Grid>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding State}" Value="None">
+                                        <Setter TargetName="Pill" Property="Visibility" Value="Hidden"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding State}" Value="New">
+                                        <Setter TargetName="Pill" Property="Background" Value="{StaticResource AccentSoftBrush}"/>
+                                        <Setter TargetName="PillText" Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding State}" Value="Downloading">
+                                        <Setter TargetName="Pill" Property="Background" Value="{StaticResource AccentSoftBrush}"/>
+                                        <Setter TargetName="PillText" Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding State}" Value="NotExported">
+                                        <Setter TargetName="PillText" Property="Foreground" Value="{StaticResource SlateBrush}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding State}" Value="Exported">
+                                        <Setter TargetName="Pill" Property="Background" Value="{StaticResource SuccessBgBrush}"/>
+                                        <Setter TargetName="PillText" Property="Foreground" Value="{StaticResource SuccessBrush}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding State}" Value="Unverified">
+                                        <Setter TargetName="Pill" Property="Background" Value="{StaticResource PendingBgBrush}"/>
+                                        <Setter TargetName="PillText" Property="Foreground" Value="{StaticResource PendingBrush}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding State}" Value="Error">
+                                        <Setter TargetName="Pill" Property="Background" Value="{StaticResource DangerBgBrush}"/>
+                                        <Setter TargetName="PillText" Property="Foreground" Value="{StaticResource DangerBrush}"/>
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </ContentControl>
+        </DockPanel>
+        <!-- dims the window while a dialog is open (Installer.App Views/Dim.cs finds it by name) -->
+        <Border x:Name="DimLayer" Background="#66101828" Visibility="Collapsed" Opacity="0" Panel.ZIndex="1000"/>
+    </Grid>
+</Window>

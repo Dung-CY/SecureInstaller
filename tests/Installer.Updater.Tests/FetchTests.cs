@@ -215,6 +215,14 @@ public class FetchTests
         var res = await f.FetchAsync(Item("winget:Acme.App", null), default);
         Assert.Null(res.Item);
         Assert.Contains("SHA-256", res.Problem);
+
+        // the add dialog shows the signer and keeps nothing unless the admin confirms it
+        res = await f.FetchAsync(Item("winget:Acme.App", null), default, confirming: true);
+        Assert.Null(res.Problem);
+        Assert.Equal((SignedBy, false), (res.Item!.Signer, res.Item.Unsigned));
+        Assert.Equal(((string?)null, false), (res.Updated.Signer, res.Updated.Unsigned));
+        res = await f.FetchAsync(Item("winget:Acme.App", null, unsigned: true), default, confirming: true);
+        Assert.Contains("SHA-256", res.Problem);
     }
 
     [Fact]

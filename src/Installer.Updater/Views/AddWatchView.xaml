@@ -1,0 +1,95 @@
+<UserControl x:Class="Installer.Updater.Views.AddWatchView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctl="clr-namespace:Installer.App.Controls;assembly=SecureInstaller"
+             xmlns:w="clr-namespace:Installer.Updater.Winget">
+    <!-- "Thêm phần mềm": a winget package or a vendor link; the installer is downloaded (never run) and its signer confirmed with Thêm -->
+    <DockPanel>
+        <ctl:Heading DockPanel.Dock="Top" Style="{StaticResource SectionBand}" Text="Thêm phần mềm" Glyph="&#xE710;" Margin="0,0,0,14"/>
+
+        <UniformGrid DockPanel.Dock="Bottom" Rows="1" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Command="{Binding CancelCommand}" IsCancel="True" Style="{StaticResource SecondaryButton}" Padding="16,9" Margin="10,0,0,0" MinWidth="120" Content="Hủy"/>
+            <Button Command="{Binding ConfirmCommand}" IsDefault="False" Padding="16,9" Margin="10,0,0,0" MinWidth="120" Content="Thêm"/>
+        </UniformGrid>
+
+        <!-- what the downloaded installer says: signer ✓, unsigned (orange), or why it cannot be added (red) -->
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" MinHeight="24">
+            <ProgressBar IsIndeterminate="True" Height="4" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}"/>
+            <TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="13.5" FontWeight="SemiBold">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding State}" Value="Signed"><Setter Property="Foreground" Value="{StaticResource SuccessBrush}"/></DataTrigger>
+                            <DataTrigger Binding="{Binding State}" Value="Unsigned"><Setter Property="Foreground" Value="{StaticResource PendingBrush}"/></DataTrigger>
+                            <DataTrigger Binding="{Binding State}" Value="Unsupported"><Setter Property="Foreground" Value="{StaticResource DangerBrush}"/></DataTrigger>
+                            <DataTrigger Binding="{Binding State}" Value="Failed"><Setter Property="Foreground" Value="{StaticResource DangerBrush}"/></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </StackPanel>
+
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+            <TextBlock Text="─── hoặc ───" Style="{StaticResource Muted}" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+            <TextBlock Text="Không có trong danh mục? Dán link tải của hãng:" Style="{StaticResource FieldLabel}" Margin="0,0,0,6"/>
+            <TextBox x:Name="LinkBox" Text="{Binding Link, UpdateSourceTrigger=PropertyChanged}" LostFocus="OnLinkLostFocus" AutomationProperties.Name="Link tải của hãng">
+                <TextBox.InputBindings>
+                    <KeyBinding Key="Enter" Command="{Binding UseLinkCommand}"/>
+                </TextBox.InputBindings>
+            </TextBox>
+            <StackPanel Margin="0,10,0,0" Visibility="{Binding IsZip, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="Nếu link là tệp .zip: chọn bộ cài bên trong" Style="{StaticResource FieldLabel}" Margin="0,0,0,6"/>
+                <ComboBox Style="{StaticResource AppComboBox}" ItemsSource="{Binding ZipEntries}" SelectedItem="{Binding ZipEntry}" AutomationProperties.Name="Bộ cài trong tệp nén"/>
+            </StackPanel>
+        </StackPanel>
+
+        <TextBlock DockPanel.Dock="Top" Text="Gõ tên phần mềm (tìm trong danh mục winget)" Style="{StaticResource FieldLabel}" Margin="0,0,0,6"/>
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <Button DockPanel.Dock="Right" Command="{Binding SearchCommand}" Style="{StaticResource SecondaryButton}" Padding="16,7" MinWidth="90" Margin="10,0,0,0" Content="Tìm"/>
+            <TextBox Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tên phần mềm">
+                <TextBox.InputBindings>
+                    <KeyBinding Key="Enter" Command="{Binding SearchCommand}"/>
+                </TextBox.InputBindings>
+            </TextBox>
+        </DockPanel>
+
+        <ContentControl Style="{StaticResource Raised}" Padding="8,6">
+            <DockPanel>
+            <!-- headers over the result columns: row padding 14 + radio bullet and its gap + 6 -->
+            <Grid DockPanel.Dock="Top" Margin="41,4,14,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="150"/>
+                    <ColumnDefinition Width="120"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="Phần mềm" Style="{StaticResource ColumnHeader}"/>
+                <TextBlock Grid.Column="1" Text="Hãng" Style="{StaticResource ColumnHeader}"/>
+                <TextBlock Grid.Column="2" Text="Bản mới nhất" Style="{StaticResource ColumnHeader}"/>
+            </Grid>
+            <ListBox ItemsSource="{Binding Hits}" ItemContainerStyle="{StaticResource TickRow}" Style="{StaticResource SoftList}"
+                     VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Kết quả tìm">
+                <ListBox.ItemTemplate>
+                    <DataTemplate DataType="{x:Type w:WingetHit}">
+                        <RadioButton GroupName="WingetHits" VerticalContentAlignment="Center" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding Name}"
+                                     Command="{Binding DataContext.ChooseCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}">
+                            <Grid Margin="6,0,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="150"/>
+                                    <ColumnDefinition Width="120"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,10,0">
+                                    <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{Binding Id}" Style="{StaticResource Muted}" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                                <TextBlock Grid.Column="1" Text="{Binding Publisher}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"/>
+                                <TextBlock Grid.Column="2" Text="{Binding LatestVersion}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            </Grid>
+                        </RadioButton>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            </DockPanel>
+        </ContentControl>
+    </DockPanel>
+</UserControl>
