@@ -374,6 +374,11 @@ The design is recorded in this plan after approval.
 - the add dialog: search box, results, the "dán link" box, the zip-entry picker, and the signer confirmation "Hãng ký: …" or "không có chữ ký";
 - the export result.
 
+**Approved design (user, 2026-12-09):**
+- Main window (Soft UI, Theme.xaml): `ScreenHeading` "Theo dõi phần mềm", subtitle "Tìm bản mới, tải về rồi xuất ra thư mục để chép sang máy chủ."; a status line (e.g. "Đã kiểm tra lúc HH:mm · N phần mềm có bản mới"). Top-right: "+ Thêm phần mềm…" and "Thêm tệp…" (secondary). SoftList columns: select-all, STT, Tên, Nguồn ("winget: <id>" / "Link hãng" / "Tải tay"), Bản đã tải, Bản mới ("—" when none), Trạng thái pill, "Xuất lại" checkbox. Pills: "Có bản mới", "Đang tải {n}%", "Đã tải, chưa xuất", "Đã xuất", `Strings.ImportUnverified` (orange), "Lỗi: <message>" (red). Bottom: "Xóa khỏi danh sách" (secondary, left; asks first, through Dim.While), then "Kiểm tra bản mới", "Tải về ({n})" (secondary), "Xuất ra thư mục…" (the only primary button). Drag-drop of .exe/.msi onto the window = "Thêm tệp…".
+- Add dialog "Thêm phần mềm": "Gõ tên phần mềm (tìm trong danh mục winget)" + box + "Tìm"; result rows as radio choices (name, publisher, version, winget id); "─── hoặc ───"; "Không có trong danh mục? Dán link tải của hãng:" + URL box; when the link is a zip, "Nếu link là tệp .zip: chọn bộ cài bên trong" + combo of .exe/.msi entries. After a choice the installer is fetched (never run) and "Hãng ký số: <signer> ✓" shown, or in orange "Tệp không có chữ ký số — chưa xác minh được hãng. Vẫn thêm?"; no machine-wide installer → red `Strings.UpdaterNoInstaller` and Thêm disabled. Hủy / Thêm equal width. Thêm = the admin confirmed the signer (saved as Signer, or Unsigned=true).
+- Export result in the status line: "Đã xuất {n} phần mềm vào {path}" + a "Mở thư mục" link button.
+
 **Files:**
 - Create: `src/Installer.Updater/App.xaml(.cs)`, `ViewModels/MainViewModel.cs`, `ViewModels/AddWatchViewModel.cs`, `Views/*`, `build/build-capnhat.ps1`.
 - Test: `tests/Installer.Updater.Tests/MainViewModelTests.cs`
