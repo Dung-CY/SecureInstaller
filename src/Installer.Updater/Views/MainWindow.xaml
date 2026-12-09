@@ -88,7 +88,7 @@
                                                TextTrimming="CharacterEllipsis" ToolTip="{Binding Item.Source}"/>
                                     <TextBlock Grid.Column="4" Text="{Binding Downloaded}" VerticalAlignment="Center" Margin="0,0,10,0" TextTrimming="CharacterEllipsis"/>
                                     <TextBlock Grid.Column="5" Text="{Binding NewerText}" VerticalAlignment="Center" Margin="0,0,10,0" TextTrimming="CharacterEllipsis"/>
-                                    <Border Grid.Column="6" x:Name="Pill" Style="{StaticResource Pill}" Margin="0,0,10,0" ToolTip="{Binding StateText}">
+                                    <Border Grid.Column="6" x:Name="Pill" Style="{StaticResource Pill}" Margin="0,0,10,0" ToolTip="{Binding Tip}">
                                         <TextBlock x:Name="PillText" Text="{Binding StateText}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                     </Border>
                                     <CheckBox Grid.Column="7" Style="{StaticResource RowCheck}" HorizontalAlignment="Left" VerticalAlignment="Center"

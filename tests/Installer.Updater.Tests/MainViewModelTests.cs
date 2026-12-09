@@ -57,7 +57,7 @@ public class MainViewModelTests
     [Fact]
     public async Task Add_from_search_confirms_signer_and_saves_the_item()
     {
-        var (vm, store, _) = Make(Exe(Fixtures.Sha(Signed)));
+        var (vm, store, dir) = Make(Exe(Fixtures.Sha(Signed)));
         AddWatchViewModel? seen = null;
         var confirm = false;
         vm.ShowAdd = async d =>
@@ -72,8 +72,10 @@ public class MainViewModelTests
 
         await vm.AddCommand.ExecuteAsync(null);   // Hủy: nothing of the fetched file is kept
         Assert.Equal(AddState.Signed, seen!.State);
-        Assert.Equal($"Hãng ký số: {SignedBy} ✓", seen.SignerText);
+        Assert.Equal($"Hãng ký số: {SignedBy} ✓ · Hãng theo winget: Acme", seen.SignerText);
+        Assert.Null(seen.DriftNote);
         Assert.Empty(store.Load());
+        Assert.Empty(Directory.Exists(Path.Combine(dir, "tai-ve")) ? Directory.GetFiles(Path.Combine(dir, "tai-ve"), "*", SearchOption.AllDirectories) : []);
         Assert.Empty(vm.Ticks.Rows);
 
         confirm = true;
@@ -188,9 +190,111 @@ public class MainViewModelTests
         await vm.CheckCommand.ExecuteAsync(null);
         var (acme, down, tay) = (vm.Ticks.Rows[0], vm.Ticks.Rows[1], vm.Ticks.Rows[2]);
         Assert.Equal(("2.0", RowState.New, "Có bản mới"), (acme.NewerText, acme.State, acme.StateText));
-        Assert.Equal((RowState.Error, "Lỗi: mất kết nối"), (down.State, down.StateText));
+        Assert.Equal((RowState.Error, "Lỗi: không kết nối được máy chủ hãng"), (down.State, down.StateText));
+        Assert.Contains("mất kết nối", down.Tip);
         Assert.Equal("—", tay.NewerText);
         Assert.Equal("Đã kiểm tra lúc 14:05 · 1 phần mềm có bản mới", vm.Status);
         Assert.Equal("Tải về (1)", vm.DownloadLabel);
+    }
+
+    static Func<AddWatchViewModel, Task<bool>> FromSearch(Action<AddWatchViewModel>? seen = null) => async d =>
+    {
+        d.Query = "acme";
+        await d.SearchCommand.ExecuteAsync(null);
+        await d.ChooseCommand.ExecuteAsync(d.Hits.Single());
+        seen?.Invoke(d);
+        if (d.CanAdd) d.ConfirmCommand.Execute(null);
+        return d.CanAdd;
+    };
+
+    [Fact]
+    public async Task Re_adding_keeps_the_confirmed_signer_and_blocks_another()
+    {
+        var (vm, store, _) = Make(Exe(Fixtures.Sha(Signed)));
+        store.Save(new[] { new WatchItem("Acme.App", "winget:acme.app", "Acme App", "CN=Hãng Khác", false, "1.0", null, null, "1.0", null, null, null) });
+        vm.Load();
+        AddWatchViewModel? d = null;
+        vm.ShowAdd = FromSearch(x => d = x);
+        await vm.AddCommand.ExecuteAsync(null);
+        Assert.Equal(AddState.Blocked, d!.State);
+        Assert.Equal("Khác hãng ký đã xác nhận: CN=Hãng Khác — muốn đổi hãng thì xóa phần mềm khỏi danh sách rồi thêm lại.", d.Message);
+        Assert.False(d.CanAdd);
+        Assert.Equal("CN=Hãng Khác", Assert.Single(store.Load()).Signer);
+
+        store.Save(new[] { new WatchItem("Acme.App", "winget:acme.app", "Acme App", SignedBy, false, "1.0", null, null, "1.0", null, null, null) });
+        vm.Load();
+        await vm.AddCommand.ExecuteAsync(null);
+        var w = Assert.Single(store.Load());   // same program, matched by source whatever its case
+        Assert.Equal((SignedBy, "1.0", "1.0", "Acme.App"), (w.Signer, w.LastVersion, w.LastExportedVersion, w.Key));
+        Assert.Equal(RowState.Exported, vm.Ticks.Rows.Single().State);
+    }
+
+    [Fact]
+    public async Task A_file_taken_on_its_signature_only_says_so()
+    {
+        var (vm, _, _) = Make(Exe(new string('a', 64)));   // the link serves another build than winget lists
+        AddWatchViewModel? d = null;
+        vm.ShowAdd = FromSearch(x => d = x);
+        await vm.AddCommand.ExecuteAsync(null);
+        Assert.Equal(AddState.Signed, d!.State);
+        Assert.Equal("Tệp khác bản winget liệt kê (1.0) — chỉ xác minh bằng chữ ký", d.DriftNote);
+    }
+
+    [Fact]
+    public async Task Two_links_serving_setup_exe_stay_two_programs()
+    {
+        const string other = "https://other.example/x/setup.exe";
+        var (vm, store, _) = Make(Exe(Fixtures.Sha(Signed)), other: r => r.RequestUri!.ToString() == other ? Fixtures.Bytes(Signed) : null!);
+        foreach (var link in new[] { Vendor, other })
+        {
+            vm.ShowAdd = async d =>
+            {
+                d.Link = link;
+                await d.UseLinkCommand.ExecuteAsync(null);
+                d.ConfirmCommand.Execute(null);
+                return d.Result is not null;
+            };
+            await vm.AddCommand.ExecuteAsync(null);
+        }
+        var items = store.Load();
+        Assert.Equal(2, items.Select(i => i.Key).Distinct().Count());
+        Assert.Equal(2, items.Select(i => i.LastFile).Distinct().Count());
+        Assert.All(items, i => Assert.True(File.Exists(i.LastFile)));
+    }
+
+    [Fact]
+    public async Task Add_files_creates_refreshes_and_refuses_another_signer()
+    {
+        var (vm, store, dir) = Make(Exe(Fixtures.Sha(Signed)));
+        var src = Path.Combine(dir, "nguồn", "setup.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(src)!);
+        File.WriteAllBytes(src, Signed);
+        var product = InstallerInfoReader.Read(src).Name!;
+
+        await vm.AddFilesAsync(new[] { src, Path.Combine(dir, "không có.exe") });   // a missing file does not stop the others
+        var w = Assert.Single(store.Load());
+        Assert.Equal((UpdateSources.Manual, product, SignedBy, false), (w.Source, w.Name, w.Signer, w.Unsigned));
+        Assert.StartsWith(Path.Combine(dir, "tai-ve"), w.LastFile);
+        Assert.Equal(RowState.NotExported, vm.Ticks.Rows.Single().State);
+
+        await vm.AddFilesAsync(new[] { src });
+        Assert.Single(store.Load());
+
+        store.Save(new[] { w with { Signer = "CN=Hãng Khác" } });
+        vm.Load();
+        await vm.AddFilesAsync(new[] { src });
+        Assert.Contains("chữ ký không đúng hãng CN=Hãng Khác", vm.Status);
+        Assert.Equal("CN=Hãng Khác", Assert.Single(store.Load()).Signer);
+    }
+
+    [Fact]
+    public void A_downloaded_file_that_is_gone_asks_for_a_new_download()
+    {
+        var (vm, store, dir) = Make(Exe(Fixtures.Sha(Signed)));
+        var w = Downloaded(Path.Combine(dir, "tai-ve"), "A", "setup.exe", "2.0", exported: null);
+        File.Delete(w.LastFile!);
+        store.Save(new[] { w });
+        vm.Load();
+        Assert.Equal("Lỗi: tệp đã tải không còn — bấm Tải về lại", vm.Ticks.Rows.Single().StateText);
     }
 }

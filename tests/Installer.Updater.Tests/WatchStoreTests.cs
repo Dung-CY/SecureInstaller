@@ -24,5 +24,8 @@ public class WatchStoreTests
         store.Save(items.Take(1));
         Assert.Equal(items.Take(1), store.Load());
         Assert.False(File.Exists(path + ".tmp"));
+
+        File.WriteAllText(path, "[null," + File.ReadAllText(path).TrimStart()[1..]);   // a hand-edited list
+        Assert.Equal(items.Take(1), store.Load());
     }
 }

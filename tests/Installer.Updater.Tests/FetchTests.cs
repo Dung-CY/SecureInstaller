@@ -219,6 +219,7 @@ public class FetchTests
         // the add dialog shows the signer and keeps nothing unless the admin confirms it
         res = await f.FetchAsync(Item("winget:Acme.App", null), default, confirming: true);
         Assert.Null(res.Problem);
+        Assert.Equal("1.0", res.DriftFrom);
         Assert.Equal((SignedBy, false), (res.Item!.Signer, res.Item.Unsigned));
         Assert.Equal(((string?)null, false), (res.Updated.Signer, res.Updated.Unsigned));
         res = await f.FetchAsync(Item("winget:Acme.App", null, unsigned: true), default, confirming: true);
@@ -258,6 +259,29 @@ public class FetchTests
         Assert.Equal(Fixtures.Sha(Signed), second.Item!.Sha256);
         Assert.Equal(InstallerInfoReader.Read(second.FilePath!).Version, second.Item.Version);
         Assert.Equal(("\"e1\"", (long?)Signed.Length), (second.Updated.ETag, second.Updated.Length));
+    }
+
+    [Fact]
+    public async Task A_refused_download_keeps_the_earlier_good_file()
+    {
+        var h = new FakeHandler(_ => Fixtures.Bytes(Signed));
+        var f = new Fetcher(new HttpClient(h), Fixtures.NewDir());
+        var first = await f.FetchAsync(Item("url:" + Vendor, SignedBy), default);
+        Assert.Null(first.Problem);
+
+        h.Answer = _ => Fixtures.Bytes(new byte[] { (byte)'M', (byte)'Z', 9, 9, 9 });   // same name, no signature
+        var res = await f.FetchAsync(first.Updated, default);
+        Assert.Contains("không có chữ ký", res.Problem);
+        Assert.Equal(Signed, File.ReadAllBytes(first.Updated.LastFile!));
+    }
+
+    [Fact]
+    public async Task A_failed_download_is_named_in_Vietnamese_with_the_detail_kept()
+    {
+        var f = new Fetcher(new HttpClient(new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound))), Fixtures.NewDir());
+        var res = await f.FetchAsync(Item("url:" + Vendor, SignedBy), default);
+        Assert.Equal("Không tải được setup.exe: máy chủ hãng trả về lỗi 404", res.Problem);
+        Assert.Contains("404", res.Detail);
     }
 
     [Fact]

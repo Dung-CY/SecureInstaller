@@ -8,7 +8,11 @@ using YamlDotNet.Serialization;
 
 namespace Installer.Updater.Winget;
 
-public sealed record WingetHit(string Id, string Name, string? Publisher, string LatestVersion);
+public sealed record WingetHit(string Id, string Name, string? Publisher, string LatestVersion)
+{
+    /// <summary>The vendor as winget ids spell it ("Google" of Google.Chrome): the index keeps only a lower-case publisher.</summary>
+    public string Vendor => Id.Split('.')[0];
+}
 public sealed record WingetVersion(string Id, string Version, string RelativePath, string Sha256);
 
 /// <summary>Microsoft's winget catalog read straight from its CDN (spec §4); winget itself is never used.</summary>

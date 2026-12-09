@@ -15,14 +15,16 @@ public enum RowState { None, New, Downloading, NotExported, Unverified, Exported
 /// <summary>One watched program in the list.</summary>
 public sealed partial class WatchRow(WatchItem item) : ObservableObject, ITickRow
 {
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(Downloaded), nameof(State), nameof(StateText), nameof(SourceText))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Downloaded), nameof(State), nameof(StateText), nameof(SourceText), nameof(Tip))]
     private WatchItem _item = item;
     [ObservableProperty] private bool _isChecked;
     [ObservableProperty] private int _stt;
     [ObservableProperty] private bool _reexport;
     /// <summary>From the last check: a newer version, <see cref="Checker.Unknown"/>, or null.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(NewerText), nameof(State), nameof(StateText))] private string? _newer;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(State), nameof(StateText))] private string? _error;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(State), nameof(StateText), nameof(Tip))] private string? _error;
+    /// <summary>The technical cause behind <see cref="Error"/>, shown in the pill's tooltip.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Tip))] private string? _errorDetail;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(State), nameof(StateText))] private int? _progress;
 
     public bool IsManual => UpdateSources.KindOf(Item.Source) == UpdateSourceKind.Manual;
@@ -36,8 +38,13 @@ public sealed partial class WatchRow(WatchItem item) : ObservableObject, ITickRo
     public string NewerText => Newer ?? "—";
     public bool HasNew => Newer is not null and not Checker.Unknown;
 
+    const string Gone = "tệp đã tải không còn — bấm Tải về lại";
+
+    /// <summary>The row's error, or a downloaded file not yet exported that is no longer on disk.</summary>
+    string? ShownError => Error ?? (Item is { LastItem: not null, LastVersion: { } v } && Item.LastExportedVersion != v && !File.Exists(Item.LastFile) ? Gone : null);
+
     public RowState State =>
-        Error is not null ? RowState.Error
+        ShownError is not null ? RowState.Error
         : Progress is not null ? RowState.Downloading
         : HasNew ? RowState.New
         : Item.LastVersion is null || Item.LastItem is null ? RowState.None
@@ -47,7 +54,7 @@ public sealed partial class WatchRow(WatchItem item) : ObservableObject, ITickRo
 
     public string StateText => State switch
     {
-        RowState.Error => "Lỗi: " + Error,
+        RowState.Error => "Lỗi: " + ShownError,
         RowState.Downloading => $"Đang tải {Progress}%",
         RowState.New => "Có bản mới",
         RowState.NotExported => "Đã tải, chưa xuất",
@@ -55,6 +62,8 @@ public sealed partial class WatchRow(WatchItem item) : ObservableObject, ITickRo
         RowState.Exported => "Đã xuất",
         _ => "—",
     };
+
+    public string Tip => ErrorDetail is { } d && State == RowState.Error ? StateText + Environment.NewLine + d : StateText;
 }
 
 /// <summary>"Theo dõi phần mềm": the watch list of SecureInstaller Cập nhật — add, check, download, export (spec §5.1).
@@ -104,7 +113,11 @@ public sealed partial class MainViewModel : ObservableObject
         RemoveCommand.NotifyCanExecuteChanged();
     }
 
-    public void Load() => Ticks.Show(_store.Load().Select(w => new WatchRow(w)));
+    public void Load()
+    {
+        try { Directory.Delete(Path.Combine(_downloadDir, AddWatchViewModel.StagingDir), true); } catch { }   // left by a crash mid-add
+        Ticks.Show(_store.Load().Select(w => new WatchRow(w)));
+    }
 
     void Save() => _store.Save(Ticks.Rows.Select(r => r.Item));
 
@@ -122,7 +135,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(Idle))]
     Task Add() => Run(async () =>
     {
-        var d = new AddWatchViewModel(Index, new Fetcher(_http, _downloadDir, null), _http, _downloadDir);
+        var d = new AddWatchViewModel(Index, _http, _downloadDir, Ticks.Rows.Select(r => r.Item).ToList());
         if (!await ShowAdd(d) || d.Result is not { } w) { d.Discard(); return; }
         Upsert(w);
         Status = null;
@@ -131,9 +144,10 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>A program already watched under the same source (or a manual one of the same name) is refreshed, not doubled.</summary>
     void Upsert(WatchItem w)
     {
-        var row = Ticks.Rows.FirstOrDefault(r => r.Item.Key == w.Key || UpdateSources.KindOf(w.Source) != UpdateSourceKind.Manual && r.Item.Source == w.Source);
+        var row = Ticks.Rows.FirstOrDefault(r => string.Equals(r.Item.Key, w.Key, StringComparison.OrdinalIgnoreCase)
+            || UpdateSources.KindOf(w.Source) != UpdateSourceKind.Manual && string.Equals(r.Item.Source, w.Source, StringComparison.OrdinalIgnoreCase));
         if (row is null) Ticks.Show(Ticks.Rows.Append(new WatchRow(w)));
-        else { row.Item = w with { Key = row.Item.Key, LastItem = w.LastItem is { } li ? li with { Key = row.Item.Key } : null }; row.Newer = null; row.Error = null; }
+        else { row.Item = w with { Key = row.Item.Key, LastItem = w.LastItem is { } li ? li with { Key = row.Item.Key } : null }; row.Newer = null; row.Error = null; row.ErrorDetail = null; }
         Save();
     }
 
@@ -172,7 +186,7 @@ public sealed partial class MainViewModel : ObservableObject
                     old?.LastExportedVersion, null, null, new FileInfo(dst).Length, item));
                 added++;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problems.Add($"{name}: {ex.Message}"); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { problems.Add($"{name}: {ex.Message}"); }   // one bad file never stops the rest
         }
         Status = string.Join(" ", problems.Prepend(added > 0 ? $"Đã thêm {added} tệp." : null).Where(s => s is not null));
     });
@@ -180,7 +194,7 @@ public sealed partial class MainViewModel : ObservableObject
     string UniqueKey(string name)
     {
         var key = name;
-        for (var k = 2; Ticks.Rows.Any(r => string.Equals(r.Item.Key, key, StringComparison.OrdinalIgnoreCase)); k++) key = $"{name} ({k})";
+        for (var k = 2; Ticks.Rows.Any(r => string.Equals(Fetcher.Safe(r.Item.Key), Fetcher.Safe(key), StringComparison.OrdinalIgnoreCase)); k++) key = $"{name} ({k})";
         return key;
     }
 
@@ -204,7 +218,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            foreach (var r in rows.Where(r => UpdateSources.KindOf(r.Item.Source) == UpdateSourceKind.Winget)) r.Error = ex.Message;
+            foreach (var r in rows.Where(r => UpdateSources.KindOf(r.Item.Source) == UpdateSourceKind.Winget)) { r.Error = Fetcher.Why(ex); r.ErrorDetail = ex.Message; }
             checker = new Checker(_http, null);
             rows = rows.Where(r => r.Error is null).ToList();
         }
@@ -212,7 +226,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             r.Error = null;
             try { r.Newer = await checker.NewerVersionAsync(r.Item, default); }
-            catch (Exception ex) { r.Newer = null; r.Error = ex.Message; }   // one failing program never stops the others
+            catch (Exception ex) { r.Newer = null; r.Error = Fetcher.Why(ex); r.ErrorDetail = ex.Message; }   // one failing program never stops the others
         }
         Status = $"Đã kiểm tra lúc {Now():HH:mm} · {Ticks.Rows.Count(r => r.HasNew)} phần mềm có bản mới";
     });
@@ -232,12 +246,12 @@ public sealed partial class MainViewModel : ObservableObject
             try
             {
                 var res = await fetcher.FetchAsync(r.Item, default, new Progress<int>(p => { if (r.Progress is not null) r.Progress = p; }));
-                if (res.Problem is not null) { r.Error = res.Problem; continue; }
+                if (res.Problem is not null) { r.Error = res.Problem; r.ErrorDetail = res.Detail; continue; }
                 r.Item = res.Updated;
                 r.Newer = null;
                 Save();
             }
-            catch (Exception ex) { r.Error = ex.Message; }
+            catch (Exception ex) { r.Error = Fetcher.Why(ex); r.ErrorDetail = ex.Message; }
             finally { r.Progress = null; }
         }
     });

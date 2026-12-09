@@ -11,8 +11,9 @@ public sealed class WatchStore(string path)
 
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
+    /// <summary>A null entry (hand-edited file) is skipped.</summary>
     public List<WatchItem> Load() =>
-        File.Exists(path) ? JsonSerializer.Deserialize<List<WatchItem>>(File.ReadAllText(path), Json) ?? new() : new();
+        File.Exists(path) ? (JsonSerializer.Deserialize<List<WatchItem?>>(File.ReadAllText(path), Json) ?? new()).OfType<WatchItem>().ToList() : new();
 
     public void Save(IEnumerable<WatchItem> items)
     {

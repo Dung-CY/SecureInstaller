@@ -10,14 +10,27 @@ using Installer.Updater.Winget;
 
 namespace Installer.Updater.Watch;
 
-/// <summary>Item null with no Problem = nothing new (the link served the same file again).</summary>
-public sealed record FetchResult(WatchItem Updated, UpdateItem? Item, string? FilePath, string? Problem);
+/// <summary>Item null with no Problem = nothing new (the link served the same file again). DriftFrom = the version winget lists when
+/// the file was taken on its signature only (SHA drift). Detail = the technical cause behind a Problem.</summary>
+public sealed record FetchResult(WatchItem Updated, UpdateItem? Item, string? FilePath, string? Problem, string? DriftFrom = null, string? Detail = null);
 
-/// <summary>Downloads the current version of a watched program into downloadDir\&lt;key&gt;\ and checks it (spec §5.1).
-/// Downloaded files are only read, never run. <paramref name="index"/> is needed for winget sources.</summary>
+/// <summary>Downloads the current version of a watched program into downloadDir\&lt;key&gt;\_moi\, checks it, and only then moves it
+/// over the earlier file in downloadDir\&lt;key&gt;\ (spec §5.1): a refused file never replaces a good one. Downloaded files are only read, never run. <paramref name="index"/> is needed for winget sources.</summary>
 public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? index = null)
 {
-    sealed class Refused(string message) : Exception(message);
+    sealed class Refused(string message, string? detail = null) : Exception(message) { public string? Detail { get; } = detail; }
+    const string New = "_moi";
+
+    /// <summary>A download failure in Vietnamese; the technical text goes to the tooltip.</summary>
+    internal static string Why(Exception ex) => ex switch
+    {
+        HttpRequestException { StatusCode: { } c } => $"máy chủ hãng trả về lỗi {(int)c}",
+        HttpRequestException { InnerException: System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.HostNotFound
+            or System.Net.Sockets.SocketError.NoData } } => "không tìm thấy máy chủ hãng — kiểm tra kết nối Internet",
+        HttpRequestException => "không kết nối được máy chủ hãng",
+        TaskCanceledException or TimeoutException => "máy chủ hãng không trả lời (hết thời gian chờ)",
+        _ => ex.Message,
+    };
     sealed record Download(string Path, string? ETag, string? LastModified);
 
     internal static string WingetId(string source) => source["winget:".Length..];
@@ -47,8 +60,8 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
             };
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (Refused r) { return new FetchResult(w, null, null, r.Message); }
-        catch (Exception ex) { return new FetchResult(w, null, null, $"{w.Name}: {ex.Message}"); }
+        catch (Refused r) { return new FetchResult(w, null, null, r.Message, Detail: r.Detail); }
+        catch (Exception ex) { return new FetchResult(w, null, null, $"{w.Name}: {Why(ex)}", Detail: ex.Message); }
     }
 
     async Task<FetchResult> FromWinget(WatchItem w, CancellationToken ct, IProgress<int>? progress, bool confirming)
@@ -79,7 +92,7 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
                 throw Refuse($"Tệp {name} sai mã SHA-256 so với danh mục winget và phiên bản trong tệp ({fileVersion ?? "không đọc được"}) "
                     + $"thấp hơn bản {v.Version} — không nhận.", path);
             // winget's codes and DisplayVersion belong to its own version: a drifted file speaks for itself only
-            return Done(w, dl, path, sha, sig, fileVersion, m.Publisher, null, null, null);
+            return Done(w, dl, path, sha, sig, fileVersion, m.Publisher, null, null, null) with { DriftFrom = v.Version };
         }
         return Done(w, dl, path, sha, sig, v.Version, m.Publisher, m.UpgradeCode, inst.ProductCode, m.DisplayVersion);
     }
@@ -91,7 +104,11 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
         var path = entry is null ? dl.Path : ExtractEntry(dl.Path, entry);
         var sha = Sha(path);
         if (sha == w.LastSha256 && w.LastVersion is not null)
-            return new FetchResult(w with { ETag = dl.ETag, LastModified = dl.LastModified, Length = new FileInfo(dl.Path).Length }, null, path, null);
+        {
+            var same = w with { ETag = dl.ETag, LastModified = dl.LastModified, Length = new FileInfo(dl.Path).Length };
+            try { Directory.Delete(Path.Combine(downloadDir, Safe(w.Key), New), true); } catch { }   // the copy kept earlier is the same file
+            return new FetchResult(same, null, w.LastFile, null);
+        }
         var sig = CheckSigner(w, path);
         var version = InstallerInfoReader.Read(path).Version
             ?? throw Refuse($"Không đọc được phiên bản trong tệp {Path.GetFileName(path)} — không nhận.", path);
@@ -106,12 +123,28 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
         var item = new UpdateItem(w.Key, w.Source, w.Name, publisher, version, Path.GetFileName(path), sha, sig?.Name, sig is null,
             InstallerKindDetector.Detect(path).ToString(), info.ProductCode ?? wingetProductCode,
             (msi ? InstallerInfoReader.ReadUpgradeCode(path) : null) ?? wingetUpgradeCode, display);
+        var length = new FileInfo(dl.Path).Length;
+        // checked: now it may replace the earlier file
+        var final = Commit(w, path);
+        if (dl.Path != path) Commit(w, dl.Path);
         var updated = w with
         {
-            LastVersion = version, LastSha256 = sha, LastFile = path,
-            ETag = dl.ETag, LastModified = dl.LastModified, Length = new FileInfo(dl.Path).Length, LastItem = item,
+            LastVersion = version, LastSha256 = sha, LastFile = final,
+            ETag = dl.ETag, LastModified = dl.LastModified, Length = length, LastItem = item,
         };
-        return new FetchResult(updated, item, path, null);
+        return new FetchResult(updated, item, final, null);
+    }
+
+    /// <summary>Moves a checked file from &lt;key&gt;\_moi\ to the same place under &lt;key&gt;\; a file already there (reused) stays.</summary>
+    string Commit(WatchItem w, string path)
+    {
+        var dir = Path.Combine(downloadDir, Safe(w.Key));
+        var tmp = Path.Combine(dir, New) + Path.DirectorySeparatorChar;
+        if (!path.StartsWith(tmp, StringComparison.OrdinalIgnoreCase)) return path;
+        var final = Path.Combine(dir, path[tmp.Length..]);
+        Directory.CreateDirectory(Path.GetDirectoryName(final)!);
+        File.Move(path, final, true);
+        return final;
     }
 
     /// <summary>A file of a signed item must carry a valid signature of the same signer. Without a confirmed signer yet
@@ -227,7 +260,8 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
                 if (served is not null) name = served;
                 if (Path.GetExtension(name).Length == 0)
                     name += InstallerKindDetector.Detect(part) switch { Core.Model.InstallerKind.Msi => ".msi", Core.Model.InstallerKind.Zip => ".zip", _ => ".exe" };
-                var path = Path.Combine(dir, name);
+                var path = Path.Combine(dir, New, name);   // checked there before it may replace the earlier file
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 File.Move(part, path, true);
                 if (File.Exists(tag)) File.Delete(tag);
                 return new Download(path, r.Headers.ETag?.ToString(), r.Content.Headers.LastModified?.ToString("R"));
@@ -235,7 +269,7 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            throw new Refused($"Không tải được {name}: {ex.Message}");
+            throw new Refused($"Không tải được {name}: {Why(ex)}", ex.Message);
         }
     }
 

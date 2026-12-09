@@ -23,10 +23,13 @@
                             <DataTrigger Binding="{Binding State}" Value="Unsigned"><Setter Property="Foreground" Value="{StaticResource PendingBrush}"/></DataTrigger>
                             <DataTrigger Binding="{Binding State}" Value="Unsupported"><Setter Property="Foreground" Value="{StaticResource DangerBrush}"/></DataTrigger>
                             <DataTrigger Binding="{Binding State}" Value="Failed"><Setter Property="Foreground" Value="{StaticResource DangerBrush}"/></DataTrigger>
+                            <DataTrigger Binding="{Binding State}" Value="Blocked"><Setter Property="Foreground" Value="{StaticResource DangerBrush}"/></DataTrigger>
                         </Style.Triggers>
                     </Style>
                 </TextBlock.Style>
             </TextBlock>
+            <TextBlock Text="{Binding DriftNote}" TextWrapping="Wrap" FontSize="13" Foreground="{StaticResource PendingBrush}" Margin="0,4,0,0"
+                       Visibility="{Binding DriftNote, Converter={StaticResource NullToCollapsed}}"/>
         </StackPanel>
 
         <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
@@ -82,7 +85,7 @@
                                     <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                     <TextBlock Text="{Binding Id}" Style="{StaticResource Muted}" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
-                                <TextBlock Grid.Column="1" Text="{Binding Publisher}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Vendor}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"/>
                                 <TextBlock Grid.Column="2" Text="{Binding LatestVersion}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                             </Grid>
                         </RadioButton>
