@@ -872,6 +872,75 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         vm.OpenAddToBundleCommand.Execute(null);
     }
 
+    static Installer.Core.Updates.UpdateItem Item(string key, string name, string version, string? signer) =>
+        new(key, Installer.Core.Updates.UpdateSources.Manual, name, null, version, key, "00", signer, signer is null, "Exe", null, null, null);
+
+    [Fact]
+    public async Task Import_runs_the_importer_and_shows_the_summary()
+    {
+        var vm = Make(Login());
+        vm.PickUpdateFiles = () => new[] { @"D:\Cập nhật\CapNhat-20261209.zip", @"D:\Cập nhật\tool.exe", @"D:\Cập nhật\app.msi" };
+        string? zip = null; IReadOnlyList<string>? files = null;
+        vm.ImportZip = (z, _) => { zip = z; return Task.FromResult(new Installer.Core.Updates.ImportReport(2, 0, new() { "A 1.0: đã có trong kho" }, new(), new())); };
+        vm.ImportFiles = (f, _) => { files = f; return Task.FromResult(new Installer.Core.Updates.ImportReport(0, 1, new(),
+            new() { "B 2.0: lỗi ghi" }, new() { "Tool 1.5 — " + Strings.ImportUnverified })); };
+
+        await vm.ImportUpdatesCommand.ExecuteAsync(null);
+
+        Assert.Null(vm.Error);
+        Assert.Equal(@"D:\Cập nhật\CapNhat-20261209.zip", zip);
+        Assert.Equal(new[] { @"D:\Cập nhật\tool.exe", @"D:\Cập nhật\app.msi" }, files);
+        Assert.Equal(new Installer.Core.Updates.ImportReport(2, 1, new() { "A 1.0: đã có trong kho" }, new(), new()).Summary()
+            + "\nLưu ý: B 2.0: lỗi ghi; Tool 1.5 — chưa xác minh được hãng", vm.Status);
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task Mapping_dialog_defaults_to_the_suggestion_and_new_package()
+    {
+        var s = Login();
+        var vm = Make(s, () => MakePackage(_tmp));
+        await vm.AddPackageCommand.ExecuteAsync(null);
+        vm.PickUpdateFiles = () => new[] { @"D:\a.exe", @"D:\b.exe", @"D:\c.exe" };
+        IReadOnlyDictionary<string, string?>? answer = null;
+        vm.ImportFiles = (_, map) =>
+        {
+            answer = map(new Installer.Core.Updates.Unmapped[]
+            {
+                new(Item("a.exe", "Demo", "2.0", "Vendor"), "demo"),
+                new(Item("b.exe", "Mới", "1.0", null), null),
+                new(Item("c.exe", "Bỏ", "1.0", "Vendor"), null),
+            });
+            return Task.FromResult(new Installer.Core.Updates.ImportReport(1, 1, new(), new(), new()));
+        };
+        vm.ShowDialog = d =>
+        {
+            var m = Assert.IsType<ImportMappingViewModel>(d);
+            Assert.Equal(new[] { 1, 2, 3 }, m.Rows.Select(r => r.Stt));
+            Assert.True(m.Rows.All(r => r.IsChecked));
+            Assert.Equal(true, m.AllChecked);
+            Assert.Equal("demo", m.Rows[0].Choice.Id);
+            Assert.Null(m.Rows[1].Choice.Id);
+            Assert.Equal(ImportMappingViewModel.NewPackage, m.Rows[1].Choice.Label);
+            Assert.Equal((Strings.ImportUnverified, true), (m.Rows[1].SignerText, m.Rows[1].IsUnsigned));
+            Assert.Equal(("Vendor", false), (m.Rows[0].SignerText, m.Rows[0].IsUnsigned));
+            Assert.Contains(m.Choices, c => c.Id == "demo");
+            m.Rows[2].IsChecked = false;   // an unticked row is skipped
+            m.ConfirmCommand.Execute(null);
+            return true;
+        };
+
+        await vm.ImportUpdatesCommand.ExecuteAsync(null);
+
+        Assert.Equal(new Dictionary<string, string?> { ["a.exe"] = "demo", ["b.exe"] = null }, answer);
+
+        // Hủy imports nothing and shows no error.
+        vm.ShowDialog = _ => false;
+        await vm.ImportUpdatesCommand.ExecuteAsync(null);
+        Assert.Null(vm.Error);
+        Assert.Null(vm.Status);
+    }
+
     [Fact]
     public void Side_menu_install_from_admin_goes_back_through_admin_so_the_list_is_rebuilt()
     {

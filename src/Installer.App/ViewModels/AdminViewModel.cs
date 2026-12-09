@@ -278,7 +278,7 @@ public partial class AdminViewModel : ObservableObject
         nameof(DropFromBundleCommand), nameof(MoveRowUpCommand), nameof(MoveRowDownCommand), nameof(RemoveTickedCommand), nameof(HideTickedCommand),
         nameof(ShowTickedCommand), nameof(ToggleForUnitCommand), nameof(ToggleForGuestCommand), nameof(ShowTickedToUnitCommand),
         nameof(ShowTickedToGuestCommand), nameof(ClearUnitAndGuestCommand),
-        nameof(PickReleaseCommand), nameof(PublishReleaseCommand), nameof(SaveAddressesCommand))]
+        nameof(PickReleaseCommand), nameof(PublishReleaseCommand), nameof(SaveAddressesCommand), nameof(ImportUpdatesCommand))]
     [NotifyPropertyChangedFor(nameof(BusyMessage))]
     private bool _isBusy;
 

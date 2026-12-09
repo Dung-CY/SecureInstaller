@@ -291,6 +291,34 @@
                                 <TextBlock Style="{StaticResource Hint}"
                                            Text="Gõ tên như trong Settings → Apps, ví dụ Notepad++. Tự điền khi chọn file .exe; để trống với file .msi. Chỉ sửa khi app nhận sai trạng thái đã cài."/>
                             </StackPanel>
+                            <StackPanel Style="{StaticResource Field}">
+                                <TextBlock Text="Nguồn cập nhật" Style="{StaticResource Label}"/>
+                                <!-- a winget:/url: source comes from the Updater: shown, not chosen -->
+                                <ComboBox ItemsSource="{Binding UpdateSourceOptions}" SelectedValuePath="Value"
+                                          DisplayMemberPath="Label" SelectedValue="{Binding UpdateSource}" Width="260" HorizontalAlignment="Left"
+                                          AutomationProperties.Name="Nguồn cập nhật">
+                                    <ComboBox.Style>
+                                        <Style TargetType="ComboBox" BasedOn="{StaticResource AppComboBox}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsFixedSource}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ComboBox.Style>
+                                </ComboBox>
+                                <TextBlock Text="{Binding FixedSourceText}" FontSize="14" TextWrapping="Wrap" Margin="0,4,0,0"
+                                           Visibility="{Binding FixedSourceText, Converter={StaticResource NullToCollapsed}}"/>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource Field}">
+                                <StackPanel Orientation="Horizontal">
+                                    <CheckBox Style="{StaticResource ToggleSwitch}" Content="Gỡ bản cũ khi máy có bản thấp hơn" IsChecked="{Binding UninstallBelowOn}"
+                                              VerticalAlignment="Center"/>
+                                    <TextBox Text="{Binding UninstallBelowText, UpdateSourceTrigger=PropertyChanged}" Width="140"
+                                             IsEnabled="{Binding UninstallBelowOn}" VerticalAlignment="Center" Margin="16,0,0,0"
+                                             AutomationProperties.Name="Gỡ các bản thấp hơn phiên bản"/>
+                                </StackPanel>
+                                <TextBlock Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"
+                                           Text="Chỉ bật cho phần mềm không cài đè được lên bản cũ. Chương trình chỉ gỡ đúng bản của phần mềm này mà máy đang có, thấp hơn số phiên bản ghi ở ô bên phải. Nếu gỡ không được thì không cài bản mới."/>
+                            </StackPanel>
                             <CheckBox Style="{StaticResource ToggleSwitch}" Content="Chép dữ liệu theo đơn vị sau khi cài" IsChecked="{Binding DataEnabled}" Margin="0,4,0,8"/>
                             <StackPanel Margin="24,0,0,0" Visibility="{Binding DataEnabled, Converter={StaticResource BoolToVisibility}}">
                                 <StackPanel Style="{StaticResource Field}">

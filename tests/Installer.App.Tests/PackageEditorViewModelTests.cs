@@ -309,6 +309,46 @@ public class PackageEditorViewModelTests
         new() { "d.pdf" }, new(), new(), "b", "s", "k", PreScript: "pre.cmd", Extras: new() { "a.ini", "sub/b.txt" });
 
     [Fact]
+    public async Task Editor_saves_external_source_and_uninstall_below()
+    {
+        var vm = Make(Stored());
+        Assert.Equal(new[] { "Tải tay", "Do hệ thống khác cập nhật", "Không cập nhật" }, vm.UpdateSourceOptions.Select(o => o.Label));
+        Assert.Equal(new[] { "manual", "external", "pinned" }, vm.UpdateSourceOptions.Select(o => o.Value));
+        Assert.Equal("manual", vm.UpdateSource);
+        Assert.False(vm.IsFixedSource);
+        Assert.False(vm.UninstallBelowOn);
+
+        vm.UninstallBelowText = "5.0";   // the box counts only when the switch is on
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.Equal(("manual", ""), (_saved!.UpdateSource, _saved.UninstallBelow));
+
+        vm.UpdateSource = "external";
+        vm.UninstallBelowOn = true;
+        vm.UninstallBelowText = " 5.0 ";
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.Equal(("external", "5.0"), (_saved!.UpdateSource, _saved.UninstallBelow));
+
+        var again = Make(Stored() with { UpdateSource = "external", UninstallBelow = "5.0" });
+        Assert.Equal(("external", true, "5.0"), (again.UpdateSource, again.UninstallBelowOn, again.UninstallBelowText));
+        Assert.Equal("external", PackageSource.ApplyMeta(Stored(), _saved).UpdateSource);
+        Assert.Equal("5.0", PackageSource.ApplyMeta(Stored(), _saved).UninstallBelow);
+        Assert.Null(PackageSource.ApplyMeta(Stored() with { UninstallBelow = "5.0" }, _saved with { UninstallBelow = "" }).UninstallBelow);
+    }
+
+    [Fact]
+    public async Task Editor_shows_winget_source_read_only()
+    {
+        var vm = Make(Stored() with { UpdateSource = "winget:7zip.7zip" });
+        Assert.True(vm.IsFixedSource);
+        Assert.Equal("Danh mục winget: 7zip.7zip", vm.FixedSourceText);
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.Equal("winget:7zip.7zip", _saved!.UpdateSource);   // kept as is
+
+        var url = Make(Stored() with { UpdateSource = "url:https://hang.vn/tai/setup.zip#setup.exe" });
+        Assert.Equal("Link hãng: https://hang.vn/tai/setup.zip#setup.exe", url.FixedSourceText);
+    }
+
+    [Fact]
     public async Task Edit_without_file_changes_keeps_everything_and_flags_metadata_only()
     {
         var vm = Make(Stored());

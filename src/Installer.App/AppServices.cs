@@ -698,7 +698,7 @@ public sealed class AppServices
         Main.NavigateTo(vm = new AdminViewModel(backend,
             PickFolder, PickSavePath, ConfirmYesNo, () => ShowPackages(s.Vault is null && vm!.IsLoaded ? s with { Catalog = backend.Catalog } : s, report),
             Main.NavigateTo, PickFile, PickFiles, pickSaveAs: PickSaveAs,
-            masterDir: _root, deferLoad: s.Vault is null) { ShowDialog = Views.DialogWindow.Show });
+            masterDir: _root, deferLoad: s.Vault is null) { ShowDialog = Views.DialogWindow.Show, PickUpdateFiles = PickUpdateFiles });
     }
 
     private static string? PickFile()
@@ -710,6 +710,12 @@ public sealed class AppServices
     private static IReadOnlyList<string> PickFiles()
     {
         var dlg = new OpenFileDialog { Title = "Chọn file", Filter = "Tất cả các file (*.*)|*.*", Multiselect = true };
+        return Views.Dim.While(() => dlg.ShowDialog()) == true ? dlg.FileNames : Array.Empty<string>();
+    }
+
+    private static IReadOnlyList<string> PickUpdateFiles()
+    {
+        var dlg = new OpenFileDialog { Title = "Chọn gói cập nhật hoặc file cài", Filter = "Gói cập nhật và file cài (*.zip;*.exe;*.msi)|*.zip;*.exe;*.msi", Multiselect = true };
         return Views.Dim.While(() => dlg.ShowDialog()) == true ? dlg.FileNames : Array.Empty<string>();
     }
 

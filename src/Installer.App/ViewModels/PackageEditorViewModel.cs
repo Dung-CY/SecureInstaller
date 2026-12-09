@@ -53,6 +53,7 @@ public sealed partial class ExistingFileRow : ObservableObject
 /// content; an older package that never stored it shows a note and keeps its file unless the slot is rewritten or cleared.
 /// </summary>
 public sealed record InstallOrderOption(InstallOrder Value, string Label);
+public sealed record UpdateSourceOption(string Value, string Label);
 
 public sealed partial class ScriptBox : ObservableObject
 {
@@ -186,6 +187,15 @@ public partial class PackageEditorViewModel : ObservableObject
         IsEdit = true;
         _scriptTimeoutText = existing.ScriptTimeoutSec.ToString();
         _installOrder = existing.Order;
+        _updateSource = UpdateSources.KindOf(existing.UpdateSource) switch
+        {
+            UpdateSourceKind.Manual => UpdateSources.Manual,
+            UpdateSourceKind.External => UpdateSources.External,
+            UpdateSourceKind.Pinned => UpdateSources.Pinned,
+            _ => existing.UpdateSource!,   // winget:/url: are set by the Updater and only shown here
+        };
+        _uninstallBelowOn = !string.IsNullOrWhiteSpace(existing.UninstallBelow);
+        _uninstallBelowText = existing.UninstallBelow ?? "";
         _existing = existing;
         _postActions = existing.PostActions?.ToList() ?? new();
         _existingDocs = existing.Docs?.ToList() ?? new();
@@ -379,6 +389,23 @@ public partial class PackageEditorViewModel : ObservableObject
     public IReadOnlyList<InstallOrderOption> InstallOrders { get; } =
         new[] { InstallOrder.First, InstallOrder.Normal, InstallOrder.Last }.Select(o => new InstallOrderOption(o, InstallQueue.Label(o))).ToList();
 
+    /// <summary>"Nguồn cập nhật": manual / external / pinned from the combo; a winget:/url: source is kept and shown read-only.</summary>
+    [ObservableProperty] private string _updateSource = UpdateSources.Manual;
+    public IReadOnlyList<UpdateSourceOption> UpdateSourceOptions { get; } = new UpdateSourceOption[]
+    {
+        new(UpdateSources.Manual, "Tải tay"), new(UpdateSources.External, "Do hệ thống khác cập nhật"), new(UpdateSources.Pinned, "Không cập nhật"),
+    };
+    public bool IsFixedSource => UpdateSources.KindOf(UpdateSource) is UpdateSourceKind.Winget or UpdateSourceKind.Url;
+    public string? FixedSourceText => UpdateSources.KindOf(UpdateSource) switch
+    {
+        UpdateSourceKind.Winget => "Danh mục winget: " + UpdateSource["winget:".Length..],
+        UpdateSourceKind.Url => "Link hãng: " + UpdateSource["url:".Length..],
+        _ => null,
+    };
+    /// <summary>"Gỡ bản cũ khi máy có bản thấp hơn": the version box counts only while the switch is on.</summary>
+    [ObservableProperty] private bool _uninstallBelowOn;
+    [ObservableProperty] private string _uninstallBelowText = "";
+
     [ObservableProperty] private bool _blockIfWindowsCracked;
     [ObservableProperty] private bool _blockIfOfficeCracked;
     [ObservableProperty] private bool _blockIfInstalledVersionGte;
@@ -520,7 +547,8 @@ public partial class PackageEditorViewModel : ObservableObject
         draft = new PackageDraft(Id!.Trim(), Name.Trim(), Version.Trim(), type, instPath, type == InstallerType.Script ? "" : SilentArgs?.Trim() ?? "",
             Opt(TargetDir), timeout, new DetectRule(Opt(_productCode), Opt(DisplayNameRegex)), extras,
             docs, IconPath, pre, post, scriptTimeout, rules, _uninstall,
-            _postActions.ToList(), IconPath is null ? KeepIconPngB64 : null, kind, uninst, entries, edit, data, InstallOrder);
+            _postActions.ToList(), IconPath is null ? KeepIconPngB64 : null, kind, uninst, entries, edit, data, InstallOrder,
+            UpdateSource: UpdateSource, UninstallBelow: UninstallBelowOn ? UninstallBelowText.Trim() : "");
         return null;
     }
 

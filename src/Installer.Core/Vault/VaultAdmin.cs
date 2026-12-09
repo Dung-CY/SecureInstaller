@@ -71,6 +71,7 @@ public sealed class VaultAdmin
         if (_s.Catalog.Packages.Any(p => Same(p.Id, m.Id) && Same(p.Version, m.Version)))
             throw new Errors.UserMessageException($"Phần mềm {m.Id} phiên bản {m.Version} đã tồn tại");
         var entry = PackageBuilder.Build(sourceFolder, _s.Store.Root, _iconFromExe);
+        if (entry.UninstallBelow is "") entry = entry with { UninstallBelow = null };
         try { Commit(_s.Catalog.Packages.Append(entry).ToList()); }
         catch (Exception ex) when (ex is not CatalogCommitPendingException) { DeleteFiles(entry); throw; }
         return entry;
@@ -101,7 +102,7 @@ public sealed class VaultAdmin
             UpdateSource = entry.UpdateSource ?? prior.AsEnumerable().Reverse().Select(p => p.UpdateSource).FirstOrDefault(s => s != null),
             Signer = entry.Signer ?? prior.AsEnumerable().Reverse().Select(p => p.Signer).FirstOrDefault(s => s != null),
             UpgradeCode = entry.UpgradeCode ?? prior.AsEnumerable().Reverse().Select(p => p.UpgradeCode).FirstOrDefault(s => s != null),
-            UninstallBelow = entry.UninstallBelow ?? prior.AsEnumerable().Reverse().Select(p => p.UninstallBelow).FirstOrDefault(s => s != null),
+            UninstallBelow = (entry.UninstallBelow ?? prior.AsEnumerable().Reverse().Select(p => p.UninstallBelow).FirstOrDefault(s => s != null)) is { Length: > 0 } below ? below : null,
             Order = manifest.OrderGiven || prior.Count == 0 ? entry.Order : prior[0].Order
         };
         var removed = _s.Catalog.Packages.Where(p => Same(p.Id, id) && (keepOld ? Same(p.Version, m.Version)

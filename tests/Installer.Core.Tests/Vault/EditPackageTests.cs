@@ -66,6 +66,20 @@ public class EditPackageTests : IDisposable
     }
 
     [Fact]
+    public async Task Repack_writes_the_editor_update_source_and_an_off_uninstall_below_is_not_inherited()
+    {
+        var (_, _, a) = NewVault();
+        var e0 = AddWithExtras(a);
+        var e = a.UpdatePackageInfo(e0.Id, e0.Version, e0 with { UninstallBelow = "5.0", UpdateSource = "pinned" });
+        var kept = new KeptFiles("setup.exe", null, new() { "HuongDan.docx" }, null, null, null);
+
+        var u = await a.UpdatePackageFilesAsync(Draft(e, kept) with { UpdateSource = "external", UninstallBelow = "" }, false, Ws);
+        Assert.Equal(("external", null), (u.UpdateSource, u.UninstallBelow));
+        u = await a.UpdatePackageFilesAsync(Draft(u, kept) with { UninstallBelow = "6.0" }, false, Ws);
+        Assert.Equal(("external", "6.0"), (u.UpdateSource, u.UninstallBelow));   // a draft without a source keeps the stored one
+    }
+
+    [Fact]
     public async Task Replacing_one_extra_repacks_and_keeps_the_others()
     {
         var (root, s, a) = NewVault();

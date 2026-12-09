@@ -44,13 +44,17 @@
                            Visibility="{Binding BusyMessage, Converter={StaticResource NullToCollapsed}}"/>
                 <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,6,0,0"
                            Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"/>
-                <TextBlock Text="{Binding Status}" Foreground="{StaticResource SuccessBrush}" FontSize="13" Margin="0,6,0,0"
+                <TextBlock Text="{Binding Status}" Foreground="{StaticResource SuccessBrush}" FontSize="13" Margin="0,6,0,0" TextWrapping="Wrap"
                            Visibility="{Binding Status, Converter={StaticResource NullToCollapsed}}"/>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
                 <Button Command="{Binding AddPackageCommand}" Style="{StaticResource SecondaryButton}" Padding="14,9" Margin="0,0,10,0"
                         Visibility="{Binding SelectedTabIndex, Converter={StaticResource TabIs}, ConverterParameter=0}" ToolTip="Nâng cao: thư mục có sẵn manifest.json">
                     <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource AccentBrush}"/><TextBlock Text="Thêm từ thư mục"/></StackPanel>
+                </Button>
+                <Button Command="{Binding ImportUpdatesCommand}" Style="{StaticResource SecondaryButton}" Padding="14,9" Margin="0,0,10,0"
+                        Visibility="{Binding SelectedTabIndex, Converter={StaticResource TabIs}, ConverterParameter=0}" ToolTip="Gói cập nhật (.zip) từ máy tải, hoặc file cài .exe / .msi">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource AccentBrush}"/><TextBlock Text="Nhập gói cập nhật…"/></StackPanel>
                 </Button>
                 <Button Command="{Binding NewPackageCommand}" Padding="16,9" Visibility="{Binding SelectedTabIndex, Converter={StaticResource TabIs}, ConverterParameter=0}">
                     <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="Thêm phần mềm"/></StackPanel>

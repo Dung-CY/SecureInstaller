@@ -87,7 +87,7 @@ public class UpdateImporterTests : IDisposable
         Assert.Equal("setup-3.cmd", n.InstallerFile);
         Assert.Equal(900, n.TimeoutSec);
         Assert.Equal(Src, n.UpdateSource);
-        Assert.Equal("Vendor App 3.0: " + Strings.ImportUnverified, r2.Unverified.Single());
+        Assert.Equal("Vendor App 3.0 — " + Strings.ImportUnverified, r2.Unverified.Single());
     }
 
     [Fact]
@@ -328,7 +328,7 @@ public class UpdateImporterTests : IDisposable
         Assert.Equal(1, r.Added);
         Assert.Empty(r.Skipped);
         Assert.Equal("Tool 1.5: mất kết nối", r.Notes.Single());
-        Assert.Equal("Tool 1.5: " + Strings.ImportUnverified, r.Unverified.Single());     // the version itself was written
+        Assert.Equal("Tool 1.5 — " + Strings.ImportUnverified, r.Unverified.Single());     // the version itself was written
     }
 
     [Fact]

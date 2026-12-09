@@ -168,7 +168,7 @@ public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> work
                     added++;
                     Settle(e, e with { UpdateSource = source, Signer = c.Signer, UpgradeCode = c.UpgradeCode }, report);
                 }
-                if (c.Signer is null) report.Unverified.Add($"{Label(i.Name, version)}: {Strings.ImportUnverified}");
+                if (c.Signer is null) report.Unverified.Add($"{Label(i.Name, version)} — {Strings.ImportUnverified}");
             }
             catch (Exception ex) when (Recoverable(ex)) { Skip(i, label, ErrorText.ForUser(ex)); }
         }
