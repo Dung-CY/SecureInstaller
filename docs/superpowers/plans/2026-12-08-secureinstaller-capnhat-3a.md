@@ -339,6 +339,13 @@ App test `External_package_with_an_older_vault_version_is_not_offered`: a catalo
 
 The design is recorded in this plan after approval.
 
+**Approved design (user, 2026-12-09):**
+- Phần mềm tab toolbar: a new `SecondaryButton` "Nhập gói cập nhật…" (glyph `&#xE896;`) right after "Cập nhật từ thư mục…". One file picker (`*.zip;*.exe;*.msi`, Multiselect). A picked zip goes to `ImportZipAsync`; installer files go to `ImportFilesAsync`; files auto-map silently when recognised.
+- Mapping dialog "Ghép tệp với phần mềm" (in `DialogWindow`, dims behind) only for items not auto-mapped. Subtitle "Các tệp dưới đây chưa tự nhận ra. Chọn phần mềm trong kho cho từng tệp." Columns: select-all box, STT, Tệp, Phiên bản, Hãng ký số, Phần mềm (combo of vault packages plus "Tạo gói mới"). Defaults: ticked, the suggestion else "Tạo gói mới" (new packages are always hidden). An unticked row is skipped. An unsigned file shows `Strings.ImportUnverified` in orange in Hãng ký số. Buttons Hủy (secondary) / Nhập (primary), equal width.
+- Report: the admin status line shows `ImportReport.Summary()`; when Notes or Unverified are non-empty a second line "Lưu ý: " + items joined by "; " (unverified items as "<name> <version> — chưa xác minh được hãng").
+- Editor, section Thông tin phần mềm, right under "Tên phần mềm trên máy": label "Nguồn cập nhật", combo "Tải tay" / "Do hệ thống khác cập nhật" / "Không cập nhật"; a `winget:`/`url:` source replaces the combo with read-only text "Danh mục winget: <id>" / "Link hãng: <link>". Then a ToggleSwitch "Gỡ bản cũ khi máy có bản thấp hơn" with a version TextBox on its right (enabled only when on; saved to `UninstallBelow`, null when off or blank), and a Muted hint: "Chỉ bật cho phần mềm không cài đè được lên bản cũ. Chương trình chỉ gỡ đúng bản của phần mềm này mà máy đang có, thấp hơn số phiên bản ghi ở ô bên phải. Nếu gỡ không được thì không cài bản mới."
+- Strings approved: `ImportSkipNoVersion = "không đọc được phiên bản trong tệp"`, `ImportSkipUnmapped = "chưa ghép gói"`.
+
 **Files:**
 - Modify: `src/Installer.App/ViewModels/AdminViewModel*.cs`, `PackageEditorViewModel.cs`, the matching views.
 - Create: `src/Installer.App/ViewModels/ImportMappingViewModel.cs` and its view in `DialogWindow`.
