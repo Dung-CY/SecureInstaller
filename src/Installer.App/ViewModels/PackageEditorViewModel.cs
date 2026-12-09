@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Installer.Core;
 using Installer.Core.Errors;
 using Installer.Core.Model;
 using Installer.Core.Platform;
@@ -150,7 +151,9 @@ public partial class PackageEditorViewModel : ObservableObject
     private readonly Func<string, (string? Name, string? Version, string? ProductCode)> _readInfo;
     private readonly Func<string, InstallerKind> _detectKind;
     private readonly Func<string?>? _pickFolder;
-    private readonly PackageEntry? _existing;
+    // replaced after "Đổi hãng ký…" so a later save keeps the new signer (the info save starts from this entry)
+    private PackageEntry? _existing;
+    private readonly Func<PackageEntry, Task<string?>>? _changeSigner;
     private readonly InstallerType _origType;
     private readonly InstallerKind _origKind;
     private ExistingFileRow? _preRow, _postRow, _uninstRow;
@@ -164,9 +167,10 @@ public partial class PackageEditorViewModel : ObservableObject
         Func<PackageDraft, Task> save, Action onCancel,
         Func<string, (string?, string?, string?)>? readInfo = null, Func<string, InstallerKind>? detectKind = null,
         Func<string?>? pickFolder = null, string? dataRoot = null, Action<string>? openFolder = null,
-        Func<string, string>? dataDirFor = null)
+        Func<string, string>? dataDirFor = null, Func<PackageEntry, Task<string?>>? changeSigner = null)
     {
         _dataDirFor = dataDirFor;
+        _changeSigner = changeSigner;
         _pickFolder = pickFolder;
         _dataRoot = dataRoot;
         _openFolder = openFolder ?? (d => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(d) { UseShellExecute = true }));
@@ -199,6 +203,7 @@ public partial class PackageEditorViewModel : ObservableObject
         _uninstallBelowOn = !string.IsNullOrWhiteSpace(existing.UninstallBelow);
         _uninstallBelowText = existing.UninstallBelow ?? "";
         _existing = existing;
+        _signer = existing.Signer;
         _postActions = existing.PostActions?.ToList() ?? new();
         _existingDocs = existing.Docs?.ToList() ?? new();
         _keepIconPngB64 = existing.IconPngB64;
@@ -405,6 +410,22 @@ public partial class PackageEditorViewModel : ObservableObject
         UpdateSourceKind.Url => "Link hãng: " + _fixedSource!["url:".Length..],
         _ => null,
     };
+    /// <summary>"Hãng ký số: …" with "Đổi hãng ký…" (an admin editing a stored package; the delegate shows the dialog and saves).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(SignerText))] private string? _signer;
+    public string SignerText => "Hãng ký số: " + (Signer ?? Strings.ImportUnverified);
+    public bool CanChangeSigner => _changeSigner is not null && _existing is not null;
+
+    [RelayCommand(CanExecute = nameof(NotBusy))]
+    private async Task ChangeSigner()
+    {
+        if (!CanChangeSigner) return;
+        Error = null;
+        IsBusy = true;   // no Lưu while the signer is being saved: it would write the old one back
+        try { if (await _changeSigner!(_existing!) is { } s) { _existing = _existing! with { Signer = s }; Signer = s; } }
+        catch (Exception ex) { Error = ErrorText.ForUser(ex); }
+        finally { IsBusy = false; }
+    }
+
     internal const string BadUninstallBelow = "Phiên bản ở ô gỡ bản cũ chỉ được chứa chữ không dấu, số, dấu chấm, gạch ngang hoặc gạch dưới";
     /// <summary>"Gỡ bản cũ khi máy có bản thấp hơn": the version box counts only while the switch is on.</summary>
     [ObservableProperty] private bool _uninstallBelowOn;
@@ -418,7 +439,7 @@ public partial class PackageEditorViewModel : ObservableObject
 
     [ObservableProperty] private string? _error;
 
-    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(CancelCommand))]
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(CancelCommand), nameof(ChangeSignerCommand))]
     [NotifyPropertyChangedFor(nameof(BusyMessage), nameof(IsIdle))]
     private bool _isBusy;
     public bool IsIdle => !IsBusy;

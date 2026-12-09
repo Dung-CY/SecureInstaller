@@ -307,6 +307,12 @@
                                 </ComboBox>
                                 <TextBlock Text="{Binding FixedSourceText}" FontSize="14" TextWrapping="Wrap" Margin="0,4,0,0"
                                            Visibility="{Binding FixedSourceText, Converter={StaticResource NullToCollapsed}}"/>
+                                <!-- the confirmed signer imports are checked against; changed only from a vendor file (Task 9) -->
+                                <DockPanel Margin="0,10,0,0" Visibility="{Binding CanChangeSigner, Converter={StaticResource BoolToVisibility}}">
+                                    <Button DockPanel.Dock="Right" Content="Đổi hãng ký…" Command="{Binding ChangeSignerCommand}" Style="{StaticResource SecondaryButton}"
+                                            Padding="12,5" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding SignerText}" FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                </DockPanel>
                             </StackPanel>
                             <StackPanel Style="{StaticResource Field}">
                                 <StackPanel Orientation="Horizontal">

@@ -28,6 +28,8 @@ public interface IAdminBackend
     PackageEntry UpdatePackageInfo(string id, string version, PackageEntry updated);
     Task<PackageEntry> UpdatePackageFilesAsync(PackageDraft d, bool keepOld, Func<TempWorkspace> workspaceFactory, CancellationToken ct = default);
     void RemovePackage(string id, string? version);
+    /// <summary>The confirmed signer of every stored version of the package, published once (a vendor renamed or re-signed). Returns how many versions.</summary>
+    int SetSigner(string id, string signer);
     /// <summary>"Cán bộ đơn vị" / "Khách" flags of the given package versions, published once; null keeps a flag. Returns how many changed.</summary>
     int SetVisibility(IEnumerable<(string Id, string Version)> rows, bool? forUnit, bool? forGuest);
     int FillMissingIcons(Func<TempWorkspace> workspaceFactory, CancellationToken ct = default);

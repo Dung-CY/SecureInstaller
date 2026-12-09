@@ -309,6 +309,73 @@ public class PackageEditorViewModelTests
         new() { "d.pdf" }, new(), new(), "b", "s", "k", PreScript: "pre.cmd", Extras: new() { "a.ini", "sub/b.txt" });
 
     [Fact]
+    public void Change_signer_dialog_refuses_unsigned_invalid_and_the_same_signer()
+    {
+        var sig = new Dictionary<string, Installer.Core.Platform.SignerInfo?>
+        {
+            ["a.exe"] = null, ["b.msi"] = new("CN=Moi", false), ["c.exe"] = new("CN=Cu", true), ["d.exe"] = new("CN=Moi", true),
+        };
+        string? next = null;
+        var d = new ChangeSignerViewModel("CN=Cu", () => next, p => sig[p]);
+        Assert.Equal("Hãng ký hiện tại: CN=Cu", d.CurrentText);
+        d.Verified = true;
+        foreach (var f in new[] { "a.exe", "b.msi" })
+        {
+            next = f;
+            d.PickCommand.Execute(null);
+            Assert.Equal(f, d.Path);
+            Assert.Equal(ChangeSignerViewModel.NotSigned, d.Error);
+            Assert.Null(d.NewSignerText);
+            Assert.False(d.ConfirmCommand.CanExecute(null));
+        }
+        next = "c.exe";
+        d.PickCommand.Execute(null);
+        Assert.Null(d.Error);
+        Assert.False(d.ConfirmCommand.CanExecute(null));   // the signer it already has
+
+        next = "d.exe";
+        d.PickCommand.Execute(null);
+        Assert.Equal("Hãng ký mới: CN=Moi  ✓ chữ ký hợp lệ", d.NewSignerText);
+        Assert.True(d.ConfirmCommand.CanExecute(null));
+        d.Verified = false;
+        Assert.False(d.ConfirmCommand.CanExecute(null));   // the admin must tick the check box
+
+        next = null;
+        d.PickCommand.Execute(null);                        // picker cancelled: the file stays
+        Assert.Equal("d.exe", d.Path);
+        bool? closed = null;
+        d.Close = ok => closed = ok;
+        d.Verified = true;
+        d.ConfirmCommand.Execute(null);
+        Assert.Equal((true, "CN=Moi"), (closed, d.NewSigner));
+
+        Assert.Equal("Hãng ký hiện tại: " + Installer.Core.Strings.ImportUnverified, new ChangeSignerViewModel(null, () => null, _ => null).CurrentText);
+    }
+
+    [Fact]
+    public async Task Change_signer_line_shows_the_new_signer_and_the_save_uses_it()
+    {
+        var vm = new PackageEditorViewModel(Stored() with { Signer = "CN=Cu" }, () => null, () => _nextFiles, d => Task.FromResult(_saved = d), () => { },
+            _ => (null, null, null), _ => InstallerKind.Unknown, changeSigner: e => Task.FromResult<string?>(e.Signer == "CN=Cu" ? "CN=Moi" : null));
+        Assert.True(vm.CanChangeSigner);
+        Assert.Equal("Hãng ký số: CN=Cu", vm.SignerText);
+        await vm.ChangeSignerCommand.ExecuteAsync(null);
+        Assert.Equal("Hãng ký số: CN=Moi", vm.SignerText);
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.Equal("CN=Moi", _saved!.Edit!.Existing.Signer);
+
+        var failing = new PackageEditorViewModel(Stored(), () => null, () => _nextFiles, d => Task.CompletedTask, () => { },
+            _ => (null, null, null), _ => InstallerKind.Unknown, changeSigner: _ => throw new Installer.Core.Errors.UserMessageException("lỗi lưu"));
+        Assert.Equal("Hãng ký số: " + Installer.Core.Strings.ImportUnverified, failing.SignerText);
+        await failing.ChangeSignerCommand.ExecuteAsync(null);
+        Assert.Equal("lỗi lưu", failing.Error);
+
+        Assert.False(Make(Stored()).CanChangeSigner);   // no admin save path given
+        Assert.False(new PackageEditorViewModel(null, () => null, () => _nextFiles, d => Task.CompletedTask, () => { },
+            changeSigner: _ => Task.FromResult<string?>(null)).CanChangeSigner);   // a new package has no signer to change
+    }
+
+    [Fact]
     public async Task Editor_saves_external_source_and_uninstall_below()
     {
         var vm = Make(Stored());

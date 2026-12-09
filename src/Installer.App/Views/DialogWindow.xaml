@@ -33,6 +33,9 @@
         <DataTemplate DataType="{x:Type vm:ImportMappingViewModel}">
             <v:ImportMappingView/>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ChangeSignerViewModel}">
+            <v:ChangeSignerView/>
+        </DataTemplate>
         <DataTemplate DataType="{x:Type vm:CreateUnitAccountsViewModel}">
             <v:CreateUnitAccountsView/>
         </DataTemplate>

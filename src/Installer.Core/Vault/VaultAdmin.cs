@@ -178,6 +178,15 @@ public sealed class VaultAdmin
         return entry;
     }
 
+    /// <summary>Signer of every version of <paramref name="id"/>, signed once (the importer checks against the newest version's).</summary>
+    public int SetSigner(string id, string signer)
+    {
+        var n = _s.Catalog.Packages.Count(p => Same(p.Id, id));
+        if (n == 0) throw new Errors.UserMessageException("Không tìm thấy phần mềm");
+        Commit(_s.Catalog.Packages.Select(p => Same(p.Id, id) ? p with { Signer = signer } : p).ToList());
+        return n;
+    }
+
     /// <summary>"Cán bộ đơn vị" / "Khách" flags of the given versions (null keeps a flag), signed once. Returns how many changed;
     /// none changed = nothing committed.</summary>
     public int SetVisibility(IEnumerable<(string Id, string Version)> rows, bool? forUnit, bool? forGuest)

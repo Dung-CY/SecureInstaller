@@ -876,6 +876,47 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         new(key, Installer.Core.Updates.UpdateSources.Manual, name, null, version, key, "00", signer, signer is null, "Exe", null, null, null);
 
     [Fact]
+    public async Task Change_signer_saves_every_version_logs_and_a_later_editor_save_keeps_it()
+    {
+        var s = Login();
+        var adm = new VaultAdmin(s);
+        adm.AddPackage(MakePackage(_tmp, "demo", "1.0"));
+        adm.UpdatePackage("demo", MakePackage(_tmp, "demo", "2.0"), keepOld: true);
+        var signed = typeof(object).Assembly.Location;   // read only, never run
+        var ms = Installer.Core.Platform.Authenticode.Read(signed)!.Name;
+        var logs = new List<(string, string, string)>();
+        object? current = null;
+        var vm = new AdminViewModel(Backend(s), () => null, () => null, _ => true, () => { }, o => current = o, () => null, Array.Empty<string>)
+        {
+            PickInstallerFile = () => signed,
+            Log = (a, p, d) => logs.Add((a, p.Id, d)),
+            ShowDialog = o =>
+            {
+                var d = Assert.IsType<ChangeSignerViewModel>(o);
+                d.PickCommand.Execute(null);
+                d.Verified = true;
+                Assert.True(d.ConfirmCommand.CanExecute(null));
+                return true;
+            },
+        };
+        vm.SelectedPackage = vm.Packages.Single(p => p.Version == "1.0");
+        vm.EditPackageCommand.Execute(null);
+        var ed = Assert.IsType<PackageEditorViewModel>(current);
+        Assert.Equal("Hãng ký số: " + Strings.ImportUnverified, ed.SignerText);
+
+        await ed.ChangeSignerCommand.ExecuteAsync(null);
+
+        Assert.Null(ed.Error);
+        Assert.Equal("Hãng ký số: " + ms, ed.SignerText);
+        Assert.All(s.Catalog.Packages, p => Assert.Equal(ms, p.Signer));
+        Assert.Equal(("signer-change", "demo", $"Đổi hãng ký: {Strings.ImportUnverified} → {ms}"), logs.Single());
+
+        await ed.SaveCommand.ExecuteAsync(null);   // the editor's own save does not put the old signer back
+        Assert.Null(vm.Error);
+        Assert.All(s.Catalog.Packages, p => Assert.Equal(ms, p.Signer));
+    }
+
+    [Fact]
     public async Task Import_runs_the_importer_and_shows_the_summary()
     {
         var vm = Make(Login());

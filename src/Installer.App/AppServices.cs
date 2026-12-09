@@ -698,7 +698,17 @@ public sealed class AppServices
         Main.NavigateTo(vm = new AdminViewModel(backend,
             PickFolder, PickSavePath, ConfirmYesNo, () => ShowPackages(s.Vault is null && vm!.IsLoaded ? s with { Catalog = backend.Catalog } : s, report),
             Main.NavigateTo, PickFile, PickFiles, pickSaveAs: PickSaveAs,
-            masterDir: _root, deferLoad: s.Vault is null) { ShowDialog = Views.DialogWindow.Show, PickUpdateFiles = PickUpdateFiles });
+            masterDir: _root, deferLoad: s.Vault is null) {
+                ShowDialog = Views.DialogWindow.Show, PickUpdateFiles = PickUpdateFiles, PickInstallerFile = PickInstallerFile,
+                Log = (action, pkg, detail) => Task.Run(() => s.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, s.Username, report.Hardware.Hostname,
+                    report.Hardware.BiosSerial, action, pkg.Id, pkg.Version, "ok", null, detail))),
+            });
+    }
+
+    private static string? PickInstallerFile()
+    {
+        var dlg = new OpenFileDialog { Title = "Chọn tệp cài của hãng", Filter = "File cài (*.exe;*.msi)|*.exe;*.msi" };
+        return Views.Dim.While(() => dlg.ShowDialog()) == true ? dlg.FileName : null;
     }
 
     private static string? PickFile()

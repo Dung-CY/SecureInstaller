@@ -519,8 +519,24 @@ public partial class AdminViewModel : ObservableObject
         PackageEditorViewModel? editor = null;
         editor = new PackageEditorViewModel(existing, _pickFile, _pickFiles,
             draft => SaveDraft(draft, existing?.Id, editor!.KeepOld), () => { _backend.DiscardDuLieu(); _navigate(this); }, pickFolder: _pickFolder,
-            dataDirFor: _masterDir is null ? null : _backend.DuLieuDir);
+            dataDirFor: _masterDir is null ? null : _backend.DuLieuDir, changeSigner: existing is null ? null : ChangeSigner);
         _navigate(editor);
+    }
+
+    /// <summary>File picker for "Đổi hãng ký…" (*.exe;*.msi, dims behind).</summary>
+    public Func<string?>? PickInstallerFile { get; set; }
+    /// <summary>Writes a log line: action, package, detail (the app adds user, machine and time).</summary>
+    public Action<string, PackageEntry, string>? Log { get; set; }
+
+    /// <summary>"Đổi hãng ký…": the dialog, then every version of the package gets the new signer, logged. Null when cancelled.</summary>
+    private async Task<string?> ChangeSigner(PackageEntry e)
+    {
+        if (ShowDialog is null || PickInstallerFile is null) return null;
+        var dlg = new ChangeSignerViewModel(e.Signer, PickInstallerFile, Installer.Core.Platform.Authenticode.Read);
+        if (!ShowDialog(dlg) || dlg.NewSigner is not { } signer) return null;
+        await Task.Run(() => Admin.SetSigner(e.Id, signer));
+        Log?.Invoke("signer-change", e, $"Đổi hãng ký: {e.Signer ?? Strings.ImportUnverified} → {signer}");
+        return signer;
     }
 
     /// <summary>Builds a temporary source folder from the form and feeds it to the same backend calls as the folder flow.

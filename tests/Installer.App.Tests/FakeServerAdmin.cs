@@ -36,6 +36,7 @@ internal sealed class FakeServerAdmin : IAdminBackend
     public PackageEntry UpdatePackageInfo(string id, string version, PackageEntry updated) => throw new NotSupportedException();
     public Task<PackageEntry> UpdatePackageFilesAsync(PackageDraft d, bool keepOld, Func<TempWorkspace> workspaceFactory, CancellationToken ct = default) => throw new NotSupportedException();
     public void RemovePackage(string id, string? version) => throw new NotSupportedException();
+    public int SetSigner(string id, string signer) => throw new NotSupportedException();
     public int SetVisibility(IEnumerable<(string Id, string Version)> rows, bool? forUnit, bool? forGuest)
     {
         var keys = rows.ToList();

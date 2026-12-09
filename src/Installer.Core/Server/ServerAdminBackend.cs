@@ -73,6 +73,7 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
     public PackageEntry UpdatePackageInfo(string id, string version, PackageEntry updated) =>
         Write((a, _) => Task.FromResult(a.UpdatePackageInfo(id, version, updated)));
     public void RemovePackage(string id, string? version) => Write((a, _) => { a.RemovePackage(id, version); return Done; });
+    public int SetSigner(string id, string signer) => Write((a, _) => Task.FromResult(a.SetSigner(id, signer)));
     public int SetVisibility(IEnumerable<(string Id, string Version)> rows, bool? forUnit, bool? forGuest)
     {
         var list = rows.ToList();

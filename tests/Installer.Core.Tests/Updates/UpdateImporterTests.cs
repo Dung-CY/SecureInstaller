@@ -188,6 +188,37 @@ public class UpdateImporterTests : IDisposable
     }
 
     [Fact]
+    public async Task A_changed_signer_is_saved_on_every_version_and_the_next_import_follows_it()
+    {
+        var a = NewVault();
+        AddScriptPackage(a, "app", "1.0", signer: "CN=Other, O=Other");
+        var refused = await Importer(a).ImportZipAsync(Zip(Item(Signed("app2.exe"), "2.0", signer: MsSigner)), NoAsk, default);
+        Assert.Equal(0, refused.Updated);
+
+        Assert.Equal(1, a.SetSigner("app", MsSigner));
+        var r = await Importer(a).ImportZipAsync(Zip(Item(Signed("app2b.exe"), "2.0", signer: MsSigner)), NoAsk, default);
+        Assert.Equal(1, r.Updated);
+
+        Assert.Equal(2, a.SetSigner("APP", "CN=Hang Moi"));   // every version, id case ignored
+        Assert.All(Versions(a, "app"), p => Assert.Equal("CN=Hang Moi", p.Signer));
+        var old = await Importer(a).ImportZipAsync(Zip(Item(Signed("app3.exe"), "3.0", signer: MsSigner)), NoAsk, default);
+        Assert.Equal("Vendor App 3.0: " + string.Format(Strings.ImportSkipSigner, "CN=Hang Moi"), old.Skipped.Single());
+        Assert.Throws<Installer.Core.Errors.UserMessageException>(() => a.SetSigner("khong-co", MsSigner));
+    }
+
+    [Fact]
+    public void Changing_the_signer_after_another_window_saved_is_refused()
+    {
+        var a = NewVault();
+        AddScriptPackage(a, "app", "1.0");
+        var other = new FolderAdminBackend(VaultStore.Open(Path.Combine(_tmp, "Kho")).Unlock("admin", "pw-1", T0), null, Path.Combine(_tmp, "Kho", "logs"), Path.Combine(_tmp, "fb"));
+        other.SetVisibility([("app", "1.0")], false, null);
+        var ex = Assert.Throws<Installer.Core.Errors.UserMessageException>(() => a.SetSigner("app", MsSigner));
+        Assert.Equal(Strings.VaultChangedElsewhere, ex.Message);
+        Assert.Null(Versions(a, "app").Single().Signer);
+    }
+
+    [Fact]
     public async Task A_signed_file_listed_as_unsigned_sets_the_signer_from_the_file()
     {
         var a = NewVault();

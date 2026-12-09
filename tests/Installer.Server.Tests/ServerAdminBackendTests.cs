@@ -173,6 +173,16 @@ public class ServerAdminBackendTests : IDisposable
     }
 
     [Fact]
+    public async Task Set_signer_publishes_the_new_signer()
+    {
+        var (b, c) = await Backend();
+        using var _ = c;
+        Assert.Equal(1, b.SetSigner("demo", "CN=Hang Moi"));
+        using var centre = await Centre();
+        Assert.Equal("CN=Hang Moi", Assert.Single(Published(centre).Packages).Signer);
+    }
+
+    [Fact]
     public async Task Resetting_a_unit_account_password_keeps_it_a_unit_account()
     {
         var (b, c) = await Backend();
