@@ -346,6 +346,30 @@ public class PackageEditorViewModelTests
 
         var url = Make(Stored() with { UpdateSource = "url:https://hang.vn/tai/setup.zip#setup.exe" });
         Assert.Equal("Link hãng: https://hang.vn/tai/setup.zip#setup.exe", url.FixedSourceText);
+        url.UpdateSource = null!;   // what the hidden combo pushes back
+        await url.SaveCommand.ExecuteAsync(null);
+        Assert.Equal("url:https://hang.vn/tai/setup.zip#setup.exe", _saved!.UpdateSource);
+        Assert.Equal("Link hãng: https://hang.vn/tai/setup.zip#setup.exe", url.FixedSourceText);
+    }
+
+    [Fact]
+    public async Task Uninstall_below_must_be_a_version_when_the_switch_is_on()
+    {
+        var vm = Make(Stored());
+        vm.UninstallBelowText = "bản cũ";
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.Null(vm.Error);                    // off: the box is ignored
+        vm.UninstallBelowOn = true;
+        _saved = null;
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.Equal(PackageEditorViewModel.BadUninstallBelow, vm.Error);
+        Assert.Null(_saved);
+        vm.UninstallBelowText = " ";             // blank counts as off (approved design)
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.Equal(("", null), (_saved!.UninstallBelow, vm.Error));
+        vm.UninstallBelowText = "5.0";
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.Equal("5.0", _saved!.UninstallBelow);
     }
 
     [Fact]

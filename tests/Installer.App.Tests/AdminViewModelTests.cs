@@ -942,6 +942,36 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
     }
 
     [Fact]
+    public async Task Cancelling_one_zip_dialog_still_imports_the_other_picked_files()
+    {
+        var vm = Make(Login());
+        vm.PickUpdateFiles = () => new[] { @"D:\a.zip", @"D:\b.zip", @"D:\tool.exe" };
+        var dialogs = 0;
+        vm.ShowDialog = d => { ((ImportMappingViewModel)d).ConfirmCommand.Execute(null); return ++dialogs > 1; };   // Hủy on the first only
+        var unmapped = new Installer.Core.Updates.Unmapped[] { new(Item("x.exe", "X", "1.0", "V"), null) };
+        vm.ImportZip = (z, map) => { map(unmapped); return Task.FromResult(new Installer.Core.Updates.ImportReport(1, 0, new(), new(), new())); };
+        vm.ImportFiles = (_, _) => Task.FromResult(new Installer.Core.Updates.ImportReport(0, 1, new(), new(), new()));
+
+        await vm.ImportUpdatesCommand.ExecuteAsync(null);
+
+        Assert.Null(vm.Error);
+        Assert.Equal(new Installer.Core.Updates.ImportReport(1, 1, new(), new(), new()).Summary(), vm.Status);   // b.zip + tool.exe
+    }
+
+    [Fact]
+    public async Task A_cancellation_that_is_not_Huy_shows_an_error()
+    {
+        var vm = Make(Login());
+        vm.PickUpdateFiles = () => new[] { @"D:\tool.exe" };
+        vm.ImportFiles = (_, _) => throw new OperationCanceledException();
+
+        await vm.ImportUpdatesCommand.ExecuteAsync(null);
+
+        Assert.NotNull(vm.Error);
+        Assert.Null(vm.Status);
+    }
+
+    [Fact]
     public void Side_menu_install_from_admin_goes_back_through_admin_so_the_list_is_rebuilt()
     {
         var called = false;

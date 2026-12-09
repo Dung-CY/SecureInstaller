@@ -192,8 +192,10 @@ public partial class PackageEditorViewModel : ObservableObject
             UpdateSourceKind.Manual => UpdateSources.Manual,
             UpdateSourceKind.External => UpdateSources.External,
             UpdateSourceKind.Pinned => UpdateSources.Pinned,
-            _ => existing.UpdateSource!,   // winget:/url: are set by the Updater and only shown here
+            _ => UpdateSources.Manual,
         };
+        // winget:/url: are set by the Updater: shown and saved as stored, never taken from the (hidden) combo
+        _fixedSource = UpdateSources.KindOf(existing.UpdateSource) is UpdateSourceKind.Winget or UpdateSourceKind.Url ? existing.UpdateSource : null;
         _uninstallBelowOn = !string.IsNullOrWhiteSpace(existing.UninstallBelow);
         _uninstallBelowText = existing.UninstallBelow ?? "";
         _existing = existing;
@@ -395,13 +397,15 @@ public partial class PackageEditorViewModel : ObservableObject
     {
         new(UpdateSources.Manual, "Tải tay"), new(UpdateSources.External, "Do hệ thống khác cập nhật"), new(UpdateSources.Pinned, "Không cập nhật"),
     };
-    public bool IsFixedSource => UpdateSources.KindOf(UpdateSource) is UpdateSourceKind.Winget or UpdateSourceKind.Url;
-    public string? FixedSourceText => UpdateSources.KindOf(UpdateSource) switch
+    private readonly string? _fixedSource;
+    public bool IsFixedSource => _fixedSource is not null;
+    public string? FixedSourceText => UpdateSources.KindOf(_fixedSource) switch
     {
-        UpdateSourceKind.Winget => "Danh mục winget: " + UpdateSource["winget:".Length..],
-        UpdateSourceKind.Url => "Link hãng: " + UpdateSource["url:".Length..],
+        UpdateSourceKind.Winget => "Danh mục winget: " + _fixedSource!["winget:".Length..],
+        UpdateSourceKind.Url => "Link hãng: " + _fixedSource!["url:".Length..],
         _ => null,
     };
+    internal const string BadUninstallBelow = "Phiên bản ở ô gỡ bản cũ chỉ được chứa chữ không dấu, số, dấu chấm, gạch ngang hoặc gạch dưới";
     /// <summary>"Gỡ bản cũ khi máy có bản thấp hơn": the version box counts only while the switch is on.</summary>
     [ObservableProperty] private bool _uninstallBelowOn;
     [ObservableProperty] private string _uninstallBelowText = "";
@@ -492,6 +496,7 @@ public partial class PackageEditorViewModel : ObservableObject
         if (!SafeId.IsMatch(Id?.Trim() ?? "")) return "Mã phần mềm chỉ được chứa chữ không dấu, số, dấu chấm, gạch ngang hoặc gạch dưới";
         if (string.IsNullOrWhiteSpace(Version)) return "Nhập phiên bản";
         if (!SafeVersion.IsMatch(Version.Trim())) return "Phiên bản chỉ được chứa chữ không dấu, số, dấu chấm, gạch ngang hoặc gạch dưới";
+        if (UninstallBelowOn && UninstallBelowText.Trim() is { Length: > 0 } below && !SafeVersion.IsMatch(below)) return BadUninstallBelow;
         if (!TryParseSeconds(TimeoutText, out var timeout)) return "Thời gian chờ phải từ 1 đến 86400 giây";
         var instPath = InstallerPath; var type = Type; var kind = Kind;
         var scriptTimeout = 0;
@@ -548,7 +553,7 @@ public partial class PackageEditorViewModel : ObservableObject
             Opt(TargetDir), timeout, new DetectRule(Opt(_productCode), Opt(DisplayNameRegex)), extras,
             docs, IconPath, pre, post, scriptTimeout, rules, _uninstall,
             _postActions.ToList(), IconPath is null ? KeepIconPngB64 : null, kind, uninst, entries, edit, data, InstallOrder,
-            UpdateSource: UpdateSource, UninstallBelow: UninstallBelowOn ? UninstallBelowText.Trim() : "");
+            UpdateSource: _fixedSource ?? UpdateSource ?? UpdateSources.Manual, UninstallBelow: UninstallBelowOn ? UninstallBelowText.Trim() : "");
         return null;
     }
 

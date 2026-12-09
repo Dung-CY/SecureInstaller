@@ -24,7 +24,8 @@ public partial class AdminViewModel
         var zips = picked.Where(f => Path.GetExtension(f).Equals(".zip", StringComparison.OrdinalIgnoreCase)).ToList();
         var installers = picked.Except(zips).ToList();
 
-        // The importer runs off the UI thread; the pairing dialog is shown on it. Hủy stops the import before anything is written.
+        // The importer runs off the UI thread; the pairing dialog is shown on it. Hủy stops that zip (or the installer batch)
+        // before anything of it is written; the other picked files go on.
         var ui = SynchronizationContext.Current;
         IReadOnlyDictionary<string, string?> Map(IReadOnlyList<Unmapped> items)
         {
@@ -35,22 +36,26 @@ public partial class AdminViewModel
                 if (ShowDialog?.Invoke(dlg) == true) answer = dlg.Answer;
             }
             if (ui is null) Ask(); else ui.Send(_ => Ask(), null);
-            return answer ?? throw new OperationCanceledException();
+            return answer ?? throw new MappingCancelled();
         }
 
         var reports = new List<ImportReport>();
         await Run(() =>
         {
-            try
+            void One(Func<Task<ImportReport>> import)
             {
-                foreach (var z in zips) reports.Add(importZip(z, Map).GetAwaiter().GetResult());
-                if (installers.Count > 0) reports.Add(importFiles(installers, Map).GetAwaiter().GetResult());
+                try { reports.Add(import().GetAwaiter().GetResult()); }
+                catch (MappingCancelled) { }   // only Hủy is silent; any other cancellation is an error through Run
             }
-            catch (OperationCanceledException) { }   // what came before the cancelled dialog is still reported
+            foreach (var z in zips) One(() => importZip(z, Map));
+            if (installers.Count > 0) One(() => importFiles(installers, Map));
         });
         RefreshPackages();
         if (Error is null && reports.Count > 0) Status = ImportStatus(reports);
     }
+
+    /// <summary>Hủy in the pairing dialog (an OperationCanceledException, so the importer lets it through untouched).</summary>
+    private sealed class MappingCancelled : OperationCanceledException;
 
     /// <summary>The summary line, then "Lưu ý: …" with the notes and the unverified files when there are any.</summary>
     internal static string ImportStatus(IReadOnlyList<ImportReport> reports)
