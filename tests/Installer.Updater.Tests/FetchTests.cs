@@ -285,6 +285,26 @@ public class FetchTests
     }
 
     [Fact]
+    public async Task A_deleted_file_is_downloaded_again_even_when_unchanged()
+    {
+        var f = new Fetcher(new HttpClient(new FakeHandler(_ => Fixtures.Bytes(Signed))), Fixtures.NewDir());
+        var first = await f.FetchAsync(Item("url:" + Vendor, SignedBy), default);
+        File.Delete(first.Updated.LastFile!);
+        var again = await f.FetchAsync(first.Updated, default);
+        Assert.Null(again.Problem);
+        Assert.NotNull(again.Item);
+        Assert.Equal(Signed, File.ReadAllBytes(again.Updated.LastFile!));
+    }
+
+    [Fact]
+    public void Keys_ending_in_dots_share_a_folder_and_staging_names_are_reserved()
+    {
+        Assert.Equal(Fetcher.Safe("foo"), Fetcher.Safe("foo. "));
+        Assert.NotEqual("_them", Fetcher.Safe("_them"), StringComparer.OrdinalIgnoreCase);
+        Assert.NotEqual("_moi", Fetcher.Safe("_MOI"), StringComparer.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task Same_file_from_a_link_is_no_new_version()
     {
         var h = new FakeHandler(_ => Fixtures.Bytes(Signed));

@@ -296,5 +296,21 @@ public class MainViewModelTests
         store.Save(new[] { w });
         vm.Load();
         Assert.Equal("Lỗi: tệp đã tải không còn — bấm Tải về lại", vm.Ticks.Rows.Single().StateText);
+
+        store.Save(new[] { w with { Source = UpdateSources.Manual } });   // Tải về skips manual rows
+        vm.Load();
+        Assert.Equal("Lỗi: tệp đã thêm không còn — bấm Thêm tệp… để chọn lại", vm.Ticks.Rows.Single().StateText);
+    }
+
+    [Fact]
+    public async Task Re_adding_an_unsigned_program_whose_file_is_now_signed_pins_that_signer()
+    {
+        var (vm, store, _) = Make(Exe(Fixtures.Sha(Signed)));
+        store.Save(new[] { new WatchItem("Acme.App", "winget:Acme.App", "Acme App", null, true, "1.0", null, null, null, null, null, null) });
+        vm.Load();
+        vm.ShowAdd = FromSearch();
+        await vm.AddCommand.ExecuteAsync(null);
+        var w = Assert.Single(store.Load());
+        Assert.Equal((SignedBy, false), (w.Signer, w.Unsigned));
     }
 }

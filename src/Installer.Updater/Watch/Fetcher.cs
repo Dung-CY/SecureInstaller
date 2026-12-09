@@ -103,7 +103,7 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
         var dl = await Get(w, link, ct, progress).ConfigureAwait(false);
         var path = entry is null ? dl.Path : ExtractEntry(dl.Path, entry);
         var sha = Sha(path);
-        if (sha == w.LastSha256 && w.LastVersion is not null)
+        if (sha == w.LastSha256 && w.LastVersion is not null && File.Exists(w.LastFile))
         {
             var same = w with { ETag = dl.ETag, LastModified = dl.LastModified, Length = new FileInfo(dl.Path).Length };
             try { Directory.Delete(Path.Combine(downloadDir, Safe(w.Key), New), true); } catch { }   // the copy kept earlier is the same file
@@ -125,8 +125,9 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
             (msi ? InstallerInfoReader.ReadUpgradeCode(path) : null) ?? wingetUpgradeCode, display);
         var length = new FileInfo(dl.Path).Length;
         // checked: now it may replace the earlier file
-        var final = Commit(w, path);
+        // the zip first: if moving the entry then fails, no new entry bytes sit under the old SHA
         if (dl.Path != path) Commit(w, dl.Path);
+        var final = Commit(w, path);
         var updated = w with
         {
             LastVersion = version, LastSha256 = sha, LastFile = final,
@@ -291,8 +292,11 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
 
     internal static string Safe(string key)
     {
-        var s = string.Concat(key.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
-        return s.Trim('.', ' ').Length == 0 ? "_" + s.Length : s;   // "." / ".." would leave the download folder
+        // Windows drops trailing dots and spaces ("foo." is "foo"); "." / ".." would leave the download folder
+        var s = string.Concat(key.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).TrimEnd('.', ' ');
+        if (s.Trim('.', ' ').Length == 0) return "_" + key.Length;
+        // the staging folders of the add dialog and of a download are never a program's folder
+        return s.Equals(ViewModels.AddWatchViewModel.StagingDir, StringComparison.OrdinalIgnoreCase) || s.Equals(New, StringComparison.OrdinalIgnoreCase) ? "_" + s : s;
     }
 
     static string Sha(string path)

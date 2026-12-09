@@ -188,8 +188,9 @@ public sealed partial class AddWatchViewModel : DialogViewModel
         Result = f.Res.Updated with
         {
             Key = key, LastFile = file, LastItem = item with { Key = key },
-            Signer = f.Old is null ? item.Signer : f.Old.Signer,
-            Unsigned = f.Old?.Unsigned ?? item.Signer is null,
+            // a confirmed signer stays; an unsigned program whose file is now signed is pinned to that signer (stricter)
+            Signer = f.Old?.Signer ?? item.Signer,
+            Unsigned = (f.Old?.Signer ?? item.Signer) is null,
             LastExportedVersion = f.Old?.LastExportedVersion,   // an export of the same version stays done
         };
         Delete(f.Stage);

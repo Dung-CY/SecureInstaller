@@ -38,10 +38,10 @@ public sealed partial class WatchRow(WatchItem item) : ObservableObject, ITickRo
     public string NewerText => Newer ?? "—";
     public bool HasNew => Newer is not null and not Checker.Unknown;
 
-    const string Gone = "tệp đã tải không còn — bấm Tải về lại";
+    const string Gone = "tệp đã tải không còn — bấm Tải về lại", GoneManual = "tệp đã thêm không còn — bấm Thêm tệp… để chọn lại";
 
     /// <summary>The row's error, or a downloaded file not yet exported that is no longer on disk.</summary>
-    string? ShownError => Error ?? (Item is { LastItem: not null, LastVersion: { } v } && Item.LastExportedVersion != v && !File.Exists(Item.LastFile) ? Gone : null);
+    string? ShownError => Error ?? (Item is { LastItem: not null, LastVersion: { } v } && Item.LastExportedVersion != v && !File.Exists(Item.LastFile) ? (IsManual ? GoneManual : Gone) : null);
 
     public RowState State =>
         ShownError is not null ? RowState.Error
