@@ -2,7 +2,9 @@
 
 Bản nháp chờ người dùng duyệt, 2026-12-09.
 
-**Kiểm chứng (2026-12-09):** driver chính thức của Canon cho LBP 2900, bản 64-bit (`LBP2900_R150_V330_W64_uk_EN_2.exe`, R1.50 Ver.3.30), có file `.cat` mang chữ ký hợp lệ "Microsoft Windows Hardware Compatibility Publisher" (WHQL). File `.inf` khai `Class=Printer`, mã `USBPRINT\CanonLBP2900287A`, có phần `NTamd64`. Thư mục driver 7,7 MB, 46 file; bộ cài đầy đủ 11 MB. Như vậy cách a dùng được với LBP 2900. Nhánh `feat/server-2a`. Đây là phần C2 trong kế hoạch bản máy chủ, làm sau đợt 3a (ứng dụng Cập nhật).
+**Kiểm chứng (2026-12-09):** driver chính thức của Canon cho LBP 2900, bản 64-bit (`LBP2900_R150_V330_W64_uk_EN_2.exe`, R1.50 Ver.3.30), có file `.cat` mang chữ ký hợp lệ "Microsoft Windows Hardware Compatibility Publisher" (WHQL). File `.inf` khai `Class=Printer`, mã `USBPRINT\CanonLBP2900287A`, có phần `NTamd64`. Thư mục driver 7,7 MB, 46 file; bộ cài đầy đủ 11 MB. Như vậy cách a dùng được với LBP 2900.
+
+Nhánh `feat/server-2a`. Đây là phần C2 trong kế hoạch bản máy chủ, làm sau đợt 3a (ứng dụng Cập nhật).
 
 ## 1. Mục đích
 
