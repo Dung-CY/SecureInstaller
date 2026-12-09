@@ -33,7 +33,7 @@ Thiết bị nào chưa có driver trong kho thì máy trạm tự báo về má
 **Không làm (đợt này)**
 - Máy in mạng hoặc máy in dùng chung qua LAN (người dùng: chỉ cắm USB).
 - Tự cài khi vừa cắm mà không mở SecureInstaller, tức là không có tiến trình chạy nền (cách A, để sau).
-- "Lấy driver từ máy đang in được" (`pnputil /export-driver`): để đợt sau, vì máy trạm phải gửi tệp lên máy chủ và cần bước quản trị duyệt.
+- **Không bao giờ** lấy tệp driver từ máy trạm (`pnputil /export-driver`). Người dùng bỏ cách này (2026-12-10) vì máy trạm có thể nhiễm virus và có thể gửi lên một driver thật nhưng có lỗ hổng. Mọi tệp trong kho chỉ đến từ nguồn chính thức, qua ứng dụng Cập nhật.
 - Bỏ phần x86/ARM64 khỏi gói (mục 5 ở trên).
 - Cấu hình in (khổ giấy, in hai mặt), chia sẻ máy in.
 - Máy scan chỉ có driver TWAIN: dùng gói phần mềm của hãng như phần mềm thường, đã làm được từ trước.
@@ -125,24 +125,33 @@ Về cách cài: chọn B, tức người dùng mở SecureInstaller rồi bấm
 ### 5.4. Báo thiết bị thiếu driver về máy chủ
 
 - Mỗi lần quét, mỗi thiết bị cần driver mà kho chưa có gói khớp được ghi một mục nhật ký `driver-missing`. Nội dung gồm mã phần cứng, compatible ID, `MFG`/`MDL`, loại, tên máy, đơn vị và người dùng. Không ghi trùng thiết bị trên cùng một máy trong cùng một ngày.
+- Mỗi máy in, máy scan USB **đang chạy tốt** mà driver của nó (khác driver có sẵn của Windows) chưa có trong kho được ghi một mục `driver-seen`. Nội dung chỉ là thông tin: mã phần cứng, tên đời máy, hãng (Provider), phiên bản driver (`DriverVer`), tên file `.inf`, người ký. Không gửi tệp nào. Thông tin này giúp ứng dụng Cập nhật tìm đúng phiên bản đã chạy được ở đơn vị.
 - Đi qua đường nhật ký sẵn có, nên chạy được cả bản thư mục lẫn bản máy chủ, kể cả hàng đợi nhật ký khi mất kết nối.
 - **Quản trị › "Thiết bị chưa có driver":**
+  - mỗi dòng có một nhãn:
+    - **"Chưa có driver"**: máy đang không dùng được, xếp lên đầu;
+    - **"Kho chưa có driver"**: máy đang chạy tốt, nên lấy driver về kho để dành cho máy khác; kèm phiên bản driver đang chạy;
   - gộp theo VID/PID (hoặc mã 1284 với máy in);
   - cột: STT, chọn tất cả, thiết bị, loại, mã phần cứng, số máy, các đơn vị, lần thấy gần nhất;
   - một dòng tự ẩn khi kho đã có gói khớp, hoặc khi không còn máy nào báo trong 90 ngày.
-- Nút "Xuất danh sách cho máy Cập nhật…" ghi tệp `thieu-driver-yyyyMMdd-HHmm.json` gồm mã phần cứng, compatible ID, tên và số máy của các dòng được chọn.
+- Nút "Xuất danh sách cho máy Cập nhật…" ghi tệp `thieu-driver-yyyyMMdd-HHmm.json` gồm mã phần cứng, compatible ID, tên, số máy, và phiên bản driver đang chạy (nếu có) của các dòng được chọn. Quản trị chép tệp này sang máy có internet, giống cách chép tệp cập nhật phần mềm (người dùng, 2026-12-10).
 
 ### 5.5. Tải driver trên máy có internet
 
-- Ứng dụng Cập nhật có thêm "Mở danh sách thiếu driver…". Với mỗi thiết bị, chương trình tra Microsoft Update Catalog theo mã phần cứng (thử mã cụ thể nhất trước, rồi compatible ID), lọc bản cho Windows 10/11 x64, tải gói `.cab`.
+- Ứng dụng Cập nhật có thêm "Mở danh sách thiếu driver…". Mở tệp xong, chương trình **tự tìm và tải hết**, quản trị không phải chọn từng dòng. Với mỗi thiết bị:
+  - tra Microsoft Update Catalog theo mã phần cứng, thử mã cụ thể nhất trước, rồi compatible ID;
+  - lọc bản cho Windows 10/11 x64;
+  - ưu tiên đúng phiên bản đang chạy tốt (nếu danh sách có), nếu không thì lấy bản mới nhất;
+  - tải gói `.cab`.
 - Kiểm tra sau khi tải:
   - chữ ký của `.cab`;
   - chữ ký của `.cat` bên trong;
   - phần `[Models]` có đúng mã cần tìm.
 
-  Mỗi kết quả hiện cho quản trị xác nhận, như cách xác nhận hãng ký ở đợt 3a.
+  Đạt cả ba điều kiện thì nhận luôn, không phải xác nhận từng dòng, vì quy tắc chỉ nhận chữ ký Microsoft cho driver (mục 2) đã thay cho việc xác nhận hãng. Mỗi dòng hiện kết quả: đã tải, không tìm thấy, hoặc lỗi kèm lý do.
 - Microsoft Update Catalog không có giao diện lập trình chính thức, phải đọc trang web, nên có thể hỏng khi Microsoft đổi trang. Khi không tìm được, hoặc trang bị lỗi, dòng đó báo rõ lý do. Quản trị dùng "Thêm driver…" với tệp tải tay từ trang hãng (`.cab`, `.zip` hoặc thư mục có `.inf`; không nhận `.exe`).
-- Driver được xuất vào cùng tệp zip cập nhật (mục có `Kind = "Driver"`). "Nhập gói cập nhật…" trên máy quản trị nhận chúng với cùng các kiểm tra ở 5.2.
+- Driver được xuất vào cùng tệp zip cập nhật (mục có `Kind = "Driver"`). Quản trị chép zip về máy quản trị và bấm "Nhập gói cập nhật…", **như cập nhật phần mềm**. Bước nhập kiểm tra lại đúng các điều kiện ở 5.2.
+- Toàn bộ vòng đi: máy trạm báo → Quản trị › "Xuất danh sách cho máy Cập nhật…" → chép sang máy có internet → Cập nhật tự tìm và tải → "Xuất ra thư mục…" → chép về → "Nhập gói cập nhật…" → máy trạm thấy "Cài ngay".
 - Gói driver mới nhập **được dùng ngay**, không ẩn như phần mềm mới (người dùng, 2026-12-09). Người dùng vẫn phải tự bấm "Cài ngay": không cài khi chưa có thao tác của người dùng.
 
 ## 6. Phần để người lập kế hoạch quyết
