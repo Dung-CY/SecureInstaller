@@ -32,7 +32,7 @@ public static class DriverReports
     public static IEnumerable<LogEntry> ToLog(IEnumerable<UsbDevice> devices, Catalog c, string user, string host, string? unit,
         DateTimeOffset now, string stateFile)
     {
-        var today = now.ToLocalTime().ToString("yyyy-MM-dd");
+        var today = now.ToString("yyyy-MM-dd"); // the date in now's own offset: callers pass DateTimeOffset.Now, the machine's local day
         Dictionary<string, string> state;
         try { state = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(stateFile)) ?? new(); }
         catch { state = new(); }
@@ -61,7 +61,11 @@ public static class DriverReports
     static DriverReport? Parse(string? detail)
     {
         if (detail is null) return null;
-        try { return JsonSerializer.Deserialize<DriverReport>(detail, Json.Options) is { Device: not null } r ? r : null; }
+        try
+        {
+            return JsonSerializer.Deserialize<DriverReport>(detail, Json.Options) is
+                { Device: { Key: not null, Name: not null, HardwareIds: not null, CompatibleIds: not null } } r ? r : null;
+        }
         catch { return null; }
     }
 
@@ -95,22 +99,16 @@ public static class DriverReports
         return path;
     }
 
+    /// <summary>One full read per action (Take = all: the server backend pages and filters on its side). The folder backend
+    /// ignores Action/From and returns the whole log, so both are filtered again here.</summary>
     public static List<LogEntry> ReadAll(IAdminBackend admin, DateTimeOffset now) =>
-        Page(admin, new LogQuery(From: now - Window, Action: MissingAction))
-            .Concat(Page(admin, new LogQuery(From: now - Window, Action: SeenAction))).ToList();
+        Read(admin, MissingAction, now - Window).Concat(Read(admin, SeenAction, now - Window)).ToList();
 
-    public static List<LogEntry> ReadInstalls(IAdminBackend admin) => Page(admin, new LogQuery(Action: InstallAction));
+    public static List<LogEntry> ReadInstalls(IAdminBackend admin) => Read(admin, InstallAction, null).ToList();
 
-    static List<LogEntry> Page(IAdminBackend admin, LogQuery q)
-    {
-        var all = new List<LogEntry>();
-        while (true)
-        {
-            var page = admin.ReadLogs(q with { Skip = all.Count });
-            all.AddRange(page);
-            if (page.Count < q.Take) return all;
-        }
-    }
+    static IEnumerable<LogEntry> Read(IAdminBackend admin, string action, DateTimeOffset? from) =>
+        admin.ReadLogs(new LogQuery(From: from, Action: action, Take: int.MaxValue))
+            .Where(e => e.Action == action && (from is null || e.Ts >= from));
 
     /// <summary>Successful driver-install entries per vault driver, one per machine (BIOS serial, else host name).</summary>
     public static DriverInstallStats Installs(IEnumerable<LogEntry> driverInstallEntries, Catalog c)

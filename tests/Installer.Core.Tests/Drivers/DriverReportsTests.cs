@@ -1,7 +1,10 @@
+using System.Reflection;
 using System.Text.Json;
 using Installer.Core.Drivers;
 using Installer.Core.Logging;
 using Installer.Core.Model;
+using Installer.Core.Server;
+using Installer.Core.Vault;
 using Xunit;
 
 namespace Installer.Core.Tests.Drivers;
@@ -39,6 +42,15 @@ public class DriverReportsTests : IDisposable
         Assert.Contains("UBND", e.Detail);
         Assert.Empty(DriverReports.ToLog(new[] { Missing() }, Vault(), "u", "PC1", "UBND", Now.AddHours(3), State));
         Assert.Single(DriverReports.ToLog(new[] { Missing() }, Vault(), "u", "PC1", "UBND", Now.AddDays(1), State));
+    }
+
+    [Fact]
+    public void Day_follows_the_offset_of_now_not_the_machine_zone()
+    {
+        var late = new DateTimeOffset(2026, 12, 10, 23, 30, 0, TimeSpan.FromHours(-8)); // 07:30 UTC on the 11th
+        Assert.Single(DriverReports.ToLog(new[] { Missing() }, Vault(), "u", "PC1", null, late, State));
+        Assert.Empty(DriverReports.ToLog(new[] { Missing() }, Vault(), "u", "PC1", null, late.AddMinutes(20), State));
+        Assert.Single(DriverReports.ToLog(new[] { Missing() }, Vault(), "u", "PC1", null, late.AddMinutes(40), State));
     }
 
     [Fact]
@@ -138,5 +150,57 @@ public class DriverReportsTests : IDisposable
         Assert.Single(stats.ByDriver["drv-1"]);
         Assert.False(stats.ByDriver.ContainsKey("drv-gone"));
         Assert.Equal(2, stats.Machines);
+    }
+
+    [Fact]
+    public void Malformed_detail_is_skipped()
+    {
+        var good = Log(Missing(), "PC1", "UBND", Now);
+        LogEntry Bad(string? detail) => new(Now, "u", "PC9", null, DriverReports.MissingAction, null, null, "ok", null, detail);
+        var entries = good.Concat(new[] { Bad("{not json"), Bad(null), Bad("[1,2]"), Bad("{\"device\":{\"name\":\"x\"}}"), Bad("null") });
+        var row = Assert.Single(DriverReports.Aggregate(entries, Vault(), Now));
+        Assert.Equal(1, row.Machines);
+        var installs = DriverReports.Installs(new[] { Install("drv-0", "PC1", null) with { Detail = "{garbage" } }, Vault(@"USB\A"));
+        Assert.Null(Assert.Single(installs.ByDriver["drv-0"]).Unit);
+    }
+
+    [Fact]
+    public void ReadAll_and_ReadInstalls_read_each_entry_once_from_a_backend_ignoring_filters()
+    {
+        var log = Log(Missing(), "PC1", null, Now)
+            .Concat(Log(Working("oem7.inf"), "PC2", null, Now))
+            .Concat(Log(Missing("VID_1111&PID_2222"), "PC3", null, Now.AddDays(-100)))
+            .Append(Install("drv-0", "PC1", "S1"))
+            .Append(new LogEntry(Now, "u", "PC1", null, "scan", null, null, "ok", null, null))
+            .Concat(Enumerable.Range(0, 450).Select(i => new LogEntry(Now.AddMinutes(-i), "u", "PC" + i, null, "install", "p", "1", "Success", 0, null)))
+            .ToList();
+        var admin = FolderLikeAdmin.Create(log);
+        var all = DriverReports.ReadAll(admin, Now);
+        Assert.Equal(2, all.Count);
+        Assert.Equal(all.Count, all.Distinct().Count());
+        Assert.Single(DriverReports.ReadInstalls(admin));
+        Assert.Equal(3, ((FolderLikeAdmin)(object)admin).Calls); // one read per action, never a page loop
+    }
+
+    /// <summary>Like FolderAdminBackend.ReadLogs: Action/From ignored, only Skip/Take applied.</summary>
+    public class FolderLikeAdmin : DispatchProxy
+    {
+        public List<LogEntry> Log = new();
+        public int Calls;
+
+        public static IAdminBackend Create(List<LogEntry> log)
+        {
+            var p = Create<IAdminBackend, FolderLikeAdmin>();
+            ((FolderLikeAdmin)(object)p).Log = log;
+            return p;
+        }
+
+        protected override object? Invoke(MethodInfo? m, object?[]? args)
+        {
+            if (m?.Name != nameof(IAdminBackend.ReadLogs)) throw new NotSupportedException(m?.Name);
+            Calls++;
+            var q = (LogQuery)args![0]!;
+            return Log.Skip(q.Skip).Take(q.Take).ToList();
+        }
     }
 }
