@@ -51,6 +51,22 @@ public class DriverCheckTests : IDisposable
     public void Refuses_inf_without_amd64() =>
         Assert.Equal(Strings.DriverNoX64, Refused(Folder(_tmp, new() { ["hp.inf"] = PrinterInf(deco: "NTx86") }, "hp.cat", "hpdrv.dll")));
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Refuses_cat_outside_folder(bool absolute)
+    {
+        // A genuine-looking .cat outside the folder plus an unsigned decoy of the same name inside it.
+        var outside = Path.Combine(_tmp, "ngoai", "hp.cat");
+        Directory.CreateDirectory(Path.GetDirectoryName(outside)!);
+        File.WriteAllText(outside, "signed");
+        var catRef = absolute ? outside : @"..\..\ngoai\hp.cat";
+        var dir = Folder(_tmp, new() { ["hp.inf"] = PrinterInf(cat: catRef) }, "hp.cat", "hpdrv.dll");
+        var seen = new List<string>();
+        Assert.Equal(string.Format(Strings.DriverMissingFile, catRef), Refused(dir, p => { seen.Add(p); return Ms; }));
+        Assert.Empty(seen);   // never read the outside file
+    }
+
     [Fact]
     public void Companion_dot4_inf_rides_along()
     {

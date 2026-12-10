@@ -42,22 +42,28 @@ public static class DriverCheck
 
         // Every INF of the folder goes into the package and gets installed, so each one passes every check.
         var signers = new Dictionary<string, CatSignature>();
+        var cats = new Dictionary<string, string>();
         foreach (var (path, inf) in infs)
         {
             if (!inf.HasAmd64 || inf.Amd64Models.Count == 0) throw new UserMessageException(Strings.DriverNoX64);
             var dir = Path.GetDirectoryName(path)!;
-            foreach (var f in inf.SourceFiles.Append(inf.CatalogFileAmd64).OfType<string>())
+            foreach (var f in inf.SourceFiles)
                 // SourceDisksNames may place a file in a subfolder: found anywhere under the INF's folder is enough.
                 if (!Directory.EnumerateFiles(dir, Path.GetFileName(f), SearchOption.AllDirectories).Any())
                     throw new UserMessageException(string.Format(Strings.DriverMissingFile, f));
             if (inf.CatalogFileAmd64 is null) throw new UserMessageException(Strings.DriverNotMicrosoft);
-            var s = cat(Path.Combine(dir, inf.CatalogFileAmd64));
+            // The signature and the dedupe SHA must be read from the .cat the package stores: only a file inside the INF's folder.
+            var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir)) + Path.DirectorySeparatorChar;
+            var catPath = Path.GetFullPath(Path.Combine(root, inf.CatalogFileAmd64));
+            if (!catPath.StartsWith(root, StringComparison.OrdinalIgnoreCase) || !File.Exists(catPath))
+                throw new UserMessageException(string.Format(Strings.DriverMissingFile, inf.CatalogFileAmd64));
+            cats[path] = catPath;
+            var s = cat(catPath);
             if (!s.Microsoft) throw new UserMessageException(Strings.DriverNotMicrosoft);
             signers[path] = s;
         }
 
-        var mainCat = Path.Combine(Path.GetDirectoryName(main.Path)!, main.Inf.CatalogFileAmd64!);
-        var sha = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(mainCat))).ToLowerInvariant();
+        var sha = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(cats[main.Path]))).ToLowerInvariant();
         var models = main.Inf.Amd64Models.Select(m => m.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var ids = infs.SelectMany(i => i.Inf.Amd64Models).SelectMany(m => m.CompatibleIds.Prepend(m.HardwareId))
             .Select(x => x.ToUpperInvariant()).Distinct().ToList();
