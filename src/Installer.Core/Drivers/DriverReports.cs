@@ -1,0 +1,128 @@
+using System.Text.Json;
+using Installer.Core.Logging;
+using Installer.Core.Model;
+using Installer.Core.Server;
+using Installer.Core.Vault;
+
+namespace Installer.Core.Drivers;
+
+/// <summary>One row of Quản trị › "Thiết bị chưa có driver". Missing: "Chưa có driver" (device unusable) vs "Kho chưa có driver" (works, vault lacks it).</summary>
+public record DriverWantRow(string Key, DeviceKind Kind, string Name, bool Missing, List<string> HardwareIds, List<string> CompatibleIds,
+    int Machines, List<string> Units, DateTimeOffset LastSeen, string? RunningVersion, string? RunningProvider);
+
+/// <summary>Body of thieu-driver-yyyyMMdd-HHmm.json, read by the Cập nhật app.</summary>
+public record DriverWantList(int Format, DateTimeOffset Created, List<DriverWantRow> Devices);
+
+public record DriverInstallStats(int Drivers, int Machines, Dictionary<string, List<(string Host, string? Unit)>> ByDriver);
+
+/// <summary>The Detail of driver-missing / driver-seen (and driver-install) log entries.</summary>
+public record DriverReport(UsbDevice Device, string? Unit);
+
+public static class DriverReports
+{
+    public const string MissingAction = "driver-missing";
+    public const string SeenAction = "driver-seen";
+    public const string InstallAction = "driver-install";
+    public static readonly TimeSpan Window = TimeSpan.FromDays(90);
+
+    public static string Detail(UsbDevice d, string? unit) => JsonSerializer.Serialize(new DriverReport(d, unit), Json.Options);
+
+    /// <summary>Log entries for devices the vault has no driver for; each device key at most once per local day per machine
+    /// (stateFile: key → yyyy-MM-dd). A broken or read-only state file never stops the report.</summary>
+    public static IEnumerable<LogEntry> ToLog(IEnumerable<UsbDevice> devices, Catalog c, string user, string host, string? unit,
+        DateTimeOffset now, string stateFile)
+    {
+        var today = now.ToLocalTime().ToString("yyyy-MM-dd");
+        Dictionary<string, string> state;
+        try { state = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(stateFile)) ?? new(); }
+        catch { state = new(); }
+        state = state.Where(kv => kv.Value == today).ToDictionary(kv => kv.Key, kv => kv.Value);
+
+        var entries = new List<LogEntry>();
+        foreach (var d in devices)
+        {
+            var action = d.NeedsDriver ? MissingAction
+                : d.ErrorCode == 0 && d.InfName?.StartsWith("oem", StringComparison.OrdinalIgnoreCase) == true ? SeenAction : null;
+            if (action is null || DriverMatcher.Best(d, c.Drivers) != null) continue;
+            var key = $"{action}|{d.Kind}|{d.Key}";
+            if (!state.TryAdd(key, today)) continue;
+            entries.Add(new LogEntry(now, user, host, null, action, null, null, "ok", null, Detail(d, unit)));
+        }
+        if (entries.Count > 0)
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(stateFile))!);
+                File.WriteAllText(stateFile, JsonSerializer.Serialize(state));
+            }
+            catch { }
+        return entries;
+    }
+
+    static DriverReport? Parse(string? detail)
+    {
+        if (detail is null) return null;
+        try { return JsonSerializer.Deserialize<DriverReport>(detail, Json.Options) is { Device: not null } r ? r : null; }
+        catch { return null; }
+    }
+
+    /// <summary>Groups the last 90 days of reports by device; rows the vault now has a driver for are dropped. Missing rows first.</summary>
+    public static List<DriverWantRow> Aggregate(IEnumerable<LogEntry> entries, Catalog c, DateTimeOffset now) =>
+        entries.Where(e => e.Action is MissingAction or SeenAction && e.Ts >= now - Window)
+            .Select(e => (e, r: Parse(e.Detail)))
+            .Where(x => x.r != null)
+            .GroupBy(x => (x.r!.Device.Key.ToUpperInvariant(), x.r.Device.Kind))
+            .Select(g =>
+            {
+                var newest = g.MaxBy(x => x.e.Ts);
+                var dev = newest.r!.Device;
+                if (DriverMatcher.Best(dev, c.Drivers) != null) return null;
+                var seen = g.Where(x => x.e.Action == SeenAction).OrderByDescending(x => x.e.Ts).Select(x => x.r!.Device).FirstOrDefault();
+                return new DriverWantRow(dev.Key, dev.Kind, dev.Name, g.Any(x => x.e.Action == MissingAction), dev.HardwareIds, dev.CompatibleIds,
+                    g.Select(x => Machine(x.e)).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
+                    g.Select(x => x.r!.Unit).Where(u => !string.IsNullOrWhiteSpace(u)).Distinct(StringComparer.OrdinalIgnoreCase)
+                        .Order(StringComparer.OrdinalIgnoreCase).ToList()!,
+                    newest.e.Ts, seen?.DriverVer, seen?.Provider);
+            })
+            .OfType<DriverWantRow>()
+            .OrderByDescending(r => r.Missing).ThenByDescending(r => r.Machines).ThenByDescending(r => r.LastSeen)
+            .ToList();
+
+    /// <summary>Writes the rows to folder\thieu-driver-yyyyMMdd-HHmm.json; returns its path.</summary>
+    public static string Export(IEnumerable<DriverWantRow> rows, string folder, DateTimeOffset now)
+    {
+        var path = Path.Combine(folder, $"thieu-driver-{now:yyyyMMdd-HHmm}.json");
+        File.WriteAllText(path, JsonSerializer.Serialize(new DriverWantList(1, now, rows.ToList()), Json.Options));
+        return path;
+    }
+
+    public static List<LogEntry> ReadAll(IAdminBackend admin, DateTimeOffset now) =>
+        Page(admin, new LogQuery(From: now - Window, Action: MissingAction))
+            .Concat(Page(admin, new LogQuery(From: now - Window, Action: SeenAction))).ToList();
+
+    public static List<LogEntry> ReadInstalls(IAdminBackend admin) => Page(admin, new LogQuery(Action: InstallAction));
+
+    static List<LogEntry> Page(IAdminBackend admin, LogQuery q)
+    {
+        var all = new List<LogEntry>();
+        while (true)
+        {
+            var page = admin.ReadLogs(q with { Skip = all.Count });
+            all.AddRange(page);
+            if (page.Count < q.Take) return all;
+        }
+    }
+
+    /// <summary>Successful driver-install entries per vault driver, one per machine (BIOS serial, else host name).</summary>
+    public static DriverInstallStats Installs(IEnumerable<LogEntry> driverInstallEntries, Catalog c)
+    {
+        var inVault = (c.Drivers ?? new()).Select(d => d.PackageId).ToHashSet();
+        var ok = driverInstallEntries
+            .Where(e => e.Action == InstallAction && e.Status is "Success" or "RebootRequired" && e.PackageId != null && inVault.Contains(e.PackageId))
+            .OrderByDescending(e => e.Ts).ToList();
+        var byDriver = ok.GroupBy(e => e.PackageId!).ToDictionary(g => g.Key,
+            g => g.DistinctBy(e => Machine(e), StringComparer.OrdinalIgnoreCase).Select(e => (e.Hostname, Parse(e.Detail)?.Unit)).ToList());
+        return new DriverInstallStats(inVault.Count, ok.Select(Machine).Distinct(StringComparer.OrdinalIgnoreCase).Count(), byDriver);
+    }
+
+    static string Machine(LogEntry e) => string.IsNullOrWhiteSpace(e.BiosSerial) ? e.Hostname : e.BiosSerial;
+}

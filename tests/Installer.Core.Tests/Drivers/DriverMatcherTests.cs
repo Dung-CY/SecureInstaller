@@ -1,0 +1,43 @@
+using Installer.Core.Drivers;
+using Xunit;
+
+namespace Installer.Core.Tests.Drivers;
+
+public class DriverMatcherTests
+{
+    static DriverInfo Drv(string id, string ver, params string[] hw) =>
+        new(id, id, "Printer", "HP", ver, hw.ToList(), new() { id }, "00", "MS");
+
+    static readonly UsbDevice Dev = new(@"USB\VID_03F0&PID_2B17\1", "VID_03F0&PID_2B17", DeviceKind.Printer, "HP",
+        new() { @"USB\VID_03F0&PID_2B17&REV_0100", @"USB\VID_03F0&PID_2B17" }, new() { @"USB\Class_07&SubClass_01", @"USB\Class_07" }, 28);
+
+    [Fact]
+    public void Exact_hwid_beats_newer_compatible()
+    {
+        var exact = Drv("drv-a", "01/01/2015,1.0", @"usb\vid_03f0&pid_2b17");
+        var compat = Drv("drv-b", "01/01/2024,9.0", @"USB\Class_07");
+        Assert.Equal("drv-a", DriverMatcher.Best(Dev, new[] { compat, exact })?.PackageId);
+    }
+
+    [Fact]
+    public void Earlier_hwid_beats_later_hwid()
+    {
+        var specific = Drv("drv-a", "01/01/2015,1.0", @"USB\VID_03F0&PID_2B17&REV_0100");
+        var general = Drv("drv-b", "01/01/2024,9.0", @"USB\VID_03F0&PID_2B17");
+        Assert.Equal("drv-a", DriverMatcher.Best(Dev, new[] { general, specific })?.PackageId);
+    }
+
+    [Fact]
+    public void Same_rank_newer_driverver_wins()
+    {
+        var old = Drv("drv-a", "01/01/2020,1.0", @"USB\VID_03F0&PID_2B17");
+        var newer = Drv("drv-b", "03/01/2022,1.0", @"USB\VID_03F0&PID_2B17");
+        Assert.Equal("drv-b", DriverMatcher.Best(Dev, new[] { old, newer })?.PackageId);
+    }
+
+    [Fact]
+    public void No_match_returns_null()
+    {
+        Assert.Null(DriverMatcher.Best(Dev, new[] { Drv("drv-a", "01/01/2020,1.0", @"USB\VID_9999&PID_0001") }));
+    }
+}
