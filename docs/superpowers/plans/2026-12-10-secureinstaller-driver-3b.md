@@ -115,12 +115,13 @@
   - `static class DriverReports { static IEnumerable<LogEntry> ToLog(IEnumerable<UsbDevice> devices, Catalog c, string user, string host, string? unit, DateTimeOffset now, string stateFile); static List<DriverWantRow> Aggregate(IEnumerable<LogEntry> entries, Catalog c, DateTimeOffset now); static string Export(IEnumerable<DriverWantRow> rows, string folder, DateTimeOffset now) }` — `driver-missing` for `NeedsDriver` with no match; `driver-seen` for working devices whose `InfName` starts `oem` and whose driver is not matched in the vault; `Detail` = JSON of `UsbDevice` + unit; state file (`%ProgramData%\SecureInstaller\driver-reports.json`, key → local date) enforces once per day.
   - `record DriverWantRow(string Key, DeviceKind Kind, string Name, bool Missing /* "Chưa có driver" vs "Kho chưa có driver" */, List<string> HardwareIds, List<string> CompatibleIds, int Machines, List<string> Units, DateTimeOffset LastSeen, string? RunningVersion, string? RunningProvider)`; `record DriverWantList(int Format, DateTimeOffset Created, List<DriverWantRow> Devices)` — the export file body, `Format = 1`.
   - `static List<LogEntry> DriverReports.ReadAll(IAdminBackend admin, DateTimeOffset now)` — pages `ReadLogs` for both actions over 90 days.
+  - `record DriverInstallStats(int Drivers, int Machines, Dictionary<string, List<(string Host, string? Unit)>> ByDriver)`; `static DriverInstallStats DriverReports.Installs(IEnumerable<LogEntry> driverInstallEntries, Catalog c)` — successful `driver-install` entries of all time; a machine = BIOS serial, else host; counted once per driver however often it installed; `Drivers` = drivers in the vault, `Machines` = distinct machines with at least one driver installed. `static List<LogEntry> DriverReports.ReadInstalls(IAdminBackend admin)` pages `ReadLogs(Action: "driver-install")` with no date limit.
 
 - [ ] **Step 1: Write failing tests** with `FakeWmi` (existing fakes folder):
   - `Printer_with_code_28_found_with_1284_name` (hwid `USBPRINT\CanonLBP2900287A`, `1284_CID…MFG:Canon;MDL:LBP2900` → Name "Canon LBP2900").
   - `Working_device_without_error_not_needs_driver`; `Class_FF_alone_ignored`; Review Focus 1: `Mfp_scan_part_class_FF_joins_working_printer_sibling`; `Wmi_throwing_returns_empty`; `Unnamed_scanner_gets_placeholder_name`.
   - `DriverMatcherTests`: Review Focus 3 `Exact_hwid_beats_newer_compatible`; `Same_rank_newer_driverver_wins`; `No_match_returns_null`.
-  - `DriverReportsTests`: `Missing_device_logged_once_per_day` (second call same day → nothing; next day → again); `Matched_device_not_logged_missing`; `Inbox_driver_not_logged_seen`; `Aggregate_groups_by_key_counts_machines_and_units`; `Aggregate_hides_rows_older_than_90_days_and_matched_rows`; `Missing_rows_sort_first`; `Export_writes_named_file_with_selected_rows`.
+  - `DriverReportsTests`: `Missing_device_logged_once_per_day` (second call same day → nothing; next day → again); `Matched_device_not_logged_missing`; `Inbox_driver_not_logged_seen`; `Aggregate_groups_by_key_counts_machines_and_units`; `Aggregate_hides_rows_older_than_90_days_and_matched_rows`; `Missing_rows_sort_first`; `Export_writes_named_file_with_selected_rows`; `Installs_counts_distinct_machines_per_driver_and_total` (same machine twice → 1; failed install not counted; removed driver not in `ByDriver`).
 - [ ] **Step 2: Run** `dotnet test tests/Installer.Core.Tests --filter "UsbDevicesTests|DriverMatcherTests|DriverReportsTests"` → FAIL.
 - [ ] **Step 3: Implement** per Interfaces.
 - [ ] **Step 4: Run** → PASS.
@@ -153,7 +154,7 @@
 
 ### Task 5 (gate): mockups — controller, before Task 6
 
-Draw and get the user's approval for: (a) main-screen group "Máy in, máy scan"; (b) Quản trị › "Driver" tab with "Thêm driver…", "Xóa", scan-app link; (c) Quản trị › "Thiết bị chưa có driver"; (d) Updater "Mở danh sách thiếu driver…" rows. Record the approved layouts and any reworded *(draft)* strings in this plan under "Approved mockups" before Task 6 starts. Also run the e2e smoke of Task 4 on the dev PC with no device (no crash, no rows).
+Draw and get the user's approval for: (a) main-screen group "Máy in, máy scan"; (b) Quản trị › "Driver" tab with "Thêm driver…", "Xóa", scan-app link; (c) Quản trị › "Thiết bị chưa có driver"; (d) Updater "Mở danh sách thiếu driver…" rows; (e) Tổng quan figure "Driver": total drivers in the vault and total machines with a driver installed (user, 2026-12-10). Record the approved layouts and any reworded *(draft)* strings in this plan under "Approved mockups" before Task 6 starts. Also run the e2e smoke of Task 4 on the dev PC with no device (no crash, no rows).
 
 ### Task 6: Main-screen group "Máy in, máy scan"
 
@@ -176,14 +177,14 @@ Draw and get the user's approval for: (a) main-screen group "Máy in, máy scan"
 
 **Files:**
 - Create: `src/Installer.App/ViewModels/AdminViewModel.Drivers.cs`
-- Modify: `src/Installer.App/Views/AdminView.xaml` (new tab appended after the last tab; existing tab indices unchanged), admin package list (exclude driver packages)
+- Modify: `src/Installer.App/Views/AdminView.xaml` (new tab appended after the last tab; existing tab indices unchanged), admin package list (exclude driver packages), `src/Installer.App/ViewModels/DashboardViewModel.cs` + `Views/DashboardView.xaml` (figure "Driver": tổng số driver, tổng số máy đã cài — from `DriverReports.Installs`, loaded in the background like the scan-book figures)
 - Test: `tests/Installer.App.Tests/AdminDriversTests.cs`
 
 **Interfaces:**
 - Consumes: `IAdminBackend.AddDriver/RemoveDriver/SetScanApp`, `DriverSource.Prepare`.
-- Produces: `AdminViewModel.Drivers` rows (STT, tick, name, loại "Máy in"/"Máy scan", Provider, version, số mã phần cứng, scan app), `AddDriverCommand` (picker: folder or file `.inf;.zip;.cab`, through `Dim.While`), `RemoveDriversCommand` (ticked rows, asks first), `ScanApp` combo (packages of the vault, "(không có)").
+- Produces: `AdminViewModel.Drivers` rows (STT, tick, name, loại "Máy in"/"Máy scan", Provider, version, số mã phần cứng, scan app, **"Số máy đã cài"** — clicking the number opens a dialog listing host + unit, STT + select-all, via `Dim.While`), `AddDriverCommand` (picker: folder or file `.inf;.zip;.cab`, through `Dim.While`), `RemoveDriversCommand` (ticked rows, asks first), `ScanApp` combo (packages of the vault, "(không có)").
 
-- [ ] **Step 1: Failing tests:** `Add_driver_appends_row_and_reports_status`; `Add_exists_shows_message`; `Remove_asks_then_removes_ticked`; `Package_list_excludes_driver_packages`; `Select_all_ticks_every_row`.
+- [ ] **Step 1: Failing tests:** `Add_driver_appends_row_and_reports_status`; `Add_exists_shows_message`; `Remove_asks_then_removes_ticked`; `Package_list_excludes_driver_packages`; `Select_all_ticks_every_row`; `Installed_count_column_from_logs`; `Dashboard_shows_driver_and_machine_totals`.
 - [ ] **Step 2: Run** `dotnet test tests/Installer.App.Tests --filter AdminDriversTests` → FAIL.
 - [ ] **Step 3: Implement** per mockup (b).
 - [ ] **Step 4: Run** all App tests → PASS; render PNGs.
