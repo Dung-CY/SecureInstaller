@@ -53,6 +53,8 @@ public sealed record ErrorHelp(string Label, string Explain, IReadOnlyList<strin
                 new[] { "Kiểm tra phần mềm diệt virus có đang chặn không.", again, restart }),
             Strings.PackageCorrupt or Strings.VaultTampered => new("Gói bị hỏng", o.Message,
                 new[] { "Chép lại thư mục SecureInstaller (USB có thể bị lỗi) rồi thử lại.", "Vẫn lỗi: báo quản trị đóng gói lại." }),
+            Strings.DriverNotTaken => new("Thiết bị chưa nhận driver", o.Message,
+                new[] { "Rút cáp USB của thiết bị, đợi vài giây rồi cắm lại.", "Bấm Cài ngay lần nữa.", restart }),
             Strings.IoError => new("Lỗi đọc/ghi", o.Message,
                 new[] { "Kiểm tra USB/ổ đĩa còn cắm chắc và còn chỗ trống.", again }),
             Strings.BcuMissing => new("Thiếu công cụ gỡ", o.Message,

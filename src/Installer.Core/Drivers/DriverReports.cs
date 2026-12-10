@@ -16,7 +16,7 @@ public record DriverWantList(int Format, DateTimeOffset Created, List<DriverWant
 public record DriverInstallStats(int Drivers, int Machines, Dictionary<string, List<(string Host, string? Unit)>> ByDriver);
 
 /// <summary>The Detail of driver-missing / driver-seen (and driver-install) log entries.</summary>
-public record DriverReport(UsbDevice Device, string? Unit);
+public record DriverReport(UsbDevice Device, string? Unit, string? Note = null);
 
 public static class DriverReports
 {
@@ -25,7 +25,7 @@ public static class DriverReports
     public const string InstallAction = "driver-install";
     public static readonly TimeSpan Window = TimeSpan.FromDays(90);
 
-    public static string Detail(UsbDevice d, string? unit) => JsonSerializer.Serialize(new DriverReport(d, unit), Json.Options);
+    public static string Detail(UsbDevice d, string? unit, string? note = null) => JsonSerializer.Serialize(new DriverReport(d, unit, note), Json.Options);
 
     /// <summary>Log entries for devices the vault has no driver for; each device key at most once per local day per machine
     /// (stateFile: key → yyyy-MM-dd). A broken or read-only state file never stops the report.</summary>

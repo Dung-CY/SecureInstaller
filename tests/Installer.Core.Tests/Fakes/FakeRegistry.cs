@@ -52,6 +52,12 @@ public sealed class FakeRegistry : IRegistryReader, IRegistryWriter
         Ensure(hive, view, path).Values[name] = value;
     }
 
+    public void SetDword(RegistryHive hive, RegistryView view, string path, string name, int value)
+    {
+        if (ThrowOnWrite) throw new UnauthorizedAccessException("fake write denied");
+        Ensure(hive, view, path).Values[name] = value;
+    }
+
     public void DeleteKey(RegistryHive hive, RegistryView view, string path)
     {
         var n = Norm(path);

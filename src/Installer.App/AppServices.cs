@@ -3,6 +3,7 @@ using System.IO;
 using Microsoft.Win32;
 using System.Windows;
 using Installer.App.Converters;
+using Installer.Core.Drivers;
 using Installer.Core.Install;
 using Installer.Core.Repository;
 using Installer.App.ViewModels;
@@ -472,6 +473,7 @@ public sealed class AppServices
     /// <summary>Secure Boot gate before the install list; passes straight through when the check is off or Secure Boot is off/legacy.</summary>
     private void EnterInstall(ClientSession session, ScanReport report)
     {
+        _ = ReportDrivers(session, report);
         // Anything this login knows that the machine's Dữ liệu tổng row lacks waits in Chờ duyệt for the admin.
         // (on a server only Cán bộ trung tâm and the admin read Dữ liệu tổng, so only their logins propose)
         if (session.Data is { } data && (session.Vault != null || session.Role == AccountRole.Centre || session.Admin != null) && (_info?.Unit ?? report.Unit) is { Length: > 0 } unit)
@@ -492,6 +494,38 @@ public sealed class AppServices
             return;
         }
         ShowPackages(session, report);
+    }
+
+    /// <summary>A driver from the queue: installed for the first USB device needing a driver whose best vault driver it is;
+    /// on success its scan app joins the queue when not installed yet (shortcut: a hidden scan app is not chained).</summary>
+    private async Task<InstallOutcome> InstallDriverAsync(ClientSession session, ScanReport report, DriverInstaller drivers, Installer.Core.Model.PackageEntry pkg,
+        IProgress<InstallProgress> progress, CancellationToken ct, Func<string, Installer.Core.Model.PackageEntry?> scanApp, Action<Installer.Core.Model.PackageEntry> enqueue)
+    {
+        var drv = session.Catalog.Drivers!.First(d => d.PackageId == pkg.Id);
+        progress.Report(new InstallProgress(null, "Đang tìm thiết bị"));
+        var device = await Task.Run(() => UsbDevices.Scan(new Wmi())
+            .FirstOrDefault(d => d.NeedsDriver && DriverMatcher.Best(d, session.Catalog.Drivers)?.PackageId == pkg.Id), ct);
+        if (device is null) return new InstallOutcome(InstallStatus.Failed, null, Strings.DriverNotTaken);
+        var outcome = await drivers.InstallAsync(pkg, drv, device, session.Username, report.Hardware, _info?.Unit ?? report.Unit, progress, ct);
+        if (outcome.Status is InstallStatus.Success or InstallStatus.RebootRequired && drv.ScanAppId is { } appId && scanApp(appId) is { } app)
+            enqueue(app);
+        return outcome;
+    }
+
+    /// <summary>After every scan/login: USB devices the vault has no driver for go to the log (once a day per device), off the UI thread.</summary>
+    internal Task ReportDrivers(ClientSession session, ScanReport r)
+    {
+        var unit = _info?.Unit ?? r.Unit;
+        var state = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SecureInstaller", "driver-reports.json");
+        return Task.Run(() =>
+        {
+            try
+            {
+                foreach (var e in DriverReports.ToLog(UsbDevices.Scan(new Wmi()), session.Catalog, session.Username, r.Hardware.Hostname, unit, DateTimeOffset.Now, state))
+                    session.Repo.WriteLog(e with { BiosSerial = r.Hardware.BiosSerial });
+            }
+            catch (Exception) { }
+        });
     }
 
     private void Restart()
@@ -526,9 +560,15 @@ public sealed class AppServices
             (pkg, row, progress, ct) => uninstallService.RemoveEntryAsync(pkg, row, session.Username, report.Hardware, progress, ct),
             (pkg, text) => session.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, session.Username, report.Hardware.Hostname,
                 report.Hardware.BiosSerial, "update-check", pkg.Id, pkg.Version, "note", null, text)));
-        var list = new PackageListViewModel(session.Catalog, report,
+        var drivers = new DriverInstaller(session.Repo, new WindowsDriverPlatform(new Wmi()), () => TempWorkspace.Create());
+        PackageListViewModel list = null!;
+        list = new PackageListViewModel(session.Catalog, report,
             pkg => apps.FindForPackage(pkg),
-            (pkg, progress, ct) => runner.RunAsync(pkg, session.Catalog.Packages, progress, ct),
+            (pkg, progress, ct) => DriverIds.IsDriver(session.Catalog, pkg.Id)
+                ? InstallDriverAsync(session, report, drivers, pkg, progress, ct,
+                    appId => list.Rows.FirstOrDefault(r => r.Package.Id == appId)?.Package is { } app && apps.FindForPackage(app).Count == 0 ? app : null,
+                    app => list.Current?.Append(app))
+                : runner.RunAsync(pkg, session.Catalog.Packages, progress, ct),
             (pkg, doc, ct) => installService.ExtractDocAsync(pkg, doc, ct),
             ConfirmYesNo,
             path => Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }),

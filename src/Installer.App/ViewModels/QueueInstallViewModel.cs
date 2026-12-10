@@ -139,9 +139,14 @@ public partial class QueueInstallViewModel : ObservableObject
     private void AddMore()
     {
         if (PickMore is null || !Running()) return;
-        foreach (var p in PickMore())
-            if (!Items.Any(i => i.Status == QueueItem.Waiting && i.Package.Id == p.Id && i.Package.Version == p.Version))
-                Items.Add(new QueueItem(p) { Stt = Items.Count + 1 });
+        foreach (var p in PickMore()) Append(p);
+    }
+
+    /// <summary>Adds a package at the end unless it is already waiting (a driver's scan app is chained this way). UI thread.</summary>
+    public void Append(PackageEntry p)
+    {
+        if (IsDone || Items.Any(i => i.Status == QueueItem.Waiting && i.Package.Id == p.Id && i.Package.Version == p.Version)) return;
+        Items.Add(new QueueItem(p) { Stt = Items.Count + 1 });
         UpdateHeader();
     }
 

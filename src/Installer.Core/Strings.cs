@@ -107,4 +107,6 @@ public static class Strings
     public const string DriverMissingFile = "Driver thiếu tệp {0} mà tệp .inf cần.";
     public const string DriverNotMicrosoft = "Driver chưa được Microsoft kiểm định: tệp .cat không mang chữ ký WHQL của Microsoft.";
     public const string DriverExists = "Driver này đã có trong kho.";
+    public const string DriverNotTaken = "Đã cài driver nhưng thiết bị vẫn chưa nhận. Hãy rút cáp USB, cắm lại rồi bấm Cài ngay lần nữa.";
+    public const string DriverInstallFailed = "Windows không cài được driver.";
 }

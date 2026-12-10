@@ -11,6 +11,13 @@ public sealed class RegistryWriter : IRegistryWriter
         key.SetValue(name, value, RegistryValueKind.String);
     }
 
+    public void SetDword(RegistryHive hive, RegistryView view, string path, string name, int value)
+    {
+        using var baseKey = RegistryKey.OpenBaseKey(hive, view);
+        using var key = baseKey.CreateSubKey(path, true);
+        key.SetValue(name, value, RegistryValueKind.DWord);
+    }
+
     public void DeleteKey(RegistryHive hive, RegistryView view, string path)
     {
         using var baseKey = RegistryKey.OpenBaseKey(hive, view);
