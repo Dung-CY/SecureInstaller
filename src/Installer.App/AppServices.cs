@@ -497,7 +497,7 @@ public sealed class AppServices
     }
 
     /// <summary>A driver from the queue: installed for the first USB device needing a driver whose best vault driver it is;
-    /// on success its scan app joins the queue when not installed yet (shortcut: a hidden scan app is not chained).</summary>
+    /// on success its scan app (newest version in the catalog, hidden or not) joins the queue when not installed yet.</summary>
     private async Task<InstallOutcome> InstallDriverAsync(ClientSession session, ScanReport report, DriverInstaller drivers, Installer.Core.Model.PackageEntry pkg,
         IProgress<InstallProgress> progress, CancellationToken ct, Func<string, Installer.Core.Model.PackageEntry?> scanApp, Action<Installer.Core.Model.PackageEntry> enqueue)
     {
@@ -505,7 +505,13 @@ public sealed class AppServices
         progress.Report(new InstallProgress(null, "Đang tìm thiết bị"));
         var device = await Task.Run(() => UsbDevices.Scan(new Wmi())
             .FirstOrDefault(d => d.NeedsDriver && DriverMatcher.Best(d, session.Catalog.Drivers)?.PackageId == pkg.Id), ct);
-        if (device is null) return new InstallOutcome(InstallStatus.Failed, null, Strings.DriverNotTaken);
+        if (device is null)
+        {
+            var none = new InstallOutcome(InstallStatus.Failed, null, Strings.DriverNoDevice);
+            _ = Task.Run(() => session.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, session.Username, report.Hardware.Hostname, report.Hardware.BiosSerial,
+                DriverReports.InstallAction, pkg.Id, pkg.Version, none.Status.ToString(), null, none.Message)));
+            return none;
+        }
         var outcome = await drivers.InstallAsync(pkg, drv, device, session.Username, report.Hardware, _info?.Unit ?? report.Unit, progress, ct);
         if (outcome.Status is InstallStatus.Success or InstallStatus.RebootRequired && drv.ScanAppId is { } appId && scanApp(appId) is { } app)
             enqueue(app);
@@ -566,7 +572,10 @@ public sealed class AppServices
             pkg => apps.FindForPackage(pkg),
             (pkg, progress, ct) => DriverIds.IsDriver(session.Catalog, pkg.Id)
                 ? InstallDriverAsync(session, report, drivers, pkg, progress, ct,
-                    appId => list.Rows.FirstOrDefault(r => r.Package.Id == appId)?.Package is { } app && apps.FindForPackage(app).Count == 0 ? app : null,
+                    // the catalog, not list.Rows: an app imported through Cập nhật starts hidden
+                    appId => session.Catalog.Packages.Where(p => p.Id == appId)
+                        .OrderByDescending(p => p.Version, Comparer<string>.Create((a, b) => VersionComparer.Compare(a, b) ?? string.CompareOrdinal(a, b)))
+                        .FirstOrDefault() is { } app && apps.FindForPackage(app).Count == 0 ? app : null,
                     app => list.Current?.Append(app))
                 : runner.RunAsync(pkg, session.Catalog.Packages, progress, ct),
             (pkg, doc, ct) => installService.ExtractDocAsync(pkg, doc, ct),

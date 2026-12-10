@@ -92,6 +92,8 @@ public sealed class DriverInstaller(IRepositorySource repo, IDriverPlatform plat
 
     async Task<InstallOutcome> RunAsync(PackageEntry pkg, UsbDevice device, TempWorkspace ws, IProgress<InstallProgress> progress, CancellationToken ct)
     {
+        // A device that already works (code 0) is never touched, whoever asked.
+        if (platform.ErrorCode(device.DeviceId) == 0) return new InstallOutcome(InstallStatus.Failed, null, Strings.DriverNoDevice);
         var corrupt = new InstallOutcome(InstallStatus.Failed, null, Strings.PackageCorrupt);
         if (!await InstallService.ExtractAsync(repo, pkg, ws, progress, ct).ConfigureAwait(false)) return corrupt;
         // Only the top-level INFs: those are the ones DriverCheck validated when the driver entered the vault.
@@ -113,12 +115,14 @@ public sealed class DriverInstaller(IRepositorySource repo, IDriverPlatform plat
         {
             var exit = await platform.AddDriverAsync(inf, ct).ConfigureAwait(false);
             if (exit == 3010) reboot = true;
-            else if (exit != 0)
+            // 259: staged but no device updated by this INF; the ErrorCode poll below decides.
+            else if (exit is not (0 or 259))
                 return new InstallOutcome(InstallStatus.Failed, exit, Strings.DriverInstallFailed, $"pnputil {Path.GetFileName(inf)}: mã thoát {exit}");
         }
 
         progress.Report(new InstallProgress(null, "Đang chờ thiết bị nhận driver"));
-        for (var waited = TimeSpan.Zero; platform.ErrorCode(device.DeviceId) == 28; waited += Poll)
+        // -1 = unreadable or unplugged: not taken either.
+        for (var waited = TimeSpan.Zero; platform.ErrorCode(device.DeviceId) is 28 or -1; waited += Poll)
         {
             if (waited >= MaxWait) return new InstallOutcome(InstallStatus.Failed, null, Strings.DriverNotTaken);
             await Delay(Poll, ct).ConfigureAwait(false);

@@ -27,6 +27,7 @@ public class DriverInstallerTests : IDisposable
         public List<string> Added { get; } = new();
         public bool InfExisted = true;
         public Func<string, int> Exit = _ => 0;
+        public int CodeBefore = 28;
         public int CodeAfter = 0;
         public List<(string Name, string Port)> Before = new() { ("Microsoft Print to PDF", "PORTPROMPT:") };
         public List<(string Name, string Port)> After = new() { ("Microsoft Print to PDF", "PORTPROMPT:") };
@@ -38,7 +39,7 @@ public class DriverInstallerTests : IDisposable
             Added.Add(Path.GetRelativePath(Path.GetDirectoryName(Path.GetDirectoryName(infPath)!)!, infPath));
             return Task.FromResult(Exit(Path.GetFileName(infPath)));
         }
-        public int ErrorCode(string deviceId) => Added.Count > 0 ? CodeAfter : 28;
+        public int ErrorCode(string deviceId) => Added.Count > 0 ? CodeAfter : CodeBefore;
         public IReadOnlyList<(string Name, string Port)> Printers() => Added.Count > 0 ? After : Before;
         public bool SetDefault(string printer, string port) { Defaults.Add((printer, port)); return true; }
     }
@@ -158,6 +159,45 @@ public class DriverInstallerTests : IDisposable
         Assert.Equal(InstallStatus.RebootRequired, r.Status);
         Assert.Equal(2, p.Added.Count);
         Assert.Equal("RebootRequired", Assert.Single(e.Logs()).Status);
+    }
+
+    [Fact]
+    public async Task Exit_259_on_companion_inf_is_ok_when_device_takes_driver()
+    {
+        var e = NewVault();
+        var p = new FakePlatform { Exit = inf => inf == "z-usb.inf" ? 259 : 0 };
+        var r = await Run(e, p);
+
+        Assert.Equal(InstallStatus.Success, r.Status);
+        Assert.Equal(2, p.Added.Count);
+        Assert.Equal("Success", Assert.Single(e.Logs()).Status);
+    }
+
+    [Fact]
+    public async Task Unreadable_device_after_wait_fails_without_default()
+    {
+        var e = NewVault();
+        var p = new FakePlatform { CodeAfter = -1 };
+        p.After.Add(("HP LaserJet 1020", "USB001"));
+        var r = await Run(e, p);
+
+        Assert.Equal(InstallStatus.Failed, r.Status);
+        Assert.Equal(Strings.DriverNotTaken, r.Message);
+        Assert.Empty(p.Defaults);
+        Assert.Equal("Failed", Assert.Single(e.Logs()).Status);
+    }
+
+    [Fact]
+    public async Task Working_device_is_refused_without_pnputil()
+    {
+        var e = NewVault();
+        var p = new FakePlatform { CodeBefore = 0 };
+        var r = await Run(e, p, Device with { ErrorCode = 0 });
+
+        Assert.Equal(InstallStatus.Failed, r.Status);
+        Assert.Equal(Strings.DriverNoDevice, r.Message);
+        Assert.Empty(p.Added);
+        Assert.Empty(p.Defaults);
     }
 
     [Fact]
