@@ -156,6 +156,15 @@
 
 Draw and get the user's approval for: (a) main-screen group "Máy in, máy scan"; (b) Quản trị › "Driver" tab with "Thêm driver…", "Xóa", scan-app link; (c) Quản trị › "Thiết bị chưa có driver"; (d) Updater "Mở danh sách thiếu driver…" rows; (e) Tổng quan figure "Driver": total drivers in the vault and total machines with a driver installed (user, 2026-12-10). Record the approved layouts and any reworded *(draft)* strings in this plan under "Approved mockups" before Task 6 starts. Also run the e2e smoke of Task 4 on the dev PC with no device (no crash, no rows).
 
+## Approved mockups (user, 2026-12-10)
+
+PNGs in `D:\SecureInstaller-3.1-anh-duyet\10-12\` (HTML mockups in Soft UI palette, font Be Vietnam Pro). All *(draft)* strings approved as written.
+- (a) `1-man-hinh-chinh-may-in-may-scan.png`: a `Raised` card with `SectionBand` "Máy in, máy scan" (printer glyph) above the software list; soft rows STT | Thiết bị ("**{name}** chưa có driver"; unnamed rows add the VID/PID in small monospace) | Loại (Máy in / Máy scan) | right: blue "Cài ngay" or grey pill "đã báo quản trị". No select-all (one action per row).
+- (b) `2-quan-tri-driver.png`: tab "Driver" after the existing tabs (before "Thiết bị chưa có driver"); buttons "Thêm driver…" (blue) and "Xóa" (white), equal width; hint at right "Chỉ nhận driver có chữ ký WHQL của Microsoft · thư mục, .inf, .zip, .cab"; columns STT | select-all | Đời máy (bold) | Loại | Hãng | Phiên bản | Số mã (right) | Số máy đã cài (right, link) | Phần mềm scan (combo, "(không có)"); status line below in green. Link opens a dialog "{name} · {n} máy đã cài": STT | select-all | Tên máy | Đơn vị, buttons "Xuất CSV…" and "Đóng".
+- (c) `3-quan-tri-thiet-bi-chua-co-driver.png`: unit filter left, blue "Xuất danh sách cho máy Cập nhật…" right; columns STT | select-all | Thiết bị | Loại | Trạng thái (red pill "Chưa có driver" / grey pill "Kho chưa có driver" + hint "bản x") | Mã phần cứng (monospace, ellipsis) | Số máy | Đơn vị | Thấy lần cuối (dd/MM/yyyy); status "Đã xuất {n} thiết bị vào {file}".
+- (d) `4-cap-nhat-tim-driver.png`: Updater toolbar gains blue "Mở danh sách thiếu driver…"; a card "Driver thiếu · {file}" with STT | Thiết bị | Mã phần cứng | Kết quả (green pill "Đã tải" + hint "bản x · Microsoft WHQL", grey "Không tìm thấy", red "Lỗi: …", amber "Đang tìm…"); hint "Driver đã tải được đưa vào \"Xuất ra thư mục…\" cùng phần mềm." and "Hủy".
+- (e) `5-tong-quan-driver.png`: Tổng quan figure card "Driver" with two numbers: "{n} tổng số driver", "{m} máy đã cài".
+
 ### Task 6: Main-screen group "Máy in, máy scan"
 
 **Files:**
