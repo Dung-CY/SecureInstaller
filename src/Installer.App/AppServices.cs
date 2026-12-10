@@ -608,6 +608,7 @@ public sealed class AppServices
         };
         if (session.Data is { } data && (session.IsAdmin || (vault is null && books)))
             list.OpenDashboard = () => _ = ShowDashboard(data, list);
+        if (!serverAdmin) { list.ScanDevices = () => UsbDevices.Scan(new Wmi()); _ = list.LoadDevicesAsync(); }   // "Máy in, máy scan"
         list.CanInstall = !serverAdmin;                          // a server admin never installs ("Cài phần mềm" hidden)
         Main.Home = list;                                        // the side panel follows this session's list
         if (session.Repo is ServerRepositorySource sr) sr.Waiting = w => list.Current?.SetWaiting(w);   // "Chờ mạng…" on the queue step

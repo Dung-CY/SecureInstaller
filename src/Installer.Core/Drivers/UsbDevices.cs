@@ -67,7 +67,7 @@ public static class UsbDevices
         return null;
     }
 
-    static string? VidPidOf(string id, IEnumerable<string> hw) =>
+    public static string? VidPidOf(string id, IEnumerable<string> hw) =>
         hw.Prepend(id).Select(i => VidPid.Match(i)).FirstOrDefault(m => m.Success)?.Value.ToUpperInvariant();
 
     static string KeyOf(string id, List<string> hw) =>

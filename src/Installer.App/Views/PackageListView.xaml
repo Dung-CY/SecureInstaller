@@ -125,6 +125,52 @@
             <TextBlock Text="Đánh dấu phần mềm cần cài; cài lần lượt, vẫn dùng được các mục khác trong lúc chờ." Style="{StaticResource Muted}" FontSize="13.5"/>
             <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,6,0,0"
                        Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"/>
+            <!-- Máy in, máy scan (mockup 3b-a): USB devices without a driver; one action per row, so no ticks -->
+            <ContentControl Style="{StaticResource Raised}" Padding="20,16" Margin="0,18,0,0" Visibility="{Binding HasDevices, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                    <ctl:Heading Style="{StaticResource SectionBand}" Text="Máy in, máy scan" Glyph="&#xE749;" Margin="0,0,0,10"/>
+                    <Grid Margin="14,4,14,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="40"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="160"/>
+                            <ColumnDefinition Width="160"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="STT" Style="{StaticResource ColumnHeader}"/>
+                        <TextBlock Grid.Column="1" Text="Thiết bị" Style="{StaticResource ColumnHeader}"/>
+                        <TextBlock Grid.Column="2" Text="Loại" Style="{StaticResource ColumnHeader}"/>
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding Devices}" Focusable="False" AutomationProperties.Name="Máy in, máy scan chưa có driver">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:DeviceRowViewModel}">
+                                <Border Background="{StaticResource SideCardBrush}" CornerRadius="12" Padding="14,7" Margin="0,3" MinHeight="44">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="40"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="160"/>
+                                            <ColumnDefinition Width="160"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Stt}" FontSize="13" FontWeight="Medium" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" FontSize="14.5" VerticalAlignment="Center" Margin="0,0,12,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                                   ToolTip="{Binding Text}" AutomationProperties.Name="{Binding Text}">
+                                            <Run Text="{Binding Name, Mode=OneWay}" FontWeight="Bold"/><Run Text="{Binding VidPid, Mode=OneWay, StringFormat=' {0}', TargetNullValue=''}" FontFamily="Consolas" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/><Run Text=" chưa có driver"/>
+                                        </TextBlock>
+                                        <TextBlock Grid.Column="2" Text="{Binding KindText}" FontSize="14" VerticalAlignment="Center"/>
+                                        <Button Grid.Column="3" Content="Cài ngay" Command="{Binding InstallCommand}" Padding="16,8" HorizontalAlignment="Right"
+                                                AutomationProperties.Name="{Binding Name, StringFormat='Cài driver {0}'}"
+                                                Visibility="{Binding CanInstall, Converter={StaticResource BoolToVisibility}}"/>
+                                        <Border Grid.Column="3" Style="{StaticResource Pill}" HorizontalAlignment="Right"
+                                                Visibility="{Binding Note, Converter={StaticResource NullToCollapsed}}">
+                                            <TextBlock Text="{Binding Note}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" TextWrapping="NoWrap"/>
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ContentControl>
         </StackPanel>
 
         <!-- Count cards = state filter (Tất cả first) -->

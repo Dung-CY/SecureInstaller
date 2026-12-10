@@ -2,6 +2,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Installer.Core;
+using Installer.Core.Drivers;
 using Installer.Core.Errors;
 using Installer.Core.Install;
 using Installer.Core.Model;
@@ -250,6 +251,7 @@ public partial class PackageListViewModel : ObservableObject
         UpdateAllCommand.NotifyCanExecuteChanged();
         foreach (var r in Rows) r.NotifyInstallingChanged();
         foreach (var c in BundleCards) c.Refresh();
+        foreach (var d in Devices) d.InstallCommand.NotifyCanExecuteChanged();
     }
 
     internal void OnSelectionChanged()
@@ -342,6 +344,29 @@ public partial class PackageListViewModel : ObservableObject
         OnPropertyChanged(nameof(HasBundleNotices));
     }
 
+    // ---------- "Máy in, máy scan": USB devices needing a driver ----------
+
+    /// <summary>Set by the app: the USB scan (slow WMI; run off the UI thread). Null = no group.</summary>
+    public Func<IReadOnlyList<UsbDevice>>? ScanDevices { get; set; }
+    public ObservableCollection<DeviceRowViewModel> Devices { get; } = new();
+    public bool HasDevices => Devices.Count > 0;
+
+    /// <summary>Scans the USB devices off the UI thread and lists those needing a driver; called on showing the list and after a queue.</summary>
+    internal async Task LoadDevicesAsync()
+    {
+        if (ScanDevices is not { } scan) return;
+        IReadOnlyList<UsbDevice> found;
+        try { found = await Task.Run(scan); } catch (Exception) { return; }
+        Devices.Clear();
+        foreach (var d in found.Where(d => d.NeedsDriver))
+        {
+            var pkg = DriverMatcher.Best(d, _catalog.Drivers) is { } drv ? _catalog.Packages.FirstOrDefault(p => p.Id == drv.PackageId) : null;
+            Devices.Add(new DeviceRowViewModel(Devices.Count + 1, d, pkg, () => !IsInstalling,
+                p => RunQueue(InstallQueueTitle, new[] { p }, (x, pr, ct) => _install(x, pr, ct), "Đang cài")));
+        }
+        OnPropertyChanged(nameof(HasDevices));
+    }
+
     internal QueueInstallViewModel? Current { get; private set; }
 
     /// <summary>Tests replace this to inject a synchronous progress factory. Args: title, items, run, onBack, runningText.</summary>
@@ -427,6 +452,7 @@ public partial class PackageListViewModel : ObservableObject
             OnPropertyChanged(nameof(AllInstallableSelected));
             IsInstalling = false;
             Current = null;
+            _ = LoadDevicesAsync();   // a driver may have just been installed
             // Closed from the corner card: the user stays on whatever screen they are on.
             if (vm?.IsMinimized != true) _navigate(this);
         }, runningText);
