@@ -26,7 +26,7 @@ internal sealed class FakeServerAdmin : IAdminBackend
     }
     public string Username { get; set; } = "sadmin";
     public bool IsServer => true;
-    public bool IsReadOnly => false;
+    public bool IsReadOnly { get; set; }
     public string Fingerprint => "AA-BB";
     public bool GuestEnabled { get; set; }
     public List<SystemMachine> ReadMaster() => new();

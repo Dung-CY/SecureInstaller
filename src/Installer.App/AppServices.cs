@@ -659,6 +659,11 @@ public sealed class AppServices
         {
             OpenMachinesCommand = list.OpenMachinesCommand, OpenApprovalCommand = list.OpenApprovalCommand, OpenRepairCommand = list.OpenRepairCommand,
             OpenInstallCommand = list.CanInstall ? Main.GoHomeCommand : list.OpenAdminCommand, OpenAdminCommand = list.OpenAdminCommand,
+            OpenDriversCommand = new CommunityToolkit.Mvvm.Input.RelayCommand(() =>
+            {
+                list.OpenAdminCommand.Execute(null);
+                if (Main.Current is AdminViewModel a) a.SelectedTabIndex = AdminViewModel.DriverTabIndex;
+            }, () => list.OpenAdminCommand.CanExecute(null)),
         };
         if (_scanFigures is { } s) d.SetScan(s.Sources, s.On, s.Incomplete, s.Not);
         if (admin != null) _ = d.LoadDriversAsync(admin);   // "Driver": read in the background like the scan-book figures

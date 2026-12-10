@@ -166,4 +166,6 @@ public sealed partial class DashboardViewModel : ObservableObject
     public IRelayCommand OpenRepairCommand { get; init; } = new RelayCommand(() => { });
     public IRelayCommand OpenInstallCommand { get; init; } = new RelayCommand(() => { });
     public IRelayCommand OpenAdminCommand { get; init; } = new RelayCommand(() => { });
+    /// <summary>The "Driver" tile: Quản trị on its Driver tab.</summary>
+    public IRelayCommand OpenDriversCommand { get; init; } = new RelayCommand(() => { });
 }

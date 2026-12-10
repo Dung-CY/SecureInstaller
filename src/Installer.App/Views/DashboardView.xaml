@@ -98,7 +98,7 @@
                         <TextBlock Text="{Binding PackageDetail}" Style="{StaticResource TileNote}"/>
                     </StackPanel>
                 </Button>
-                <Button Style="{StaticResource Tile}" Command="{Binding OpenAdminCommand}" AutomationProperties.Name="Driver"
+                <Button Style="{StaticResource Tile}" Command="{Binding OpenDriversCommand}" AutomationProperties.Name="Driver"
                         Visibility="{Binding ShowDrivers, Converter={StaticResource BoolToVisibility}}">
                     <StackPanel>
                         <TextBlock Text="Driver" Style="{StaticResource TileLabel}"/>

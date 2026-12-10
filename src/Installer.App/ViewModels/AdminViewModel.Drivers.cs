@@ -17,12 +17,14 @@ public sealed partial class AdminDriverRow : ObservableObject, ITickRow
 {
     private readonly Action<AdminDriverRow, ScanAppOption> _scanAppPicked;
 
-    public AdminDriverRow(DriverInfo info, int installed, IReadOnlyList<ScanAppOption> scanApps, Action<AdminDriverRow, ScanAppOption> scanAppPicked)
+    public AdminDriverRow(DriverInfo info, int installed, IReadOnlyList<ScanAppOption> scanApps, Action<AdminDriverRow, ScanAppOption> scanAppPicked, bool canEdit = true)
     {
-        Info = info; Installed = installed; ScanApps = scanApps; _scanAppPicked = scanAppPicked;
+        CanEdit = canEdit; Info = info; Installed = installed; ScanApps = scanApps; _scanAppPicked = scanAppPicked;
         _scanApp = scanApps.FirstOrDefault(a => a.Id is not null && string.Equals(a.Id, info.ScanAppId, StringComparison.OrdinalIgnoreCase)) ?? scanApps[0];
     }
 
+    /// <summary>False in a read-only vault: the scan-app combo is disabled.</summary>
+    public bool CanEdit { get; }
     public DriverInfo Info { get; }
     public string Name => Info.Name;
     public string KindText => Info.Class == "Image" ? "Máy scan" : "Máy in";
@@ -62,7 +64,7 @@ public partial class AdminViewModel
             .GroupBy(p => p.Id, StringComparer.OrdinalIgnoreCase).Select(g => new ScanAppOption(g.Key, g.First().Name))
             .OrderBy(a => a.Label, StringComparer.CurrentCultureIgnoreCase)).ToList();
         DriverTicks.Show((c.Drivers ?? new()).OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)
-            .Select(d => new AdminDriverRow(d, _driverMachines.GetValueOrDefault(d.PackageId)?.Count ?? 0, apps, ScanAppPicked)));
+            .Select(d => new AdminDriverRow(d, _driverMachines.GetValueOrDefault(d.PackageId)?.Count ?? 0, apps, ScanAppPicked, !IsReadOnly)));
         OnPropertyChanged(nameof(Drivers));
     }
 

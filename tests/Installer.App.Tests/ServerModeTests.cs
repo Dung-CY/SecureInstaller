@@ -153,6 +153,12 @@ public class ServerModeTests : IDisposable
         await Until(() => app.Main.Current is DashboardViewModel);
         Assert.IsType<DashboardViewModel>(app.Main.Current);
 
+        // the "Driver" tile opens Quản trị on its Driver tab
+        ((DashboardViewModel)app.Main.Current).OpenDriversCommand.Execute(null);
+        Assert.Equal(AdminViewModel.DriverTabIndex, Assert.IsType<AdminViewModel>(app.Main.Current).SelectedTabIndex);
+        app.Main.Home!.OpenDashboardCommand.Execute(null);
+        await Until(() => app.Main.Current is DashboardViewModel);
+
         app.Main.Home!.OpenMachinesCommand.Execute(null);
         Assert.True(Assert.IsType<MachinesViewModel>(app.Main.Current).IsAdmin);
     }

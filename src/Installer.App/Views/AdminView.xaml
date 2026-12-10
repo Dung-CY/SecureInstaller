@@ -1229,7 +1229,7 @@
                                                        AutomationProperties.Name="{Binding Name, StringFormat='Máy đã cài {0}'}"><Run Text="{Binding Installed, Mode=OneWay}"/></Hyperlink>
                                         </TextBlock>
                                         <ComboBox Grid.Column="8" Style="{StaticResource AppComboBox}" VerticalAlignment="Center" ItemsSource="{Binding ScanApps}" DisplayMemberPath="Label"
-                                                  SelectedItem="{Binding ScanApp}" AutomationProperties.Name="{Binding Name, StringFormat='Phần mềm scan cho {0}'}"/>
+                                                  SelectedItem="{Binding ScanApp}" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="{Binding Name, StringFormat='Phần mềm scan cho {0}'}"/>
                                     </Grid>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>

@@ -186,6 +186,29 @@ public class AdminDriversTests : IDisposable
         Assert.Equal(("2", "2"), (d.DriverCountText, d.DriverMachinesText));   // 2 drivers, 2 machines (PC1 counted once)
     }
 
+    [Fact]
+    public async Task Read_only_vault_disables_the_scan_app_combo()
+    {
+        Store(Info("drv-aaa", "Canon LBP2900"));
+        var vm = Make();
+        await vm.InitialLoad;
+        Assert.True(Assert.Single(vm.Drivers).CanEdit);
+
+        _b.IsReadOnly = true;
+        vm = Make();
+        await vm.InitialLoad;
+        Assert.False(Assert.Single(vm.Drivers).CanEdit);
+        Assert.False(vm.AddDriverCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void Driver_actions_have_vietnamese_labels_in_the_log()
+    {
+        string Label(string action) => new LogRow(new LogEntry(DateTimeOffset.Now, "u", "PC", null, action, "drv-aaa", "1", "ok", null, null)).ActionText;
+        Assert.Equal(new[] { "Thêm driver", "Xóa driver", "Cài driver", "Thiết bị chưa có driver", "Kho chưa có driver" },
+            new[] { "driver-add", "driver-remove", DriverReports.InstallAction, DriverReports.MissingAction, DriverReports.SeenAction }.Select(Label));
+    }
+
     static async Task Until(Func<bool> done)
     {
         for (var i = 0; i < 200 && !done(); i++) await Task.Delay(20);

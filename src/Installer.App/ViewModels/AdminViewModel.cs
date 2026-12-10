@@ -103,7 +103,9 @@ public sealed partial class LogRow(LogEntry entry) : ObservableObject, ITickRow
 {
     public LogEntry Entry => entry;
     public string TimeText => entry.Ts.ToLocalTime().ToString("dd/MM HH:mm");
-    public string ActionText => entry.Action switch { "install" => "Cài", "uninstall" => "Gỡ", "scan" => "Quét", "rename" => "Đổi tên máy", var a => a };
+    public string ActionText => entry.Action switch { "install" => "Cài", "uninstall" => "Gỡ", "scan" => "Quét", "rename" => "Đổi tên máy",
+        "driver-add" => "Thêm driver", "driver-remove" => "Xóa driver", "driver-install" => "Cài driver",
+        "driver-missing" => "Thiết bị chưa có driver", "driver-seen" => "Kho chưa có driver", var a => a };
     public string PackageText => entry.PackageId is { Length: > 0 } id ? $"{id} {entry.PackageVersion}".Trim() : "—";
     /// <summary>The result pill: ok (green), warn (amber), bad (red).</summary>
     public string StatusKind => entry.Status switch { "ok" or "Success" => "ok", "RebootRequired" or "Blocked" => "warn", _ => "bad" };
@@ -188,6 +190,8 @@ public partial class AdminViewModel : ObservableObject
 
     /// <summary>Tab order in AdminView: Phần mềm, Bộ cài đặt, Người dùng, Đơn vị, Cấu hình quét, Nhật ký, Lịch sử quét, Máy chủ (server only).</summary>
     public const int HistoryTabIndex = 6;
+    /// <summary>The Driver tab (after Máy chủ, which is hidden in folder mode but keeps its index).</summary>
+    public const int DriverTabIndex = 8;
     public const int HistoryPageSize = 200;
 
     public AdminViewModel(IAdminBackend backend, Func<string?> pickFolder,
