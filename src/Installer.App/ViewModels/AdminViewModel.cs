@@ -283,7 +283,7 @@ public partial class AdminViewModel : ObservableObject
         nameof(ShowTickedCommand), nameof(ToggleForUnitCommand), nameof(ToggleForGuestCommand), nameof(ShowTickedToUnitCommand),
         nameof(ShowTickedToGuestCommand), nameof(ClearUnitAndGuestCommand),
         nameof(PickReleaseCommand), nameof(PublishReleaseCommand), nameof(SaveAddressesCommand), nameof(ImportUpdatesCommand),
-        nameof(AddDriverCommand), nameof(RemoveDriversCommand))]
+        nameof(AddDriverCommand), nameof(RemoveDriversCommand), nameof(ExportMissingDriversCommand))]
     [NotifyPropertyChangedFor(nameof(BusyMessage))]
     private bool _isBusy;
 
@@ -859,6 +859,7 @@ public partial class AdminViewModel : ObservableObject
     partial void OnSelectedTabIndexChanged(int value)
     {
         if (value == UsersTabIndex && !IsBusy) _ = RefreshUsersAsync();   // sessions change while the admin screen is open
+        if (value == MissingDriversTabIndex) MissingDriversLoad = LoadMissingDriversAsync();   // new reports arrive while the screen is open
     }
 
     public const int UsersTabIndex = 2;

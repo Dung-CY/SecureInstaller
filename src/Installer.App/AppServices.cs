@@ -756,6 +756,7 @@ public sealed class AppServices
             Main.NavigateTo, PickFile, PickFiles, pickSaveAs: PickSaveAs,
             masterDir: _root, deferLoad: s.Vault is null) {
                 ShowDialog = Views.DialogWindow.Show, PickUpdateFiles = PickUpdateFiles, PickInstallerFile = PickInstallerFile, PickDriverSource = PickDriverSource,
+                PickDriverListFolder = () => PickFolder("Chọn thư mục lưu danh sách thiếu driver"),
                 Log = (action, pkg, detail) => Task.Run(() => s.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, s.Username, report.Hardware.Hostname,
                     report.Hardware.BiosSerial, action, pkg.Id, pkg.Version, "ok", null, detail))),
             });
@@ -796,9 +797,11 @@ public sealed class AppServices
         return Views.Dim.While(() => dlg.ShowDialog()) == true ? dlg.FileNames : Array.Empty<string>();
     }
 
-    private static string? PickFolder()
+    private static string? PickFolder() => PickFolder("Chọn thư mục phần mềm");
+
+    private static string? PickFolder(string title)
     {
-        var dlg = new OpenFolderDialog { Title = "Chọn thư mục phần mềm" };
+        var dlg = new OpenFolderDialog { Title = title };
         return Views.Dim.While(() => dlg.ShowDialog()) == true ? dlg.FolderName : null;
     }
 
