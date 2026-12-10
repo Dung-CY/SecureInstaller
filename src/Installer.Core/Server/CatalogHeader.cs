@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Installer.Core.Crypto;
+using Installer.Core.Drivers;
 using Installer.Core.Model;
 using Installer.Core.Vault;
 
@@ -11,7 +12,8 @@ namespace Installer.Core.Server;
 /// A server sends each role only its visible entries; the client checks each against these hashes.</summary>
 public sealed record CatalogHeader(int Version, DateTimeOffset UpdatedAt, Guid VaultId, KeywordScanConfig KeywordScan,
     List<CrackSignature> CrackSignatures, List<Bundle>? Bundles, bool DisableBitLocker, SecureBootPolicy? SecureBoot,
-    bool DisableIpv6, List<string>? Units, Dictionary<string, string> EntryHashes)
+    bool DisableIpv6, List<string>? Units, Dictionary<string, string> EntryHashes,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] List<DriverInfo>? Drivers = null)
 {
     public static PackageEntry StripKeys(PackageEntry e) => e with { KeyB64 = "", DocsKeyB64 = null };
 
@@ -22,7 +24,7 @@ public sealed record CatalogHeader(int Version, DateTimeOffset UpdatedAt, Guid V
 
     public static CatalogHeader Build(Catalog c, Guid vaultId) =>
         new(c.Version, c.UpdatedAt, vaultId, c.KeywordScan, c.CrackSignatures, c.Bundles, c.DisableBitLocker, c.SecureBoot,
-            c.DisableIpv6, c.Units, c.Packages.ToDictionary(Key, EntryHash));
+            c.DisableIpv6, c.Units, c.Packages.ToDictionary(Key, EntryHash), c.Drivers);
 
     public static (string Json, string SigB64) Sign(CatalogHeader h, byte[] signingPrivatePkcs8)
     {
@@ -32,7 +34,7 @@ public sealed record CatalogHeader(int Version, DateTimeOffset UpdatedAt, Guid V
 
     public static CatalogView View(string headerJson, string sigB64, Catalog full, AccountRole role)
     {
-        var pkgs = full.Packages.Where(p => PackageVisibility.Visible(p, role)).Select(StripKeys).ToList();
+        var pkgs = full.Packages.Where(p => PackageVisibility.Visible(p, role, full)).Select(StripKeys).ToList();
         return new CatalogView(headerJson, sigB64, pkgs);
     }
 
@@ -55,7 +57,7 @@ public sealed record CatalogHeader(int Version, DateTimeOffset UpdatedAt, Guid V
         var bundles = h.Bundles?.Select(b => b with { Items = b.Items.Where(i => ids.Contains(i.PackageId)).ToList() })
             .Where(b => b.Items.Count > 0).ToList();
         return new Catalog(h.Version, h.UpdatedAt, v.Packages, h.KeywordScan, h.CrackSignatures, bundles, 2,
-            h.DisableBitLocker, h.SecureBoot, h.DisableIpv6, h.Units);
+            h.DisableBitLocker, h.SecureBoot, h.DisableIpv6, h.Units, h.Drivers);
     }
 }
 

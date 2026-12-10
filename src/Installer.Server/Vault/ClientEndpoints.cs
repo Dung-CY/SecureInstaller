@@ -77,7 +77,7 @@ public static class ClientEndpoints
     {
         entry = v.Full?.Packages.FirstOrDefault(p => p.Id == id && p.Version == version);
         if (entry is null) return Results.NotFound();
-        return PackageVisibility.Visible(entry, ctx.CurrentSession().Role) ? null : Results.StatusCode(StatusCodes.Status403Forbidden);
+        return PackageVisibility.Visible(entry, ctx.CurrentSession().Role, v.Full) ? null : Results.StatusCode(StatusCodes.Status403Forbidden);
     }
 
     // DuLieu belongs to the package id, not a version: use the newest visible entry of that id.
@@ -85,7 +85,7 @@ public static class ClientEndpoints
     {
         var all = v.Full?.Packages.Where(p => p.Id == id).ToList() ?? new();
         if (all.Count == 0) { entry = null; return Results.NotFound(); }
-        entry = all.LastOrDefault(p => PackageVisibility.Visible(p, ctx.CurrentSession().Role));
+        entry = all.LastOrDefault(p => PackageVisibility.Visible(p, ctx.CurrentSession().Role, v.Full));
         return entry is null ? Results.StatusCode(StatusCodes.Status403Forbidden) : null;
     }
 

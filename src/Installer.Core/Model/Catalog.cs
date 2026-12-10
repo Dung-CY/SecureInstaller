@@ -59,7 +59,8 @@ public record SecureBootPolicy(bool Require, string? Message);
 public record Catalog(int Version, DateTimeOffset UpdatedAt, List<PackageEntry> Packages,
     KeywordScanConfig KeywordScan, List<CrackSignature> CrackSignatures,
     List<Bundle>? Bundles = null, int Format = 1, bool DisableBitLocker = false, SecureBootPolicy? SecureBoot = null, bool DisableIpv6 = false,
-    List<string>? Units = null)
+    List<string>? Units = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] List<Installer.Core.Drivers.DriverInfo>? Drivers = null)
 {
     public static Catalog Empty() => new(0, DateTimeOffset.UtcNow, new(),
         new KeywordScanConfig(new(), new(), 60),
