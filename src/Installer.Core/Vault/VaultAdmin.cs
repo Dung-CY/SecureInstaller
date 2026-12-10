@@ -28,7 +28,7 @@ public sealed class VaultAdmin
     // Writes a new catalog (Version++, UpdatedAt) and updates the session on success.
     void Commit(List<PackageEntry> packages, KeywordScanConfig? kw = null, List<CrackSignature>? sigs = null, List<Bundle>? bundles = null,
         bool? disableBitLocker = null, SecureBootPolicy? secureBoot = null, bool secureBootSet = false, bool? disableIpv6 = null,
-        List<string>? units = null)
+        List<string>? units = null, List<Drivers.DriverInfo>? drivers = null)
     {
         var c = _s.Catalog;
         // Another window or PC saved since this session read the catalog: writing ours would undo its change and could point at
@@ -52,6 +52,7 @@ public sealed class VaultAdmin
             DisableBitLocker = disableBitLocker ?? c.DisableBitLocker,
             DisableIpv6 = disableIpv6 ?? c.DisableIpv6,
             Units = units ?? c.Units,
+            Drivers = drivers ?? c.Drivers,
             SecureBoot = secureBootSet ? secureBoot : c.SecureBoot
         };
         _s.Store.WriteCatalog(next, _s.VaultKey, _s.SigningPrivateKey!);
@@ -68,6 +69,8 @@ public sealed class VaultAdmin
     public PackageEntry AddPackage(string sourceFolder)
     {
         var m = PackageBuilder.ReadManifest(sourceFolder).Entry;
+        if (m.Id.StartsWith(Drivers.DriverIds.Prefix, StringComparison.OrdinalIgnoreCase))
+            throw new Errors.UserMessageException($"Mã phần mềm không được bắt đầu bằng {Drivers.DriverIds.Prefix} (dành cho driver)");
         if (_s.Catalog.Packages.Any(p => Same(p.Id, m.Id) && Same(p.Version, m.Version)))
             throw new Errors.UserMessageException($"Phần mềm {m.Id} phiên bản {m.Version} đã tồn tại");
         var entry = PackageBuilder.Build(sourceFolder, _s.Store.Root, _iconFromExe);
@@ -261,6 +264,58 @@ public sealed class VaultAdmin
         if (removed.Count == 0) throw new Errors.UserMessageException("Không tìm thấy phần mềm");
         Commit(_s.Catalog.Packages.Except(removed).ToList());
         foreach (var e in removed) DeleteFiles(e);
+    }
+
+    List<Drivers.DriverInfo> DriverList => _s.Catalog.Drivers ?? new();
+
+    /// <summary>A checked WHQL driver folder becomes a hidden Zip package (installer\ = the folder, installer_file = the main INF)
+    /// built by PackageBuilder like any package, plus its DriverInfo; one commit.</summary>
+    /// <param name="cat">Test seam for the .cat signature check; default DriverCheck.ReadCat.</param>
+    public Drivers.DriverInfo AddDriver(string folder, Func<string, Drivers.CatSignature>? cat = null)
+    {
+        var d = Drivers.DriverCheck.Check(folder, cat);
+        if (DriverList.Any(x => Same(x.CatSha256, d.CatSha256)) || _s.Catalog.Packages.Any(p => Same(p.Id, d.PackageId)))
+            throw new Errors.UserMessageException(Strings.DriverExists);
+        var mainInf = Directory.EnumerateFiles(folder, "*.inf").OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+            .First(f => Drivers.InfFile.Parse(File.ReadAllText(f)).Class is { } c && Same(c, d.Class));
+        var src = Path.Combine(Path.GetTempPath(), "SI_drv_" + Guid.NewGuid().ToString("N"));
+        PackageEntry entry;
+        try
+        {
+            var inst = Path.Combine(src, "installer");
+            foreach (var f in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+            {
+                var to = Path.Combine(inst, Path.GetRelativePath(folder, f));
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                File.Copy(f, to);
+            }
+            var version = Drivers.InfFile.SplitDriverVer(d.DriverVer).Version?.ToString() ?? "1.0";
+            File.WriteAllText(Path.Combine(src, "manifest.json"), System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object>
+            {
+                ["id"] = d.PackageId, ["name"] = d.Name, ["version"] = version, ["installer_type"] = "zip",
+                ["installer_file"] = Path.GetFileName(mainInf), ["hidden"] = true, ["docs"] = Array.Empty<string>()
+            }));
+            entry = PackageBuilder.Build(src, _s.Store.Root);
+        }
+        finally { try { Directory.Delete(src, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
+        try { Commit(_s.Catalog.Packages.Append(entry).ToList(), drivers: DriverList.Append(d).ToList()); }
+        catch (Exception ex) when (ex is not CatalogCommitPendingException) { DeleteFiles(entry); throw; }
+        return d;
+    }
+
+    public void RemoveDriver(string packageId)
+    {
+        if (!DriverList.Any(x => Same(x.PackageId, packageId))) throw new Errors.UserMessageException("Không tìm thấy driver");
+        var removed = _s.Catalog.Packages.Where(p => Same(p.Id, packageId)).ToList();
+        Commit(_s.Catalog.Packages.Except(removed).ToList(), drivers: DriverList.Where(x => !Same(x.PackageId, packageId)).ToList());
+        foreach (var e in removed) DeleteFiles(e);
+    }
+
+    /// <summary>The scanner app offered after this driver installs; null = none.</summary>
+    public void SetScanApp(string packageId, string? appId)
+    {
+        if (!DriverList.Any(x => Same(x.PackageId, packageId))) throw new Errors.UserMessageException("Không tìm thấy driver");
+        Commit(_s.Catalog.Packages, drivers: DriverList.Select(x => Same(x.PackageId, packageId) ? x with { ScanAppId = appId } : x).ToList());
     }
 
     /// <summary>Replaces the official unit list (already normalised and de-duplicated by the caller).</summary>

@@ -101,4 +101,10 @@ public static class Strings
     public const string ImportSkipUnmapped = "chưa ghép gói";
     public const string ImportNotBundle = "Tệp đã chọn không phải gói cập nhật đọc được.";
     public const string UpdaterNoInstaller = "Không có bộ cài cho toàn máy (chỉ có bản cho từng người dùng hoặc Microsoft Store) — không hỗ trợ.";
+    public const string DriverExeRefused = "Không nhận tệp .exe. Hãy giải nén bộ cài của hãng rồi chọn thư mục có tệp .inf.";
+    public const string DriverNoDeviceInf = "Không thấy driver máy in hoặc máy scan trong thư mục này.";
+    public const string DriverNoX64 = "Driver không có phần cho Windows 64-bit.";
+    public const string DriverMissingFile = "Driver thiếu tệp {0} mà tệp .inf cần.";
+    public const string DriverNotMicrosoft = "Driver chưa được Microsoft kiểm định: tệp .cat không mang chữ ký WHQL của Microsoft.";
+    public const string DriverExists = "Driver này đã có trong kho.";
 }

@@ -1,0 +1,116 @@
+using System.IO.Compression;
+using Installer.Core.Drivers;
+using Installer.Core.Errors;
+using static Installer.Core.Tests.Drivers.DriverFixture;
+
+namespace Installer.Core.Tests.Drivers;
+
+public class DriverCheckTests : IDisposable
+{
+    readonly string _tmp = Path.Combine(Path.GetTempPath(), "SI_drv_" + Guid.NewGuid().ToString("N"));
+
+    public DriverCheckTests() => Directory.CreateDirectory(_tmp);
+    public void Dispose() { try { Directory.Delete(_tmp, true); } catch { } }
+
+    static string Refused(string folder, Func<string, CatSignature>? cat = null) =>
+        Assert.Throws<UserMessageException>(() => DriverCheck.Check(folder, cat ?? MsCat)).Message;
+
+    [Fact]
+    public void Accepts_printer_inf_with_microsoft_cat()
+    {
+        var dir = Printer(_tmp);
+        var d = DriverCheck.Check(dir, MsCat);
+        var sha = Sha(Path.Combine(dir, "hp.cat"));
+        Assert.Equal("drv-" + sha[..12], d.PackageId);
+        Assert.Equal(sha, d.CatSha256);
+        Assert.Equal("Printer", d.Class);
+        Assert.Equal("HP LaserJet 1020", d.Name);
+        Assert.Equal(new[] { "HP LaserJet 1020" }, d.Models);
+        Assert.Equal(new[] { @"USB\VID_03F0&PID_2B17", "HPLASERJET1020" }, d.HardwareIds);
+        Assert.Equal("HP", d.Provider);
+        Assert.Equal("05/01/2024,6.2.1.0", d.DriverVer);
+        Assert.Equal(Ms.Signer, d.Signer);
+    }
+
+    [Fact]
+    public void Refuses_vendor_signed_cat() =>
+        Assert.Equal(Strings.DriverNotMicrosoft, Refused(Printer(_tmp), _ => new CatSignature(true, "CN=HP Inc.", false)));
+
+    [Fact]
+    public void Refuses_missing_source_file()
+    {
+        var dir = Folder(_tmp, new() { ["hp.inf"] = PrinterInf() }, "hp.cat");
+        Assert.Equal(string.Format(Strings.DriverMissingFile, "hpdrv.dll"), Refused(dir));
+    }
+
+    [Fact]
+    public void Refuses_folder_without_printer_or_image_inf() =>
+        Assert.Equal(Strings.DriverNoDeviceInf, Refused(Folder(_tmp, new() { ["usb.inf"] = PrinterInf(cls: "USB") }, "hp.cat", "hpdrv.dll")));
+
+    [Fact]
+    public void Refuses_inf_without_amd64() =>
+        Assert.Equal(Strings.DriverNoX64, Refused(Folder(_tmp, new() { ["hp.inf"] = PrinterInf(deco: "NTx86") }, "hp.cat", "hpdrv.dll")));
+
+    [Fact]
+    public void Companion_dot4_inf_rides_along()
+    {
+        var dot4 = PrinterInf(cls: "Dot4", cat: "dot4.cat", file: "dot4.sys").Replace(@"USB\VID_03F0&PID_2B17", @"dot4\vid_03f0&pid_2b17&dot4");
+        var dir = Folder(_tmp, new() { ["a-dot4.inf"] = dot4, ["hp.inf"] = PrinterInf() }, "hp.cat", "hpdrv.dll", "dot4.cat", "dot4.sys");
+        var d = DriverCheck.Check(dir, MsCat);
+        Assert.Equal("Printer", d.Class);
+        Assert.Equal("drv-" + Sha(Path.Combine(dir, "hp.cat"))[..12], d.PackageId);   // the printer INF's cat, not the companion's
+        Assert.Contains(@"DOT4\VID_03F0&PID_2B17&DOT4", d.HardwareIds);
+        Assert.Contains(@"USB\VID_03F0&PID_2B17", d.HardwareIds);
+    }
+
+    [Fact]
+    public void Companion_with_vendor_cat_is_refused()
+    {
+        var dot4 = PrinterInf(cls: "Dot4", cat: "dot4.cat");
+        var dir = Folder(_tmp, new() { ["dot4.inf"] = dot4, ["hp.inf"] = PrinterInf() }, "hp.cat", "hpdrv.dll", "dot4.cat");
+        Assert.Equal(Strings.DriverNotMicrosoft, Refused(dir, p => Path.GetFileName(p) == "dot4.cat" ? new CatSignature(true, "CN=HP", false) : Ms));
+    }
+
+    [Fact]
+    public void DriverSource_refuses_exe()
+    {
+        var exe = Path.Combine(_tmp, "setup.exe");
+        File.WriteAllText(exe, "MZ");
+        Assert.Equal(Strings.DriverExeRefused,
+            Assert.Throws<UserMessageException>(() => DriverSource.Prepare(exe, Path.Combine(_tmp, "work"))).Message);
+    }
+
+    [Fact]
+    public void DriverSource_folder_and_inf_and_zip()
+    {
+        var dir = Printer(_tmp);
+        Assert.Equal(dir, DriverSource.Prepare(dir, Path.Combine(_tmp, "w1")));
+        Assert.Equal(dir, DriverSource.Prepare(Path.Combine(dir, "hp.inf"), Path.Combine(_tmp, "w2")));
+        var zip = Path.Combine(_tmp, "Dự án 1", "driver.zip");
+        ZipFile.CreateFromDirectory(dir, zip);
+        var work = Path.Combine(_tmp, "w3");
+        Assert.Equal(work, DriverSource.Prepare(zip, work));
+        Assert.True(File.Exists(Path.Combine(work, "hp.inf")));
+    }
+
+    [Fact]
+    public void DriverSource_zip_slip_refused()
+    {
+        var zip = Path.Combine(_tmp, "evil.zip");
+        using (var z = ZipFile.Open(zip, ZipArchiveMode.Create))
+        using (var w = new StreamWriter(z.CreateEntry("../evil.txt").Open())) w.Write("x");
+        var work = Path.Combine(_tmp, "work");
+        Assert.Throws<IOException>(() => DriverSource.Prepare(zip, work));
+        Assert.False(File.Exists(Path.Combine(_tmp, "evil.txt")));
+    }
+
+    [Fact]
+    public void ReadCat_on_unsigned_file_is_not_microsoft()
+    {
+        var cat = Path.Combine(_tmp, "plain.cat");
+        File.WriteAllText(cat, "not a catalog");
+        var s = DriverCheck.ReadCat(cat);
+        Assert.False(s.Valid);
+        Assert.False(s.Microsoft);
+    }
+}

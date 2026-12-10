@@ -59,6 +59,9 @@ internal sealed class FakeServerAdmin : IAdminBackend
     public Bundle AddBundle(Bundle b) => throw new NotSupportedException();
     public Bundle UpdateBundle(Bundle b) => throw new NotSupportedException();
     public void RemoveBundle(string id) => throw new NotSupportedException();
+    public Installer.Core.Drivers.DriverInfo AddDriver(string folder) => throw new NotSupportedException();
+    public void RemoveDriver(string packageId) => throw new NotSupportedException();
+    public void SetScanApp(string packageId, string? appId) => throw new NotSupportedException();
 
     public bool FailUsers { get; set; }
     public IReadOnlyList<AdminUser> Users() => FailUsers ? throw new ServerUnreachableException(Strings.ServerUnreachable) : Accounts.ToList();

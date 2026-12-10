@@ -32,6 +32,10 @@ public interface IAdminBackend
     int SetSigner(string id, string signer);
     /// <summary>"Cán bộ đơn vị" / "Khách" flags of the given package versions, published once; null keeps a flag. Returns how many changed.</summary>
     int SetVisibility(IEnumerable<(string Id, string Version)> rows, bool? forUnit, bool? forGuest);
+    /// <summary>Checks a WHQL printer/scanner driver folder and stores it as a hidden package plus its DriverInfo, published once.</summary>
+    Drivers.DriverInfo AddDriver(string folder);
+    void RemoveDriver(string packageId);
+    void SetScanApp(string packageId, string? appId);
     int FillMissingIcons(Func<TempWorkspace> workspaceFactory, CancellationToken ct = default);
     void UpdateUnits(List<string> units);
     void UpdateSettings(KeywordScanConfig keywordScan, List<CrackSignature> signatures,

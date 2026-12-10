@@ -1,0 +1,48 @@
+using System.Security.Cryptography;
+using Installer.Core.Drivers;
+
+namespace Installer.Core.Tests.Drivers;
+
+/// <summary>Driver folders written to disk for the tests: a printer INF (HP LaserJet 1020, amd64), its .cat and the file it lists.</summary>
+static class DriverFixture
+{
+    public static readonly CatSignature Ms = new(true, "CN=Microsoft Windows Hardware Compatibility Publisher", true);
+    public static CatSignature MsCat(string _) => Ms;
+
+    public static string PrinterInf(string cls = "Printer", string cat = "hp.cat", string deco = "NTamd64", string file = "hpdrv.dll") => $"""
+        [Version]
+        Signature="$Windows NT$"
+        Class={cls}
+        Provider=%Mfg%
+        CatalogFile={cat}
+        DriverVer=05/01/2024,6.2.1.0
+
+        [Manufacturer]
+        %Mfg% = HP, {deco}
+
+        [HP.{deco}]
+        "HP LaserJet 1020" = Inst, USB\VID_03F0&PID_2B17, HPLaserJet1020
+        "HP LaserJet 1020" = Inst, USB\VID_03F0&PID_2B17
+
+        [SourceDisksFiles]
+        {file} = 1
+
+        [Strings]
+        Mfg="HP"
+        """;
+
+    /// <summary>A folder holding <paramref name="infs"/> (file name → text) plus every extra file named, each with some bytes.</summary>
+    public static string Folder(string parent, Dictionary<string, string> infs, params string[] files)
+    {
+        var dir = Path.Combine(parent, "Dự án 1", Guid.NewGuid().ToString("N")[..6]);
+        Directory.CreateDirectory(dir);
+        foreach (var (name, text) in infs) File.WriteAllText(Path.Combine(dir, name), text);
+        foreach (var f in files) File.WriteAllText(Path.Combine(dir, f), "bytes of " + f);
+        return dir;
+    }
+
+    public static string Printer(string parent) =>
+        Folder(parent, new() { ["hp.inf"] = PrinterInf() }, "hp.cat", "hpdrv.dll");
+
+    public static string Sha(string file) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file))).ToLowerInvariant();
+}

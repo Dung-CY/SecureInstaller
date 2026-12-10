@@ -40,6 +40,9 @@ public sealed class FolderAdminBackend : IAdminBackend
     public void RemovePackage(string id, string? version) => Admin.RemovePackage(id, version);
     public int SetSigner(string id, string signer) => Admin.SetSigner(id, signer);
     public int SetVisibility(IEnumerable<(string Id, string Version)> rows, bool? forUnit, bool? forGuest) => Admin.SetVisibility(rows, forUnit, forGuest);
+    public Drivers.DriverInfo AddDriver(string folder) => Admin.AddDriver(folder);
+    public void RemoveDriver(string packageId) => Admin.RemoveDriver(packageId);
+    public void SetScanApp(string packageId, string? appId) => Admin.SetScanApp(packageId, appId);
     public int FillMissingIcons(Func<TempWorkspace> workspaceFactory, CancellationToken ct = default) => Admin.FillMissingIcons(workspaceFactory, ct);
     public void UpdateUnits(List<string> units) => Admin.UpdateUnits(units);
     public void UpdateSettings(KeywordScanConfig keywordScan, List<CrackSignature> signatures,

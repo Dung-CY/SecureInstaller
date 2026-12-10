@@ -79,6 +79,9 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
         var list = rows.ToList();
         return Write((a, _) => Task.FromResult(a.SetVisibility(list, forUnit, forGuest)));
     }
+    public Drivers.DriverInfo AddDriver(string folder) => Write((a, _) => Task.FromResult(a.AddDriver(folder)));
+    public void RemoveDriver(string packageId) => Write((a, _) => { a.RemoveDriver(packageId); return Done; });
+    public void SetScanApp(string packageId, string? appId) => Write((a, _) => { a.SetScanApp(packageId, appId); return Done; });
     public void UpdateUnits(List<string> units) => Write((a, _) => { a.UpdateUnits(units); return Done; });
     public void UpdateSettings(KeywordScanConfig keywordScan, List<CrackSignature> signatures,
         bool disableBitLocker, SecureBootPolicy secureBoot, bool disableIpv6) =>
