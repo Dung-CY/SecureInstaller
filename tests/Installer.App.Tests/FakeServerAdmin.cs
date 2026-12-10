@@ -59,9 +59,29 @@ internal sealed class FakeServerAdmin : IAdminBackend
     public Bundle AddBundle(Bundle b) => throw new NotSupportedException();
     public Bundle UpdateBundle(Bundle b) => throw new NotSupportedException();
     public void RemoveBundle(string id) => throw new NotSupportedException();
-    public Installer.Core.Drivers.DriverInfo AddDriver(string folder) => throw new NotSupportedException();
-    public void RemoveDriver(string packageId) => throw new NotSupportedException();
-    public void SetScanApp(string packageId, string? appId) => throw new NotSupportedException();
+    /// <summary>What AddDriver checks the picked folder into (throws a refusal, or returns the driver); null = not supported.</summary>
+    public Func<string, Installer.Core.Drivers.DriverInfo>? OnAddDriver { get; set; }
+    public Installer.Core.Drivers.DriverInfo AddDriver(string folder)
+    {
+        Calls.Add("AddDriver " + folder);
+        var d = (OnAddDriver ?? throw new NotSupportedException())(folder);
+        _catalog = _catalog with { Drivers = (_catalog.Drivers ?? new()).Append(d).ToList(), Packages = _catalog.Packages.Append(DriverPackage(d)).ToList() };
+        return d;
+    }
+    public void RemoveDriver(string packageId)
+    {
+        Calls.Add("RemoveDriver " + packageId);
+        _catalog = _catalog with { Drivers = (_catalog.Drivers ?? new()).Where(d => d.PackageId != packageId).ToList(), Packages = _catalog.Packages.Where(p => p.Id != packageId).ToList() };
+    }
+    public void SetScanApp(string packageId, string? appId)
+    {
+        Calls.Add($"SetScanApp {packageId} {appId ?? "-"}");
+        _catalog = _catalog with { Drivers = (_catalog.Drivers ?? new()).Select(d => d.PackageId == packageId ? d with { ScanAppId = appId } : d).ToList() };
+    }
+    /// <summary>The hidden Zip package VaultAdmin.AddDriver stores beside a driver.</summary>
+    public static PackageEntry DriverPackage(Installer.Core.Drivers.DriverInfo d) => Package(d.PackageId, d.Name, "1.0", InstallerType.Zip) with { Hidden = true };
+    public static PackageEntry Package(string id, string name, string version = "1.0", InstallerType type = InstallerType.Exe) =>
+        new(id, name, version, type, "setup.exe", "", null, 900, new DetectRule(null, null), new(), new(), new(), "b", "s", "k");
 
     public bool FailUsers { get; set; }
     public IReadOnlyList<AdminUser> Users() => FailUsers ? throw new ServerUnreachableException(Strings.ServerUnreachable) : Accounts.ToList();
@@ -94,7 +114,8 @@ internal sealed class FakeServerAdmin : IAdminBackend
     public void RemoveUser(string username) { Calls.Add("RemoveUser " + username); Accounts.RemoveAll(a => Same(a.Username, username)); }
     public void ReleaseSession(string username) => Calls.Add("ReleaseSession " + username);
     public void SetGuest(bool enabled) => GuestEnabled = enabled;
-    public IReadOnlyList<LogEntry> ReadLogs(LogQuery q) => Array.Empty<LogEntry>();
+    public List<LogEntry> Logs { get; } = new();
+    public IReadOnlyList<LogEntry> ReadLogs(LogQuery q) => Logs.ToList();
 
     // ---- Máy chủ ----
     public bool FailServerTab { get; set; }

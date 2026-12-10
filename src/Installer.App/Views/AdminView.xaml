@@ -1175,6 +1175,69 @@
                 </ScrollViewer>
             </TabItem>
 
+            <!-- 8: Driver (approved mockup b): USB printer/scanner drivers of the vault -->
+            <TabItem Header="Driver" Style="{StaticResource ReportTab}" Tag="Bare">
+                <ContentControl Style="{StaticResource Raised}" Padding="20,18" VerticalAlignment="Top">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+                            <Button Content="Thêm driver…" Command="{Binding AddDriverCommand}" Width="150" Padding="0,9" Margin="0,0,12,0"
+                                    ToolTip="Thư mục driver (chọn tệp .inf trong đó), hoặc tệp .zip / .cab"/>
+                            <Button Content="Xóa" Command="{Binding RemoveDriversCommand}" Style="{StaticResource SecondaryButton}" Width="150" Padding="0,9"
+                                    ToolTip="Xóa các driver đã tích khỏi kho (có hỏi lại)"/>
+                            <TextBlock Text="Đang tải số máy đã cài…" Style="{StaticResource LoadingHint}"/>
+                            <TextBlock Text="Chỉ nhận driver có chữ ký WHQL của Microsoft · thư mục, .inf, .zip, .cab" Style="{StaticResource Muted}" FontSize="12.5"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="12,0,0,0"/>
+                        </DockPanel>
+                        <Grid DockPanel.Dock="Top" Margin="14,0,14,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="44"/><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="110"/>
+                                <ColumnDefinition Width="110"/><ColumnDefinition Width="120"/><ColumnDefinition Width="70"/><ColumnDefinition Width="120"/><ColumnDefinition Width="200"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="STT" Style="{StaticResource ColumnHeader}"/>
+                            <CheckBox Grid.Column="1" Style="{StaticResource RowCheck}" HorizontalAlignment="Left" IsThreeState="True" IsChecked="{Binding DriverTicks.AllChecked}"
+                                      ToolTip="Chọn tất cả" AutomationProperties.Name="Chọn tất cả driver"/>
+                            <TextBlock Grid.Column="2" Text="Đời máy" Style="{StaticResource ColumnHeader}"/>
+                            <TextBlock Grid.Column="3" Text="Loại" Style="{StaticResource ColumnHeader}"/>
+                            <TextBlock Grid.Column="4" Text="Hãng" Style="{StaticResource ColumnHeader}"/>
+                            <TextBlock Grid.Column="5" Text="Phiên bản" Style="{StaticResource ColumnHeader}"/>
+                            <TextBlock Grid.Column="6" Text="Số mã" Style="{StaticResource ColumnHeader}" HorizontalAlignment="Right" Margin="0,0,12,0"/>
+                            <TextBlock Grid.Column="7" Text="Số máy đã cài" Style="{StaticResource ColumnHeader}" HorizontalAlignment="Right" Margin="0,0,16,0"/>
+                            <TextBlock Grid.Column="8" Text="Phần mềm scan" Style="{StaticResource ColumnHeader}"/>
+                        </Grid>
+                        <TextBlock DockPanel.Dock="Top" Text="Kho chưa có driver nào." Style="{StaticResource Muted}" FontSize="14" Margin="14,10"
+                                   ctl:Reveal.IsOpen="{Binding DriverTicks.Rows.Count, Converter={StaticResource ZeroToTrue}}"/>
+                        <ListBox ItemsSource="{Binding Drivers}" ItemContainerStyle="{StaticResource TickRow}" Style="{StaticResource SoftList}"
+                                 VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Danh sách driver">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:AdminDriverRow}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="44"/><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="110"/>
+                                            <ColumnDefinition Width="110"/><ColumnDefinition Width="120"/><ColumnDefinition Width="70"/><ColumnDefinition Width="120"/><ColumnDefinition Width="200"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Stt}" FontSize="13" FontWeight="Medium" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                                        <CheckBox Grid.Column="1" Style="{StaticResource RowCheck}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                  IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding Name, StringFormat='Chọn {0}'}"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding Name}" FontWeight="Bold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" ToolTip="{Binding Name}"/>
+                                        <TextBlock Grid.Column="3" Text="{Binding KindText}" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="4" Text="{Binding Provider}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"/>
+                                        <TextBlock Grid.Column="5" Text="{Binding Version}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"/>
+                                        <TextBlock Grid.Column="6" Text="{Binding IdCount}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,12,0"/>
+                                        <TextBlock Grid.Column="7" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,16,0">
+                                            <Hyperlink Command="{Binding DataContext.OpenDriverMachinesCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}"
+                                                       Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold" ToolTip="Xem các máy đã cài driver này"
+                                                       AutomationProperties.Name="{Binding Name, StringFormat='Máy đã cài {0}'}"><Run Text="{Binding Installed, Mode=OneWay}"/></Hyperlink>
+                                        </TextBlock>
+                                        <ComboBox Grid.Column="8" Style="{StaticResource AppComboBox}" VerticalAlignment="Center" ItemsSource="{Binding ScanApps}" DisplayMemberPath="Label"
+                                                  SelectedItem="{Binding ScanApp}" AutomationProperties.Name="{Binding Name, StringFormat='Phần mềm scan cho {0}'}"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+                </ContentControl>
+            </TabItem>
+
         </TabControl>
     </Grid>
 </UserControl>

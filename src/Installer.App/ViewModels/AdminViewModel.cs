@@ -278,7 +278,8 @@ public partial class AdminViewModel : ObservableObject
         nameof(DropFromBundleCommand), nameof(MoveRowUpCommand), nameof(MoveRowDownCommand), nameof(RemoveTickedCommand), nameof(HideTickedCommand),
         nameof(ShowTickedCommand), nameof(ToggleForUnitCommand), nameof(ToggleForGuestCommand), nameof(ShowTickedToUnitCommand),
         nameof(ShowTickedToGuestCommand), nameof(ClearUnitAndGuestCommand),
-        nameof(PickReleaseCommand), nameof(PublishReleaseCommand), nameof(SaveAddressesCommand), nameof(ImportUpdatesCommand))]
+        nameof(PickReleaseCommand), nameof(PublishReleaseCommand), nameof(SaveAddressesCommand), nameof(ImportUpdatesCommand),
+        nameof(AddDriverCommand), nameof(RemoveDriversCommand))]
     [NotifyPropertyChangedFor(nameof(BusyMessage))]
     private bool _isBusy;
 
@@ -341,7 +342,9 @@ public partial class AdminViewModel : ObservableObject
     private AdminPackageRow? UpdateTarget => SelectedPackage ?? (PackageTicks.TickedCount == 1 ? PackageTicks.Ticked[0] : null);
     private bool CanUpdatePackage() => CanMutate() && UpdateTarget != null;
     /// <summary>"Lấy biểu tượng…" only while some stored package has no icon.</summary>
-    public int MissingIconCount => !_ready ? 0 : _backend.Catalog.Packages.Count(p => p.IconPngB64 is null && p.InstallerType is InstallerType.Exe or InstallerType.Msi or InstallerType.Zip);
+    public int MissingIconCount => !_ready ? 0 : SoftwarePackages.Count(p => p.IconPngB64 is null && p.InstallerType is InstallerType.Exe or InstallerType.Msi or InstallerType.Zip);
+    /// <summary>The vault's packages without the driver ones (those live in the Driver tab only).</summary>
+    private IEnumerable<PackageEntry> SoftwarePackages { get { var c = _backend.Catalog; return c.Packages.Where(p => !Installer.Core.Drivers.DriverIds.IsDriver(c, p.Id)); } }
     public bool HasMissingIcons => MissingIconCount > 0;
     public string FillIconsLabel => $"Lấy biểu tượng cho {MissingIconCount} phần mềm";
     public string TickedPackagesText => $"Đã chọn {PackageTicks.TickedCount} phần mềm: {string.Join(", ", PackageTicks.Ticked.Select(r => r.Name))}";
@@ -422,7 +425,7 @@ public partial class AdminViewModel : ObservableObject
 
     private void RefreshPackages()
     {
-        _allPackages = _backend.Catalog.Packages
+        _allPackages = SoftwarePackages
             .OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(p => p.Version, StringComparer.Ordinal)
             .Select(p => new AdminPackageRow(p.Name, p.Version, p.Id, p.InstallerType.ToString().ToLowerInvariant(), p.Docs.Count, !p.Hidden,
                 p.Order == InstallOrder.Normal ? "—" : InstallQueue.Label(p.Order), PackageRowViewModel.DecodeIcon(p.IconPngB64), p.ForUnit, p.ForGuest,
@@ -431,6 +434,7 @@ public partial class AdminViewModel : ObservableObject
         FilterPackages();
         LoadPick(PickedItems());
         OnPropertyChanged(nameof(HasMissingIcons)); OnPropertyChanged(nameof(FillIconsLabel));
+        RefreshDrivers();
     }
 
     private void FilterPackages()
@@ -651,7 +655,7 @@ public partial class AdminViewModel : ObservableObject
     {
         items ??= new List<BundleItem>();
         PickRows.Clear();
-        var byId = _backend.Catalog.Packages.GroupBy(p => p.Id, StringComparer.OrdinalIgnoreCase)
+        var byId = SoftwarePackages.GroupBy(p => p.Id, StringComparer.OrdinalIgnoreCase)
             .OrderBy(g => g.First().Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         var rows = byId.Select(g => new BundlePickRow(g.Key, g.First().Name,
             g.Select(p => p.Version).Distinct().OrderByDescending(v => v, Comparer<string>.Create(
@@ -1120,6 +1124,7 @@ public partial class AdminViewModel : ObservableObject
         ApplyLogFilter();
         ApplyHistoryFilterFromStart();
         ShowUnitCounts();
+        RefreshDrivers();   // the install counts come from the same logs
     }
 
     // ---------- Dữ liệu tổng: read here only for the Đơn vị tab's machine counts ----------

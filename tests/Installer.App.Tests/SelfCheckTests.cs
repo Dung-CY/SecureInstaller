@@ -34,7 +34,7 @@ public class SelfCheckTests
         OnWpfThread(() =>
         {
             new App().InitializeComponent();   // resources only: the dispatcher never runs, so OnStartup does not either (nor do bindings)
-            var tab = ((Grid)new AdminView().Content).Children.OfType<TabControl>().Single().Items.OfType<TabItem>().Last();
+            var tab = ((Grid)new AdminView().Content).Children.OfType<TabControl>().Single().Items.OfType<TabItem>().Single(t => (string)t.Header == "Máy chủ");   // tabs follow it (Driver)
             var b = BindingOperations.GetBinding(tab, UIElement.VisibilityProperty);
             seen = (tab.Header, b?.Path.Path, b?.Converter is BooleanToVisibilityConverter);
             Dispatcher.CurrentDispatcher.InvokeShutdown();

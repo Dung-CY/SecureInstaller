@@ -32,7 +32,7 @@ public partial class AdminViewModel
             IReadOnlyDictionary<string, string?>? answer = null;
             void Ask()
             {
-                var dlg = new ImportMappingViewModel(items, _backend.Catalog.Packages);
+                var dlg = new ImportMappingViewModel(items, SoftwarePackages.ToList());
                 if (ShowDialog?.Invoke(dlg) == true) answer = dlg.Answer;
             }
             if (ui is null) Ask(); else ui.Send(_ => Ask(), null);

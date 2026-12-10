@@ -98,6 +98,23 @@
                         <TextBlock Text="{Binding PackageDetail}" Style="{StaticResource TileNote}"/>
                     </StackPanel>
                 </Button>
+                <Button Style="{StaticResource Tile}" Command="{Binding OpenAdminCommand}" AutomationProperties.Name="Driver"
+                        Visibility="{Binding ShowDrivers, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel>
+                        <TextBlock Text="Driver" Style="{StaticResource TileLabel}"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="{Binding DriverCountText}" Style="{StaticResource TileValue}"/>
+                                <TextBlock Text="tổng số driver" Style="{StaticResource TileNote}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                                <TextBlock Text="{Binding DriverMachinesText}" Style="{StaticResource TileValue}"/>
+                                <TextBlock Text="máy đã cài" Style="{StaticResource TileNote}"/>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Button>
             </UniformGrid>
 
             <!-- Machines: per unit | scanned by state + waiting by source -->

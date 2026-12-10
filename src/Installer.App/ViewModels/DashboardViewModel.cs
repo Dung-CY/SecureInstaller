@@ -123,6 +123,26 @@ public sealed partial class DashboardViewModel : ObservableObject
         ScanLoaded = true;
     }
 
+    // ---- "Driver": counted in the background from the driver-install log entries (admins only) ----
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(DriverCountText), nameof(DriverMachinesText))] private (int Drivers, int Machines)? _driverFigures;
+    private bool _driversUnread;
+    /// <summary>The figure is shown once its count has started (a login without an admin backend never shows it).</summary>
+    [ObservableProperty] private bool _showDrivers;
+    public string DriverCountText => DriverFigures is { } f ? f.Drivers.ToString("N0", Vi) : _driversUnread ? "—" : "…";
+    public string DriverMachinesText => DriverFigures is { } f ? f.Machines.ToString("N0", Vi) : _driversUnread ? "—" : "…";
+
+    /// <summary>Reads the driver-install entries off the UI thread; an unreadable log shows "—". Never throws.</summary>
+    public async Task LoadDriversAsync(Installer.Core.Vault.IAdminBackend admin)
+    {
+        ShowDrivers = true;
+        try
+        {
+            var s = await Task.Run(() => Installer.Core.Drivers.DriverReports.Installs(Installer.Core.Drivers.DriverReports.ReadInstalls(admin), admin.Catalog));
+            DriverFigures = (s.Drivers, s.Machines);
+        }
+        catch (Exception) { _driversUnread = true; OnPropertyChanged(nameof(DriverCountText)); OnPropertyChanged(nameof(DriverMachinesText)); }
+    }
+
     public const double RingCenter = 85, RingRadius = 66;
 
     /// <summary>One stroke of the ring (drawn 22 px thick) from <paramref name="startDeg"/>, clockwise, with a small gap at each end;

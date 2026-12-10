@@ -607,7 +607,7 @@ public sealed class AppServices
             AccountRole.Admin => "Quản trị", AccountRole.Centre => "Cán bộ trung tâm", AccountRole.Unit => "Cán bộ đơn vị", _ => "Khách",
         };
         if (session.Data is { } data && (session.IsAdmin || (vault is null && books)))
-            list.OpenDashboard = () => _ = ShowDashboard(data, list);
+            list.OpenDashboard = () => _ = ShowDashboard(data, list, session.IsAdmin ? AdminBackend(session) : null);
         if (!serverAdmin) { list.ScanDevices = () => UsbDevices.Scan(new Wmi()); _ = list.LoadDevicesAsync(); }   // "Máy in, máy scan"
         list.CanInstall = !serverAdmin;                          // a server admin never installs ("Cài phần mềm" hidden)
         Main.Home = list;                                        // the side panel follows this session's list
@@ -618,7 +618,7 @@ public sealed class AppServices
         // an admin opens on "Tổng quan" once per login; every later return lands on the software list, which a server
         // admin does not have: it returns to Tổng quan every time
         object? login = (object?)vault ?? session.Admin;
-        if (session.IsAdmin && session.Data is { } d && (serverAdmin || !ReferenceEquals(_dashboardShownFor, login))) { _dashboardShownFor = login; _ = ShowDashboard(d, list); }
+        if (session.IsAdmin && session.Data is { } d && (serverAdmin || !ReferenceEquals(_dashboardShownFor, login))) { _dashboardShownFor = login; _ = ShowDashboard(d, list, AdminBackend(session)); }
         if (!books) return;
         list.PendingBadge = Badge(_pendingCount);
         list.RepairBadge = Badge(_ongoingRepairs);
@@ -644,7 +644,7 @@ public sealed class AppServices
 
     /// <summary>"Tổng quan" (admins): Dữ liệu tổng, the repair book and the software list are read at once; the scan-book
     /// figures come from the background count.</summary>
-    private async Task ShowDashboard(IMachineData data, PackageListViewModel list)
+    private async Task ShowDashboard(IMachineData data, PackageListViewModel list, IAdminBackend? admin)
     {
         var from = Main.Current;
         // read off the UI thread: a slow server never freezes the window
@@ -661,6 +661,7 @@ public sealed class AppServices
             OpenInstallCommand = list.CanInstall ? Main.GoHomeCommand : list.OpenAdminCommand, OpenAdminCommand = list.OpenAdminCommand,
         };
         if (_scanFigures is { } s) d.SetScan(s.Sources, s.On, s.Incomplete, s.Not);
+        if (admin != null) _ = d.LoadDriversAsync(admin);   // "Driver": read in the background like the scan-book figures
         Main.NavigateTo(d);
     }
 
@@ -743,16 +744,27 @@ public sealed class AppServices
     {
         // Back rebuilds the package list from the current catalog, which the admin may have changed
         // (a server backend's catalog is a cached read; a screen that never loaded keeps the session's catalog).
-        var backend = s.Admin ?? new FolderAdminBackend(s.Vault!, p => Installer.Core.Platform.IconExtractor.FromInstaller(p), Path.Combine(_root, "logs"), EncryptedLog.DefaultFallbackDir());
+        var backend = AdminBackend(s)!;
         AdminViewModel? vm = null;
         Main.NavigateTo(vm = new AdminViewModel(backend,
             PickFolder, PickSavePath, ConfirmYesNo, () => ShowPackages(s.Vault is null && vm!.IsLoaded ? s with { Catalog = backend.Catalog } : s, report),
             Main.NavigateTo, PickFile, PickFiles, pickSaveAs: PickSaveAs,
             masterDir: _root, deferLoad: s.Vault is null) {
-                ShowDialog = Views.DialogWindow.Show, PickUpdateFiles = PickUpdateFiles, PickInstallerFile = PickInstallerFile,
+                ShowDialog = Views.DialogWindow.Show, PickUpdateFiles = PickUpdateFiles, PickInstallerFile = PickInstallerFile, PickDriverSource = PickDriverSource,
                 Log = (action, pkg, detail) => Task.Run(() => s.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, s.Username, report.Hardware.Hostname,
                     report.Hardware.BiosSerial, action, pkg.Id, pkg.Version, "ok", null, detail))),
             });
+    }
+
+    /// <summary>Quản trị over the server, else over the folder vault (null when neither: a server account that is not admin).</summary>
+    private IAdminBackend? AdminBackend(ClientSession s) => s.Admin ?? (s.Vault is { } v
+        ? new FolderAdminBackend(v, p => Installer.Core.Platform.IconExtractor.FromInstaller(p), Path.Combine(_root, "logs"), EncryptedLog.DefaultFallbackDir()) : null);
+
+    /// <summary>"Thêm driver…": an .inf stands for its whole folder; .zip / .cab are unpacked.</summary>
+    private static string? PickDriverSource()
+    {
+        var dlg = new OpenFileDialog { Title = "Chọn driver (tệp .inf trong thư mục driver, hoặc .zip / .cab)", Filter = "Driver (*.inf;*.zip;*.cab)|*.inf;*.zip;*.cab" };
+        return Views.Dim.While(() => dlg.ShowDialog()) == true ? dlg.FileName : null;
     }
 
     private static string? PickInstallerFile()

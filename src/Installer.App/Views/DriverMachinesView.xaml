@@ -1,0 +1,45 @@
+<UserControl x:Class="Installer.App.Views.DriverMachinesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctl="clr-namespace:Installer.App.Controls">
+    <!-- "{driver} · {n} máy đã cài" (approved mockup b): STT | select-all | Tên máy | Đơn vị, then Xuất CSV… and Đóng of equal width -->
+    <DockPanel>
+        <ctl:Heading DockPanel.Dock="Top" Style="{StaticResource SectionBand}" Text="{Binding Title}" Glyph="&#xE749;" Margin="0,0,0,12"/>
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,0,0,8" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"/>
+            <TextBlock Text="{Binding Status}" Foreground="{StaticResource SuccessBrush}" Margin="0,0,0,8" Visibility="{Binding Status, Converter={StaticResource NullToCollapsed}}"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Xuất CSV…" Command="{Binding ExportCommand}" Style="{StaticResource SecondaryButton}" Width="150" Padding="0,9" Margin="0,0,10,0"
+                        ToolTip="Xuất các máy đã tích; không tích máy nào thì xuất tất cả"/>
+                <Button Content="Đóng" Command="{Binding CancelCommand}" Style="{StaticResource SecondaryButton}" IsCancel="True" IsDefault="True" Width="150" Padding="0,9"/>
+            </StackPanel>
+        </StackPanel>
+        <ContentControl Style="{StaticResource Raised}" Padding="10,8">
+        <DockPanel>
+            <!-- column headers: same widths as the rows, offset by the row padding -->
+            <Grid DockPanel.Dock="Top" Margin="14,4,14,6">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition Width="40"/><ColumnDefinition Width="1.4*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="STT" Style="{StaticResource ColumnHeader}"/>
+                <CheckBox Grid.Column="1" Style="{StaticResource RowCheck}" HorizontalAlignment="Left" IsThreeState="True" IsChecked="{Binding AllChecked}" ToolTip="Chọn tất cả" AutomationProperties.Name="Chọn tất cả máy"/>
+                <TextBlock Grid.Column="2" Text="Tên máy" Style="{StaticResource ColumnHeader}"/>
+                <TextBlock Grid.Column="3" Text="Đơn vị" Style="{StaticResource ColumnHeader}"/>
+            </Grid>
+            <ListBox ItemsSource="{Binding Rows}" ItemContainerStyle="{StaticResource TickRow}" Style="{StaticResource SoftList}"
+                     VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Máy đã cài driver">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition Width="40"/><ColumnDefinition Width="1.4*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding Stt}" FontSize="13" FontWeight="Medium" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                            <CheckBox Grid.Column="1" Style="{StaticResource RowCheck}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                      IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding Host, StringFormat='Chọn {0}'}"/>
+                            <TextBlock Grid.Column="2" Text="{Binding Host}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"/>
+                            <TextBlock Grid.Column="3" Text="{Binding Unit}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </DockPanel>
+        </ContentControl>
+    </DockPanel>
+</UserControl>
