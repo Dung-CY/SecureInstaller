@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Installer.Core.Logging;
@@ -28,16 +28,22 @@ public sealed class ServerClient : IDisposable
                 return ok;
             }
         };
-        var http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        return Connect(cfg, handler, () => mismatch);
+    }
+
+    /// <summary>Probes with a throw-away client: an HttpClient refuses a BaseAddress once it has sent a request.</summary>
+    internal static ServerClient Connect(ServerConfig cfg, HttpMessageHandler handler, Func<bool> mismatch)
+    {
         string Uri(string a) => $"https://{a}:{cfg.Port}/";
-        var chosen = FirstAnswering(cfg.Addresses, a => Ping(http, Uri(a), TimeSpan.FromSeconds(5))).GetAwaiter().GetResult();
+        string? chosen;
+        using (var probe = new HttpClient(handler, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan })
+            chosen = FirstAnswering(cfg.Addresses, a => Ping(probe, Uri(a), TimeSpan.FromSeconds(5))).GetAwaiter().GetResult();
         if (chosen is null)
         {
-            http.Dispose();
-            throw new ServerUnreachableException(mismatch ? Strings.ServerCertMismatch : Strings.ServerUnreachable);
+            handler.Dispose();
+            throw new ServerUnreachableException(mismatch() ? Strings.ServerCertMismatch : Strings.ServerUnreachable);
         }
-        http.BaseAddress = new Uri(Uri(chosen));
-        return new ServerClient(http);
+        return new ServerClient(new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan, BaseAddress = new Uri(Uri(chosen)) });
     }
 
     /// <summary>False for an address that does not answer or does not even form a URL (skipped, never thrown).</summary>
