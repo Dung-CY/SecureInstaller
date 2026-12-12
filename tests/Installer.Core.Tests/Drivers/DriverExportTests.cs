@@ -219,6 +219,24 @@ public class DriverExportTests : IDisposable
         Assert.Equal(dir, (await One(d.PackageId, Base)).Folder);
     }
 
+    [Fact]
+    public void A_half_emptied_old_copy_keeps_no_startable_installer()
+    {
+        var (old, dest) = (Path.Combine(_usb, "x.old"), Path.Combine(_usb, "x"));
+        Directory.CreateDirectory(old); Directory.CreateDirectory(dest);
+        var (inf, cmd) = (Path.Combine(old, "hp.inf"), Path.Combine(old, DriverExport.InstallerName));
+        File.WriteAllText(inf, "i"); File.WriteAllText(cmd, "c");
+        // The installer cannot go: then the old copy stays whole.
+        using (File.Open(cmd, FileMode.Open, FileAccess.Read, FileShare.Read)) DriverExport.Tidy(old, dest, ["hp.inf"]);
+        Assert.True(File.Exists(inf) && File.Exists(cmd));
+        // Anything else that cannot go stays without it.
+        using (File.Open(inf, FileMode.Open, FileAccess.Read, FileShare.Read)) DriverExport.Tidy(old, dest, ["hp.inf"]);
+        Assert.True(File.Exists(inf));
+        Assert.False(File.Exists(cmd));
+        DriverExport.Tidy(old, dest, ["hp.inf"]);
+        Assert.False(Directory.Exists(old));
+    }
+
     // ---- the stick: full, read-only, pulled out, cancelled ----
 
     [Fact]
@@ -388,7 +406,6 @@ public class DriverExportTests : IDisposable
     {
         IOException Io(int code) => new("x", unchecked((int)0x80070000) | code);
         Assert.Equal(Strings.DriverExportReadOnly, DriverExport.Reason(Io(19), true, _usb));
-        Assert.Equal(Strings.DriverExportTooBig, DriverExport.Reason(Io(223), true, _usb));
         Assert.Equal(Strings.DriverExportWriteFailed, DriverExport.Reason(Io(1117), true, _usb));
         Assert.Equal(Strings.DriverExportSystemFull, DriverExport.Reason(Io(112), false, _usb));
         Assert.Equal(Strings.ServerUnreachable, DriverExport.Reason(new TaskCanceledException(), false, _usb));   // a network timeout, not the user
@@ -400,7 +417,7 @@ public class DriverExportTests : IDisposable
     [Fact]
     public void Install_script_is_ascii_crlf_and_elevates()
     {
-        var s = DriverExport.InstallScript("drv-0123456789ab");
+        var s = DriverExport.InstallScript("drv-0123456789ab", "hp.inf");
         Assert.All(s, ch => Assert.True(ch < 128));
         Assert.DoesNotContain("\n", s.Replace("\r\n", ""));
         Assert.Contains("-Verb RunAs", s);
@@ -408,14 +425,14 @@ public class DriverExportTests : IDisposable
     }
 
     /// <summary>Writes the script beside two drivers in a folder cmd.exe finds hard, with a stub in place of pnputil: no driver is touched.</summary>
-    string StubbedScript(int pnputil)
+    string StubbedScript(string pnputil, string folder = "Dự án (1) & 2", string main = "hp.inf")
     {
-        var dir = Path.Combine(_tmp, "Dự án (1) & 2");
+        var dir = Path.Combine(_tmp, folder);
         Directory.CreateDirectory(Path.Combine(dir, "x86"));
         foreach (var f in new[] { "hp.inf", "máy scan.inf", "x.info", @"x86\old.inf" }) File.WriteAllText(Path.Combine(dir, f), "");
-        File.WriteAllText(Path.Combine(_tmp, "stub.cmd"), $"@echo GOT %*\r\n@exit /b {pnputil}\r\n");
+        File.WriteAllText(Path.Combine(_tmp, "stub.cmd"), $"@echo GOT %*\r\n{pnputil}\r\n");
         // Elevation is replaced too: "no rights yet", and the restart without the Windows prompt.
-        var script = DriverExport.InstallScript("drv-0123456789ab")
+        var script = DriverExport.InstallScript("drv-0123456789ab", main)
             .Replace(@"""%SystemRoot%\System32\pnputil.exe""", $"call \"{Path.Combine(_tmp, "stub.cmd")}\"")
             .Replace("fltmc.exe", "khong-co.exe").Replace("-Verb RunAs", "-NoNewWindow -Wait");
         Assert.DoesNotContain("pnputil.exe", script);
@@ -437,23 +454,61 @@ public class DriverExportTests : IDisposable
 
     [Theory]
     [InlineData(0, 0, "XONG")]
-    [InlineData(259, 0, "XONG")]
-    [InlineData(3010, 0, "khoi dong lai may")]
+    [InlineData(3010, 0, "CAN KHOI DONG LAI MAY")]
     [InlineData(5, 5, "ma 5")]
     public void Install_script_hands_every_top_level_inf_to_pnputil(int pnputil, int exit, string says)
     {
-        var cmd = StubbedScript(pnputil);
+        var cmd = StubbedScript($"@exit /b {pnputil}");
         var (code, o) = Cmd($"/d /s /c \"\"{cmd}\" admin\"");
         Assert.Equal(exit, code);
         Assert.Contains(says, o);
         Assert.Contains("GOT /add-driver \"hp.inf\" /install", o);
         Assert.Equal(2, o.Split("GOT ").Length - 1);
+        Assert.Equal(pnputil is 0 or 3010, o.Contains("XONG"));
+    }
+
+    [Fact]
+    public void Install_script_never_says_done_when_no_device_took_the_driver()
+    {
+        var (code, o) = Cmd($"/d /s /c \"\"{StubbedScript("@exit /b 259")}\" admin\"");
+        Assert.Equal(0, code);
+        Assert.Contains("DA THEM DRIVER, nhung chua co thiet bi nao nhan. Hay bat nguon, rut cap USB roi cam lai. Neu van khong nhan: co the sai driver, hay bao quan tri.", o);
+        Assert.DoesNotContain("XONG", o);
+        // One .inf taken by the device is enough.
+        (_, o) = Cmd($"/d /s /c \"\"{StubbedScript("@if /i %2==\"hp.inf\" exit /b 0\r\n@exit /b 259")}\" admin\"");
+        Assert.Contains("XONG", o);
+    }
+
+    [Theory]
+    [InlineData("hp.inf", "hp.inf")]
+    [InlineData("HP.INF", "HP.INF")]
+    [InlineData("a%b.inf", "k")]    // a name cmd.exe would change: plain alphabetical order
+    [InlineData("gone.inf", "k")]
+    public void Install_script_sends_the_main_inf_last(string main, string last)
+    {
+        var (code, o) = Cmd($"/d /s /c \"\"{StubbedScript("@exit /b 0", main: main)}\" admin\"");
+        Assert.Equal(0, code);
+        Assert.Equal(2, o.Split("GOT ").Length - 1);
+        Assert.StartsWith($"/add-driver \"{(last == "k" ? "m" : last)}", o.Split("GOT ")[^1]);
+    }
+
+    [Fact]
+    public void Install_script_stays_open_with_a_hint_when_the_elevated_window_cannot_find_it()
+    {
+        var cmd = StubbedScript("@exit /b 0", "a %OS% b");   // like a mapped drive: the path means something else after the restart
+        using var p = Process.Start(new ProcessStartInfo("cmd.exe", @"/d /c .\" + DriverExport.InstallerName)
+            { CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, WorkingDirectory = Path.GetDirectoryName(cmd) })!;
+        p.StandardInput.Close();
+        var o = p.StandardOutput.ReadToEnd();
+        p.WaitForExit();
+        Assert.Contains("Hay chep thu muc driver vao o C roi chay lai", o);
+        Assert.DoesNotContain("GOT ", o);
     }
 
     [Fact]
     public void Install_script_restarts_itself_whatever_the_path()
     {
-        var cmd = StubbedScript(0);
+        var cmd = StubbedScript("@exit /b 0");
         var (code, o) = Cmd($"/d /s /c \"\"{cmd}\"\"");   // a double click: no argument
         Assert.Equal(0, code);
         Assert.Equal(2, o.Split("GOT ").Length - 1);

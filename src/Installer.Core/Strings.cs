@@ -198,7 +198,6 @@ public static class Strings
     public const string DriverExportFullNeed = "Thư mục đích không đủ chỗ trống: cần khoảng {0} MB, còn {1} MB.";
     public const string DriverExportSystemFull = "Ổ cài Windows của máy này không đủ chỗ trống để giải nén driver.";
     public const string DriverExportReadOnly = "Không ghi được vào thư mục đích: USB đang khóa chống ghi hoặc tài khoản không có quyền ghi.";
-    public const string DriverExportTooBig = "Driver có tệp trên 4 GB mà USB định dạng FAT32 không chứa được. Hãy dùng USB định dạng exFAT hoặc NTFS.";
     public const string DriverExportWriteFailed = "Không ghi được vào thư mục đích. Hãy kiểm tra USB rồi tải lại.";
     public const string DriverExportLongPath = "Đường dẫn quá dài. Hãy chọn thư mục gần gốc ổ đĩa hơn.";
     public const string DriverExportUnsafe = "Không lưu vào thư mục mạng hoặc thư mục liên kết được. Hãy chọn thư mục trên USB hoặc trên ổ đĩa của máy này.";

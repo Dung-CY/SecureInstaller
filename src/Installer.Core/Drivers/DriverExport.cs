@@ -26,9 +26,10 @@ public sealed class DriverExport(IRepositorySource repo, Func<TempWorkspace> wor
     public const string InstallerName = "CAI-DRIVER.cmd";
     const string PartSuffix = ".part", OldSuffix = ".old";
     /// <summary>Space a file may take beyond its length (cluster size of a big exFAT stick).</summary>
-    const long FileSlack = 32 * 1024;
+    const long FileSlack = 128 * 1024;
 
     static readonly Regex DriverId = new("^" + DriverIds.Prefix + "[0-9a-f]{12}$", RegexOptions.CultureInvariant);
+    static readonly Regex PlainName = new(@"^[\w .()-]+$", RegexOptions.ECMAScript);
     static readonly Regex DeviceName = new(@"^(CON|PRN|AUX|NUL|(COM|LPT)[0-9¹²³])\s*(\.|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>Free bytes of the drive holding a path; null = unknown, then only a real "disk full" stops the copy.</summary>
@@ -165,9 +166,9 @@ public sealed class DriverExport(IRepositorySource repo, Func<TempWorkspace> wor
             var guide = Path.Combine(baseDir, DriverGuide.FileName);
             SafePath.EnsureNoReparseAncestors(guide);
             DriverGuide.Save(guide);
-            AtomicCopy.Write(Path.Combine(part, InstallerName), Encoding.ASCII.GetBytes(InstallScript(pkg.Id)));   // last: an unfinished copy cannot be started
+            AtomicCopy.Write(Path.Combine(part, InstallerName), Encoding.ASCII.GetBytes(InstallScript(pkg.Id, pkg.InstallerFile)));   // last: an unfinished copy cannot be started
             ct.ThrowIfCancellationRequested();
-            Swap(part, dest, Path.Combine(baseDir, pkg.Id + OldSuffix), files.Select(f => f.Rel).Append(InstallerName).ToList());
+            Swap(part, dest, Path.Combine(baseDir, pkg.Id + OldSuffix), files.Select(f => f.Rel).ToList());
             steps.Report(1);
             return new(pkg.Id, drv.Name, DriverExportState.Done, string.Format(Strings.DriverExportDone, dest), dest);
         }
@@ -192,7 +193,6 @@ public sealed class DriverExport(IRepositorySource repo, Func<TempWorkspace> wor
             UserMessageException => ex.Message,
             UnsafePathException => Strings.DriverExportUnsafe,
             _ when full => Strings.DriverExportFull,
-            _ when code == 223 => Strings.DriverExportTooBig,   // ERROR_FILE_TOO_LARGE
             _ when code == 19 || ex is UnauthorizedAccessException => Strings.DriverExportReadOnly,   // ERROR_WRITE_PROTECT
             _ => Strings.DriverExportWriteFailed,
         };
@@ -266,14 +266,18 @@ public sealed class DriverExport(IRepositorySource repo, Func<TempWorkspace> wor
     }
 
     /// <summary>Deletes our files of the replaced copy and moves what the user had added into the new folder. Never through a link.
+    /// CAI-DRIVER.cmd goes first: a copy that keeps it stays whole, one that lost files cannot be started.
     /// Never throws: the new copy is complete, and what could not go stays in "&lt;id&gt;.old" for the next export.</summary>
-    static void Tidy(string old, string dest, List<string> ours)
+    internal static void Tidy(string old, string dest, List<string> ours)
     {
         if (!Directory.Exists(old)) return;
         var all = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
         void Try(Action a) { try { a(); } catch (Exception) { } }
-        foreach (var f in ours.Select(r => Path.Combine(old, r)).Where(File.Exists))
-            Try(() => { SafePath.EnsureNoReparseAncestors(f); File.SetAttributes(f, FileAttributes.Normal); File.Delete(f); });
+        void Delete(string f) => Try(() => { SafePath.EnsureNoReparseAncestors(f); File.SetAttributes(f, FileAttributes.Normal); File.Delete(f); });
+        var installer = Path.Combine(old, InstallerName);
+        if (File.Exists(installer)) Delete(installer);
+        if (File.Exists(installer)) return;
+        foreach (var f in ours.Select(r => Path.Combine(old, r)).Where(File.Exists)) Delete(f);
         Try(() =>
         {
             SafePath.EnsureNoReparseAncestors(old);
@@ -294,8 +298,11 @@ public sealed class DriverExport(IRepositorySource repo, Func<TempWorkspace> wor
 
     /// <summary>Started by a double click on the other PC: asks for administrator rights, then hands every .inf beside it to Windows' own pnputil
     /// (one at a time, as Microsoft advises, for a usable exit code). Plain ASCII: cmd.exe shows accents only in some fonts and code pages.
-    /// The restart goes through "cmd /s /c" in quotes because the usual "runas" command breaks on &amp; or ( in the path.</summary>
-    internal static string InstallScript(string packageId) => $"""
+    /// The restart goes through "cmd /s /c" in quotes because the usual "runas" command breaks on &amp; or ( in the path; the administrator's
+    /// window may not see the file at all (a mapped or subst drive, a % in the path), then it says so and waits.</summary>
+    /// <param name="mainInf">Sent last, as DriverInstaller does: its companion INFs are then in the driver store when the device installs.
+    /// A name cmd.exe would garble is left out: plain alphabetical order, and every INF is still sent.</param>
+    internal static string InstallScript(string packageId, string mainInf) => $"""
         @echo off
         {Marker(packageId)}
         setlocal DisableDelayedExpansion
@@ -304,7 +311,7 @@ public sealed class DriverExport(IRepositorySource repo, Func<TempWorkspace> wor
         "%SystemRoot%\System32\fltmc.exe" >nul 2>&1 && goto run
         echo Windows se hoi quyen quan tri. Hay bam Yes.
         set "SI_SELF=%~f0"
-        "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "$q=[string][char]34; Start-Process ($env:SystemRoot+'\System32\cmd.exe') ('/d /s /c '+$q+$q+$env:SI_SELF+$q+' admin'+$q) -Verb RunAs -ErrorAction Stop"
+        "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "$q=[string][char]34; $f=$q+$env:SI_SELF+$q; Start-Process ($env:SystemRoot+'\System32\cmd.exe') ('/d /s /c '+$q+'if exist '+$f+' ('+$f+' admin) else (echo KHONG MO DUOC tep cai. Hay chep thu muc driver vao o C roi chay lai.& pause)'+$q) -Verb RunAs -ErrorAction Stop"
         if not errorlevel 1 exit /b 0
         echo.
         echo CHUA CAI: chua co quyen quan tri. Hay bam chuot phai tep nay, chon Run as administrator.
@@ -313,17 +320,26 @@ public sealed class DriverExport(IRepositorySource repo, Func<TempWorkspace> wor
 
         :run
         set "SI_FOUND="
+        set "SI_TAKEN="
         set "SI_FAIL="
         set "SI_REBOOT="
+        set "SI_MAIN={(PlainName.IsMatch(mainInf) ? mainInf : "")}"
         echo Dang cai driver, hay doi...
         pushd "%~dp0" || goto none
-        for %%F in (*.inf) do if /i "%%~xF"==".inf" set "SI_INF=%%F"& call :one
+        for %%F in (*.inf) do if /i "%%~xF"==".inf" if /i not "%%F"=="%SI_MAIN%" set "SI_INF=%%F"& call :one
+        if defined SI_MAIN if exist "%SI_MAIN%" set "SI_INF=%SI_MAIN%"& call :one
         popd
         echo.
         if not defined SI_FOUND goto none
         if defined SI_FAIL goto failed
+        if not defined SI_TAKEN goto waiting
         echo XONG. Hay rut cap USB cua may in hoac may scan roi cam lai.
-        if defined SI_REBOOT echo Sau do hay khoi dong lai may.
+        if defined SI_REBOOT echo CAN KHOI DONG LAI MAY thi driver moi chay.
+        pause
+        exit /b 0
+
+        :waiting
+        echo DA THEM DRIVER, nhung chua co thiet bi nao nhan. Hay bat nguon, rut cap USB roi cam lai. Neu van khong nhan: co the sai driver, hay bao quan tri.
         pause
         exit /b 0
 
@@ -332,9 +348,10 @@ public sealed class DriverExport(IRepositorySource repo, Func<TempWorkspace> wor
         "%SystemRoot%\System32\pnputil.exe" /add-driver "%SI_INF%" /install
         set "SI_CODE=%errorlevel%"
         rem 259: da them driver, chua co thiet bi nao can; 3010: can khoi dong lai.
-        if "%SI_CODE%"=="0" exit /b
         if "%SI_CODE%"=="259" exit /b
-        if "%SI_CODE%"=="3010" set "SI_REBOOT=1"& exit /b
+        if "%SI_CODE%"=="3010" set "SI_REBOOT=1"
+        if "%SI_CODE%"=="3010" set "SI_CODE=0"
+        if "%SI_CODE%"=="0" set "SI_TAKEN=1"& exit /b
         set "SI_FAIL=%SI_CODE%"
         exit /b
 

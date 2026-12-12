@@ -356,7 +356,7 @@ public class StartupViewModelTests : IDisposable
         var (measured, percent) = (0, 0.0);
         vm.PropertyChanged += (_, _) => { percent = Math.Max(percent, vm.Percent); if (!vm.IsWaiting || vm.Note != null) measured++; };
         await Open(vm);
-        await Task.Delay(50);                                           // progress is posted
+        for (var i = 0; i < 500 && percent < 100; i++) await Task.Delay(10);   // progress is posted
         Assert.Equal(100, percent);                                     // it was reported
         Assert.Equal(0, measured);
     }

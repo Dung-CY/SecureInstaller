@@ -40,6 +40,7 @@ public class DriverGuideTests
             var text = File.ReadAllText(path);
             Assert.DoesNotContain("\n", text.Replace("\r\n", ""));
             for (var i = 1; i <= 6; i++) Assert.Contains($"{i}. {Plain(i)}\r\n", text);
+            Assert.EndsWith("\r\n\r\n" + DriverGuide.Fallback + "\r\n", text);
             Assert.Equal([path], Directory.GetFiles(dir));
         }
         finally { Directory.Delete(Path.GetDirectoryName(dir)!, true); }
