@@ -43,6 +43,64 @@ public class DriverCheckTests : IDisposable
         Assert.Equal(string.Format(Strings.DriverMissingFile, "hpdrv.dll"), Refused(dir));
     }
 
+    /// <summary>Modelled on Canon's LiDE 110 package: the amd64 sections name a file that sits inside a cabinet of the folder.</summary>
+    const string Lide = """
+        [Version]
+        Signature="$CHICAGO$"
+        Class=Image
+        Provider=%Mfg%
+        CatalogFile.NTamd64=CNQ9601.cat
+        DriverVer=03/10/2016,20.4.2.18
+
+        [Manufacturer]
+        %Mfg%=Models,NTamd64
+
+        [Models.NTamd64]
+        "CanoScan LiDE 110"=Inst,USB\VID_04A9&PID_1909
+
+        [SourceDisksNames]
+        1="Canon CD-ROM",OLD.CAB
+        [SourceDisksNames.amd64]
+        1=%Disk%
+        86=%Disk%,SCN01.CAB
+
+        [SourceDisksFiles]
+        ONLYX86.DLL=1
+        [SourceDisksFiles.amd64]
+        CNQ9601N.DLL=1
+        CNSR0B.ICC=86
+
+        [Strings]
+        Mfg="Canon"
+        Disk="Canon Installation Disk"
+        """;
+
+    string LideFolder(params string[] files)
+    {
+        var dir = Folder(_tmp, new() { ["CNQ9601.inf"] = Lide }, files.Append("CNQ9601.cat").ToArray());
+        File.WriteAllText(Path.Combine(dir, "SCN01.CAB"), "MSCF and the files");
+        return dir;
+    }
+
+    [Fact]
+    public void File_inside_the_named_cab_counts_as_present()
+    {
+        Assert.Equal("CanoScan LiDE 110", DriverCheck.Check(LideFolder("CNQ9601N.DLL"), MsCat).Name);   // ONLYX86.DLL is not asked for
+        Assert.Equal("CanoScan LiDE 110", DriverCheck.Check(LideFolder("CNQ9601N.DL_"), MsCat).Name);   // compressed name
+    }
+
+    [Fact]
+    public void File_that_is_nowhere_is_still_refused()
+    {
+        Assert.Equal(string.Format(Strings.DriverMissingFile, "CNQ9601N.DLL"), Refused(LideFolder()));   // its disk names no cab
+        var noCab = LideFolder("CNQ9601N.DLL");
+        File.Delete(Path.Combine(noCab, "SCN01.CAB"));
+        Assert.Equal(string.Format(Strings.DriverMissingFile, "CNSR0B.ICC"), Refused(noCab));
+        var tagOnly = LideFolder("CNQ9601N.DLL");
+        File.WriteAllText(Path.Combine(tagOnly, "SCN01.CAB"), "only a disk tag, no cabinet");
+        Assert.Equal(string.Format(Strings.DriverMissingFile, "CNSR0B.ICC"), Refused(tagOnly));
+    }
+
     [Fact]
     public void Refuses_folder_without_printer_or_image_inf() =>
         Assert.Equal(Strings.DriverNoDeviceInf, Refused(Folder(_tmp, new() { ["usb.inf"] = PrinterInf(cls: "USB") }, "hp.cat", "hpdrv.dll")));

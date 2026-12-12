@@ -20,6 +20,9 @@ public class UpdateCatalogTests
         Assert.Equal(new DateTime(2003, 10, 13), hits[1].Date);
         Assert.Null(hits[1].Version);
         Assert.Empty(UpdateCatalog.ParseSearch(CatalogPages.NoResults));
+        Assert.True(UpdateCatalog.IsNoResult(CatalogPages.NoResults));
+        Assert.False(UpdateCatalog.IsNoResult(CatalogPages.Error));
+        Assert.False(UpdateCatalog.IsNoResult(html));
     }
 
     [Fact]

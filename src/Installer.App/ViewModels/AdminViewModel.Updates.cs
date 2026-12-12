@@ -19,7 +19,8 @@ public partial class AdminViewModel
     {
         var picked = PickUpdateFiles?.Invoke() ?? Array.Empty<string>();
         if (picked.Count == 0) return;
-        var importZip = ImportZip ?? ((z, map) => new UpdateImporter(_backend, _workspaceFactory).ImportZipAsync(z, map, default));
+        var drivers = new List<Installer.Core.Drivers.DriverInfo>();
+        var importZip = ImportZip ?? ((z, map) => new UpdateImporter(_backend, _workspaceFactory) { DriverAdded = drivers.Add }.ImportZipAsync(z, map, default));
         var importFiles = ImportFiles ?? ((f, map) => new UpdateImporter(_backend, _workspaceFactory).ImportFilesAsync(f, map, default));
         var zips = picked.Where(f => Path.GetExtension(f).Equals(".zip", StringComparison.OrdinalIgnoreCase)).ToList();
         var installers = picked.Except(zips).ToList();
@@ -50,6 +51,7 @@ public partial class AdminViewModel
             foreach (var z in zips) One(() => importZip(z, Map));
             if (installers.Count > 0) One(() => importFiles(installers, Map));
         });
+        foreach (var d in drivers) LogDriverAdd(d);
         RefreshPackages();
         if (Error is null && reports.Count > 0) Status = ImportStatus(reports);
     }

@@ -18,37 +18,65 @@ public sealed class DriverFetch(HttpClient http, string downloadDir, Func<string
 {
     public const string Found = "Đã tải", NotFound = "Không tìm thấy";
     const string Folder = "driver";
+    const int MaxDownloads = 6;
     static readonly Regex X86Only = new(@"\bx86\b", RegexOptions.IgnoreCase);
 
     readonly Func<string, SignerInfo?> _cabSignature = cabSignature ?? Authenticode.Read;
 
-    /// <summary>Hardware IDs in the device's order (most specific first), then compatible IDs; the first ID with a usable hit is taken.
-    /// Never throws except on cancellation.</summary>
+    /// <summary>Hardware IDs in the device's order (most specific first), then compatible IDs, never USB\Class_* ones. The usable hits of
+    /// each ID are tried best first until one passes every check (x86 and x64 .cab files are separate hits that look the same).
+    /// None passed = the first error. Never throws except on cancellation.</summary>
     public async Task<DriverFetchResult> FetchAsync(DriverWantRow row, CancellationToken ct)
     {
+        string? error = null;
+        var failed = new HashSet<Guid>();
+        var downloads = 0;
         try
         {
-            foreach (var id in row.HardwareIds.Concat(row.CompatibleIds).Distinct(StringComparer.OrdinalIgnoreCase))
+            foreach (var id in row.HardwareIds.Concat(row.CompatibleIds).Where(i => !DriverMatcher.IsClassId(i)).Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 var html = await http.GetStringAsync(UpdateCatalog.SearchUri(id), ct).ConfigureAwait(false);
-                var hits = UpdateCatalog.ParseSearch(html).Where(Usable).ToList();
-                if (hits.Count == 0) continue;
-                var best = hits.FirstOrDefault(h => row.RunningVersion is { } v && h.Version == v) ?? hits.MaxBy(h => h.Date ?? DateTime.MinValue)!;
-                return await Take(row, id, best, ct).ConfigureAwait(false);
+                var rows = UpdateCatalog.ParseSearch(html);
+                if (rows.Count == 0 && !UpdateCatalog.IsNoResult(html))
+                {
+                    error ??= "danh mục Microsoft đang lỗi hoặc đã đổi trang, không đọc được kết quả tìm — hãy thử lại sau";
+                    continue;
+                }
+                foreach (var hit in Usable(rows, row.RunningVersion).Where(h => !failed.Contains(h.UpdateId)))
+                {
+                    if (++downloads > MaxDownloads) return Failed(error!);
+                    try
+                    {
+                        var (files, info) = await Take(row, hit, ct).ConfigureAwait(false);
+                        if (info.HardwareIds.Contains(id, StringComparer.OrdinalIgnoreCase)) return new DriverFetchResult(Found, files, info);
+                        TryDelete(files);   // not marked failed: the device's next ID may be the one it lists
+                        error ??= $"driver tải về không có mã phần cứng {id}";
+                    }
+                    catch (Exception ex) { ct.ThrowIfCancellationRequested(); failed.Add(hit.UpdateId); error ??= Fetcher.Why(ex); }
+                }
             }
-            return new DriverFetchResult(NotFound, null, null);
+            return error is null ? new DriverFetchResult(NotFound, null, null) : Failed(error);
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (Exception ex) { return new DriverFetchResult("Lỗi: " + Fetcher.Why(ex), null, null); }
+        catch (Exception ex) { ct.ThrowIfCancellationRequested(); return Failed(error ?? Fetcher.Why(ex)); }
     }
 
-    /// <summary>For Windows 10/11 and not a build for ARM64 or 32-bit only.</summary>
-    static bool Usable(CatalogHit h) =>
-        (h.Products.Contains("Windows 10", StringComparison.OrdinalIgnoreCase) || h.Products.Contains("Windows 11", StringComparison.OrdinalIgnoreCase))
-        && !h.Title.Contains("ARM64", StringComparison.OrdinalIgnoreCase)
-        && !(X86Only.IsMatch(h.Title) && !h.Title.Contains("x64", StringComparison.OrdinalIgnoreCase) && !h.Title.Contains("amd64", StringComparison.OrdinalIgnoreCase));
+    static DriverFetchResult Failed(string error) => new("Lỗi: " + error, null, null);
 
-    async Task<DriverFetchResult> Take(DriverWantRow row, string id, CatalogHit hit, CancellationToken ct)
+    /// <summary>Hits naming Windows 10/11 first, then those for an older Windows "and later"; in each group the running version, then the
+    /// newest. Other Windows versions and titles of ARM64 or 32-bit builds are dropped.</summary>
+    static IEnumerable<CatalogHit> Usable(IEnumerable<CatalogHit> hits, string? running) =>
+        hits.Where(h => Group(h) < 2 && !Has(h.Title, "ARM64") && !(X86Only.IsMatch(h.Title) && !Has(h.Title, "x64") && !Has(h.Title, "amd64")))
+            .OrderBy(Group)
+            // driver rows show "n/a" as version; when known it ends the title: "Canon - Image - 3/10/2016 12:00:00 AM - 20.4.2.18"
+            .ThenByDescending(h => running is { Length: > 0 } && (h.Version == running || h.Title.EndsWith(" " + running, StringComparison.Ordinal)))
+            .ThenByDescending(h => h.Date);
+
+    static int Group(CatalogHit h) => Has(h.Products, "Windows 10") || Has(h.Products, "Windows 11") ? 0 : Has(h.Products, "and later") ? 1 : 2;
+    static bool Has(string text, string part) => text.Contains(part, StringComparison.OrdinalIgnoreCase);
+    static void TryDelete(string dir) { try { Directory.Delete(dir, true); } catch { } }
+
+    /// <summary>Downloads one hit and checks it; throws with the reason when it is refused.</summary>
+    async Task<(string Files, DriverInfo Info)> Take(DriverWantRow row, CatalogHit hit, CancellationToken ct)
     {
         using var post = new FormUrlEncodedContent([new("updateIDs", UpdateCatalog.DownloadDialogBody(hit.UpdateId))]);
         using var resp = await http.PostAsync(UpdateCatalog.DownloadDialogUri, post, ct).ConfigureAwait(false);
@@ -67,17 +95,14 @@ public sealed class DriverFetch(HttpClient http, string downloadDir, Func<string
                 throw new InvalidOperationException($"tệp {Path.GetFileName(cab)} không có chữ ký số hợp lệ");
             if (Directory.Exists(files)) Directory.Delete(files, true);
             DriverSource.Prepare(cab, files);
-            var info = DriverCheck.Check(files, cat);
-            if (!info.HardwareIds.Contains(id, StringComparer.OrdinalIgnoreCase))
-                throw new InvalidOperationException($"driver tải về không có mã phần cứng {id}");
-            return new DriverFetchResult(Found, files, info);
+            return (files, DriverCheck.Check(files, cat));
         }
         catch
         {
-            try { Directory.Delete(files, true); } catch { }
+            TryDelete(files);
             throw;
         }
-        finally { try { Directory.Delete(Path.GetDirectoryName(cab)!, true); } catch { } }
+        finally { TryDelete(Path.GetDirectoryName(cab)!); }
     }
 
     /// <summary>A fetched driver as an update-zip item: its folder zipped beside it (Kind "Driver", Source "driver:&lt;device key&gt;").</summary>

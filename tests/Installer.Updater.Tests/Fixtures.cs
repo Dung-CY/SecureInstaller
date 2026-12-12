@@ -1,11 +1,42 @@
 using System.IO.Compression;
 using System.Net;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using Installer.Updater.Winget;
 using Microsoft.Data.Sqlite;
+using Xunit.Abstractions;
+using Xunit.Sdk;
+
+[assembly: TestFramework("Installer.Updater.Tests.CleaningTestFramework", "Installer.Updater.Tests")]
 
 namespace Installer.Updater.Tests;
+
+/// <summary>xUnit's own framework that removes the run's temp folder before it reports the run as finished
+/// (disposing the framework or ProcessExit is too late: the test host is killed by then).</summary>
+public sealed class CleaningTestFramework(IMessageSink sink) : XunitTestFramework(sink)
+{
+    protected override ITestFrameworkExecutor CreateExecutor(AssemblyName name) => new Executor(name, SourceInformationProvider, DiagnosticMessageSink);
+
+    sealed class Executor(AssemblyName name, ISourceInformationProvider source, IMessageSink diagnostics) : XunitTestFrameworkExecutor(name, source, diagnostics)
+    {
+        protected override async void RunTestCases(IEnumerable<IXunitTestCase> cases, IMessageSink sink, ITestFrameworkExecutionOptions options)
+        {
+            using var runner = new Runner(TestAssembly, cases, DiagnosticMessageSink, sink, options);
+            await runner.RunAsync();
+        }
+    }
+
+    sealed class Runner(ITestAssembly assembly, IEnumerable<IXunitTestCase> cases, IMessageSink diagnostics, IMessageSink sink, ITestFrameworkExecutionOptions options)
+        : XunitTestAssemblyRunner(assembly, cases, diagnostics, sink, options)
+    {
+        protected override async Task BeforeTestAssemblyFinishedAsync()
+        {
+            await base.BeforeTestAssemblyFinishedAsync();
+            Fixtures.Clean();
+        }
+    }
+}
 
 /// <summary>Answers every request from a function; records what was asked. No real network.</summary>
 sealed class FakeHandler(Func<HttpRequestMessage, HttpResponseMessage> answer) : HttpMessageHandler
@@ -25,9 +56,23 @@ static class Fixtures
     public const string Cdn = "https://cdn.winget.microsoft.com/cache/";
     public static readonly byte[] ChromeHash = Convert.FromHexString("BB3BCDA90011223344556677889900AABBCCDDEEFF00112233445566778899AA");
 
+    static readonly string TempRoot = Path.Combine(Path.GetTempPath(), "si-capnhat-tests");
+    /// <summary>Everything this run writes; removed at its end by <see cref="CleaningTestFramework"/>.</summary>
+    public static readonly string RunDir = Path.Combine(TempRoot, Guid.NewGuid().ToString("N")[..8]);
+
+    /// <summary>Deletes this run's folder and what crashed runs left more than a day ago (a run still going keeps its own).</summary>
+    public static void Clean()
+    {
+        SqliteConnection.ClearAllPools();
+        if (!Directory.Exists(TempRoot)) return;
+        foreach (var d in Directory.GetDirectories(TempRoot).Where(d => d == RunDir || Directory.GetCreationTimeUtc(d) < DateTime.UtcNow.AddDays(-1)))
+            try { Directory.Delete(d, true); } catch { }
+        try { Directory.Delete(TempRoot); } catch { }   // only when empty
+    }
+
     public static string NewDir()
     {
-        var d = Path.Combine(Path.GetTempPath(), "si-capnhat-tests", "Dự án " + Guid.NewGuid().ToString("N")[..8]);
+        var d = Path.Combine(RunDir, "Dự án " + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(d);
         return d;
     }

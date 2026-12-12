@@ -6,6 +6,7 @@ using Installer.Core.Errors;
 using Installer.Core.Install;
 using Installer.Core.Logging;
 using Installer.Core.Model;
+using Installer.Core.Updates;
 using Xunit;
 
 namespace Installer.App.Tests;
@@ -62,6 +63,27 @@ public class AdminDriversTests : IDisposable
         Assert.Equal("Đã thêm driver Canon LBP2900.", vm.Status);
         Assert.Equal(("driver-add", "drv-aaa"), (_logged.Single().Action, _logged.Single().Id));
         Assert.Contains("Canon LBP2900", _logged.Single().Detail);
+    }
+
+    [Fact]
+    public async Task Drivers_of_an_update_zip_are_logged_like_Them_driver()
+    {
+        Inf();
+        var drv = Path.Combine(_tmp, "d.zip");
+        System.IO.Compression.ZipFile.CreateFromDirectory(Path.Combine(_tmp, "Canon LBP2900"), drv);
+        var sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(drv)));
+        UpdateItem Item(string n) => new("driver:" + n, "driver:" + n, n, "Canon", "3.30.0.0", n + ".zip", sha, "MS", false, "Driver", null, null, null);
+        var zip = UpdateBundle.Write(Path.Combine(_tmp, "zips"), DateTimeOffset.Now, [(Item("a"), drv), (Item("b"), drv)]);
+        var n = 0;
+        _b.OnAddDriver = _ => n++ == 0 ? Info("drv-aaa", "Canon LBP2900") : throw new UserMessageException(Strings.DriverExists);
+        var vm = Make();
+        vm.PickUpdateFiles = () => new[] { zip };
+        await vm.InitialLoad;
+
+        await vm.ImportUpdatesCommand.ExecuteAsync(null);
+
+        Assert.Null(vm.Error);
+        Assert.Equal(("driver-add", "drv-aaa", "Thêm driver Canon LBP2900"), Assert.Single(_logged));
     }
 
     [Fact]

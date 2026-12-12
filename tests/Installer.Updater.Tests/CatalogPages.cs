@@ -41,6 +41,12 @@ static class CatalogPages
         </body></html>
         """;
 
+    /// <summary>The catalog's busy page: HTTP 200, neither rows nor the no-result marker.</summary>
+    public const string Error = """
+        <html><body><div id="ctl00_catalogBody_errorPanel">
+        <span>The website has encountered a problem</span><span>[Error number: 8DDD0010]</span></div></body></html>
+        """;
+
     public static string Download(Guid id, string url) => $$"""
         <html><head><script type="text/javascript">
         var downloadInformation = new Array();

@@ -32,6 +32,24 @@ public static class DriverCheck
         return new CatSignature(sig.Valid, sig.Name, sig.Valid && ms);
     }
 
+    /// <summary>In the folder under its own or its compressed name (hpdrv.dl_), or inside the cabinet the INF names for its disk.
+    /// SourceDisksNames may place a file in a subfolder: found anywhere under the INF's folder is enough.</summary>
+    static bool Present(string dir, string file, string? cab)
+    {
+        IEnumerable<string> Find(string name) => Directory.EnumerateFiles(dir, Path.GetFileName(name), SearchOption.AllDirectories);
+        return Find(file).Any()
+            || Path.GetExtension(file).Length > 1 && Find(file[..^1] + "_").Any()
+            || cab is not null && Find(cab).Any(IsCabinet);
+    }
+
+    /// <summary>SourceDisksNames may also name a plain disk tag, which holds no files: only a real cabinet counts.</summary>
+    static bool IsCabinet(string path)
+    {
+        Span<byte> head = stackalloc byte[4];
+        using var s = File.OpenRead(path);
+        return s.ReadAtLeast(head, 4, throwOnEndOfStream: false) == 4 && head.SequenceEqual("MSCF"u8);
+    }
+
     public static DriverInfo Check(string folder, Func<string, CatSignature>? cat = null)
     {
         cat ??= ReadCat;
@@ -48,8 +66,7 @@ public static class DriverCheck
             if (!inf.HasAmd64 || inf.Amd64Models.Count == 0) throw new UserMessageException(Strings.DriverNoX64);
             var dir = Path.GetDirectoryName(path)!;
             foreach (var f in inf.SourceFiles)
-                // SourceDisksNames may place a file in a subfolder: found anywhere under the INF's folder is enough.
-                if (!Directory.EnumerateFiles(dir, Path.GetFileName(f), SearchOption.AllDirectories).Any())
+                if (!Present(dir, f, inf.SourceCabs.GetValueOrDefault(f)))
                     throw new UserMessageException(string.Format(Strings.DriverMissingFile, f));
             if (inf.CatalogFileAmd64 is null) throw new UserMessageException(Strings.DriverNotMicrosoft);
             // The signature and the dedupe SHA must be read from the .cat the package stores: only a file inside the INF's folder.

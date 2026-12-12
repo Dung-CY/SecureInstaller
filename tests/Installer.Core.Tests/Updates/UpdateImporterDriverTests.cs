@@ -47,14 +47,14 @@ public class UpdateImporterDriverTests : IDisposable
     UpdateImporter Importer(IAdminBackend a) => new(a, () => TempWorkspace.Create(Path.Combine(_tmp, "ws")));
 
     /// <summary>An update zip holding the fixture printer driver folder, zipped as the Cập nhật app does.</summary>
-    string DriverZip()
+    string DriverZip(params (UpdateItem, string)[] more)
     {
         var folder = DriverFixture.Printer(_tmp);
         var zip = Path.Combine(_tmp, "drv-" + Guid.NewGuid().ToString("N")[..6] + ".zip");
         ZipFile.CreateFromDirectory(folder, zip);
         var item = new UpdateItem("driver:USB\\VID_03F0&PID_2B17", "driver:USB\\VID_03F0&PID_2B17", "HP LaserJet 1020", "HP", "6.2.1.0",
             "hp-laserjet-1020.zip", DriverFixture.Sha(zip), DriverFixture.Ms.Signer, false, "Driver", null, null, null);
-        return UpdateBundle.Write(Path.Combine(_tmp, "zips"), T0, [(item, zip)]);
+        return UpdateBundle.Write(Path.Combine(_tmp, "zips"), T0, [(item, zip), .. more]);
     }
 
     static IReadOnlyDictionary<string, string?> NoAsk(IReadOnlyList<Unmapped> u) => throw new Xunit.Sdk.XunitException("map must not be called");
@@ -70,6 +70,24 @@ public class UpdateImporterDriverTests : IDisposable
         Assert.Contains(a.Catalog.Packages, x => x.Id == d.PackageId && x.Hidden);
         Assert.Contains(r.Notes, n => n.Contains("HP LaserJet 1020"));
         Assert.Single(p.Added);
+    }
+
+    [Fact]
+    public async Task Cancelling_the_pairing_dialog_adds_no_driver()
+    {
+        var (a, p) = NewVault();
+        var cmd = Path.Combine(_tmp, "cai.cmd");
+        File.WriteAllText(cmd, "echo 1");
+        var soft = new UpdateItem("k1", "winget:Vendor.App", "Vendor App", "Vendor", "1.0", "cai.cmd", DriverFixture.Sha(cmd), null, true, "script", null, null, null);
+        var zip = DriverZip((soft, cmd));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => Importer(a).ImportZipAsync(zip, _ => throw new OperationCanceledException(), default));
+        Assert.Empty(p.Added);
+        Assert.Empty(a.Catalog.Packages);
+
+        IReadOnlyList<Unmapped>? asked = null;   // answered: the dialog shows the program only, and the driver is added
+        await Importer(a).ImportZipAsync(zip, u => { asked = u; return new Dictionary<string, string?>(); }, default);
+        Assert.Equal("k1", Assert.Single(asked!).Item.Key);
+        Assert.Single(a.Catalog.Drivers!);
     }
 
     [Fact]

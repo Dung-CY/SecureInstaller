@@ -46,7 +46,7 @@ public class InfFileTests
         Assert.Equal(@"USBPRINT\CanonLBP2900287A", m.HardwareId);
         Assert.Equal(new[] { "LBP2900" }, m.CompatibleIds);
         Assert.DoesNotContain(inf.Amd64Models, x => x.HardwareId.Contains("VID_04A9&PID_FFFF") || x.CompatibleIds.Any(c => c.Contains("PID_FFFF")));
-        Assert.Equal(new[] { "cnab4std.dll", "cnab4x64.dll" }, inf.SourceFiles); }
+        Assert.Equal(new[] { "cnab4x64.dll" }, inf.SourceFiles); }   // the amd64 section replaces the plain one
 
     [Fact] public void No_amd64_section_means_HasAmd64_false()
     {   var inf = InfFile.Parse("[Version]\nClass=Image\nCatalogFile=a.cat\n[Manufacturer]\nX=X, NTx86\n[X.NTx86]\nA=I, USB\\VID_1&PID_2\n");

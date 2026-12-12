@@ -32,6 +32,9 @@ public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> work
     /// <summary>Item kind of a zipped USB printer/scanner driver folder fetched from the Microsoft Update Catalog.</summary>
     public const string Driver = "Driver";
 
+    /// <summary>Called for each driver once it is in the vault (off the UI thread), so it is known even when a later item fails.</summary>
+    public Action<Drivers.DriverInfo>? DriverAdded { get; init; }
+
     readonly Func<string, SignerInfo?> _signature = signature ?? Authenticode.Read;
 
     static readonly Regex SlugBad = new(@"[^a-z0-9._-]+");
@@ -107,7 +110,7 @@ public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> work
         var ok = new List<Checked>();
         foreach (var (i, file) in items)
         {
-            if (Same(i.Kind, Driver)) { ImportDriver(i, file, workDir, report, ct); continue; }
+            if (Same(i.Kind, Driver)) continue;   // below, once the pairing is settled
             try
             {
                 if (!string.Equals(Sha(file), i.Sha256, StringComparison.OrdinalIgnoreCase)) { Skip(i, i.Version, Strings.ImportSkipHash); continue; }
@@ -139,6 +142,9 @@ public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> work
                 if (answer.TryGetValue(c.Item.Key, out var id)) target[c] = id;
                 else Skip(c.Item, c.Item.Version, Strings.ImportSkipUnmapped);
         }
+
+        // after the pairing dialog: Hủy there must leave nothing of the zip in the vault
+        foreach (var (i, file) in items.Where(x => Same(x.Item.Kind, Driver))) ImportDriver(i, file, workDir, report, ct);
 
         foreach (var c in ok.Where(target.ContainsKey))
         {
@@ -212,6 +218,7 @@ public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> work
             InstallService.ExtractZip(zip, dir, ct);
             var d = admin.AddDriver(dir);
             report.Notes.Add($"Đã thêm driver {d.Name}.");
+            DriverAdded?.Invoke(d);
         }
         catch (UserMessageException ex) when (ex.Message == Strings.DriverExists) { report.Notes.Add($"{Label(i.Name, i.Version)}: {ex.Message}"); }
         catch (Exception ex) when (Recoverable(ex)) { report.Skipped.Add($"{Label(i.Name, i.Version)}: {ErrorText.ForUser(ex)}"); }

@@ -39,6 +39,9 @@ public static class UpdateCatalog
         return m.Success ? Space.Replace(WebUtility.HtmlDecode(Tag.Replace(m.Groups["t"].Value, " ")), " ").Trim() : "";
     }
 
+    /// <summary>The catalog says it has nothing; a page with neither rows nor this marker is an error page or changed markup.</summary>
+    public static bool IsNoResult(string html) => html.Contains("ctl00_catalogBody_noResultText", StringComparison.Ordinal);
+
     public static string? ParseDownloadUrl(string html) => FirstFile.Match(html) is { Success: true } m ? m.Groups["u"].Value : null;
 
     /// <summary>Only *.windowsupdate.com and *.download.microsoft.com, always over https; anything else is null.</summary>

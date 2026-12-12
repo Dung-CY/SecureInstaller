@@ -16,6 +16,8 @@ public sealed class InfFile
     public bool HasAmd64 { get; private set; }
     public List<InfModel> Amd64Models { get; } = new();
     public List<string> SourceFiles { get; } = new();
+    /// <summary>Source file → the tag or cabinet file SourceDisksNames gives for its disk ID; absent when the disk names none.</summary>
+    public Dictionary<string, string> SourceCabs { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     public static InfFile Parse(string text)
     {
@@ -58,10 +60,17 @@ public sealed class InfFile
             }
         }
 
-        foreach (var s in new[] { "SourceDisksFiles", "SourceDisksFiles.amd64" })
-            foreach (var l in Lines(sections, s))
-                if (Split(l, strings).Key is { Length: > 0 } f && !inf.SourceFiles.Contains(f, StringComparer.OrdinalIgnoreCase))
-                    inf.SourceFiles.Add(f);
+        // the amd64 section, when there is one, replaces the plain section
+        string Amd64Or(string name) => sections.ContainsKey(name + ".amd64") ? name + ".amd64" : name;
+        var cabs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);   // disk ID → "description, tag-or-cab, …"
+        foreach (var (disk, v) in Entries(sections, Amd64Or("SourceDisksNames"), strings))
+            if (v.Count > 1 && v[1].Length > 0) cabs[disk] = v[1];
+        foreach (var l in Lines(sections, Amd64Or("SourceDisksFiles")))
+        {
+            if (Split(l, strings) is not ({ Length: > 0 } f, var v) || inf.SourceFiles.Contains(f, StringComparer.OrdinalIgnoreCase)) continue;
+            inf.SourceFiles.Add(f);
+            if (cabs.TryGetValue(v[0], out var cab)) inf.SourceCabs[f] = cab;
+        }
         return inf;
     }
 

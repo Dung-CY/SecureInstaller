@@ -70,6 +70,11 @@ public partial class AdminViewModel
 
     private PackageEntry? DriverEntry(string packageId) => _backend.Catalog.Packages.FirstOrDefault(p => p.Id == packageId);
 
+    private void LogDriverAdd(DriverInfo d)
+    {
+        if (DriverEntry(d.PackageId) is { } e) Log?.Invoke("driver-add", e, $"Thêm driver {d.Name}");
+    }
+
     private async void ScanAppPicked(AdminDriverRow row, ScanAppOption app)
     {
         if (!await Run(() => Admin.SetScanApp(row.Info.PackageId, app.Id), $"Đã đặt phần mềm scan cho {row.Name}: {app.Label}"))
@@ -85,7 +90,7 @@ public partial class AdminViewModel
         if (await Run(() => { using var ws = _workspaceFactory(); added = Admin.AddDriver(DriverSource.Prepare(picked, Path.Combine(ws.Path, "driver"))); }))
         {
             Status = $"Đã thêm driver {added!.Name}.";
-            if (DriverEntry(added.PackageId) is { } e) Log?.Invoke("driver-add", e, $"Thêm driver {added.Name}");
+            LogDriverAdd(added);
         }
         RefreshPackages();
     }

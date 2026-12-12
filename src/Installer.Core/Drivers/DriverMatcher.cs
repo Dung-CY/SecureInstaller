@@ -2,11 +2,14 @@ namespace Installer.Core.Drivers;
 
 public static class DriverMatcher
 {
+    /// <summary>USB\Class_07… means "any printer", not this device: never used to pick or search a driver.</summary>
+    public static bool IsClassId(string id) => id.StartsWith(@"USB\Class_", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Best vault driver for a device: an exact hardware ID (earlier in the device's list = more specific) beats a
-    /// compatible ID; equal rank → newer DriverVer (date, then version). Null when none matches.</summary>
+    /// compatible ID; equal rank → newer DriverVer (date, then version). Class IDs are ignored. Null when none matches.</summary>
     public static DriverInfo? Best(UsbDevice d, IEnumerable<DriverInfo>? drivers)
     {
-        var ids = d.HardwareIds.Concat(d.CompatibleIds).ToList();
+        var ids = d.HardwareIds.Concat(d.CompatibleIds).Where(i => !IsClassId(i)).ToList();
         return (drivers ?? Enumerable.Empty<DriverInfo>())
             .Select(drv => (drv, rank: ids.FindIndex(i => drv.HardwareIds.Contains(i, StringComparer.OrdinalIgnoreCase))))
             .Where(x => x.rank >= 0)
