@@ -68,5 +68,5 @@ Mỗi mục tick sau khi đạt; ghi lại lỗi và `crash.log` (`%LOCALAPPDATA
     - Kết quả mong đợi: máy trạm hiện `đã báo quản trị`; Quản trị › Thiết bị chưa có driver có đúng một dòng với đúng số máy, đơn vị; ứng dụng Cập nhật báo `Đã tải` (LBP 2900: `Không tìm thấy`); nhập zip xong dòng đó tự ẩn; máy trạm cài được; máy scan quét được bằng ứng dụng Scan của Windows.
 
 15. **Driver cài lỗi và driver bị từ chối**
-    - [ ] Làm: rút cáp máy in ngay sau khi bấm Cài ngay; thử Thêm driver… với tệp `.exe` và với một driver chỉ do hãng tự ký.
-    - Kết quả mong đợi: dòng trong hàng chờ báo lỗi, máy in mặc định giữ nguyên, hộp "Cách khắc phục" mở; hai tệp sau bị từ chối với đúng thông báo ở hướng dẫn mục 10.3 và không có gì vào kho.
+    - [ ] Làm: rút cáp máy in ngay sau khi bấm Cài ngay; bấm Thêm driver… rồi gõ tay đường dẫn một tệp `.exe` vào ô tên tệp (hộp chọn chỉ hiện `.inf`, `.zip`, `.cab`); thử Thêm driver… với một driver chỉ do hãng tự ký, và với một driver WHQL đã thêm một dòng chú thích vào tệp `.inf`.
+    - Kết quả mong đợi: dòng trong hàng chờ báo lỗi, máy in mặc định giữ nguyên, hộp "Cách khắc phục" mở; cả ba lần thêm bị từ chối với đúng thông báo ở hướng dẫn mục 10.3 (`Không nhận tệp .exe...`, `Driver chưa được Microsoft kiểm định...`, `Tệp .inf đã bị sửa...`) và không có gì vào kho.

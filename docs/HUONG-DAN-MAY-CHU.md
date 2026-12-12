@@ -81,6 +81,8 @@ Lưu ý:
 
 ### 2.1. Cập nhật chương trình máy chủ (bản máy chủ mới)
 
+Luôn cập nhật chương trình máy chủ **trước** khi phát hành bản SecureInstaller mới hơn cho máy trạm (mục 6).
+
 **Không** chép đè cả thư mục đóng gói mới lên `C:\SecureInstallerServer`: `appsettings.json` đi kèm bản mới không có `CertThumbprint` và `DataDir`, script sẽ tạo **chứng chỉ mới** (mọi máy trạm mất kết nối, phải chép tay `server.json` như mục 7.2) và máy chủ có thể dùng thư mục dữ liệu mặc định. Hơn nữa `Installer.Server.exe` bị khóa khi dịch vụ đang chạy.
 
 Trên máy chủ, PowerShell **Run as administrator** (bản mới đã chép sang, ví dụ `C:\Temp\si-server-moi`):
@@ -191,7 +193,7 @@ Quản lý trong **Quản trị › Người dùng** (đăng nhập bằng tài 
 
 ## 6. Phát hành bản SecureInstaller mới
 
-Máy trạm tự cập nhật khi **mở chương trình, trước khi đăng nhập**.
+Máy trạm tự cập nhật khi **mở chương trình, trước khi đăng nhập**. Máy chủ phải được cập nhật chương trình **trước** (mục 2.1), rồi mới phát hành bản mới hơn cho máy trạm.
 
 1. **Tăng số phiên bản mỗi lần phát hành** (mặc định `3.3.0`; tối đa 4 phần, chỉ số và dấu chấm). Phiên bản **chỉ đi lên**: bản đã phát hành không rút lại được, chỉ thay bằng một bản cao hơn.
 2. Đóng gói vào một thư mục **mới, không có kho**:
@@ -391,18 +393,20 @@ Microsoft Update Catalog không có driver của mọi máy; nhiều máy in ph�
 
 | Thông báo | Nghĩa và cách làm |
 |---|---|
+| `Không nhận tệp .exe...` | Hộp chọn tệp không hiện tệp `.exe`; thông báo này chỉ gặp khi gõ tay tên tệp. Giải nén như bước 2 rồi chọn tệp `.inf`. |
+| `Tệp .inf đã bị sửa so với bản Microsoft kiểm định: ...` | Tệp `.inf` không còn đúng bản được ký trong `.cat`. Tải lại driver gốc từ trang của hãng, không sửa tệp nào. |
 | `Driver chưa được Microsoft kiểm định...` | Driver chỉ do hãng tự ký, không cài ngầm được. Tìm bản khác có chữ ký WHQL, hoặc đưa bộ cài của hãng vào kho như một phần mềm thường. |
 | `Driver không có phần cho Windows 64-bit.` | Tải nhầm bản 32-bit. |
 | `Driver thiếu tệp ... mà tệp .inf cần.` | Thư mục giải nén thiếu tệp; giải nén lại toàn bộ. |
-| `Không thấy driver máy in hoặc máy scan trong thư mục này.` | Chọn nhầm thư mục. |
+| `Không thấy driver máy in hoặc máy scan trong thư mục này.` | Chọn nhầm thư mục, hoặc tệp `.zip` / `.cab` chứa nhiều driver ở các thư mục khác nhau: giải nén rồi chọn tệp `.inf` của bản 64-bit. |
 | `Driver này đã có trong kho.` | Không cần thêm; nhiều đời máy dùng chung một driver. |
 
 ### 10.4. Quản lý driver trong kho
 
 - Quản trị › **Driver** liệt kê đời máy, loại, hãng, phiên bản và số máy đã cài (bấm vào số để xem các máy). Tên hiển thị là đời máy đầu tiên ghi trong driver, nên có thể khác tên thiết bị đã báo thiếu.
-- Cột **Phần mềm scan**: chọn một phần mềm có sẵn trong kho để cài kèm sau driver máy scan.
+- Cột **Phần mềm scan**: chọn một phần mềm có sẵn trong kho để cài kèm sau driver máy scan. Bấm mở danh sách rồi chọn; chọn xong là lưu ngay. Phần mềm đó phải được bật **Hiện** và cho **Cán bộ đơn vị** thấy (Quản trị › Phần mềm; máy dùng tài khoản khách thì bật cả **Khách**): tài khoản không thấy phần mềm thì máy trạm chỉ cài driver, và dòng "Cài driver" trong Nhật ký ghi `Không cài kèm phần mềm scan ...`.
 - **Xóa** bỏ driver khỏi kho. Máy đã cài vẫn giữ driver.
-- Tổng quan có tổng số driver và tổng số máy đã được cài. Quản trị › Nhật ký ghi mọi lần thêm, xóa và cài driver.
+- Tổng quan có tổng số driver và tổng số máy đã được cài. Quản trị › Nhật ký ghi mọi lần thêm, xóa, cài driver và đổi phần mềm scan.
 
 ## 11. Bảng tra nhanh
 
