@@ -94,8 +94,8 @@ public sealed class DriverFetch(HttpClient http, string downloadDir, Func<string
             if (_cabSignature(cab) is not { Valid: true })
                 throw new InvalidOperationException($"tệp {Path.GetFileName(cab)} không có chữ ký số hợp lệ");
             if (Directory.Exists(files)) Directory.Delete(files, true);
-            DriverSource.Prepare(cab, files);
-            return (files, DriverCheck.Check(files, cat));
+            var driver = DriverSource.Prepare(cab, files);
+            return (driver, DriverCheck.Check(driver, cat));
         }
         catch
         {

@@ -104,7 +104,7 @@ public sealed partial class LogRow(LogEntry entry) : ObservableObject, ITickRow
     public LogEntry Entry => entry;
     public string TimeText => entry.Ts.ToLocalTime().ToString("dd/MM HH:mm");
     public string ActionText => entry.Action switch { "install" => "Cài", "uninstall" => "Gỡ", "scan" => "Quét", "rename" => "Đổi tên máy",
-        "driver-add" => "Thêm driver", "driver-remove" => "Xóa driver", "driver-install" => "Cài driver",
+        "driver-add" => "Thêm driver", "driver-remove" => "Xóa driver", "driver-scan-app" => "Đặt phần mềm scan", "driver-install" => "Cài driver",
         "driver-missing" => "Thiết bị chưa có driver", "driver-seen" => "Kho chưa có driver", var a => a };
     public string PackageText => entry.PackageId is { Length: > 0 } id ? $"{id} {entry.PackageVersion}".Trim() : "—";
     /// <summary>The result pill: ok (green), warn (amber), bad (red).</summary>

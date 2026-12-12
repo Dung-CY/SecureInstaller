@@ -47,20 +47,24 @@ public partial class AdminViewModel
     /// <summary>The last load started by opening the tab (tests await it).</summary>
     internal Task MissingDriversLoad { get; private set; } = Task.CompletedTask;
 
+    private int _missingSeq;
+
     private async Task LoadMissingDriversAsync()
     {
+        var seq = ++_missingSeq;
         IsLoadingMissingDrivers = true;
         try
         {
             var now = DateTimeOffset.Now;
             var rows = await Task.Run(() => DriverReports.Aggregate(DriverReports.ReadAll(_backend, now), _backend.Catalog, now));
+            if (seq != _missingSeq) return;   // a newer load superseded this one
             _allMissing = rows.Select(r => new MissingDriverRow(r)).ToList();
             MissingDriverUnits = UnitPick.Count(rows.SelectMany(r => r.Units));
             OnPropertyChanged(nameof(MissingDriverUnits));
             FilterMissingDrivers();
         }
-        catch (Exception ex) { Error = ErrorText.ForUser(ex); }
-        finally { IsLoadingMissingDrivers = false; }
+        catch (Exception ex) { if (seq == _missingSeq) Error = ErrorText.ForUser(ex); }
+        finally { if (seq == _missingSeq) IsLoadingMissingDrivers = false; }
     }
 
     private void FilterMissingDrivers()

@@ -50,4 +50,16 @@ public class DriverMatcherTests
     {
         Assert.Null(DriverMatcher.Best(Dev, new[] { Drv("drv-a", "01/01/2020,1.0", @"USB\VID_9999&PID_0001") }));
     }
+
+    [Fact]
+    public void The_printer_part_of_a_multifunction_device_is_installed_for()
+    {
+        var drv = Drv("drv-a", "01/01/2020,1.0", @"USB\VID_03F0&PID_2B17");
+        var scan = Dev with { DeviceId = "scan", Kind = DeviceKind.Scanner, ErrorCode = 28 };
+        var print = Dev with { DeviceId = "print", Kind = DeviceKind.Printer, ErrorCode = 28 };
+        var working = print with { DeviceId = "works", ErrorCode = 0 };
+        Assert.Equal("print", DriverMatcher.DeviceFor("drv-a", new[] { working, scan, print }, new[] { drv })?.DeviceId);
+        Assert.Equal("scan", DriverMatcher.DeviceFor("drv-a", new[] { working, scan }, new[] { drv })?.DeviceId);
+        Assert.Null(DriverMatcher.DeviceFor("drv-b", new[] { scan, print }, new[] { drv }));
+    }
 }

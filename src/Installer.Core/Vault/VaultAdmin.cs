@@ -119,7 +119,8 @@ public sealed class VaultAdmin
         return entry;
     }
 
-    internal static bool NeedsIcon(PackageEntry p) => p.IconPngB64 is null && !string.IsNullOrWhiteSpace(p.InstallerFile)
+    /// <summary>Drivers are never shown with an icon, so they are not unpacked for one.</summary>
+    internal static bool NeedsIcon(Catalog c, PackageEntry p) => !Drivers.DriverIds.IsDriver(c, p.Id) && p.IconPngB64 is null && !string.IsNullOrWhiteSpace(p.InstallerFile)
         && p.InstallerType is InstallerType.Exe or InstallerType.Msi or InstallerType.Zip;
 
     /// <summary>
@@ -131,7 +132,7 @@ public sealed class VaultAdmin
         if (_iconFromExe is null) return 0;
         var found = new Dictionary<PackageEntry, string>();
         var pkgDir = Path.Combine(_s.Store.Root, "vault", "packages");
-        foreach (var p in _s.Catalog.Packages.Where(NeedsIcon))
+        foreach (var p in _s.Catalog.Packages.Where(p => NeedsIcon(_s.Catalog, p)))
         {
             ct.ThrowIfCancellationRequested();
             try

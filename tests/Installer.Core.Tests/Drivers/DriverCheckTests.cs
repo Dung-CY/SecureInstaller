@@ -1,4 +1,7 @@
+using System.Diagnostics;
+using System.Formats.Asn1;
 using System.IO.Compression;
+using System.Security.Cryptography;
 using Installer.Core.Drivers;
 using Installer.Core.Errors;
 using static Installer.Core.Tests.Drivers.DriverFixture;
@@ -142,7 +145,127 @@ public class DriverCheckTests : IDisposable
     {
         var dot4 = PrinterInf(cls: "Dot4", cat: "dot4.cat");
         var dir = Folder(_tmp, new() { ["dot4.inf"] = dot4, ["hp.inf"] = PrinterInf() }, "hp.cat", "hpdrv.dll", "dot4.cat");
-        Assert.Equal(Strings.DriverNotMicrosoft, Refused(dir, p => Path.GetFileName(p) == "dot4.cat" ? new CatSignature(true, "CN=HP", false) : Ms));
+        Assert.Equal(Strings.DriverNotMicrosoft, Refused(dir, p => Path.GetFileName(p) == "dot4.cat" ? new CatSignature(true, "CN=HP", false) : MsCat(p)));
+    }
+
+    [Fact]
+    public void Inf_changed_after_the_cat_was_signed_is_refused()
+    {
+        var dot4 = PrinterInf(cls: "Dot4", cat: "hp.cat");
+        var dir = Folder(_tmp, new() { ["dot4.inf"] = dot4, ["hp.inf"] = PrinterInf() }, "hp.cat", "hpdrv.dll");
+        var signed = MsCat(Path.Combine(dir, "hp.cat"));
+        Assert.Equal("Printer", DriverCheck.Check(dir, _ => signed).Class);
+
+        File.AppendAllText(Path.Combine(dir, "dot4.inf"), "\r\n; sửa");   // a companion counts as much as the main INF
+        Assert.Equal(string.Format(Strings.DriverInfChanged, "dot4.inf"), Refused(dir, _ => signed));
+        Assert.Equal(string.Format(Strings.DriverInfChanged, "dot4.inf"), Refused(dir, _ => Ms));   // no readable signed content
+    }
+
+    [Fact]
+    public void Cat_covering_the_inf_by_sha1_only_is_accepted()
+    {
+        var dir = Printer(_tmp);
+        var sha1 = SHA1.HashData(File.ReadAllBytes(Path.Combine(dir, "hp.inf")));
+        Assert.Equal("Printer", DriverCheck.Check(dir, _ => Ms with { Content = [0x30, 0x16, 0x04, 0x14, .. sha1] }).Class);
+    }
+
+    [Fact]
+    public void Only_the_signed_content_of_a_cat_is_read()
+    {
+        byte[] inside = [1, 2, 3, 4, 5], outside = [9, 8, 7, 6, 5];
+        var w = new AsnWriter(AsnEncodingRules.DER);
+        using (w.PushSequence())
+        {
+            w.WriteObjectIdentifier("1.2.840.113549.1.7.2");
+            using (w.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0)))
+            using (w.PushSequence())
+            {
+                w.WriteInteger(1);
+                using (w.PushSetOf()) { }
+                using (w.PushSequence())
+                {
+                    w.WriteObjectIdentifier("1.3.6.1.4.1.311.10.1");
+                    using (w.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0)))
+                    using (w.PushSequence()) w.WriteOctetString(inside);
+                }
+                using (w.PushSetOf()) w.WriteOctetString(outside);   // signer infos: where unauthenticated attributes live
+            }
+        }
+        var content = DriverCheck.SignedContent([.. w.Encode(), .. outside]);
+        Assert.True(content.AsSpan().IndexOf(inside) >= 0);
+        Assert.True(content.AsSpan().IndexOf(outside) < 0);
+    }
+
+    [Theory]
+    [InlineData("*.dll")]
+    [InlineData("hpdrv.d?l")]
+    [InlineData("<.dll")]
+    public void File_names_are_never_search_patterns(string listed) =>
+        Assert.Equal(string.Format(Strings.DriverMissingFile, listed),
+            Refused(Folder(_tmp, new() { ["hp.inf"] = PrinterInf(file: listed) }, "hp.cat", "hpdrv.dll")));
+
+    [Theory]
+    [InlineData("zip")]
+    [InlineData("cab")]
+    public void Archive_with_one_top_folder_gives_the_driver_folder(string kind)
+    {
+        var inner = Path.Combine(_tmp, "src", "LBP2900", "x64");
+        Directory.CreateDirectory(Path.GetDirectoryName(inner)!);
+        Directory.Move(Printer(_tmp), inner);
+        Directory.CreateDirectory(Path.Combine(_tmp, "src", "LBP2900", "doc"));
+        File.WriteAllText(Path.Combine(_tmp, "src", "LBP2900", "doc", "usb.inf"), PrinterInf(cls: "USB"));   // not a printer/scanner INF
+        var file = Path.Combine(_tmp, "driver." + kind);
+        if (kind == "zip") ZipFile.CreateFromDirectory(Path.Combine(_tmp, "src"), file);
+        else MakeCab(Path.Combine(_tmp, "src"), file);
+
+        var dir = DriverSource.Prepare(file, Path.Combine(_tmp, "work"));
+
+        Assert.Equal(Path.Combine(_tmp, "work", "LBP2900", "x64"), dir);
+        Assert.Equal("HP LaserJet 1020", DriverCheck.Check(dir, MsCat).Name);
+    }
+
+    /// <summary>Windows' own makecab.exe, keeping the folders.</summary>
+    static void MakeCab(string from, string cab)
+    {
+        var ddf = cab + ".ddf";
+        File.WriteAllText(ddf, $"""
+            .Set CabinetNameTemplate={Path.GetFileName(cab)}
+            .Set DiskDirectoryTemplate="{Path.GetDirectoryName(cab)}"
+            .Set MaxDiskSize=0
+            .Set RptFileName=nul
+            .Set InfFileName=nul
+
+            """ + string.Concat(Directory.GetFiles(from, "*", SearchOption.AllDirectories).Select(f => $"\"{f}\" \"{Path.GetRelativePath(from, f)}\"\r\n")));
+        using var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "makecab.exe"), ["/F", ddf]) { CreateNoWindow = true, RedirectStandardOutput = true })!;
+        p.StandardOutput.ReadToEnd();
+        p.WaitForExit();
+        Assert.True(File.Exists(cab));
+    }
+
+    [Fact]
+    public void Archive_with_several_driver_folders_stays_refused()
+    {
+        foreach (var arch in new[] { "x64", "x86" })
+        {
+            Directory.CreateDirectory(Path.Combine(_tmp, "src"));
+            Directory.Move(Printer(_tmp), Path.Combine(_tmp, "src", arch));
+        }
+        var zip = Path.Combine(_tmp, "driver.zip");
+        ZipFile.CreateFromDirectory(Path.Combine(_tmp, "src"), zip);
+        Assert.Equal(Strings.DriverNoDeviceInf, Refused(DriverSource.Prepare(zip, Path.Combine(_tmp, "work"))));
+    }
+
+    [Fact]
+    public void Cat_beside_the_descended_folder_is_refused()
+    {
+        var dir = Folder(_tmp, new() { ["hp.inf"] = PrinterInf(cat: @"..\hp.cat") }, "hpdrv.dll");
+        var src = Path.Combine(_tmp, "src");
+        Directory.CreateDirectory(src);
+        Directory.Move(dir, Path.Combine(src, "x64"));
+        File.WriteAllText(Path.Combine(src, "hp.cat"), "signed");
+        var zip = Path.Combine(_tmp, "driver.zip");
+        ZipFile.CreateFromDirectory(src, zip);
+        Assert.Equal(string.Format(Strings.DriverMissingFile, @"..\hp.cat"), Refused(DriverSource.Prepare(zip, Path.Combine(_tmp, "work"))));
     }
 
     [Fact]

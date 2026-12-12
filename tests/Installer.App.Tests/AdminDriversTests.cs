@@ -166,6 +166,58 @@ public class AdminDriversTests : IDisposable
         Assert.DoesNotContain(vm.Drivers, r => r.IsChecked);
     }
 
+    [Fact]
+    public async Task Scan_app_choice_is_saved_once_logged_and_warns_when_units_cannot_see_it()
+    {
+        _b.Catalog = _b.Catalog with { Packages = new()
+        {
+            FakeServerAdmin.Package("open", "Open") with { ForUnit = true },
+            FakeServerAdmin.Package("hidden", "Hidden") with { ForUnit = true, Hidden = true },
+            FakeServerAdmin.Package("centre", "Centre"),
+        } };
+        Store(Info("drv-aaa", "LiDE 300", "Image"));
+        var vm = Make();
+        await vm.InitialLoad;
+        var row = Assert.Single(vm.Drivers);
+        async Task Pick(string? id, int logged)
+        {
+            vm.Status = null;
+            row.ScanApp = row.ScanApps.Single(a => a.Id == id);
+            await Until(() => !vm.IsBusy && vm.Status != null);
+            Assert.Equal(logged, _logged.Count);
+        }
+
+        await Pick("open", 1);
+        Assert.Equal("Đã đặt phần mềm scan cho LiDE 300: Open", vm.Status);
+        Assert.Equal(("driver-scan-app", "drv-aaa", "Phần mềm scan cho driver LiDE 300: Open"), _logged[0]);
+        foreach (var (id, name, n) in new[] { ("hidden", "Hidden", 2), ("centre", "Centre", 3) })
+        {
+            await Pick(id, n);
+            Assert.Equal($"Đã đặt phần mềm scan cho LiDE 300: {name}. {AdminViewModel.ScanAppNotForUnits}", vm.Status);
+        }
+        await Pick(null, 4);
+        Assert.Equal("Đã đặt phần mềm scan cho LiDE 300: (không có)", vm.Status);
+
+        // a reload leaves the vault's own choice in a new row: picking what is stored already publishes nothing
+        _b.Catalog = _b.Catalog with { Drivers = _b.Catalog.Drivers!.Select(d => d with { ScanAppId = "open" }).ToList() };
+        row.ScanApp = row.ScanApps.Single(a => a.Id == "open");
+        Assert.Equal(4, _b.Calls.Count(c => c.StartsWith("SetScanApp")));
+        Assert.Equal(4, _logged.Count);
+    }
+
+    [Fact]
+    public async Task Scan_app_is_not_saved_while_something_else_is_being_saved()
+    {
+        Store(Info("drv-aaa", "LiDE 300", "Image"));
+        _b.Catalog = _b.Catalog with { Packages = _b.Catalog.Packages.Append(FakeServerAdmin.Package("ijscan", "IJ Scan")).ToList() };
+        var vm = Make();
+        await vm.InitialLoad;
+        vm.IsBusy = true;
+        vm.Drivers[0].ScanApp = vm.Drivers[0].ScanApps[1];
+        Assert.DoesNotContain(_b.Calls, c => c.StartsWith("SetScanApp"));
+        Assert.Null(vm.Drivers[0].ScanApp.Id);   // the combo shows what the vault holds
+    }
+
     static LogEntry Install(string driver, string host, string? serial, string unit, string status = "Success") =>
         new(DateTimeOffset.Now, "u", host, serial, DriverReports.InstallAction, driver, "1.0", status, null,
             DriverReports.Detail(new UsbDevice("USB\\X", "VID_04A9&PID_2676", DeviceKind.Printer, "LBP2900", new(), new(), 0), unit));
@@ -227,8 +279,8 @@ public class AdminDriversTests : IDisposable
     public void Driver_actions_have_vietnamese_labels_in_the_log()
     {
         string Label(string action) => new LogRow(new LogEntry(DateTimeOffset.Now, "u", "PC", null, action, "drv-aaa", "1", "ok", null, null)).ActionText;
-        Assert.Equal(new[] { "Thêm driver", "Xóa driver", "Cài driver", "Thiết bị chưa có driver", "Kho chưa có driver" },
-            new[] { "driver-add", "driver-remove", DriverReports.InstallAction, DriverReports.MissingAction, DriverReports.SeenAction }.Select(Label));
+        Assert.Equal(new[] { "Thêm driver", "Xóa driver", "Đặt phần mềm scan", "Cài driver", "Thiết bị chưa có driver", "Kho chưa có driver" },
+            new[] { "driver-add", "driver-remove", "driver-scan-app", DriverReports.InstallAction, DriverReports.MissingAction, DriverReports.SeenAction }.Select(Label));
     }
 
     static async Task Until(Func<bool> done)

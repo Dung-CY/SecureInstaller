@@ -179,7 +179,7 @@ public class DriverReportsTests : IDisposable
         Assert.Equal(2, all.Count);
         Assert.Equal(all.Count, all.Distinct().Count());
         Assert.Single(DriverReports.ReadInstalls(admin));
-        Assert.Equal(3, ((FolderLikeAdmin)(object)admin).Calls); // one read per action, never a page loop
+        Assert.Equal(2, ((FolderLikeAdmin)(object)admin).Calls); // the whole log is decrypted once for both report actions, never a page loop
     }
 
     /// <summary>Like FolderAdminBackend.ReadLogs: Action/From ignored, only Skip/Take applied.</summary>
@@ -197,6 +197,7 @@ public class DriverReportsTests : IDisposable
 
         protected override object? Invoke(MethodInfo? m, object?[]? args)
         {
+            if (m?.Name == "get_" + nameof(IAdminBackend.IsServer)) return false;
             if (m?.Name != nameof(IAdminBackend.ReadLogs)) throw new NotSupportedException(m?.Name);
             Calls++;
             var q = (LogQuery)args![0]!;

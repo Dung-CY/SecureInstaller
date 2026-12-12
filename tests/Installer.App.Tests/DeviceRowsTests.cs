@@ -111,4 +111,18 @@ public class DeviceRowsTests
         Assert.True(vm.HasDevices);
         Assert.True(vm.Devices[0].CanInstall);
     }
+
+    [Fact]
+    public async Task Every_scan_is_handed_over_for_reporting()
+    {
+        var (vm, _, _) = Create();
+        var reported = new List<IReadOnlyList<UsbDevice>>();
+        vm.ReportDevices = reported.Add;
+        vm.ScanDevices = () => new List<UsbDevice>();
+        await vm.LoadDevicesAsync();
+        vm.ScanDevices = () => new List<UsbDevice> { Unknown, Working };   // plugged in after the login
+        await vm.LoadDevicesAsync();
+        Assert.Equal(new[] { 0, 2 }, reported.Select(r => r.Count));
+        Assert.Equal("đã báo quản trị", Assert.Single(vm.Devices).Note);
+    }
 }

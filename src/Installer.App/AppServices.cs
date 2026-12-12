@@ -496,15 +496,14 @@ public sealed class AppServices
         ShowPackages(session, report);
     }
 
-    /// <summary>A driver from the queue: installed for the first USB device needing a driver whose best vault driver it is;
+    /// <summary>A driver from the queue: installed for the plugged-in USB device it fits (DriverMatcher.DeviceFor);
     /// on success its scan app (newest version in the catalog, hidden or not) joins the queue when not installed yet.</summary>
     private async Task<InstallOutcome> InstallDriverAsync(ClientSession session, ScanReport report, DriverInstaller drivers, Installer.Core.Model.PackageEntry pkg,
         IProgress<InstallProgress> progress, CancellationToken ct, Func<string, Installer.Core.Model.PackageEntry?> scanApp, Action<Installer.Core.Model.PackageEntry> enqueue)
     {
         var drv = session.Catalog.Drivers!.First(d => d.PackageId == pkg.Id);
         progress.Report(new InstallProgress(null, "Đang tìm thiết bị"));
-        var device = await Task.Run(() => UsbDevices.Scan(new Wmi())
-            .FirstOrDefault(d => d.NeedsDriver && DriverMatcher.Best(d, session.Catalog.Drivers)?.PackageId == pkg.Id), ct);
+        var device = await Task.Run(() => DriverMatcher.DeviceFor(pkg.Id, UsbDevices.Scan(new Wmi()), session.Catalog.Drivers), ct);
         if (device is null)
         {
             var none = new InstallOutcome(InstallStatus.Failed, null, Strings.DriverNoDevice);
@@ -518,8 +517,11 @@ public sealed class AppServices
         return outcome;
     }
 
-    /// <summary>After every scan/login: USB devices the vault has no driver for go to the log (once a day per device), off the UI thread.</summary>
-    internal Task ReportDrivers(ClientSession session, ScanReport r)
+    private readonly object _reporting = new();
+
+    /// <summary>After every scan/login and every look at the USB devices (<paramref name="found"/>, else scanned here): those the vault has
+    /// no driver for go to the log (once a day per device), off the UI thread.</summary>
+    internal Task ReportDrivers(ClientSession session, ScanReport r, IReadOnlyList<UsbDevice>? found = null)
     {
         var unit = _info?.Unit ?? r.Unit;
         var state = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SecureInstaller", "driver-reports.json");
@@ -527,7 +529,11 @@ public sealed class AppServices
         {
             try
             {
-                foreach (var e in DriverReports.ToLog(UsbDevices.Scan(new Wmi()), session.Catalog, session.Username, r.Hardware.Hostname, unit, DateTimeOffset.Now, state))
+                found ??= UsbDevices.Scan(new Wmi());
+                List<LogEntry> entries;
+                lock (_reporting)   // the login and the main list report at the same time: one of them reads the other's state file
+                    entries = DriverReports.ToLog(found, session.Catalog, session.Username, r.Hardware.Hostname, unit, DateTimeOffset.Now, state).ToList();
+                foreach (var e in entries)
                     session.Repo.WriteLog(e with { BiosSerial = r.Hardware.BiosSerial });
             }
             catch (Exception) { }
@@ -608,7 +614,7 @@ public sealed class AppServices
         };
         if (session.Data is { } data && (session.IsAdmin || (vault is null && books)))
             list.OpenDashboard = () => _ = ShowDashboard(data, list, session.IsAdmin ? AdminBackend(session) : null);
-        if (!serverAdmin) { list.ScanDevices = () => UsbDevices.Scan(new Wmi()); _ = list.LoadDevicesAsync(); }   // "Máy in, máy scan"
+        if (!serverAdmin) { list.ScanDevices = () => UsbDevices.Scan(new Wmi()); list.ReportDevices = d => _ = ReportDrivers(session, report, d); _ = list.LoadDevicesAsync(); }   // "Máy in, máy scan"
         list.CanInstall = !serverAdmin;                          // a server admin never installs ("Cài phần mềm" hidden)
         Main.Home = list;                                        // the side panel follows this session's list
         if (session.Repo is ServerRepositorySource sr) sr.Waiting = w => list.Current?.SetWaiting(w);   // "Chờ mạng…" on the queue step

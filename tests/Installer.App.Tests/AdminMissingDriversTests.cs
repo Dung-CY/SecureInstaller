@@ -101,4 +101,31 @@ public class AdminMissingDriversTests : IDisposable
         Assert.Equal(2, list.Devices.Count);
         Assert.DoesNotContain(list.Devices, d => d.Name == "Epson");
     }
+
+    [Fact]
+    public async Task An_older_load_finishing_last_does_not_replace_a_newer_one()
+    {
+        Report(DriverReports.MissingAction, "VID_03F0&PID_1102", "Cũ", "pc1", "UBND");
+        var vm = await Open();
+        vm.SelectedTabIndex = 0;
+        using var held = new ManualResetEventSlim();
+        using var reading = new ManualResetEventSlim();
+        _b.OnReadLogs = () => { _b.OnReadLogs = null; reading.Set(); held.Wait(TimeSpan.FromSeconds(10)); };
+        vm.SelectedTabIndex = AdminViewModel.MissingDriversTabIndex;
+        var slow = vm.MissingDriversLoad;
+        Assert.True(reading.Wait(TimeSpan.FromSeconds(10)));
+
+        Report(DriverReports.MissingAction, "VID_04A9&PID_1909", "Mới", "pc2", "UBND");
+        _b.Logs.RemoveAt(0);   // the slow read already holds the old list
+        vm.SelectedTabIndex = 0;
+        vm.SelectedTabIndex = AdminViewModel.MissingDriversTabIndex;
+        await vm.MissingDriversLoad;
+        Assert.Equal("Mới", Assert.Single(vm.MissingDrivers).Name);
+        Assert.False(vm.IsLoadingMissingDrivers);
+
+        _b.Logs.Clear();
+        held.Set();
+        await slow;
+        Assert.Equal("Mới", Assert.Single(vm.MissingDrivers).Name);
+    }
 }

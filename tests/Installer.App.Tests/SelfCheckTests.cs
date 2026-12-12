@@ -2,6 +2,8 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using Installer.App.Views;
 
@@ -41,6 +43,50 @@ public class SelfCheckTests
         });
         Assert.Equal(("Máy chủ", "IsServer", true), seen);
         Assert.Null(Application.Current);
+    }
+
+    /// <summary>The scan-app box of a driver row publishes every change: closed, the wheel and the keys must leave it alone, and
+    /// in the open list only Enter picks.</summary>
+    [Fact]
+    public void The_closed_scan_app_box_ignores_wheel_and_keys()
+    {
+        var log = new List<string>();
+        OnWpfThread(() =>
+        {
+            new App().InitializeComponent();
+            var tabs = ((Grid)new AdminView().Content).Children.OfType<TabControl>().Single().Items.OfType<TabItem>();
+            var card = (ContentControl)tabs.Single(t => (string)t.Header == "Driver").Content;
+            var row = (Grid)((DockPanel)card.Content).Children.OfType<ListBox>().Single().ItemTemplate.LoadContent();
+            var host = row.Children.OfType<Grid>().Single();
+            var box = host.Children.OfType<ComboBox>().Single();
+            row.Children.Remove(host);
+            BindingOperations.ClearAllBindings(host); BindingOperations.ClearAllBindings(box);
+            box.DisplayMemberPath = ""; box.ItemsSource = new[] { "a", "b", "c" }; box.SelectedIndex = 1;
+            var wheels = 0;
+            host.MouseWheel += (_, _) => wheels++;
+            using var src = new HwndSource(new HwndSourceParameters("t", 200, 60) { WindowStyle = 0, PositionX = -5000, PositionY = -5000 }) { RootVisual = host };
+            void Pump() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            void Key(UIElement on, Key k)
+            {
+                var p = new KeyEventArgs(Keyboard.PrimaryDevice, src, 0, k) { RoutedEvent = UIElement.PreviewKeyDownEvent };
+                on.RaiseEvent(p);
+                if (!p.Handled) on.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, src, 0, k) { RoutedEvent = UIElement.KeyDownEvent });
+                Pump();
+            }
+            Pump();
+
+            var w = new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, -120) { RoutedEvent = UIElement.PreviewMouseWheelEvent };
+            box.RaiseEvent(w);
+            log.Add($"wheel {w.Handled} {wheels} {box.SelectedItem} {box.IsDropDownOpen}");
+            Key(box, System.Windows.Input.Key.Down);
+            log.Add($"down {box.SelectedItem} {box.IsDropDownOpen}");
+            Key(box, System.Windows.Input.Key.Down);
+            log.Add($"open, down {box.SelectedItem} {box.IsDropDownOpen}");
+            Key(box, System.Windows.Input.Key.Enter);
+            log.Add($"enter {box.SelectedItem} {box.IsDropDownOpen}");
+            Dispatcher.CurrentDispatcher.InvokeShutdown();
+        });
+        Assert.Equal(new[] { "wheel True 1 b False", "down b True", "open, down b True", "enter c False" }, log);
     }
 
     static void OnWpfThread(Action act)

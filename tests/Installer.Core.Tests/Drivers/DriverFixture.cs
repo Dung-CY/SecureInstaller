@@ -7,7 +7,11 @@ namespace Installer.Core.Tests.Drivers;
 static class DriverFixture
 {
     public static readonly CatSignature Ms = new(true, "CN=Microsoft Windows Hardware Compatibility Publisher", true);
-    public static CatSignature MsCat(string _) => Ms;
+    /// <summary>A Microsoft .cat covering every .inf beside it as it is now (flat SHA-256, like a real one's signed content).</summary>
+    public static CatSignature MsCat(string cat) => Ms with
+    {
+        Content = Directory.EnumerateFiles(Path.GetDirectoryName(cat)!, "*.inf").SelectMany(f => SHA256.HashData(File.ReadAllBytes(f))).ToArray()
+    };
 
     public static string PrinterInf(string cls = "Printer", string cat = "hp.cat", string deco = "NTamd64", string file = "hpdrv.dll") => $"""
         [Version]

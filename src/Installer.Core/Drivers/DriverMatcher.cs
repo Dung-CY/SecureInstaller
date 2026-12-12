@@ -18,4 +18,9 @@ public static class DriverMatcher
             .ThenByDescending(x => InfFile.SplitDriverVer(x.drv.DriverVer).Version)
             .Select(x => x.drv).FirstOrDefault();
     }
+
+    /// <summary>The plugged-in device a vault driver is installed for: one needing a driver whose best match it is. The printer part of a
+    /// multifunction device goes first, so its new print queue becomes the default printer.</summary>
+    public static UsbDevice? DeviceFor(string packageId, IEnumerable<UsbDevice> devices, IReadOnlyCollection<DriverInfo>? drivers) =>
+        devices.Where(d => d.NeedsDriver && Best(d, drivers)?.PackageId == packageId).OrderBy(d => d.Kind != DeviceKind.Printer).FirstOrDefault();
 }

@@ -1228,8 +1228,12 @@
                                                        Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold" ToolTip="Xem các máy đã cài driver này"
                                                        AutomationProperties.Name="{Binding Name, StringFormat='Máy đã cài {0}'}"><Run Text="{Binding Installed, Mode=OneWay}"/></Hyperlink>
                                         </TextBlock>
-                                        <ComboBox Grid.Column="8" Style="{StaticResource AppComboBox}" VerticalAlignment="Center" ItemsSource="{Binding ScanApps}" DisplayMemberPath="Label"
-                                                  SelectedItem="{Binding ScanApp}" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="{Binding Name, StringFormat='Phần mềm scan cho {0}'}"/>
+                                        <!-- a pick is published at once, so the closed box never changes it: the wheel scrolls the list, keys open the box -->
+                                        <Grid Grid.Column="8" IsEnabled="{Binding DataContext.IsBusy, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource Not}}">
+                                            <ComboBox Style="{StaticResource AppComboBox}" VerticalAlignment="Center" ItemsSource="{Binding ScanApps}" DisplayMemberPath="Label"
+                                                      SelectedItem="{Binding ScanApp}" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="{Binding Name, StringFormat='Phần mềm scan cho {0}'}"
+                                                      PreviewMouseWheel="ScanApp_PreviewMouseWheel" PreviewKeyDown="ScanApp_PreviewKeyDown" PreviewTextInput="ScanApp_PreviewTextInput"/>
+                                        </Grid>
                                     </Grid>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>

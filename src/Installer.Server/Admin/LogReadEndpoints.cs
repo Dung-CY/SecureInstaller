@@ -25,8 +25,8 @@ public static class LogReadEndpoints
             if (from is { } f) Add("ts >= $f", "$f", f.ToUniversalTime().ToString("o"));
             if (to is { } t) Add("ts <= $t", "$t", t.ToUniversalTime().ToString("o"));
             if (!string.IsNullOrEmpty(user)) Add("username = $u COLLATE NOCASE", "$u", user);
-            // Action and host live only in the JSON: json_extract keeps the filter in SQL so paging stays exact (a scan, not an index).
-            if (!string.IsNullOrEmpty(action)) Add("json_extract(json, '$.action') = $a", "$a", action);
+            // Action and host live only in the JSON: json_extract keeps the filter in SQL so paging stays exact (action has an index, host is a scan).
+            if (!string.IsNullOrEmpty(action)) Add(ServerDb.LogAction + " = $a", "$a", action);
             if (!string.IsNullOrEmpty(host)) Add("json_extract(json, '$.hostname') = $h COLLATE NOCASE", "$h", host);
             q.CommandText = "SELECT json FROM logs" + (where.Count > 0 ? " WHERE " + string.Join(" AND ", where) : "")
                 + " ORDER BY ts DESC, rowid DESC LIMIT $n OFFSET $s";

@@ -115,7 +115,9 @@ internal sealed class FakeServerAdmin : IAdminBackend
     public void ReleaseSession(string username) => Calls.Add("ReleaseSession " + username);
     public void SetGuest(bool enabled) => GuestEnabled = enabled;
     public List<LogEntry> Logs { get; } = new();
-    public IReadOnlyList<LogEntry> ReadLogs(LogQuery q) => Logs.ToList();
+    /// <summary>Runs at the start of every log read, on the reading thread (tests hold a read there).</summary>
+    public Action? OnReadLogs { get; set; }
+    public IReadOnlyList<LogEntry> ReadLogs(LogQuery q) { var now = Logs.ToList(); OnReadLogs?.Invoke(); return now; }
 
     // ---- Máy chủ ----
     public bool FailServerTab { get; set; }

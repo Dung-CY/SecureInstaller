@@ -139,9 +139,9 @@ public class AdminUploadTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, (await _http.PostAsJsonAsync("/api/login", new LoginRequest("lt", "p2", "PC", "M-lt"))).StatusCode);
     }
 
-    CatalogPush Custom(Func<CatalogHeader, CatalogHeader> edit, int fullVersion = 1)
+    CatalogPush Custom(Func<CatalogHeader, CatalogHeader> edit, int fullVersion = 1, List<Installer.Core.Drivers.DriverInfo>? drivers = null)
     {
-        var full = Catalog.Empty() with { Version = fullVersion, Packages = new() { Pkg() } };
+        var full = Catalog.Empty() with { Version = fullVersion, Packages = new() { Pkg() }, Drivers = drivers };
         var (json, sig) = CatalogHeader.Sign(edit(CatalogHeader.Build(full, _vault)), _key.Priv);
         return new(json, sig, Convert.ToBase64String(_key.Pub), full);
     }
@@ -171,6 +171,42 @@ public class AdminUploadTests : IDisposable
         bytes[bytes.Length / 2] ^= 0xFF;
         File.WriteAllBytes(file, bytes);
         Assert.Throws<InvalidDataException>(() => new ServerVault(_dir));
+    }
+
+    static readonly Installer.Core.Drivers.DriverInfo Driver = new("drv-aaa", "Canon LBP2900", "Printer", "Canon", null, new() { "X" }, new() { "Y" }, "00", "MS");
+
+    /// <summary>Rewrites the stored catalog as JSON, like another version of the server would have written it.</summary>
+    void EditStored(Action<System.Text.Json.Nodes.JsonObject> edit)
+    {
+        var file = Path.Combine(_dir, "vault", "catalog.dat");
+        var st = System.Text.Json.Nodes.JsonNode.Parse(ProtectedData.Unprotect(File.ReadAllBytes(file), null, DataProtectionScope.LocalMachine))!;
+        edit(st["full"]!.AsObject());
+        File.WriteAllBytes(file, ProtectedData.Protect(Encoding.UTF8.GetBytes(st.ToJsonString()), null, DataProtectionScope.LocalMachine));
+    }
+
+    [Fact]
+    public async Task A_catalog_stored_by_a_server_that_knew_no_drivers_loads_with_the_signed_ones()
+    {
+        var c = await As("admin", "adm");
+        Assert.Equal(HttpStatusCode.NoContent, (await c.PutAsJsonAsync("/api/admin/catalog", Custom(h => h, drivers: new() { Driver }))).StatusCode);
+        EditStored(full => Assert.True(full.Remove("drivers")));   // a pre-3b server kept the signed header text but dropped the unknown field
+
+        var d = Assert.Single(new ServerVault(_dir).Full!.Drivers!);
+        Assert.Equal(("drv-aaa", "Canon LBP2900"), (d.PackageId, d.Name));
+
+        EditStored(full => full["drivers"] = new System.Text.Json.Nodes.JsonArray());   // present but different: still damaged
+        Assert.Throws<InvalidDataException>(() => new ServerVault(_dir));
+    }
+
+    [Fact]
+    public async Task A_push_whose_drivers_differ_from_the_signed_header_is_refused()
+    {
+        var c = await As("admin", "adm");
+        var other = Driver with { Name = "Khác" };
+        foreach (var signed in new List<Installer.Core.Drivers.DriverInfo>?[] { new() { other }, null })
+            Assert.Equal(HttpStatusCode.BadRequest, (await c.PutAsJsonAsync("/api/admin/catalog", Custom(h => h with { Drivers = signed }, drivers: new() { Driver }))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.PutAsJsonAsync("/api/admin/catalog", Custom(h => h with { Drivers = new() { Driver } }))).StatusCode);   // body without them
+        Assert.Null(_f.Services.GetRequiredService<ServerVault>().Full);
     }
 
     [Fact]

@@ -89,4 +89,17 @@ public class VaultAdminDriverTests : IDisposable
             x!.PackageId == y!.PackageId && x.CatSha256 == y.CatSha256 && x.HardwareIds.SequenceEqual(y.HardwareIds) && x.Models.SequenceEqual(y.Models);
         public int GetHashCode(Installer.Core.Drivers.DriverInfo o) => o.PackageId.GetHashCode();
     }
+
+    [Fact]
+    public void Drivers_are_never_unpacked_for_an_icon()
+    {
+        var root = Path.Combine(_tmp, "Kho");
+        VaultStore.Create(root, "admin", "pw-1");
+        var a = new VaultAdmin(VaultStore.Open(root).Unlock("admin", "pw-1", T0), _ => new byte[] { 1 });
+        a.AddDriver(DriverFixture.Printer(_tmp), DriverFixture.MsCat);
+        Assert.Equal(0, a.FillMissingIcons(() => throw new InvalidOperationException("unpacked")));
+        var c = Reopen(root);
+        Assert.DoesNotContain(c.Packages, p => VaultAdmin.NeedsIcon(c, p));
+        Assert.True(VaultAdmin.NeedsIcon(c with { Drivers = null }, c.Packages.Single()));   // only being a driver keeps it out
+    }
 }

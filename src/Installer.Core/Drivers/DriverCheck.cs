@@ -1,3 +1,4 @@
+using System.Formats.Asn1;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Installer.Core.Errors;
@@ -5,8 +6,9 @@ using Installer.Core.Platform;
 
 namespace Installer.Core.Drivers;
 
-/// <summary>Microsoft = validly signed, leaf CN "Microsoft Windows Hardware Compatibility Publisher" and the WHQL EKU.</summary>
-public record CatSignature(bool Valid, string? Signer, bool Microsoft);
+/// <summary>Microsoft = validly signed, leaf CN "Microsoft Windows Hardware Compatibility Publisher" and the WHQL EKU.
+/// Content = the signed content of the .cat (the list of file hashes), null when it cannot be read.</summary>
+public record CatSignature(bool Valid, string? Signer, bool Microsoft, byte[]? Content = null);
 
 /// <summary>Accepts a driver folder only when it is a WHQL printer/scanner driver for x64. Reads files only, never runs one.</summary>
 public static class DriverCheck
@@ -29,14 +31,36 @@ public static class DriverCheck
                  && leaf.Extensions.OfType<X509EnhancedKeyUsageExtension>().Any(e => e.EnhancedKeyUsages.Cast<Oid>().Any(o => o.Value == WhqlEku));
         }
         catch (CryptographicException) { }
-        return new CatSignature(sig.Valid, sig.Name, sig.Valid && ms);
+        byte[]? content = null;
+        try { content = SignedContent(File.ReadAllBytes(catPath)); }
+        catch (Exception ex) when (ex is AsnContentException or IOException or UnauthorizedAccessException) { }
+        return new CatSignature(sig.Valid, sig.Name, sig.Valid && ms, content);
     }
 
-    /// <summary>In the folder under its own or its compressed name (hpdrv.dl_), or inside the cabinet the INF names for its disk.
-    /// SourceDisksNames may place a file in a subfolder: found anywhere under the INF's folder is enough.</summary>
-    static bool Present(string dir, string file, string? cab)
+    /// <summary>The content a PKCS#7 SignedData file signs (what SignedCms calls ContentInfo.Content; that class would need a new
+    /// package). Nothing after it is returned: signer infos carry attributes the signature does not protect.</summary>
+    internal static byte[] SignedContent(byte[] pkcs7)
     {
-        IEnumerable<string> Find(string name) => Directory.EnumerateFiles(dir, Path.GetFileName(name), SearchOption.AllDirectories);
+        var ctx0 = new Asn1Tag(TagClass.ContextSpecific, 0);
+        var info = new AsnReader(pkcs7, AsnEncodingRules.BER).ReadSequence();
+        info.ReadObjectIdentifier();
+        var signed = info.ReadSequence(ctx0).ReadSequence();
+        signed.ReadInteger();     // version
+        signed.ReadSetOf();       // digest algorithms
+        var content = signed.ReadSequence();
+        content.ReadObjectIdentifier();
+        return content.ReadSequence(ctx0).ReadEncodedValue().ToArray();
+    }
+
+    /// <summary>A catalog lists the flat SHA-1 and/or SHA-256 of every .inf it covers.</summary>
+    static bool Covers(byte[]? signedContent, byte[] inf) =>
+        signedContent.AsSpan().IndexOf(SHA256.HashData(inf)) >= 0 || signedContent.AsSpan().IndexOf(SHA1.HashData(inf)) >= 0;
+
+    /// <summary>In the folder under its own or its compressed name (hpdrv.dl_), or inside the cabinet the INF names for its disk.
+    /// SourceDisksNames may place a file in a subfolder: found anywhere under the INF's folder is enough. Names are compared, never used as search patterns.</summary>
+    static bool Present(ILookup<string, string> files, string file, string? cab)
+    {
+        IEnumerable<string> Find(string name) => files[Path.GetFileName(name)];
         return Find(file).Any()
             || Path.GetExtension(file).Length > 1 && Find(file[..^1] + "_").Any()
             || cab is not null && Find(cab).Any(IsCabinet);
@@ -50,23 +74,27 @@ public static class DriverCheck
         return s.ReadAtLeast(head, 4, throwOnEndOfStream: false) == 4 && head.SequenceEqual("MSCF"u8);
     }
 
+    internal static bool IsDeviceClass(string? c) =>
+        "Printer".Equals(c, StringComparison.OrdinalIgnoreCase) || "Image".Equals(c, StringComparison.OrdinalIgnoreCase);
+
     public static DriverInfo Check(string folder, Func<string, CatSignature>? cat = null)
     {
         cat ??= ReadCat;
         var infs = Directory.EnumerateFiles(folder, "*.inf").OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
             .Select(f => (Path: f, Inf: InfFile.Parse(File.ReadAllText(f)))).ToList();
-        var main = infs.FirstOrDefault(i => i.Inf.Class is { } c && (c.Equals("Printer", StringComparison.OrdinalIgnoreCase) || c.Equals("Image", StringComparison.OrdinalIgnoreCase)));
+        var main = infs.FirstOrDefault(i => IsDeviceClass(i.Inf.Class));
         if (main.Inf is null) throw new UserMessageException(Strings.DriverNoDeviceInf);
 
         // Every INF of the folder goes into the package and gets installed, so each one passes every check.
         var signers = new Dictionary<string, CatSignature>();
         var cats = new Dictionary<string, string>();
+        var files = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).ToLookup(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase);
         foreach (var (path, inf) in infs)
         {
             if (!inf.HasAmd64 || inf.Amd64Models.Count == 0) throw new UserMessageException(Strings.DriverNoX64);
             var dir = Path.GetDirectoryName(path)!;
             foreach (var f in inf.SourceFiles)
-                if (!Present(dir, f, inf.SourceCabs.GetValueOrDefault(f)))
+                if (!Present(files, f, inf.SourceCabs.GetValueOrDefault(f)))
                     throw new UserMessageException(string.Format(Strings.DriverMissingFile, f));
             if (inf.CatalogFileAmd64 is null) throw new UserMessageException(Strings.DriverNotMicrosoft);
             // The signature and the dedupe SHA must be read from the .cat the package stores: only a file inside the INF's folder.
@@ -77,6 +105,7 @@ public static class DriverCheck
             cats[path] = catPath;
             var s = cat(catPath);
             if (!s.Microsoft) throw new UserMessageException(Strings.DriverNotMicrosoft);
+            if (!Covers(s.Content, File.ReadAllBytes(path))) throw new UserMessageException(string.Format(Strings.DriverInfChanged, Path.GetFileName(path)));
             signers[path] = s;
         }
 

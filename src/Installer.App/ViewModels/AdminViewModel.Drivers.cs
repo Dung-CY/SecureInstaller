@@ -6,6 +6,7 @@ using Installer.Core.Drivers;
 using Installer.Core.Errors;
 using Installer.Core.Logging;
 using Installer.Core.Model;
+using Installer.Core.Server;
 
 namespace Installer.App.ViewModels;
 
@@ -44,6 +45,8 @@ public sealed partial class AdminDriverRow : ObservableObject, ITickRow
 public partial class AdminViewModel
 {
     public const string NoScanApp = "(không có)";
+    /// <summary>Added to the status when the linked app is hidden or not shown to Cán bộ đơn vị: their clients cannot queue it.</summary>
+    public const string ScanAppNotForUnits = "Cán bộ đơn vị chưa thấy phần mềm này nên máy của đơn vị sẽ không tự cài: vào tab Phần mềm, bật Hiện và Cán bộ đơn vị cho phần mềm này.";
 
     /// <summary>Picker for a driver (.inf / .zip / .cab; an .inf stands for its folder); the app sets it.</summary>
     public Func<string?>? PickDriverSource { get; set; }
@@ -77,8 +80,14 @@ public partial class AdminViewModel
 
     private async void ScanAppPicked(AdminDriverRow row, ScanAppOption app)
     {
-        if (!await Run(() => Admin.SetScanApp(row.Info.PackageId, app.Id), $"Đã đặt phần mềm scan cho {row.Name}: {app.Label}"))
-            RefreshDrivers();   // refused: the combo goes back to what the vault holds
+        if (IsBusy) { RefreshDrivers(); return; }   // the combo is disabled then; a pick that slips through goes back
+        var c = _backend.Catalog;
+        if (string.Equals(c.Drivers?.FirstOrDefault(d => d.PackageId == row.Info.PackageId)?.ScanAppId, app.Id, StringComparison.OrdinalIgnoreCase)) return;
+        var ok = $"Đã đặt phần mềm scan cho {row.Name}: {app.Label}";
+        // a folder vault has no unit accounts and its clients find hidden packages too
+        if (IsServer && app.Id is { } id && !c.Packages.Any(p => p.Id == id && PackageVisibility.Visible(p, AccountRole.Unit))) ok += ". " + ScanAppNotForUnits;
+        if (!await Run(() => Admin.SetScanApp(row.Info.PackageId, app.Id), ok)) RefreshDrivers();   // refused: the combo goes back to what the vault holds
+        else if (DriverEntry(row.Info.PackageId) is { } e) Log?.Invoke("driver-scan-app", e, $"Phần mềm scan cho driver {row.Name}: {app.Label}");
     }
 
     [RelayCommand(CanExecute = nameof(CanMutate))]

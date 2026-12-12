@@ -15,6 +15,7 @@ public class DriverFetchTests
         X = Guid.Parse("43a712ae-0d75-4700-baf0-299c95eb0e03");
 
     static readonly CatSignature Ms = new(true, "CN=Microsoft Windows Hardware Compatibility Publisher", true);
+    static CatSignature MsCat(string cat) => Ms with { Content = System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(Path.ChangeExtension(cat, ".inf"))) };
     static readonly SignerInfo MsCab = new("CN=Microsoft Corporation, O=Microsoft Corporation", true);
 
     static string Inf(string models) => $"""
@@ -97,7 +98,7 @@ public class DriverFetchTests
             return Fixtures.Bytes(own ?? cab);
         });
         var dir = Fixtures.NewDir();
-        return (new DriverFetch(new HttpClient(h), dir, cabSig ?? (_ => MsCab), cat ?? (_ => Ms)), h, dir);
+        return (new DriverFetch(new HttpClient(h), dir, cabSig ?? (_ => MsCab), cat ?? MsCat), h, dir);
     }
 
     static HttpResponseMessage Page(string html) => Fixtures.Bytes(System.Text.Encoding.UTF8.GetBytes(html));
@@ -300,5 +301,15 @@ public class DriverFetchTests
         Assert.Equal(Fixtures.Sha(File.ReadAllBytes(path)), item.Sha256);
         using var z = System.IO.Compression.ZipFile.OpenRead(path);
         Assert.Equal(["hp.cat", "hp.inf", "hpdrv.dll"], z.Entries.Select(e => e.FullName).Order());
+    }
+
+    [Fact]
+    public async Task Fetch_inf_not_covered_by_its_cat_is_error()
+    {
+        var page = CatalogPages.Search(CatalogPages.Row(A, "HP - Printer - 6.2.1.0", "Windows 10 and later drivers", "5/1/2024", "6.2.1.0", 0));
+        var (f, _, _) = Make(new() { [Hw] = page }, Cab(Good), cat: _ => Ms with { Content = new byte[64] });
+        var r = await f.FetchAsync(Want(), default);
+        Assert.Equal("Lỗi: " + string.Format(Strings.DriverInfChanged, "hp.inf"), r.State);
+        Assert.Null(r.Folder);
     }
 }

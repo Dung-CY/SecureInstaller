@@ -58,7 +58,7 @@ public sealed class ServerVault
         {
             var plain = ProtectedData.Unprotect(File.ReadAllBytes(P("catalog.dat")), null, DataProtectionScope.LocalMachine);
             var st = JsonSerializer.Deserialize<Stored>(plain, Json.Options)!;
-            return Validate(new(st.HeaderJson, st.HeaderSigB64, st.SigningPublicKeyB64, st.Full))
+            return Validate(new(st.HeaderJson, st.HeaderSigB64, st.SigningPublicKeyB64, st.Full), stored: true)
                 ?? throw new InvalidDataException("catalog.dat does not match its signed header.");
         }
         catch (Exception ex) when (ex is CryptographicException or JsonException or FormatException or NullReferenceException)
@@ -81,11 +81,14 @@ public sealed class ServerVault
         JsonSerializer.Serialize(h with { EntryHashes = h.EntryHashes.OrderBy(k => k.Key, StringComparer.Ordinal).ToDictionary(k => k.Key, k => k.Value) }, Json.Options);
 
     /// <summary>The signed header must verify and equal, field by field, the header built from the body.</summary>
-    static Snapshot? Validate(CatalogPush p)
+    /// <param name="stored">Read from disk: a server older than the driver list kept the signed header text but dropped the body's
+    /// unknown "drivers", so a body without them takes the signed ones.</param>
+    static Snapshot? Validate(CatalogPush p, bool stored = false)
     {
         var pub = Convert.FromBase64String(p.SigningPublicKeyB64);
         if (!CatalogSigner.Verify(Encoding.UTF8.GetBytes(p.HeaderJson), Convert.FromBase64String(p.HeaderSigB64), pub)) return null;
         var h = JsonSerializer.Deserialize<CatalogHeader>(p.HeaderJson, Json.Options);
+        if (stored && h is not null && p.Full.Drivers is null) p = p with { Full = p.Full with { Drivers = h.Drivers } };
         if (h is null || p.Full.Packages.Any(x => !SafeEntry(x))) return null;
         if (Canon(CatalogHeader.Build(p.Full, h.VaultId)) != Canon(h)) return null;
         return new(p.Full, p.HeaderJson, p.HeaderSigB64, pub, h);

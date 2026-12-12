@@ -6,7 +6,7 @@ namespace Installer.Core.Drivers;
 /// <summary>Turns what the admin picked into a folder for DriverCheck. Nothing from the driver is ever executed.</summary>
 public static class DriverSource
 {
-    /// <summary>Folder → itself; .inf → its folder; .zip / .cab → unpacked into <paramref name="workDir"/>; .exe refused.</summary>
+    /// <summary>Folder → itself; .inf → its folder; .zip / .cab → unpacked into <paramref name="workDir"/>, giving the folder in it that holds the driver; .exe refused.</summary>
     public static string Prepare(string picked, string workDir)
     {
         if (Directory.Exists(picked)) return picked;
@@ -15,7 +15,7 @@ public static class DriverSource
             case ".inf": return Path.GetDirectoryName(Path.GetFullPath(picked))!;
             case ".zip":
                 Install.InstallService.ExtractZip(picked, workDir, CancellationToken.None);   // zip-slip checked there
-                return workDir;
+                return DriverFolder(workDir);
             case ".cab":
                 Directory.CreateDirectory(workDir);
                 var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "expand.exe"))
@@ -27,9 +27,20 @@ public static class DriverSource
                     p.WaitForExit();
                     if (p.ExitCode != 0) throw new UserMessageException(Strings.DriverNoDeviceInf);
                 }
-                return workDir;
+                return DriverFolder(workDir);
             case ".exe": throw new UserMessageException(Strings.DriverExeRefused);
             default: throw new UserMessageException(Strings.DriverNoDeviceInf);
         }
+    }
+
+    /// <summary>An archive made from a folder has no .inf at its top: then the one folder directly holding a printer/scanner .inf.
+    /// None or several = the top, which DriverCheck refuses.</summary>
+    static string DriverFolder(string top)
+    {
+        if (Directory.EnumerateFiles(top, "*.inf").Any()) return top;
+        var dirs = Directory.EnumerateFiles(top, "*.inf", SearchOption.AllDirectories)
+            .Where(f => DriverCheck.IsDeviceClass(InfFile.Parse(File.ReadAllText(f)).Class))
+            .Select(f => Path.GetDirectoryName(f)!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return dirs.Count == 1 ? dirs[0] : top;
     }
 }

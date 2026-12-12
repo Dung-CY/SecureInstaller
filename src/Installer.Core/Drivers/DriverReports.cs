@@ -99,10 +99,12 @@ public static class DriverReports
         return path;
     }
 
-    /// <summary>One full read per action (Take = all: the server backend pages and filters on its side). The folder backend
-    /// ignores Action/From and returns the whole log, so both are filtered again here.</summary>
-    public static List<LogEntry> ReadAll(IAdminBackend admin, DateTimeOffset now) =>
-        Read(admin, MissingAction, now - Window).Concat(Read(admin, SeenAction, now - Window)).ToList();
+    /// <summary>Server: one full read per action (Take = all: the backend pages and filters on its side). The folder backend ignores
+    /// Action/From and decrypts the whole log on every read, so it is read once and filtered here.</summary>
+    public static List<LogEntry> ReadAll(IAdminBackend admin, DateTimeOffset now) => admin.IsServer
+        ? Read(admin, MissingAction, now - Window).Concat(Read(admin, SeenAction, now - Window)).ToList()
+        : admin.ReadLogs(new LogQuery(From: now - Window, Take: int.MaxValue))
+            .Where(e => e.Action is MissingAction or SeenAction && e.Ts >= now - Window).ToList();
 
     public static List<LogEntry> ReadInstalls(IAdminBackend admin) => Read(admin, InstallAction, null).ToList();
 

@@ -101,6 +101,23 @@ public class ServerAdminBackendTests : IDisposable
         return System.Text.Encoding.UTF8.GetString(plain.ToArray());
     }
 
+    /// <summary>Records the page size of every log read and answers at most <paramref name="cap"/> lines.</summary>
+    sealed class PageCap(int cap) : DelegatingHandler
+    {
+        public List<int> Asked { get; } = new();
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+        {
+            if (r.RequestUri!.AbsolutePath == "/api/admin/logs")
+            {
+                var u = r.RequestUri.ToString();
+                var take = int.Parse(u[(u.IndexOf("take=") + 5)..]);
+                Asked.Add(take);
+                r.RequestUri = new Uri(u.Replace("take=" + take, "take=" + Math.Min(cap, take)));
+            }
+            return base.SendAsync(r, ct);
+        }
+    }
+
     enum Mode { Error500, DropBefore, DropAfter }
 
     /// <summary>Fails the requests <paramref name="match"/> picks, <paramref name="times"/> times (−1 = always): with 500, or by dropping
@@ -547,6 +564,18 @@ public class ServerAdminBackendTests : IDisposable
         var page = b.ReadLogs(new LogQuery(Action: "test", Skip: 5, Take: 1100));
         Assert.Equal(1100, page.Count);
         Assert.Equal(t0.AddSeconds(1199), page[0].Ts);   // newest first, 5 skipped
+
+        await c.SendLogsAsync(Enumerable.Range(0, 1205).Select(i => new LogUpload("d" + i,
+            new LogEntry(t0.AddSeconds(i), "", "PC", null, "driver-missing", null, null, "ok", null, null))).ToArray());
+        foreach (var cap in new[] { 1000, 200 })   // driver entries come in big pages; a server giving fewer than asked loses none
+        {
+            var pages = new PageCap(cap);
+            var (b2, c2) = await Backend(pages);
+            using var __ = c2;
+            Assert.Equal(1205, b2.ReadLogs(new LogQuery(Action: "driver-missing", Take: int.MaxValue)).Select(e => e.Ts).Distinct().Count());
+            Assert.Equal(cap == 1000 ? 3 : 7, pages.Asked.Count);   // 1000 + 205 + one empty to be sure
+            Assert.All(pages.Asked, n => Assert.Equal(1000, n));
+        }
     }
 
     // ---- Máy chủ: app releases and the address list ----

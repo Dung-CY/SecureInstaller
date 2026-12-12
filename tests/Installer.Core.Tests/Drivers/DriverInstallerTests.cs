@@ -16,6 +16,7 @@ namespace Installer.Core.Tests.Drivers;
 public class DriverInstallerTests : IDisposable
 {
     readonly string _tmp = Path.Combine(Path.GetTempPath(), "SI_drvinst_" + Guid.NewGuid().ToString("N"));
+    int _vaults;
     static readonly DateTimeOffset T0 = new(2026, 12, 10, 9, 0, 0, TimeSpan.Zero);
     static readonly HardwareInfo Hw = new("HOST1", null, null, "BIOS1", new(), new(), new(), new());
 
@@ -62,7 +63,7 @@ public class DriverInstallerTests : IDisposable
     /// <summary>A vault holding one driver: hp.inf (Printer, main) beside z-usb.inf (USB class) and a sub\deep.inf never installed.</summary>
     Env NewVault()
     {
-        var root = Path.Combine(_tmp, "Kho Dự án");
+        var root = Path.Combine(_tmp, "Kho Dự án " + _vaults++);
         VaultStore.Create(root, "admin", "pw-1");
         var store = VaultStore.Open(root);
         var s = store.Unlock("admin", "pw-1", T0);
@@ -264,5 +265,27 @@ public class DriverInstallerTests : IDisposable
         Assert.False(DefaultPrinter.Set("P", "USB002", none, () => null, () => Sid, n => { winspool.Add(n); return true; }));
         Assert.Null(none.GetValue(RegistryHive.Users, RegistryView.Default, Key, "Device"));
         Assert.Empty(winspool);
+    }
+
+    [Fact]
+    public async Task Scan_app_this_account_cannot_see_is_noted_in_the_log()
+    {
+        var e = NewVault();
+        e.Drv = e.Drv with { ScanAppId = "ijscan" };
+        var r = await Run(e, new FakePlatform());
+        Assert.Equal(InstallStatus.Success, r.Status);
+        Assert.DoesNotContain("ijscan", r.Message);
+        var note = Report(Assert.Single(e.Logs())).Note;
+        Assert.Contains(string.Format(DriverInstaller.ScanAppUnseen, "ijscan"), note);
+
+        e = NewVault();
+        e.Drv = e.Drv with { ScanAppId = e.Pkg.Id };   // in the catalog this account sees: nothing to say
+        await Run(e, new FakePlatform());
+        Assert.DoesNotContain("scan", Report(Assert.Single(e.Logs())).Note);
+
+        e = NewVault();
+        e.Drv = e.Drv with { ScanAppId = "ijscan" };
+        await Run(e, new FakePlatform { Exit = _ => 1 });   // a failed driver would not have brought it anyway
+        Assert.DoesNotContain("ijscan", Report(Assert.Single(e.Logs())).Note);
     }
 }

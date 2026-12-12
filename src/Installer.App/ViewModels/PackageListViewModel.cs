@@ -348,6 +348,8 @@ public partial class PackageListViewModel : ObservableObject
 
     /// <summary>Set by the app: the USB scan (slow WMI; run off the UI thread). Null = no group.</summary>
     public Func<IReadOnlyList<UsbDevice>>? ScanDevices { get; set; }
+    /// <summary>Set by the app: every scan's devices, for the admin's missing-driver list (once a day per device; returns at once).</summary>
+    public Action<IReadOnlyList<UsbDevice>>? ReportDevices { get; set; }
     public ObservableCollection<DeviceRowViewModel> Devices { get; } = new();
     public bool HasDevices => Devices.Count > 0;
 
@@ -357,6 +359,7 @@ public partial class PackageListViewModel : ObservableObject
         if (ScanDevices is not { } scan) return;
         IReadOnlyList<UsbDevice> found;
         try { found = await Task.Run(scan); } catch (Exception) { return; }
+        ReportDevices?.Invoke(found);   // a device plugged in after the login was in no report yet
         Devices.Clear();
         foreach (var d in found.Where(d => d.NeedsDriver))
         {

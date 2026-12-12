@@ -44,6 +44,9 @@ public class ErrorHelpTests
         Assert.Equal("Gói bị hỏng", For(InstallStatus.Failed, null, Strings.PackageCorrupt)!.Label);
         Assert.Equal("Thiếu công cụ gỡ", For(InstallStatus.Failed, null, Strings.BcuMissing, uninstall: true)!.Label);
         Assert.Equal("Gỡ chưa xong", For(InstallStatus.Failed, null, Strings.UninstallIncomplete, uninstall: true)!.Label);
+        var drv = For(InstallStatus.Failed, 5, Strings.DriverInstallFailed, "pnputil hp.inf: mã thoát 5")!;
+        Assert.Equal("Không cài được driver", drv.Label);
+        Assert.Contains(drv.Steps, s => s.Contains("Cài ngay"));
         Assert.Equal("Không gỡ tự động được", For(InstallStatus.Blocked, null, Strings.NoUninstall, uninstall: true)!.Label);
     }
 

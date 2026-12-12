@@ -19,6 +19,7 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
 {
     static readonly TimeSpan Bound = TimeSpan.FromSeconds(30);
     const int LogPage = 200;   // scan entries hold a whole report (tens of KB): a page must fit the 30 s bound on a slow link
+    const int DriverLogPage = 1000;   // driver entries are short: the server's cap
 
     readonly ServerClient _client;
     readonly Guid _vaultId;
@@ -114,10 +115,10 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
 
     public int FillMissingIcons(Func<TempWorkspace> workspaceFactory, CancellationToken ct = default)
     {
-        if (_iconFromExe is null || !Catalog.Packages.Any(VaultAdmin.NeedsIcon)) return 0;
+        if (_iconFromExe is null || !Catalog.Packages.Any(p => VaultAdmin.NeedsIcon(Catalog, p))) return 0;
         return Write(async (a, s) =>
         {
-            foreach (var p in s.Catalog.Packages.Where(VaultAdmin.NeedsIcon))
+            foreach (var p in s.Catalog.Packages.Where(p => VaultAdmin.NeedsIcon(s.Catalog, p)))
                 try { await FetchBlobAsync(p, s.Store.Root, ct).ConfigureAwait(false); }
                 catch (Exception e) when (e is not OperationCanceledException) { }   // as in folder mode: a package that cannot be read keeps the default icon
             return a.FillMissingIcons(workspaceFactory, ct);
@@ -310,12 +311,13 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
     public IReadOnlyList<LogEntry> ReadLogs(LogQuery q)
     {
         var all = new List<LogEntry>();
+        var size = q.Action?.StartsWith("driver-", StringComparison.Ordinal) == true ? DriverLogPage : LogPage;
         while (all.Count < q.Take)
         {
-            var take = Math.Min(LogPage, q.Take - all.Count);
+            var take = Math.Min(size, q.Take - all.Count);
             var page = Run(_client.ReadLogsAsync(q with { Skip = q.Skip + all.Count, Take = take }));
             all.AddRange(page);
-            if (page.Length < take) break;
+            if (page.Length < Math.Min(take, LogPage)) break;   // a server capping pages lower than asked is not at its end yet
         }
         return all;
     }

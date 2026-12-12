@@ -58,6 +58,8 @@ public sealed class WindowsDriverPlatform(IWmi wmi) : IDriverPlatform
 public sealed class DriverInstaller(IRepositorySource repo, IDriverPlatform platform, Func<TempWorkspace> workspace)
 {
     public const string NoNewQueue = "Không thấy hàng in USB mới: không đặt máy in mặc định";
+    /// <summary>Log note: the scan app linked to the driver is hidden or not open to this account, so the client cannot queue it.</summary>
+    public const string ScanAppUnseen = "Không cài kèm phần mềm scan {0}: tài khoản này không thấy phần mềm đó trong kho";
     public static readonly TimeSpan Poll = TimeSpan.FromSeconds(2);
     public static readonly TimeSpan MaxWait = TimeSpan.FromSeconds(60);
     /// <summary>The spooler may add the queue a moment after the device took the driver.</summary>
@@ -79,7 +81,9 @@ public sealed class DriverInstaller(IRepositorySource repo, IDriverPlatform plat
         catch (Exception ex) { outcome = new InstallOutcome(InstallStatus.Failed, null, ErrorText.ForUser(ex), ex.Message); }
         finally { try { ws?.Dispose(); } catch { } }
 
-        var note = string.Join("; ", new[] { outcome.Message, outcome.Detail, ws is { Deleted: false } ? "Không xóa được thư mục tạm" : null }
+        var unseen = outcome.Status is InstallStatus.Success or InstallStatus.RebootRequired && drv.ScanAppId is { } app
+            && !repo.Catalog.Packages.Any(p => p.Id == app) ? string.Format(ScanAppUnseen, app) : null;
+        var note = string.Join("; ", new[] { outcome.Message, outcome.Detail, unseen, ws is { Deleted: false } ? "Không xóa được thư mục tạm" : null }
             .Where(s => !string.IsNullOrEmpty(s)));
         try
         {
