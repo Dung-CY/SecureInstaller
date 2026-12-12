@@ -34,7 +34,7 @@ public sealed class TempWorkspace : IDisposable
     }
 
     /// <summary>Deletes a workspace directory with retries; schedules delete-on-reboot when it fails.</summary>
-    private static bool TryDelete(string path, bool scheduleOnFailure)
+    internal static bool TryDelete(string path, bool scheduleOnFailure)
     {
         for (int attempt = 0; attempt < 3; attempt++)
         {

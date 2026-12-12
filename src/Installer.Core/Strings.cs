@@ -186,4 +186,22 @@ public static class Strings
     public const string RepairStillDisabled = "Thiết bị chưa bật lại được. Hãy rút cáp USB rồi cắm lại";
     public const string DriverRetried = "Đã tự sửa rồi cài lại 1 lần";
     public const string ProblemTried = "{0}. Đã thử: {1}";
+
+    // Tải driver ra ngoài (DriverExport)
+    public const string DriverExportLabel = "Tải driver ra ngoài";
+    public const string DriverExportStep = "Đang tải {0}/{1}: {2}";
+    public const string DriverExportDone = "Đã lưu vào {0}";
+    public const string DriverExportCancelled = "Đã hủy";
+    public const string DriverExportNotDriver = "Không phải driver máy in, máy scan trong kho: không tải ra ngoài được.";
+    public const string DriverExportGone = "Không thấy thư mục đích. Nếu là USB, hãy cắm lại rồi tải lại.";
+    public const string DriverExportFull = "Thư mục đích không đủ chỗ trống. Hãy xóa bớt tệp hoặc dùng USB khác.";
+    public const string DriverExportFullNeed = "Thư mục đích không đủ chỗ trống: cần khoảng {0} MB, còn {1} MB.";
+    public const string DriverExportSystemFull = "Ổ cài Windows của máy này không đủ chỗ trống để giải nén driver.";
+    public const string DriverExportReadOnly = "Không ghi được vào thư mục đích: USB đang khóa chống ghi hoặc tài khoản không có quyền ghi.";
+    public const string DriverExportTooBig = "Driver có tệp trên 4 GB mà USB định dạng FAT32 không chứa được. Hãy dùng USB định dạng exFAT hoặc NTFS.";
+    public const string DriverExportWriteFailed = "Không ghi được vào thư mục đích. Hãy kiểm tra USB rồi tải lại.";
+    public const string DriverExportLongPath = "Đường dẫn quá dài. Hãy chọn thư mục gần gốc ổ đĩa hơn.";
+    public const string DriverExportUnsafe = "Không lưu vào thư mục mạng hoặc thư mục liên kết được. Hãy chọn thư mục trên USB hoặc trên ổ đĩa của máy này.";
+    public const string DriverExportInProgram = "Không lưu vào thư mục của phần mềm hoặc của kho được. Hãy chọn thư mục khác.";
+    public const string DriverExportBusy = "Không thay được thư mục cũ \"{0}\". Hãy đóng các cửa sổ đang mở thư mục đó rồi tải lại.";
 }
