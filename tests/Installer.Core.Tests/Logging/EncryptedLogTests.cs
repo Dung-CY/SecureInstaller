@@ -38,6 +38,21 @@ public class EncryptedLogTests : IClassFixture<LogVaultFixture>
             "pkg", "1.0", "Success", 0, detail ?? $"d{i}");
 
     [Fact]
+    public void Append_and_Write_at_the_same_time_lose_nothing()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "SI_logpar_" + Guid.NewGuid().ToString("N"));
+        var fb = Path.Combine(root, "fb");
+        try
+        {
+            var log = new EncryptedLog(root, _f.VaultId, _f.Vk, false, fb);
+            Parallel.For(0, 200, i => { if (i % 2 == 0) log.Append(E(1)); else EncryptedLog.Write(Path.Combine(root, "logs"), _f.VaultId, _f.Vk, E(1)); });
+            Assert.Equal(200, EncryptedLog.ReadAll(Path.Combine(root, "logs"), _f.VaultId, _f.Vk).Count());
+            Assert.False(Directory.Exists(fb));
+        }
+        finally { try { Directory.Delete(root, true); } catch { } }
+    }
+
+    [Fact]
     public void Append_100_then_ReadAll_returns_100_in_order()
     {
         var root = NewDir("root"); var fb = NewDir("fb");

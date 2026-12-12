@@ -596,9 +596,11 @@ public class ServerAdminBackendTests : IDisposable
         Assert.Single(Rows(b));
 
         b.WriteLog(mark);
-        var (b2, c2) = await Backend();
+        var asked = new List<string>();
+        var (b2, c2) = await Backend(new Fail(r => { asked.Add(r.RequestUri!.Query); return false; }));
         using var __ = c2;
         Assert.Empty(Rows(b2));
+        Assert.Contains("user=sadmin", Assert.Single(asked, q => q.Contains("driver-problem-done")));
         await centre.SendLogsAsync([new LogUpload("p2", report with { Ts = now.AddMinutes(-30) })]);
         Assert.Single(Rows(b2));
 

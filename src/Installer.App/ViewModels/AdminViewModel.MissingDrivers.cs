@@ -10,6 +10,8 @@ namespace Installer.App.ViewModels;
 public sealed partial class MissingDriverRow(DriverWantRow row, DeviceProblemRow? problem = null) : ObservableObject, ITickRow
 {
     public DriverWantRow Row => row;
+    /// <summary>The same row in two loads of the list.</summary>
+    internal (string, DeviceKind, string) Id => (row.Key, row.Kind, StateText);
     public string Name => row.Name;
     public string KindText => row.Kind == DeviceKind.Scanner ? "Máy scan" : "Máy in";
     public DeviceProblemRow? Problem => problem;
@@ -48,6 +50,9 @@ public partial class AdminViewModel
     private List<MissingDriverRow>? _allMissing;
     /// <summary>The tab's header: the count of every row (not of the filters) once they are loaded.</summary>
     public string MissingDriversTitle => _allMissing is null ? "Thiết bị cần xử lý" : $"Thiết bị cần xử lý ({_allMissing.Count})";
+    /// <summary>Shown in place of the rows; null while there are rows or nothing has been loaded yet.</summary>
+    public string? MissingDriversEmptyText => _allMissing is null || MissingDrivers.Count > 0 ? null
+        : _allMissing.Count == 0 ? "Không có thiết bị nào cần xử lý." : "Không có thiết bị nào khớp bộ lọc.";
     public List<UnitCount> MissingDriverUnits { get; private set; } = new();
     [ObservableProperty] private string _missingDriverUnitFilter = "";
     [ObservableProperty] private bool _isLoadingMissingDrivers;
@@ -77,9 +82,8 @@ public partial class AdminViewModel
                     .Concat(DriverReports.Aggregate(log, _backend.Catalog, now).Select(r => new MissingDriverRow(r))).ToList();
             });
             if (seq != _missingSeq) return;   // a newer load superseded this one
-            static (string, DeviceKind, string) Id(MissingDriverRow r) => (r.Row.Key, r.Row.Kind, r.StateText);
-            var ticked = (_allMissing ?? new()).Where(r => r.IsChecked).Select(Id).ToHashSet();
-            foreach (var r in rows) r.IsChecked = ticked.Contains(Id(r));
+            var ticked = (_allMissing ?? new()).Where(r => r.IsChecked).Select(r => r.Id).ToHashSet();
+            foreach (var r in rows) r.IsChecked = ticked.Contains(r.Id);
             _allMissing = rows;
             MissingDriverUnits = UnitPick.Count(rows.SelectMany(r => r.Row.Units));
             OnPropertyChanged(nameof(MissingDriverUnits));
@@ -97,6 +101,7 @@ public partial class AdminViewModel
             .Where(r => r.Row.Units.Count == 0
                 ? UnitPick.Shown(f, null, MissingDriverUnits) : r.Row.Units.Any(u => UnitPick.Shown(f, u, MissingDriverUnits))));
         OnPropertyChanged(nameof(MissingDrivers));
+        OnPropertyChanged(nameof(MissingDriversEmptyText));
     }
 
     private List<DeviceProblemRow> TickedProblems => MissingDriverTicks.Ticked.Select(r => r.Problem).OfType<DeviceProblemRow>().ToList();
@@ -109,12 +114,14 @@ public partial class AdminViewModel
     private async Task MarkProblemsDone()
     {
         var rows = TickedProblems;
+        var marked = MissingDriverTicks.Ticked.Where(r => r.Problem is not null).Select(r => r.Id).ToHashSet();
         if (!await Run(() => _backend.WriteLog(DriverReports.DoneLog(rows, _backend.Username, Environment.MachineName, DateTimeOffset.Now))))
         {
             Error = $"Chưa đánh dấu được: {Error}";
             return;
         }
         Status = $"Đã đánh dấu xử lý {rows.Count} dòng lỗi";
+        foreach (var r in _allMissing!.Where(r => marked.Contains(r.Id))) r.IsChecked = false;   // a row that comes back is a new report
         await (MissingDriversLoad = LoadMissingDriversAsync());
     }
 

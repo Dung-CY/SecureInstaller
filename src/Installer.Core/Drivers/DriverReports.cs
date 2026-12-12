@@ -180,31 +180,41 @@ public static class DriverReports
         var done = all.Where(e => e.Action == ProblemDoneAction).SelectMany(e => Marks(e.Detail))
             .SelectMany(m => m.Reports.SelectMany(r => (r.Value ?? new()).Select(at => (m.Key, m.Kind, r.Key, at)))).ToHashSet();
         return ByDevice(all, e => e.Action == ProblemAction, now, (id, x) => !done.Contains((id.Key, id.Kind, x.Machine, x.At)))
-            .SelectMany(g => Newest(g).GroupBy(x => StateOf(x.Report), StringComparer.OrdinalIgnoreCase).Select(s =>
+            .SelectMany(g =>
             {
-                var machines = s.ToList();
-                var newest = machines.MaxBy(x => x.Entry.Ts)!;
-                return new DeviceProblemRow(Row(newest.Report.Device, false, machines, null), s.Key, newest.Report.Tried,
-                    machines.ToDictionary(m => m.Machine, m => g.Where(x => x.Machine == m.Machine).Select(x => x.At).ToList()));
-            }))
+                var times = g.ToLookup(x => x.Machine, x => x.At);
+                return Newest(g).Where(x => !NoVaultDriver(x.Report)).GroupBy(x => StateOf(x.Report), StringComparer.OrdinalIgnoreCase).Select(s =>
+                {
+                    var machines = s.ToList();
+                    var newest = machines.MaxBy(x => x.Entry.Ts)!;
+                    return new DeviceProblemRow(Row(newest.Report.Device, false, machines, null), s.Key, newest.Report.Tried,
+                        machines.ToDictionary(m => m.Machine, m => times[m.Machine].ToList()));
+                });
+            })
             .OrderByDescending(r => r.Device.Machines).ThenByDescending(r => r.Device.LastSeen)
             .ToList();
     }
+
+    /// <summary>All that is wrong is the driver the vault lacks: the device is already listed as "Chưa có driver".</summary>
+    static bool NoVaultDriver(DriverReport r) => r.Problem == Strings.ProblemNoDriverShort && Reinstall(r, Strings.RepairNoVaultDriver);
+
+    /// <summary>The report's "Cài lại driver từ kho" step ended with one of these outcomes.</summary>
+    static bool Reinstall(DriverReport r, params string[] outcomes) => outcomes.Any(o => (r.Tried + ";").Contains($"{Strings.RepairDriver}: {o};"));
 
     /// <summary>"Cài lỗi (mã 43)" only when the vault driver was installed and the device still has that code; else "Có lỗi: " + the problem.</summary>
     static string StateOf(DriverReport r)
     {
         if ((r.Problem ?? r.Note) is not { } problem) return "Có lỗi";
-        var reinstalled = new[] { Strings.RepairDriverDone, Strings.DriverInstallFailed, Strings.DriverNotTaken }
-            .Any(o => (r.Tried + ";").Contains($"{Strings.RepairDriver}: {o};"));
+        var reinstalled = Reinstall(r, Strings.RepairDriverDone, Strings.DriverInstallFailed, Strings.DriverNotTaken);
         var device = Strings.ProblemDeviceShort.Split('(')[0];
         return !reinstalled || problem.Contains(';') ? $"Có lỗi: {problem}"
             : problem == Strings.ProblemNoDriverShort ? "Cài lỗi (mã 28)"
             : problem.StartsWith(device) ? $"Cài lỗi {problem[device.Length..]}" : $"Có lỗi: {problem}";
     }
 
-    /// <summary>Detail of driver-problem-done, one per marked row: the device and the reports covered (machine → times in Unix ms).</summary>
-    sealed record Mark(string Key, DeviceKind Kind, Dictionary<string, List<long>> Reports);
+    /// <summary>Detail of driver-problem-done, one per marked row: the device and the reports covered (machine → times in Unix ms).
+    /// Name: for the log screen; null in the first marks.</summary>
+    sealed record Mark(string Key, DeviceKind Kind, Dictionary<string, List<long>> Reports, string? Name = null);
 
     static IEnumerable<Mark> Marks(string? detail)
     {
@@ -212,10 +222,17 @@ public static class DriverReports
         catch { return Array.Empty<Mark>(); }
     }
 
+    /// <summary>A mark's Detail for people: up to three device names, else how many; null when it cannot be read.</summary>
+    public static string? DoneText(string? detail)
+    {
+        var names = Marks(detail).Select(m => Clean(m.Name) ?? Clean(m.Key)).OfType<string>().Distinct().ToList();
+        return names.Count switch { 0 => null, <= 3 => string.Join(", ", names), var n => $"{n} thiết bị" };
+    }
+
     /// <summary>The entry behind "Đánh dấu đã xử lý".</summary>
     public static LogEntry DoneLog(IEnumerable<DeviceProblemRow> rows, string user, string host, DateTimeOffset now) =>
         new(now, user, host, null, ProblemDoneAction, null, null, "ok", null,
-            JsonSerializer.Serialize(rows.Select(r => new Mark(r.Device.Key.ToUpperInvariant(), r.Device.Kind, r.Reports))));
+            JsonSerializer.Serialize(rows.Select(r => new Mark(r.Device.Key.ToUpperInvariant(), r.Device.Kind, r.Reports, r.Device.Name))));
 
     /// <summary>Writes the rows to folder\thieu-driver-yyyyMMdd-HHmm.json; returns its path.</summary>
     public static string Export(IEnumerable<DriverWantRow> rows, string folder, DateTimeOffset now)
@@ -230,14 +247,14 @@ public static class DriverReports
     /// any account can send a log entry, and the server stamps it with the sender.</summary>
     public static List<LogEntry> ReadAll(IAdminBackend admin, DateTimeOffset now) => admin.IsServer
         ? new[] { MissingAction, SeenAction, ProblemAction }.SelectMany(a => Read(admin, a, now - Window))
-            .Concat(Read(admin, ProblemDoneAction, null).Where(e => string.Equals(e.Username, admin.Username, StringComparison.OrdinalIgnoreCase))).ToList()
+            .Concat(Read(admin, ProblemDoneAction, null, admin.Username).Where(e => string.Equals(e.Username, admin.Username, StringComparison.OrdinalIgnoreCase))).ToList()
         : admin.ReadLogs(new LogQuery(Take: int.MaxValue))
             .Where(e => e.Action is ProblemDoneAction || e.Action is MissingAction or SeenAction or ProblemAction && e.Ts >= now - Window).ToList();
 
     public static List<LogEntry> ReadInstalls(IAdminBackend admin) => Read(admin, InstallAction, null).ToList();
 
-    static IEnumerable<LogEntry> Read(IAdminBackend admin, string action, DateTimeOffset? from) =>
-        admin.ReadLogs(new LogQuery(From: from, Action: action, Take: int.MaxValue))
+    static IEnumerable<LogEntry> Read(IAdminBackend admin, string action, DateTimeOffset? from, string? user = null) =>
+        admin.ReadLogs(new LogQuery(From: from, Action: action, User: user, Take: int.MaxValue))
             .Where(e => e.Action == action && (from is null || e.Ts >= from));
 
     /// <summary>Successful driver-install entries per vault driver, one per machine (BIOS serial, else host name).</summary>

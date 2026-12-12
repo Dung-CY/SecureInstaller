@@ -80,25 +80,31 @@ public sealed class EncryptedLog
         AppendBytes(Path.Combine(dir, name), bytes);
     }
 
+    // Every append of this process takes turns: the file is opened for one writer.
+    private static readonly object AppendLock = new();
+
     // Appends bytes, isolating any torn last line (no trailing '\n') left by an unplug.
     private static void AppendBytes(string path, byte[] bytes)
     {
-        using var fs = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
-        var buf = bytes;
-        if (fs.Length > 0)
+        lock (AppendLock)
         {
-            fs.Seek(-1, SeekOrigin.End);
-            var last = fs.ReadByte();
-            if (last != '\n')
+            using var fs = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
+            var buf = bytes;
+            if (fs.Length > 0)
             {
-                buf = new byte[bytes.Length + 1];
-                buf[0] = (byte)'\n';
-                Buffer.BlockCopy(bytes, 0, buf, 1, bytes.Length);
+                fs.Seek(-1, SeekOrigin.End);
+                var last = fs.ReadByte();
+                if (last != '\n')
+                {
+                    buf = new byte[bytes.Length + 1];
+                    buf[0] = (byte)'\n';
+                    Buffer.BlockCopy(bytes, 0, buf, 1, bytes.Length);
+                }
             }
+            fs.Seek(0, SeekOrigin.End);
+            fs.Write(buf, 0, buf.Length);
+            fs.Flush(true);
         }
-        fs.Seek(0, SeekOrigin.End);
-        fs.Write(buf, 0, buf.Length);
-        fs.Flush(true);
     }
 
     public int SyncFallbackIntoVault()

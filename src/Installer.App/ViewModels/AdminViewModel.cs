@@ -123,7 +123,10 @@ public sealed partial class LogRow(LogEntry entry) : ObservableObject, ITickRow
     /// <summary>How to fix a failed install/uninstall, from the same table as the queue's box (null otherwise).</summary>
     public Installer.Core.Errors.ErrorHelp? Help { get; } = HelpOf(entry);
     /// <summary>The detail column: the plain explanation of a failure (the full text stays in the tooltip).</summary>
-    public string? DetailText => Help?.Explain ?? entry.Detail;
+    public string? DetailText => Help?.Explain ?? DetailTip;
+    /// <summary>The tooltip: the whole detail; the devices of a "Đã xử lý thiết bị" mark instead of its JSON.</summary>
+    public string? DetailTip { get; } = (entry.Action == Installer.Core.Drivers.DriverReports.ProblemDoneAction
+        ? Installer.Core.Drivers.DriverReports.DoneText(entry.Detail) : null) ?? entry.Detail;
     /// <summary>The blue "Cách khắc phục" line under a failed row.</summary>
     public string? FixText => Help is { } h ? string.Join("  ", h.Steps.Select((s, i) => $"{i + 1}. {s}")) : null;
 

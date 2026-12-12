@@ -170,6 +170,69 @@ public class AdminMissingDriversTests : IDisposable
     }
 
     [Fact]
+    public async Task A_marked_row_that_comes_back_at_once_is_not_ticked()
+    {
+        Problem("VID_04A9&PID_2676", "Canon LBP2900", "pc3", "UBND");
+        var vm = await Open();
+        vm.MissingDrivers[0].IsChecked = true;
+        _b.OnWriteLog = () => Problem("VID_04A9&PID_2676", "Canon LBP2900", "pc3", "UBND", hoursAgo: 0);   // reported while the mark is written
+
+        await vm.MarkProblemsDoneCommand.ExecuteAsync(null);
+
+        Assert.False(Assert.Single(vm.MissingDrivers).IsChecked);
+    }
+
+    [Fact]
+    public async Task A_ticked_problem_row_hidden_by_the_filter_is_not_marked()
+    {
+        Problem("VID_04A9&PID_2676", "Canon LBP2900", "pc3", "UBND");
+        Problem("VID_04A9&PID_1909", "CanoScan", "pc4", "LamThao");
+        var vm = await Open();
+        vm.MissingDriverTicks.AllChecked = true;
+        vm.MissingDriverUnitFilter = "UBND";
+
+        await vm.MarkProblemsDoneCommand.ExecuteAsync(null);
+
+        Assert.Equal("Đã đánh dấu xử lý 1 dòng lỗi", vm.Status);
+        Assert.Empty(vm.MissingDrivers);
+        vm.MissingDriverUnitFilter = "";
+        Assert.Equal("CanoScan", Assert.Single(vm.MissingDrivers).Name);
+    }
+
+    [Fact]
+    public async Task Empty_text_tells_an_empty_list_from_a_filter_without_matches()
+    {
+        var vm = new AdminViewModel(_b, () => null, () => null, _ => true, () => { });
+        await vm.InitialLoad;
+        using var held = new ManualResetEventSlim();
+        _b.OnReadLogs = () => { _b.OnReadLogs = null; held.Wait(TimeSpan.FromSeconds(10)); };
+        vm.SelectedTabIndex = AdminViewModel.MissingDriversTabIndex;
+        vm.MissingDriverUnitFilter = "x";
+        Assert.Null(vm.MissingDriversEmptyText);   // nothing is known yet
+        held.Set();
+        await vm.MissingDriversLoad;
+        Assert.Equal("Không có thiết bị nào cần xử lý.", vm.MissingDriversEmptyText);
+
+        Problem("VID_04A9&PID_2676", "Canon LBP2900", "pc3", "UBND");
+        vm = await Open();
+        Assert.Null(vm.MissingDriversEmptyText);
+        vm.MissingDriverStateFilter = "Chưa có driver";
+        Assert.Equal("Không có thiết bị nào khớp bộ lọc.", vm.MissingDriversEmptyText);
+    }
+
+    [Fact]
+    public async Task Log_shows_a_mark_as_device_names()
+    {
+        Problem("VID_04A9&PID_2676", "Canon LBP2900", "pc3", "UBND");
+        var vm = await Open();
+        vm.MissingDriverTicks.AllChecked = true;
+        await vm.MarkProblemsDoneCommand.ExecuteAsync(null);
+        var row = new LogRow(_b.Logs[^1]);
+        Assert.Equal(("Canon LBP2900", "Canon LBP2900"), (row.DetailText, row.DetailTip));
+        Assert.Equal("{\"a\"", new LogRow(_b.Logs[^1] with { Action = "driver-missing", Detail = "{\"a\"" }).DetailTip);
+    }
+
+    [Fact]
     public async Task A_mark_that_is_not_saved_keeps_the_row_and_says_so()
     {
         Problem("VID_04A9&PID_2676", "Canon LBP2900", "pc3", "UBND");

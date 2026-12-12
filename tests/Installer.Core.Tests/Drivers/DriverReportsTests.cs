@@ -191,6 +191,29 @@ public class DriverReportsTests : IDisposable
         Assert.Equal(state, Assert.Single(Problems(Problem("PC1", Now, problem, tried))).State);
 
     [Fact]
+    public void A_device_the_vault_has_no_driver_for_is_not_a_problem_row_too()
+    {
+        var none = Problem("PC1", Now, "chưa có driver", "Thiết bị chưa có driver: Đã khởi động lại thiết bị; Cài lại driver từ kho: Kho chưa có driver");
+        Assert.Empty(Problems(none));
+        Assert.Empty(Problems(none, Problem("PC1", Now.AddDays(-1))));   // its older error is not its state any more
+        Assert.Equal("Có lỗi: chưa có driver; đang tạm dừng", Assert.Single(Problems(Problem("PC1", Now, "chưa có driver; đang tạm dừng",
+            "Cài lại driver từ kho: Kho chưa có driver"))).State);
+    }
+
+    [Fact]
+    public void Mark_text_names_the_devices()
+    {
+        string? Text(int n) => DriverReports.DoneText(DriverReports.DoneLog(Problems(Enumerable.Range(1, n)
+            .Select(i => Problem("PC1", Now, d: Missing("VID_" + i) with { Name = "Máy " + i, ErrorCode = 43 })).ToArray()), "a", "b", Now).Detail);
+        Assert.Equal("Máy 1", Text(1));
+        Assert.Equal("Máy 1, Máy 2, Máy 3", Text(3));
+        Assert.Equal("4 thiết bị", Text(4));
+        Assert.Equal("VID_1", DriverReports.DoneText("[{\"Key\":\"VID_1\",\"Kind\":0,\"Reports\":{}}]"));   // written before marks had names
+        Assert.Null(DriverReports.DoneText("{x"));
+        Assert.Null(DriverReports.DoneText(null));
+    }
+
+    [Fact]
     public void Problem_marked_done_hides_until_a_report_the_admin_has_not_seen()
     {
         var a = Problem("PC1", Now.AddHours(-2));
