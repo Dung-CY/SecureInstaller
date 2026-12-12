@@ -93,10 +93,14 @@ public sealed partial class RemovedMachinesViewModel : DialogViewModel
     private readonly Func<string, string?> _pickSaveAs;
     private readonly Func<string, bool> _confirm;
     private List<RemovedRow> _all = new();
+    private readonly Func<Action, Task> _save;
 
+    /// <param name="save">Runs a write off the UI thread; the machine screen passes its own, which keeps it busy (no logout) meanwhile.</param>
     /// <param name="deferLoad">The caller reads with <see cref="Fetch"/> off the UI thread and shows it with <see cref="Apply"/>.</param>
-    public RemovedMachinesViewModel(IMachineData data, bool isAdmin, Func<string, string?> pickSaveAs, Func<string, bool> confirm, bool deferLoad = false)
+    public RemovedMachinesViewModel(IMachineData data, bool isAdmin, Func<string, string?> pickSaveAs, Func<string, bool> confirm, bool deferLoad = false,
+        Func<Action, Task>? save = null)
     {
+        _save = save ?? (a => Task.Run(a));
         _data = data; IsAdmin = isAdmin; _pickSaveAs = pickSaveAs; _confirm = confirm;
         _to = DateTime.Today; _from = DateTime.Today.AddMonths(-3);
         if (!deferLoad) Reload();
@@ -173,7 +177,7 @@ public sealed partial class RemovedMachinesViewModel : DialogViewModel
         var machines = picked.Select(r => r.Machine).ToList();
         try
         {
-            await Task.Run(() =>
+            await _save(() =>
             {
                 var master = _data.ReadMaster();
                 var displaced = machines.Select(m => MasterStore.Restore(master, m)).OfType<SystemMachine>().ToList();
@@ -229,10 +233,12 @@ public sealed partial class TransferToRepairViewModel : DialogViewModel
     private readonly List<TransferRow> _all;
     private readonly string _receiver;
     private readonly IMachineData _data;
+    private readonly Func<Action, Task> _save;
 
     public TransferToRepairViewModel(IReadOnlyList<PendingMachineRow> pending, IReadOnlyList<string> units, string receiver, IMachineData data,
-        Func<DateTime> today)
+        Func<DateTime> today, Func<Action, Task>? save = null)
     {
+        _save = save ?? (a => Task.Run(a));
         _receiver = receiver; _data = data;
         _all = pending.Select(p => new TransferRow(p, Ticked)).ToList();
         Units = _all.Select(r => r.Unit).Where(u => u.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(u => u).ToList();
@@ -283,7 +289,7 @@ public sealed partial class TransferToRepairViewModel : DialogViewModel
         static string? Opt(string s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
         var records = picked.Select(r => new RepairRecord(Guid.NewGuid().ToString("N"), Unit, r.Hostname, r.Ids, date.Date, _receiver,
             r.Reason.Trim(), Opt(Repairer), Opt(Phone), Opt(Note), null, null, r.Maker)).ToList();
-        try { await Task.Run(() => { foreach (var rec in records) _data.UpsertRepair(rec); }); }
+        try { await _save(() => { foreach (var rec in records) _data.UpsertRepair(rec); }); }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); return; }
         Saved = picked.Count;
         Status = $"Đã tiếp nhận {picked.Count} máy của {Unit} vào Sửa chữa, cài đặt";

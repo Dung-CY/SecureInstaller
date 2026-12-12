@@ -337,15 +337,22 @@ public sealed class AppServices
     {
         var (beat, release, client, repo) = (Interlocked.Exchange(ref _beat, null), Interlocked.Exchange(ref _release, null), Interlocked.Exchange(ref _client, null), _repo);
         _repo = null;
-        Ending = Task.WhenAll(Ending, Task.Run(async () =>
+        Ending = Task.WhenAll(Ending, End(beat, release, client, repo));
+    }
+
+    /// <summary>The slow part of <see cref="EndSession"/>; a server's logout does not wait for a heartbeat still on its way (up to 30 s).</summary>
+    internal static Task End(System.Threading.Timer? beat, Action? release, ServerClient? client, ServerRepositorySource? repo) => Task.Run(async () =>
+    {
+        if (release is null) beat?.Dispose();
+        else
         {
             if (beat != null) await beat.DisposeAsync();   // a beat still writing would bring the released lock back
-            release?.Invoke();
-            repo?.WaitIdle(TimeSpan.FromSeconds(3));       // a log being sent is on disk already; this only saves a re-send
-            EndServerSession(client);
-            client?.Dispose();
-        }));
-    }
+            release();
+        }
+        repo?.WaitIdle(TimeSpan.FromSeconds(3));       // a log being sent is on disk already; this only saves a re-send
+        EndServerSession(client);
+        client?.Dispose();
+    });
 
     /// <summary>App exit: free this login's lock so the account can be used elsewhere at once.</summary>
     public void Shutdown()
@@ -455,18 +462,23 @@ public sealed class AppServices
             new UsbStorageHistoryScanner(reg, new EventLogReader(), new FileTextReader(), dates: dates),
             new InternetEvidenceScanner(new EventLogReader()));
 
-        var unit = _info?.Unit;   // read now: the user may log out, and another login pick its own unit, while this scan runs
         var vm = new ScanReportViewModel(
-            async (progress, ct) =>
-            {
-                var report = await scanner.ScanAsync(session.Catalog, progress, ct) with { Unit = unit };
-                _ = LogScan(session, report);
-                cache.Save(report);
-                return report;
-            },
+            (progress, ct) => ScanAndKeep(session, () => scanner.ScanAsync(session.Catalog, progress, ct), cache.Save),
             report => EnterInstall(session, report));
         Main.NavigateTo(vm);
         _ = vm.ScanCommand.ExecuteAsync(null);
+    }
+
+    /// <summary>A scan, then its log and this machine's cache. When the session ended meanwhile nothing is kept: its scan-book line could
+    /// not be sent any more, and the cache may already hold the next login's unit.</summary>
+    internal async Task<ScanReport> ScanAndKeep(ClientSession session, Func<Task<ScanReport>> scan, Action<ScanReport> save)
+    {
+        var gen = _gen;
+        var report = await scan() with { Unit = _info?.Unit };
+        if (gen != _gen) throw new OperationCanceledException();   // shown on the old session's screen only
+        _ = LogScan(session, report);
+        save(report);
+        return report;
     }
 
     private string MachineText(ScanReport r)

@@ -23,7 +23,7 @@ public sealed partial class ChangePasswordViewModel(string username, Func<string
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Done))] private string? _status;
     public bool Done => Status is not null;
     /// <summary>The change runs off the UI thread (a server call may take a while).</summary>
-    [ObservableProperty] private bool _isBusy;
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(BackCommand))] private bool _isBusy;
 
     [RelayCommand]
     private async Task SaveAsync()
@@ -41,5 +41,7 @@ public sealed partial class ChangePasswordViewModel(string username, Func<string
         Status = "Đã đổi mật khẩu. Lần đăng nhập sau dùng mật khẩu mới.";
     }
 
-    [RelayCommand] private void Back() => onBack();
+    /// <summary>Not while the change runs: leaving a forced change logs out, which would cut a server admin's key upload short.</summary>
+    private bool CanBack() => !IsBusy;
+    [RelayCommand(CanExecute = nameof(CanBack))] private void Back() => onBack();
 }

@@ -528,6 +528,52 @@ public class ServerModeTests : IDisposable
     }
 
     [Fact]
+    public async Task A_rescan_still_running_at_logout_keeps_nothing()
+    {
+        var app = new AppServices(_root);
+        var data = new MemData(); var repo = new LogRepo();
+        var s = Session(AccountRole.Centre) with { Data = data, Repo = repo };
+        var kept = new List<ScanReport>();
+        await app.ScanAndKeep(s, () => Task.FromResult(Report()), kept.Add);
+        await Until(() => data.Book.Count == 1 && repo.Logged.Count == 1);
+        Assert.Equal((1, 1, 1), (kept.Count, data.Book.Count, repo.Logged.Count));
+
+        var scan = new TaskCompletionSource<ScanReport>();
+        var run = app.ScanAndKeep(s, () => scan.Task, kept.Add);
+        app.Logout();
+        scan.SetResult(Report());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+        await Task.Delay(100);
+        Assert.Equal((1, 1, 1), (kept.Count, data.Book.Count, repo.Logged.Count));
+    }
+
+    [Fact]
+    public async Task Ending_waits_for_a_heartbeat_in_flight_only_to_free_a_folder_lock()
+    {
+        using var gate = new ManualResetEventSlim(false);
+        using var beating = new SemaphoreSlim(0);
+        System.Threading.Timer Beat() => new(_ => { beating.Release(); gate.Wait(TimeSpan.FromSeconds(20)); }, null, 0, Timeout.Infinite);
+
+        var server = new AnyServer();
+        var client = new ServerClient(new System.Net.Http.HttpClient(server) { BaseAddress = new Uri("https://may-chu/") });
+        await client.LoginAsync("nv1", "pw", "PC1", "M1");
+        var beat = Beat();
+        await beating.WaitAsync();
+        await AppServices.End(beat, null, client, null).WaitAsync(TimeSpan.FromSeconds(10));   // server: logs out at once
+        Assert.Equal(0, server.Open);
+
+        var released = false;
+        beat = Beat();
+        await beating.WaitAsync();
+        var end = AppServices.End(beat, () => released = true, null, null);
+        await Task.Delay(200);
+        Assert.False(released);                                         // the beat would write the released lock back
+        gate.Set();
+        await end.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(released);
+    }
+
+    [Fact]
     public async Task A_lost_session_found_out_after_the_logout_does_not_disturb_the_next_login()
     {
         var app = new AppServices(_root);
@@ -958,6 +1004,70 @@ public class ServerModeTests : IDisposable
         Assert.True(p.Edited);
         Assert.StartsWith("SN1", p.Machine.Ids);
         Assert.DoesNotContain("00:11", p.Machine.Ids);
+    }
+
+    [Fact]
+    public async Task A_repair_save_blocks_logout_also_after_leaving_the_screen()
+    {
+        var data = new RecData { UpsertGate = new(false) };
+        data.Repairs.Add(new RepairRecord("r1", "KeToan", "PC1", Ids1, DateTime.Today, "nv1", "Hỏng nguồn", null, null, null, null));
+        var vm = new RepairViewModel(data, "nv1", null, () => DateTime.Today, _ => null, _ => true, () => { });
+        var main = new MainViewModel();
+        main.NavigateTo(vm);
+        Assert.Null(main.CloseBlockedMessage);
+        vm.Rows[0].IsChecked = true;
+        vm.OpenCompleteCommand.Execute(null);
+        var run = vm.CompleteCommand.ExecuteAsync(null);
+        Assert.Equal("Đang lưu Sổ sửa chữa. Vui lòng đợi trước khi thoát.", main.CloseBlockedMessage);
+        main.NavigateTo(new NoticeViewModel("trang khác"));
+        Assert.False(main.LogoutCommand.CanExecute(null));
+        data.UpsertGate.Set();
+        await run;
+        Assert.Null(main.CloseBlockedMessage);
+        Assert.True(main.LogoutCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task A_dialog_closed_while_it_saves_keeps_the_machine_screen_busy_until_the_save_is_done()
+    {
+        var data = new RecData { SaveGate = new(false) };
+        data.Removed.Add(new SystemMachine("LamThao", "PC1", Ids1));
+        var vm = AdminScreen(data, d =>
+        {
+            var r = Assert.IsType<RemovedMachinesViewModel>(d);
+            r.AllChecked = true;
+            _ = r.RestoreCommand.ExecuteAsync(null);
+            return false;                                               // closed while the restore runs
+        });
+        var main = new MainViewModel();
+        main.NavigateTo(vm);
+        var open = vm.OpenRemovedCommand.ExecuteAsync(null);
+        await Until(() => data.Calls.Contains("SaveMaster"));
+        Assert.Equal("Đang xử lý danh sách máy. Vui lòng đợi trước khi thoát.", main.CloseBlockedMessage);
+        data.SaveGate.Set();
+        await open;
+        Assert.Null(main.CloseBlockedMessage);
+        Assert.Equal("Đã khôi phục 1 máy vào Dữ liệu tổng", vm.Status);
+
+        // "Chuyển sang sửa chữa…"
+        data.UpsertGate = new(false);
+        data.Pending.Add(new PendingEntry(DateTimeOffset.Now, "Nhập file", new SystemMachine("LamThao", "PC2", Ids2)));
+        Task? save = null;
+        vm = AdminScreen(data, d =>
+        {
+            var t = Assert.IsType<TransferToRepairViewModel>(d);
+            t.Rows[0].Reason = "Hỏng nguồn";
+            save = t.SaveCommand.ExecuteAsync(null);
+            return false;
+        });
+        await vm.LoadCommand.ExecuteAsync(null);
+        main.NavigateTo(vm);
+        vm.TransferToRepairCommand.Execute(null);
+        Assert.NotNull(main.CloseBlockedMessage);
+        data.UpsertGate.Set();
+        await save!;
+        Assert.Null(main.CloseBlockedMessage);
+        Assert.Single(data.Repairs);
     }
 
     [Fact]

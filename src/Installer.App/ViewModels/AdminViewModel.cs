@@ -891,8 +891,9 @@ public partial class AdminViewModel : ObservableObject
     partial void OnGuestEnabledChanged(bool value)
     {
         if (_loadingGuest) return;
-        // not loaded (or the load failed): the switch shows nothing real yet, so it goes back and nothing is written
-        if (!_ready) { _loadingGuest = true; GuestEnabled = !value; _loadingGuest = false; return; }
+        // not loaded (or the load failed): the switch shows nothing real yet, so it goes back and nothing is written;
+        // nor beside another command: the first to end would clear IsBusy under the other
+        if (!_ready || IsBusy) { _loadingGuest = true; GuestEnabled = !value; _loadingGuest = false; return; }
         _ = SetGuestAsync(value);
     }
 

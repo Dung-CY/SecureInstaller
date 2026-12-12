@@ -73,6 +73,14 @@ public sealed partial class MachinesViewModel : ObservableObject
     private bool _isBusy;
     private bool NotBusy() => !IsBusy;
 
+    /// <summary>A dialog's write: this screen is busy until it is done, even when the dialog is closed meanwhile.</summary>
+    private async Task SaveAsync(Action write)
+    {
+        IsBusy = true;
+        try { await Task.Run(write); }
+        finally { IsBusy = false; }
+    }
+
     // ---------- Dữ liệu tổng ----------
     private List<SystemMachine> _master = new();
     public int MasterCount => _master.Count;
@@ -361,17 +369,15 @@ public sealed partial class MachinesViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(NotBusy))]
     private async Task OpenRemoved()
     {
-        var dlg = new RemovedMachinesViewModel(_data, IsAdmin, _pickSaveAs, _confirm, deferLoad: true);
+        var dlg = new RemovedMachinesViewModel(_data, IsAdmin, _pickSaveAs, _confirm, deferLoad: true, SaveAsync);
         IsBusy = true;
-        try
-        {
-            dlg.Apply(await Task.Run(dlg.Fetch));   // the two reads of the dialog, off the UI thread
-            IsBusy = false;
-            _showDialog(dlg);
-            if (dlg.Restored == 0) return;
-            IsBusy = true;
-            await RebuildAsync(); Status = dlg.Status;
-        }
+        try { dlg.Apply(await Task.Run(dlg.Fetch)); }   // the two reads of the dialog, off the UI thread
+        finally { IsBusy = false; }
+        _showDialog(dlg);
+        await (dlg.RestoreCommand.ExecutionTask ?? Task.CompletedTask);   // closed while a restore runs
+        if (dlg.Restored == 0) return;
+        IsBusy = true;
+        try { await RebuildAsync(); Status = dlg.Status; }
         finally { IsBusy = false; }
     }
 
@@ -630,7 +636,7 @@ public sealed partial class MachinesViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanTransfer))]
     private void TransferToRepair()
     {
-        var dlg = new TransferToRepairViewModel(VisiblePending, AllUnits, _username, _data, _today);
+        var dlg = new TransferToRepairViewModel(VisiblePending, AllUnits, _username, _data, _today, SaveAsync);
         if (_showDialog(dlg) && dlg.Saved > 0) { Status = dlg.Status; RepairsAdded?.Invoke(); }
     }
 }

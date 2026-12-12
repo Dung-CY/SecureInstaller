@@ -29,7 +29,11 @@ public partial class MainViewModel : ObservableObject
 
     partial void OnCurrentChanged(object? oldValue, object? newValue)
     {
-        Watch(oldValue, newValue);
+        // a screen left while it saves stays watched until it is done
+        var back = newValue != null && _leftSaving.Remove(newValue);
+        var left = oldValue != null && SavingText(oldValue) != null;
+        if (left) _leftSaving.Add(oldValue!);
+        Watch(left ? null : oldValue, back ? null : newValue);
         OnPropertyChanged(nameof(ShowShell)); OnPropertyChanged(nameof(ActivePage));
     }
     partial void OnBackgroundQueueChanged(QueueInstallViewModel? oldValue, QueueInstallViewModel? newValue) => Watch(oldValue, newValue);
@@ -44,8 +48,24 @@ public partial class MainViewModel : ObservableObject
 
     private void OnBusyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(QueueInstallViewModel.IsDone) or nameof(AdminViewModel.IsBusy)) CloseBlockedChanged();
+        if (e.PropertyName is not (nameof(QueueInstallViewModel.IsDone) or nameof(AdminViewModel.IsBusy))) return;
+        if (SavingText(sender) is null && _leftSaving.Remove(sender!)) ((INotifyPropertyChanged)sender!).PropertyChanged -= OnBusyChanged;
+        CloseBlockedChanged();
     }
+
+    /// <summary>Screens the user left while they were saving.</summary>
+    private readonly List<object> _leftSaving = new();
+
+    /// <summary>The message while a screen saves, else null. Every server call behind IsBusy ends by itself (30 s a call, an upload 60 s
+    /// without a byte), so no screen blocks for ever. The first load of Quản trị is busy too but only reads.</summary>
+    private static string? SavingText(object? screen) => screen switch
+    {
+        AdminViewModel { IsBusy: true, IsLoaded: true } or PackageEditorViewModel { IsBusy: true } => "Đang xử lý. Vui lòng đợi trước khi thoát.",
+        RepairViewModel { IsBusy: true } => "Đang lưu Sổ sửa chữa. Vui lòng đợi trước khi thoát.",
+        MachinesViewModel { IsBusy: true } => "Đang xử lý danh sách máy. Vui lòng đợi trước khi thoát.",
+        ChangePasswordViewModel { IsBusy: true } => "Đang đổi mật khẩu. Vui lòng đợi trước khi thoát.",
+        _ => null,
+    };
 
     private void CloseBlockedChanged() { OnPropertyChanged(nameof(CloseBlockedMessage)); LogoutCommand.NotifyCanExecuteChanged(); }
 
@@ -102,8 +122,7 @@ public partial class MainViewModel : ObservableObject
     {
         QueueInstallViewModel { IsDone: false, IsUninstall: true } => "Đang gỡ cài đặt. Vui lòng đợi hoặc bấm Hủy trước khi thoát.",
         QueueInstallViewModel { IsDone: false } => "Đang cài đặt. Vui lòng đợi hoặc bấm Hủy trước khi thoát.",
-        AdminViewModel { IsBusy: true } or PackageEditorViewModel { IsBusy: true } => "Đang xử lý. Vui lòng đợi trước khi thoát.",
-        _ => null
+        _ => _leftSaving.Prepend(Current).Select(SavingText).FirstOrDefault(t => t != null)
     };
 
     /// <summary>Leaving a running queue's screen by any route keeps it running behind the corner card.</summary>

@@ -108,4 +108,82 @@ public class MainViewModelTests
         Assert.True(main.LogoutCommand.CanExecute(null));
         Assert.Equal(2, changes);
     }
+
+    static async Task<AdminViewModel> LoadedAdmin()
+    {
+        var admin = new AdminViewModel(new FakeServerAdmin(), () => null, () => null, _ => true, () => { }, deferLoad: true);
+        await admin.InitialLoad;
+        return admin;
+    }
+
+    [Fact]
+    public async Task A_busy_screen_left_through_the_side_panel_still_blocks_until_it_is_done()
+    {
+        var main = new MainViewModel();
+        var admin = await LoadedAdmin();
+        main.NavigateTo(admin);
+        admin.IsBusy = true;
+        main.NavigateTo(new NoticeViewModel("trang khác"));
+        Assert.Equal("Đang xử lý. Vui lòng đợi trước khi thoát.", main.CloseBlockedMessage);
+        Assert.False(main.LogoutCommand.CanExecute(null));
+
+        main.NavigateTo(admin);                         // back on it and away again: still one busy screen
+        main.NavigateTo(new NoticeViewModel("trang khác"));
+        var changes = 0;
+        main.LogoutCommand.CanExecuteChanged += (_, _) => changes++;
+        admin.IsBusy = false;
+        Assert.Equal(1, changes);
+        Assert.Null(main.CloseBlockedMessage);
+        Assert.True(main.LogoutCommand.CanExecute(null));
+
+        admin.IsBusy = true;                            // done: the main window no longer listens to it
+        Assert.Equal(1, changes);
+        Assert.Null(main.CloseBlockedMessage);
+    }
+
+    [Fact]
+    public void The_first_load_of_the_admin_screen_does_not_block()
+    {
+        using var gate = new ManualResetEventSlim(false);
+        var main = new MainViewModel();
+        var admin = new AdminViewModel(new FakeServerAdmin { CatalogGate = gate }, () => null, () => null, _ => true, () => { }, deferLoad: true);
+        main.NavigateTo(admin);
+        Assert.True(admin.IsBusy);
+        Assert.Null(main.CloseBlockedMessage);          // reads only: nothing to lose
+        gate.Set();
+    }
+
+    [Fact]
+    public async Task A_password_change_under_way_blocks_and_cannot_be_left()
+    {
+        using var gate = new ManualResetEventSlim(false);
+        var main = new MainViewModel();
+        var backs = 0;
+        var vm = new ChangePasswordViewModel("sadmin", (_, _) => { gate.Wait(TimeSpan.FromSeconds(5)); return null; }, () => backs++) { Current = "cu", Next = "moi", Confirm = "moi" };
+        main.NavigateTo(vm);
+        Assert.Null(main.CloseBlockedMessage);
+        var save = vm.SaveCommand.ExecuteAsync(null);
+        Assert.Equal("Đang đổi mật khẩu. Vui lòng đợi trước khi thoát.", main.CloseBlockedMessage);
+        Assert.False(main.LogoutCommand.CanExecute(null));
+        Assert.False(vm.BackCommand.CanExecute(null));   // the forced change logs out on "Quay lại"
+        main.NavigateTo(new NoticeViewModel("trang khác"));
+        Assert.False(main.LogoutCommand.CanExecute(null));
+        gate.Set();
+        await save;
+        Assert.Null(main.CloseBlockedMessage);
+        Assert.True(vm.BackCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task The_guest_switch_waits_for_the_admin_command_that_runs()
+    {
+        var b = new FakeServerAdmin();
+        var admin = new AdminViewModel(b, () => null, () => null, _ => true, () => { }, deferLoad: true);
+        await admin.InitialLoad;
+        admin.IsBusy = true;
+        admin.GuestEnabled = true;                      // a second write ending first would clear IsBusy under the first
+        Assert.False(admin.GuestEnabled);
+        Assert.False(b.GuestEnabled);
+        Assert.True(admin.IsBusy);
+    }
 }
