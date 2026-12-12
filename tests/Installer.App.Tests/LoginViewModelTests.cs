@@ -159,6 +159,15 @@ public class LoginViewModelTests : IDisposable
         Assert.Equal(Strings.VaultNotFound, vm.Error);
     }
 
+    [Fact]
+    public async Task A_guest_login_drops_a_typed_password()
+    {
+        var vm = Make(NewVault);                         // guest mode is off: the form comes back
+        vm.Username = "admin"; vm.Password = "pw-1234";
+        await vm.GuestLoginCommand.ExecuteAsync(null);
+        Assert.Equal((Strings.GuestDisabled, "admin", ""), (vm.Error, vm.Username, vm.Password));
+    }
+
     /// <summary>"✓" done, "›" under way, "·" still to come.</summary>
     internal static string Steps(LoginViewModel vm) =>
         string.Join(" ", vm.Card!.Steps!.Select(s => (s.IsDone ? "✓" : s.IsCurrent ? "›" : "·") + s.Text));

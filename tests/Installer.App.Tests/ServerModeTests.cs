@@ -636,6 +636,7 @@ public class ServerModeTests : IDisposable
             finally { SynchronizationContext.SetSynchronizationContext(old); }
             await Until(() => ctx.Thrown == click);
             Assert.Equal(click, ctx.Thrown);
+            Assert.Same(change, app.Main.Current);
         }
     }
 
@@ -757,6 +758,10 @@ public class ServerModeTests : IDisposable
         await Until(() => Steps(login).Contains("›Chuẩn"));
         Assert.False(gate.IsSet);
         Assert.Same(login, app.Main.Current);
+        Assert.Equal(Strings.PreparingMachine, app.Main.CloseBlockedMessage);   // BitLocker may be half way
+        app.Main.PrepareLimit = TimeSpan.Zero;                          // a step that hangs does not keep the window open for ever
+        Assert.Null(app.Main.CloseBlockedMessage);
+        app.Main.PrepareLimit = TimeSpan.FromMinutes(2);
 
         app.LoseSession();
         gate.Set();
@@ -764,6 +769,7 @@ public class ServerModeTests : IDisposable
         var next = Assert.IsType<LoginViewModel>(app.Main.Current);     // not the setup screen of the lost session
         Assert.NotSame(login, next);
         Assert.Null(app.Main.VaultInfo);
+        Assert.Null(app.Main.CloseBlockedMessage);
 
         next.Username = "nv1"; next.Password = "pw";
         await next.LoginCommand.ExecuteAsync(null);
@@ -791,6 +797,69 @@ public class ServerModeTests : IDisposable
         await login.LoginCommand.ExecuteAsync(null);
         Assert.IsType<SessionSetupViewModel>(app.Main.Current);
         Assert.Equal(1, server.Open);
+        app.Shutdown();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_login_that_fails_on_its_way_to_the_main_screen_goes_back_to_a_clean_login_screen(bool moved)
+    {
+        var server = new AnyServer();
+        var (app, priv, cfg) = Pinned(server);
+        server.View = View(5, cfg.VaultId, priv);
+        app.Prepare = _ => Nothing() with { Cached = Report() with { Unit = "LamThao" } };
+        System.ComponentModel.PropertyChangedEventHandler fail = (_, e) =>
+        {
+            if (moved ? e.PropertyName == "Current" && app.Main.Current is PackageListViewModel : e.PropertyName == "Home" && app.Main.Home != null) throw new InvalidOperationException("boom");
+        };
+        app.Main.PropertyChanged += fail;
+        var login = Assert.IsType<LoginViewModel>(app.Main.Current);
+        login.Username = "nv1"; login.Password = "pw";
+        await login.LoginCommand.ExecuteAsync(null);
+        await app.Ending;
+        var shown = Assert.IsType<LoginViewModel>(app.Main.Current);
+        Assert.Equal(!moved, ReferenceEquals(login, shown));            // the name is kept when the form never went away
+        await shown.Connecting;
+        Assert.Equal(Strings.Unexpected, shown.Error);
+        Assert.Null(app.Main.Home);
+        Assert.Null(app.Main.VaultInfo);
+        Assert.Equal(0, server.Open);
+
+        app.Main.PropertyChanged -= fail;
+        shown.Username = "nv1"; shown.Password = "pw";
+        await shown.LoginCommand.ExecuteAsync(null);
+        Assert.IsType<PackageListViewModel>(app.Main.Current);
+        app.Shutdown();
+    }
+
+    [Fact]
+    public async Task After_a_forced_change_the_card_shows_the_steps_that_are_left()
+    {
+        var gate = new TaskCompletionSource();
+        var server = new AnyServer { MustChange = true, CatalogGate = gate.Task };
+        var (app, priv, cfg) = Pinned(server);
+        server.View = View(5, cfg.VaultId, priv);
+        using var preparing = new ManualResetEventSlim(false);
+        app.Prepare = _ => { preparing.Wait(TimeSpan.FromSeconds(10)); return Nothing(); };
+        await Assert.IsType<LoginViewModel>(app.Main.Current).Connecting;
+        await app.OnLoggedIn(app.SignIn("nv1", "pw", () => { }));
+        var change = Assert.IsType<ChangePasswordViewModel>(app.Main.Current);
+        change.Current = "pw"; change.Next = "mat-khau-moi"; change.Confirm = "mat-khau-moi";
+        await change.SaveCommand.ExecuteAsync(null);
+        change.BackCommand.Execute(null);
+        var card = Assert.IsType<CardViewModel>(app.Main.Current);
+        Assert.Equal("Đang vào hệ thống… Tải danh mục phần mềm: đang làm", card.Spoken);
+        var told = new List<string?>();
+        card.PropertyChanged += (_, e) => told.Add(e.PropertyName);
+        gate.SetResult();
+        await Until(() => card.Steps![1].IsCurrent);
+        Assert.Equal("Đang vào hệ thống… Chuẩn bị thông tin máy: đang làm", card.Spoken);
+        Assert.Contains(nameof(card.Spoken), told);                     // what the screen reader announcement hangs on
+        Assert.False(app.Main.ShowShell);
+        preparing.Set();
+        await Until(() => app.Main.Current is SessionSetupViewModel);
+        Assert.IsType<SessionSetupViewModel>(app.Main.Current);
         app.Shutdown();
     }
 

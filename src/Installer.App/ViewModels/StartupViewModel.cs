@@ -172,6 +172,7 @@ public sealed partial class StartupViewModel : CardViewModel
     /// <returns>Like UpdateAsync.</returns>
     private async Task<bool> TakeAsync(ServerClient client, AppRelease release, bool manual)
     {
+        if (await Task.Run(_host.OtherInstance)) return NotNow(manual, OtherWindow);   // opened while the user typed: no download it could not use
         if (!manual && await Task.Run(() => SelfUpdate.WhyRefused(release, _host)) is { } why) return Failed(why);
 
         Show(string.Format(Strings.Updating, release.Version), waiting: true);

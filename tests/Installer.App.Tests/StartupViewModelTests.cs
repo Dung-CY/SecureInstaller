@@ -430,6 +430,18 @@ public class StartupViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task Another_window_opened_while_the_user_typed_means_no_useless_download()
+    {
+        Publish("3.4.0");
+        var vm = New()!;
+        await vm.RunAsync();
+        _others = true;
+        Assert.True(await vm.FinishCheckAsync());
+        Assert.Equal((0, 0, 2), (_server.Downloads, _started.Count, _logins));
+        Assert.Single(_log);
+    }
+
+    [Fact]
     public async Task Retry_after_the_login_opened_leaves_no_old_connection_for_a_later_reconnect()
     {
         Publish("3.4.0");

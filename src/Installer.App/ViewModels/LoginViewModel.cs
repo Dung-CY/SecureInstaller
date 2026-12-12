@@ -18,8 +18,9 @@ public partial class LoginViewModel : ObservableObject
     /// <param name="admit">Runs after a correct password (off the UI thread); returns a message to refuse the login
     /// (e.g. the account is open on another machine), or null to let it through.</param>
     public LoginViewModel(Func<VaultStore> openVault, Func<VaultSession, Task> onSuccess, TimeProvider time,
-        Func<VaultSession, string?>? admit = null)
+        Func<VaultSession, string?>? admit = null, string? message = null)
     {
+        Error = message;
         _openVault = openVault; _onSuccess = onSuccess; _time = time; _admit = admit;
         Connecting = OpenVaultAsync();
     }
@@ -43,11 +44,13 @@ public partial class LoginViewModel : ObservableObject
     /// <param name="signIn">Logs in on the server and opens its catalog (off the UI thread); calls its last argument in between.</param>
     /// <param name="guest">Guest login; null hides the guest button.</param>
     /// <param name="updateFirst">Ends the update check before the password is sent; false = no login now, an update took the window.</param>
+    /// <param name="message">Why the login screen is back (e.g. the session was lost).</param>
     /// <param name="connectError">Checks the connection (off the UI thread): the message to show, or null when connected.</param>
     public LoginViewModel(Func<string, string, Action, ClientSession> signIn, Func<Action, ClientSession>? guest, Func<ClientSession, Task> onSuccess,
-        Func<string?> connectError, Func<Task<bool>>? updateFirst = null)
+        Func<string?> connectError, Func<Task<bool>>? updateFirst = null, string? message = null)
     {
         _signIn = signIn; _guest = guest; _onServer = onSuccess; (_connectError, _updateFirst) = (connectError, updateFirst);
+        Error = message;   // before the check starts: what the check finds comes after it
         Connecting = RetryAsync();
     }
 
@@ -87,7 +90,7 @@ public partial class LoginViewModel : ObservableObject
         return _store = _openVault!();
     }
 
-    private static string Describe(Exception ex) => ex switch
+    internal static string Describe(Exception ex) => ex switch
     {
         VaultNotFoundException => Strings.VaultNotFound,
         FormatException => Strings.VaultTampered,
@@ -120,7 +123,11 @@ public partial class LoginViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(CanLogin))]
-    private Task GuestLoginAsync() => EnterAsync(accountOk => _guest!(accountOk), store => store.UnlockGuest());
+    private Task GuestLoginAsync()
+    {
+        Password = "";   // a typed one is not needed, and an update card would rebuild the form without it
+        return EnterAsync(accountOk => _guest!(accountOk), store => store.UnlockGuest());
+    }
 
     private async Task EnterAsync(Func<Action, ClientSession> server, Func<VaultStore, VaultSession> folder)
     {

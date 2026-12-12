@@ -56,6 +56,9 @@ public static class Strings
     public const string StepAccount = "Kiểm tra tài khoản";
     public const string StepCatalog = "Tải danh mục phần mềm";
     public const string StepMachine = "Chuẩn bị thông tin máy";
+    public const string StepDone = "{0}: xong";
+    public const string StepRunning = "{0}: đang làm";
+    public const string PreparingMachine = "Đang chuẩn bị thông tin máy. Vui lòng đợi trước khi thoát.";
     public const string Installing = "Đang cài SecureInstaller vào máy…";
     public const string InstallingNote = "Chương trình đang được cài đặt, vui lòng chờ trong giây lát…";
     public const string InstallFailed = "Không cài được SecureInstaller vào máy: {0}. Hãy thử lại, hoặc dùng bản hiện tại để chạy ngay từ thư mục này.";

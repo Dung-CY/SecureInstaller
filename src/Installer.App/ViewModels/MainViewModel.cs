@@ -12,7 +12,7 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowShell))] private PackageListViewModel? _home;
 
     /// <summary>The side panel shows once the session has its main list, and not on the login / setup / Secure Boot screens.</summary>
-    public bool ShowShell => Home != null && Current is not (LoginViewModel or SessionSetupViewModel or SecureBootBlockViewModel);
+    public bool ShowShell => Home != null && Current is not (LoginViewModel or CardViewModel or SessionSetupViewModel or SecureBootBlockViewModel);
 
     /// <summary>Which side-panel item is lit: install, scan, machines, approval, repair, password or admin.</summary>
     public string ActivePage => Current switch
@@ -117,8 +117,14 @@ public partial class MainViewModel : ObservableObject
         ReadOnlyNotice = readOnly ? Strings.ReadOnlyNotice : null;
     }
 
+    /// <summary>Environment.TickCount64 when "Chuẩn bị thông tin máy" began; null while it does not run. Closing now could leave BitLocker
+    /// with its protectors off and the decryption not started.</summary>
+    internal long? PreparingSince { get; set; }
+    /// <summary>A step that hangs longer than this no longer keeps the window open.</summary>
+    internal TimeSpan PrepareLimit { get; set; } = TimeSpan.FromMinutes(2);
+
     /// <summary>Message to show when the user tries to close the window mid-operation; null when closing is safe.</summary>
-    public string? CloseBlockedMessage => (BackgroundQueue is { IsDone: false } ? BackgroundQueue : Current) switch
+    public string? CloseBlockedMessage => PreparingSince is { } t && Environment.TickCount64 - t < PrepareLimit.TotalMilliseconds ? Strings.PreparingMachine : (BackgroundQueue is { IsDone: false } ? BackgroundQueue : Current) switch
     {
         QueueInstallViewModel { IsDone: false, IsUninstall: true } => "Đang gỡ cài đặt. Vui lòng đợi hoặc bấm Hủy trước khi thoát.",
         QueueInstallViewModel { IsDone: false } => "Đang cài đặt. Vui lòng đợi hoặc bấm Hủy trước khi thoát.",

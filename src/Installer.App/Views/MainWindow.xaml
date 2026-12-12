@@ -7,7 +7,8 @@
         WindowStartupLocation="CenterScreen" WindowState="Maximized" Background="{StaticResource WindowBrush}"
         FontFamily="{StaticResource UiFont}">
     <Window.Resources>
-        <DataTemplate DataType="{x:Type vm:StartupViewModel}">
+        <!-- StartupViewModel too: a template is found for the base class -->
+        <DataTemplate DataType="{x:Type vm:CardViewModel}">
             <v:StartupView/>
         </DataTemplate>
         <DataTemplate DataType="{x:Type vm:LoginViewModel}">

@@ -56,6 +56,19 @@ public sealed class AppServices
 
     private void ShowLogin(string? message = null)
     {
+        ClearSession();
+        if (!_serverMode)
+        {
+            Main.NavigateTo(new LoginViewModel(() => VaultStore.Open(_root), v => EnterAsync(() => OpenFolder(v)), TimeProvider.System, Admit, message));
+            return;
+        }
+        // the guest button always shows: only the server knows its guest switch, and it refuses a guest while that is off
+        Main.NavigateTo(new LoginViewModel(SignIn, GuestSignIn, OnServerLoggedIn, ConnectError, _updateFirst, message));
+    }
+
+    /// <summary>Nothing of the old session stays behind the login screen.</summary>
+    private void ClearSession()
+    {
         _beat?.Dispose(); _beat = null;
         _gen++;
         Interlocked.Exchange(ref _serverAdmin, null)?.Dispose();
@@ -64,13 +77,6 @@ public sealed class AppServices
         Main.BackgroundQueue = null;   // a finished queue's corner card belongs to the old session too
         Main.VaultInfo = Main.ReadOnlyNotice = null;
         Main.Home = null;   // after a lost session the old side panel must not show over the next login's screens
-        if (!_serverMode)
-        {
-            Main.NavigateTo(new LoginViewModel(() => VaultStore.Open(_root), v => EnterAsync(() => OpenFolder(v)), TimeProvider.System, Admit));
-            return;
-        }
-        // the guest button always shows: only the server knows its guest switch, and it refuses a guest while that is off
-        Main.NavigateTo(new LoginViewModel(SignIn, GuestSignIn, OnServerLoggedIn, ConnectError, _updateFirst) { Error = message });
     }
 
     /// <summary>Folder vault: the log and the repository over the vault on disk.</summary>
@@ -216,7 +222,7 @@ public sealed class AppServices
     });
 
     /// <summary>After the forced change: a server session now fetches the catalog it could not read before.</summary>
-    private async Task AfterForcedChangeAsync(ClientSession s)
+    private async Task AfterForcedChangeAsync(ClientSession s, CardViewModel card)
     {
         if (!_serverMode) { await OnLoggedIn(s with { MustChangePassword = false }); return; }
         var (gen, client) = (_gen, _client);
@@ -230,6 +236,7 @@ public sealed class AppServices
             return;
         }
         if (gen != _gen) return;   // the session was lost meanwhile
+        card.ShowSteps(ChangedSteps, 1);
         await OnLoggedIn(s with { MustChangePassword = false, Catalog = catalog, Repo = repo });
     }
 
@@ -247,11 +254,17 @@ public sealed class AppServices
     private async Task EnterAsync(Func<ClientSession> open)
     {
         var gen = _gen;
-        try { await OnLoggedIn(await Task.Run(open)); }
-        catch
+        try
         {
-            if (gen == _gen) EndSession();   // else it was lost meanwhile, and a next login may be running
-            throw;
+            var s = await Task.Run(open);
+            if (gen == _gen) await OnLoggedIn(s);
+        }
+        catch (Exception ex) when (gen == _gen)   // else it was lost meanwhile, and a next login may be running
+        {
+            EndSession();
+            if (Main.Current is not LoginViewModel) { ShowLogin(LoginViewModel.Describe(ex)); return; }   // the main screen was already up
+            ClearSession();
+            throw;   // told on the login screen
         }
     }
 
@@ -300,11 +313,14 @@ public sealed class AppServices
         catch (Exception ex) { return Installer.Core.Errors.ErrorText.ForUser(ex); }
     }
 
+    private static readonly string[] ChangedSteps = { Strings.StepCatalog, Strings.StepMachine };
+
     /// <summary>The account must change its password before anything else; leaving without a change returns to the login screen.</summary>
     private void ForceChange(ClientSession s)
     {
         bool changed = false, leaving = false;
-        Main.NavigateTo(new ChangePasswordViewModel(s.Username,
+        ChangePasswordViewModel screen = null!;
+        screen = new ChangePasswordViewModel(s.Username,
             (current, next) =>
             {
                 var err = ChangeOnServer(s, current, next);
@@ -316,9 +332,18 @@ public sealed class AppServices
                 if (leaving) return;   // a second click while the catalog is on its way
                 if (!changed) { Logout(); return; }
                 leaving = true;
-                try { await AfterForcedChangeAsync(s); }
-                catch { leaving = false; throw; }   // reported by the app; the button works again
-            }), forced: true));
+                var gen = _gen;
+                var card = new CardViewModel { Title = Strings.Entering };
+                card.ShowSteps(ChangedSteps, 0);
+                Main.NavigateTo(card);
+                try { await AfterForcedChangeAsync(s, card); }
+                catch
+                {
+                    if (gen == _gen) { Main.Home = null; Main.NavigateTo(screen); leaving = false; }   // the button works again
+                    throw;   // reported by the app
+                }
+            }), forced: true);
+        Main.NavigateTo(screen);
     }
 
     /// <summary>This machine's name and id for the session lock: the BIOS serial, else the host name.</summary>
@@ -420,7 +445,11 @@ public sealed class AppServices
         _ = _repo?.FlushAsync();   // logs written offline go now, off the UI thread
 
         var gen = _gen;
-        var (cache, serial, cached, bitLocker, ipv6, secureBootPending) = await Task.Run(() => Prepare(session));
+        var since = Main.PreparingSince = Environment.TickCount64;
+        Prepared prepared;
+        try { prepared = await Task.Run(() => Prepare(session)); }
+        finally { if (Main.PreparingSince == since) Main.PreparingSince = null; }
+        var (cache, serial, cached, bitLocker, ipv6, secureBootPending) = prepared;
         if (gen != _gen) return;   // the session was lost meanwhile
         var units = session.Catalog.Units;
         // "Thông tin máy cài đặt" is asked only the first time on this machine: afterwards the stored unit is reused,
