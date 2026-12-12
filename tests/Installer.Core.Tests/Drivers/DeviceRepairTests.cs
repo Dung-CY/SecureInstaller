@@ -371,6 +371,35 @@ public class DeviceRepairTests : IDisposable
         Assert.Equal(yes ? 0 : 1, _w.Jobs.Count);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_deleted_job_windows_still_calls_printing_does_not_hold_up_the_restart_but_another_document_does(bool other)
+    {
+        _w.AddQueue("HP P1102", "USB002");
+        _w.AddJob(Q, 7, 0x10, TimeSpan.FromHours(1));
+        if (other) _w.AddJob("HP P1102", 7, 0x10, TimeSpan.Zero);       // job ids are counted per queue on some Windows versions
+        _p.IgnoreDelete = true;
+        _p.OnCall = c => { if (c.StartsWith("restart")) _w.Jobs.Clear(); };
+        var r = await Run();
+        Assert.Equal(other ? new[] { $"job {Q} 7" } : new[] { $"job {Q} 7", "restart Spooler" }, _p.Calls);
+        Assert.Equal(!other, r.Fixed);
+        Assert.Equal(other, r.Steps.Any(s => s.Outcome == Strings.RepairSpoolerBusy));
+    }
+
+    [Fact]
+    public async Task An_incomplete_first_read_without_problems_reports_what_the_page_showed()
+    {
+        _w.Printers[0]["WorkOffline"] = true;
+        var before = State();
+        _w.Printers[0]["WorkOffline"] = false;
+        _w.Wmi.Throws.Add("Win32_Service");
+        var r = await Repair().RepairAsync(before, null, Ask, null, default);
+        Assert.Null(r.Found);
+        var e = DriverReports.ToProblemLog(before, r, "u", "PC1", null, DeviceWorld.T0, Path.Combine(_tmp, "a.json"))!;
+        Assert.Equal(Strings.ProblemOfflineShort, JsonSerializer.Deserialize<DriverReport>(e.Detail!, Json.Options)!.Problem);
+    }
+
     [Fact]
     public async Task A_timed_out_spooler_restart_says_what_to_do()
     {

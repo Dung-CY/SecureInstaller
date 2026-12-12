@@ -24,7 +24,7 @@ public sealed record RepairStep(string Text, string Outcome, bool Ok);
 
 /// <summary>After: the state read at the end; null when it could not be read, the device was gone or the repair was cancelled.
 /// Advice: a step tells the user what to do (paper, disk, cable); never Fixed then, and nothing for the admin when After is Healthy.
-/// Found: the problems the repair itself saw at its start; null when it could not read them.</summary>
+/// Found: the problems the repair itself saw at its start; null when it could not read them (all).</summary>
 public sealed record RepairResult(IReadOnlyList<RepairStep> Steps, bool Fixed, DeviceState? After, bool Cancelled = false, bool Advice = false,
     IReadOnlyList<DeviceProblem>? Found = null);
 
@@ -64,7 +64,7 @@ public sealed class DeviceRepair(IDeviceRepairPlatform platform, DeviceHealth he
     {
         // The page may be minutes old: what is fine by now is not touched.
         var (read, state, at) = await ReadAsync(id, null, run.Ct).ConfigureAwait(false);
-        run.Found = state?.Problems;
+        run.Found = state is { Complete: false, Problems.Count: 0 } ? null : state?.Problems;
         if (state is null || state.Problems.Count == 0) return End(run, read, state);
 
         if (Has(state, ProblemKind.ServiceStopped) && await StartServiceAsync(run, state).ConfigureAwait(false))
@@ -207,12 +207,13 @@ public sealed class DeviceRepair(IDeviceRepairPlatform platform, DeviceHealth he
             return null;
         }
         if (!await run.Step(text, Strings.RepairJobsDeleted, () => { foreach (var id in ids) platform.DeleteJob(q.Name, id); }).ConfigureAwait(false)) return null;
+        run.Deleted = (q.Name, ids);
         await Delay(Poll, run.Ct).ConfigureAwait(false);
         return (await Still().ConfigureAwait(false)).Count > 0;
     }
 
-    /// <summary>Refused while any printer is printing: its document would stop halfway.</summary>
-    Task<bool> RestartSpoolerAsync(Run run) => run.Step(Strings.RepairSpooler, Strings.RepairSpoolerDone, ct => health.AnyPrinting() switch
+    /// <summary>Refused while any printer is printing: its document would stop halfway. The jobs the user had deleted do not count.</summary>
+    Task<bool> RestartSpoolerAsync(Run run) => run.Step(Strings.RepairSpooler, Strings.RepairSpoolerDone, ct => health.AnyPrinting(run.Deleted) switch
     {
         true => throw new UserMessageException(Strings.RepairSpoolerBusy),
         null => throw new UserMessageException(Strings.RepairSpoolerUnknown),
@@ -274,6 +275,8 @@ public sealed class DeviceRepair(IDeviceRepairPlatform platform, DeviceHealth he
         public List<RepairStep> Steps { get; } = new();
         public bool Advice;
         public IReadOnlyList<DeviceProblem>? Found;
+        /// <summary>The jobs Windows took the delete for; a driver that hangs may keep them listed as printing.</summary>
+        public (string Queue, IReadOnlyList<uint> Ids)? Deleted;
         public IProgress<InstallProgress>? Progress => progress;
         public CancellationToken Ct => ct;
 

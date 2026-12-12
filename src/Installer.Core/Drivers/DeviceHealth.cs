@@ -248,8 +248,9 @@ public sealed class DeviceHealth(IWmi wmi, IRegistryReader reg, IEventLogReader 
             || idle && (j.Status & JobPaused) == 0 && now - j.Submitted > StuckAfter).Select(j => j.Id).ToList();
     }
 
-    /// <summary>Whether any queue is printing right now; null when the jobs cannot be read.</summary>
-    internal bool? AnyPrinting() => ReadJobs()?.Any(Printing);
+    /// <summary>Whether any queue is printing right now; null when the jobs cannot be read. except: jobs of one queue that do not count.</summary>
+    internal bool? AnyPrinting((string Queue, IReadOnlyList<uint> Ids)? except = null) => ReadJobs()?.Any(j => Printing(j)
+        && !(except is { } x && x.Ids.Contains(j.Id) && string.Equals(j.Queue, x.Queue, StringComparison.OrdinalIgnoreCase)));
 
     // ---- print errors
 

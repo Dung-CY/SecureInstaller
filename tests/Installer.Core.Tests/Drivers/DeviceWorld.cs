@@ -102,6 +102,8 @@ sealed class FakeRepairPlatform(DeviceWorld w) : IDeviceRepairPlatform
     public TaskCompletionSource? Hang;
     public int CodeAfterRestart;
     public bool KeepJobs;
+    /// <summary>Windows takes the delete, yet the job stays listed as it was.</summary>
+    public bool IgnoreDelete;
 
     void Do(string call, Action change)
     {
@@ -136,6 +138,7 @@ sealed class FakeRepairPlatform(DeviceWorld w) : IDeviceRepairPlatform
     public void Resume(string p) => Do("resume " + p, () => { Queue(p)["PrinterState"] = 0u; Queue(p)["ExtendedPrinterStatus"] = (ushort)2; });
     public void DeleteJob(string p, uint id) => Do($"job {p} {id}", () =>
     {
+        if (IgnoreDelete) return;
         if (!KeepJobs) w.Jobs.RemoveAll(j => (uint)j["JobId"]! == id);
         else foreach (var j in w.Jobs.Where(j => (uint)j["JobId"]! == id)) j["StatusMask"] = (uint)j["StatusMask"]! | 0x4;   // as Windows: "deleting"
     });
