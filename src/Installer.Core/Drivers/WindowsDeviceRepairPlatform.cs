@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.ServiceProcess;
 using Installer.Core.Errors;
@@ -11,10 +10,30 @@ namespace Installer.Core.Drivers;
 public sealed class WindowsDeviceRepairPlatform : IDeviceRepairPlatform
 {
     static readonly TimeSpan ServiceWait = TimeSpan.FromSeconds(30);
+    static readonly TimeSpan StopWait = TimeSpan.FromMinutes(10);
+    static readonly TimeSpan ServicePoll = TimeSpan.FromMilliseconds(250);
 
     // ---- services
 
-    public Task StartServiceAsync(string name, CancellationToken ct) => WithService(name, async sc =>
+    /// <summary>One service; Status is read fresh every time.</summary>
+    internal interface IService
+    {
+        ServiceControllerStatus Status { get; }
+        void Stop();
+        void Start();
+        void Continue();
+    }
+
+    sealed class Service(ServiceController sc) : IService
+    {
+        public ServiceControllerStatus Status { get { sc.Refresh(); return sc.Status; } }
+        // stopDependentServices false: no other service is ever stopped; Windows refuses instead when one depends on it.
+        public void Stop() => sc.Stop(false);
+        public void Start() => sc.Start();
+        public void Continue() => sc.Continue();
+    }
+
+    public Task StartServiceAsync(string name, CancellationToken ct) => WithService(name, sc =>
     {
         if (sc.StartType == ServiceStartMode.Disabled)
         {
@@ -22,36 +41,36 @@ public sealed class WindowsDeviceRepairPlatform : IDeviceRepairPlatform
             var start = name == DeviceHealth.Spooler ? 2u /* SERVICE_AUTO_START */ : 3u /* SERVICE_DEMAND_START */;
             Check(ChangeServiceConfig(sc.ServiceHandle, NoChange, start, NoChange, null, null, IntPtr.Zero, null, null, null, null));
         }
-        await StartAsync(sc, ct).ConfigureAwait(false);
+        return StartAsync(new Service(sc), Task.Delay, ct);
     });
 
-    public Task RestartServiceAsync(string name, CancellationToken ct) => WithService(name, async sc =>
+    public Task RestartServiceAsync(string name, CancellationToken ct) => WithService(name, sc => RestartAsync(new Service(sc), Task.Delay, ct));
+
+    internal static async Task RestartAsync(IService s, Func<TimeSpan, CancellationToken, Task> delay, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        // stopDependentServices false: no other service is ever stopped; Windows refuses instead when one depends on it.
-        if (sc.Status is not (ServiceControllerStatus.Stopped or ServiceControllerStatus.StopPending)) sc.Stop(false);
-        // From here on the service must come back, cancelled or not.
-        await WaitAsync(sc, ServiceControllerStatus.Stopped, CancellationToken.None).ConfigureAwait(false);
-        await StartAsync(sc, CancellationToken.None).ConfigureAwait(false);
-    });
-
-    static async Task StartAsync(ServiceController sc, CancellationToken ct)
-    {
-        sc.Refresh();
-        if (sc.Status == ServiceControllerStatus.StopPending) await WaitAsync(sc, ServiceControllerStatus.Stopped, ct).ConfigureAwait(false);
-        if (sc.Status == ServiceControllerStatus.Paused) sc.Continue();
-        else if (sc.Status == ServiceControllerStatus.Stopped) sc.Start();
-        await WaitAsync(sc, ServiceControllerStatus.Running, ct).ConfigureAwait(false);
+        if (s.Status is not (ServiceControllerStatus.Stopped or ServiceControllerStatus.StopPending)) s.Stop();
+        // From here on the service must come back, cancelled or not, however slowly it stops: the repair may have given up on this step long before.
+        await WaitAsync(s, ServiceControllerStatus.Stopped, StopWait, delay, CancellationToken.None).ConfigureAwait(false);
+        await StartAsync(s, delay, CancellationToken.None).ConfigureAwait(false);
     }
 
-    static async Task WaitAsync(ServiceController sc, ServiceControllerStatus wanted, CancellationToken ct)
+    static async Task StartAsync(IService s, Func<TimeSpan, CancellationToken, Task> delay, CancellationToken ct)
     {
-        for (var clock = Stopwatch.StartNew(); ; await Task.Delay(250, ct).ConfigureAwait(false))
+        if (s.Status == ServiceControllerStatus.StopPending) await WaitAsync(s, ServiceControllerStatus.Stopped, ServiceWait, delay, ct).ConfigureAwait(false);
+        if (s.Status == ServiceControllerStatus.Paused) s.Continue();
+        else if (s.Status == ServiceControllerStatus.Stopped) s.Start();
+        if (!await WaitAsync(s, ServiceControllerStatus.Running, ServiceWait, delay, ct).ConfigureAwait(false)) throw new UserMessageException(Strings.RepairServiceStuck);
+    }
+
+    static async Task<bool> WaitAsync(IService s, ServiceControllerStatus wanted, TimeSpan limit, Func<TimeSpan, CancellationToken, Task> delay, CancellationToken ct)
+    {
+        for (var waited = TimeSpan.Zero; s.Status != wanted; waited += ServicePoll)
         {
-            sc.Refresh();
-            if (sc.Status == wanted) return;
-            if (clock.Elapsed > ServiceWait) throw new UserMessageException(Strings.RepairServiceStuck);
+            if (waited >= limit) return false;
+            await delay(ServicePoll, ct).ConfigureAwait(false);
         }
+        return true;
     }
 
     static async Task WithService(string name, Func<ServiceController, Task> act)

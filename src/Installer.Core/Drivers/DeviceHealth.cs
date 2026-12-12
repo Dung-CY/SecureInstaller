@@ -51,6 +51,9 @@ public sealed record DeviceProblem(ProblemKind Kind, DeviceKind Device, uint Cod
         (0x3E3, _) => Strings.PrintErrorAborted,
         (0x6BA, _) => Strings.PrintErrorSpooler,
         (0x709, _) => Strings.PrintErrorName,
+        (0x1C, _) => string.Format(Strings.PrintErrorPaper, Hex),
+        (0x27 or 0x70, _) => string.Format(Strings.PrintErrorDisk, Hex),
+        (0x15 or 0x37 or 0x48F, _) => string.Format(Strings.PrintErrorCable, Hex),
         (0, 319) => Strings.PrintErrorNoDriver,
         (0, 320) => Strings.PrintErrorNoPort,
         (0, _) => Strings.PrintErrorProcessor,
@@ -76,7 +79,6 @@ public sealed class DeviceHealth(IWmi wmi, IRegistryReader reg, IEventLogReader 
     public const string Spooler = "Spooler", ScanService = "stisvc";
     const string EnumKey = @"SYSTEM\CurrentControlSet\Enum\";
     const string PrintLog = "Microsoft-Windows-PrintService/Admin";
-    const string AnyPrinter = "spooler";   // key in the repair file: the last time a spooler restart cleared the spooler-wide errors
     static readonly Guid NoContainer = new("00000000-0000-0000-ffff-ffffffffffff");
     static readonly TimeSpan EventWindow = TimeSpan.FromHours(24);
     static readonly TimeSpan StuckAfter = TimeSpan.FromMinutes(10);
@@ -105,7 +107,7 @@ public sealed class DeviceHealth(IWmi wmi, IRegistryReader reg, IEventLogReader 
         var services = Try(() => wmi.Query($"SELECT Name, State, StartMode FROM Win32_Service WHERE Name = '{Spooler}' OR Name = '{ScanService}'"));
         var queues = Try(() => wmi.Query("SELECT Name, PortName, DriverName, PrintProcessor, WorkOffline, PrinterState, ExtendedPrinterStatus, Network, Default FROM Win32_Printer"));
         var jobs = ReadJobs();
-        var errors = Try(() => events.CanRead(PrintLog) ? events.Read(PrintLog, new[] { 215, 319, 320, 361, 365, 367, 372, 808, 866 }) : null);
+        var errors = Try(() => events.ReadRecent(PrintLog, new[] { 215, 319, 320, 361, 365, 367, 372, 866 }, EventWindow));
         var repaired = LoadRepaired();
 
         return devices.GroupBy(d => IdOf(d, devices)).Select(g =>
@@ -120,13 +122,12 @@ public sealed class DeviceHealth(IWmi wmi, IRegistryReader reg, IEventLogReader 
                 CompatibleIds = members.SelectMany(d => d.CompatibleIds).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
             };
             var since = new[] { _now() - EventWindow, repaired.GetValueOrDefault(g.Key), g.Key == id ? printErrorsSince ?? default : default }.Max();
-            var spoolerSince = new[] { since, repaired.GetValueOrDefault(AnyPrinter) }.Max();
-            return Judge(g.Key, dev, members.Select(d => d.DeviceId).ToList(), services, queues, jobs, errors, since, spoolerSince);
+            return Judge(g.Key, dev, members.Select(d => d.DeviceId).ToList(), services, queues, jobs, errors, since);
         }).ToList();
     }
 
     DeviceState Judge(string id, UsbDevice dev, List<string> ids, IReadOnlyList<IReadOnlyDictionary<string, object?>>? services,
-        IReadOnlyList<IReadOnlyDictionary<string, object?>>? queues, List<Job>? jobs, IReadOnlyList<EventRecordInfo>? errors, DateTimeOffset since, DateTimeOffset spoolerSince)
+        IReadOnlyList<IReadOnlyDictionary<string, object?>>? queues, List<Job>? jobs, IReadOnlyList<EventRecordInfo>? errors, DateTimeOffset since)
     {
         var problems = new List<DeviceProblem>();
         void Add(ProblemKind kind, uint code = 0, int count = 0, int eventId = 0) => problems.Add(new(kind, dev.Kind, code, count, eventId));
@@ -161,7 +162,7 @@ public sealed class DeviceHealth(IWmi wmi, IRegistryReader reg, IEventLogReader 
             var stuck = Stuck(jobs?.Where(j => j.Queue.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList() ?? new(), held: paused || offline == true);
             if (stuck.Count > 0) Add(ProblemKind.StuckJobs, count: stuck.Count);
             queue = new(name, Str(row, "PortName") ?? "", Str(row, "DriverName"), Str(row, "PrintProcessor"), offline == true, paused, stuck);
-            if (PrintError(queue, errors, since, spoolerSince) is { } e) Add(ProblemKind.PrintError, e.Code, eventId: e.Id);
+            if (PrintError(queue, errors, since) is { } e) Add(ProblemKind.PrintError, e.Code, eventId: e.Id);
             complete &= offline != null;
         }
         // No queue on this printer's port (cable moved, queue deleted): nothing is known about printing.
@@ -233,18 +234,19 @@ public sealed class DeviceHealth(IWmi wmi, IRegistryReader reg, IEventLogReader 
             || idle && (j.Status & JobPaused) == 0 && now - j.Submitted > StuckAfter).Select(j => j.Id).ToList();
     }
 
-    /// <summary>Whether a queue other than this one is printing; null when the jobs cannot be read.</summary>
-    internal bool? OthersPrinting(string? queue) => ReadJobs()?.Any(j => Printing(j) && !j.Queue.Equals(queue, StringComparison.OrdinalIgnoreCase));
+    /// <summary>Whether any queue is printing right now; null when the jobs cannot be read.</summary>
+    internal bool? AnyPrinting() => ReadJobs()?.Any(Printing);
 
     // ---- print errors
 
-    /// <summary>The newest error of this queue, else the newest spooler-wide one (808).</summary>
-    static (uint Code, int Id)? PrintError(PrinterQueue q, IReadOnlyList<EventRecordInfo>? errors, DateTimeOffset since, DateTimeOffset spoolerSince)
+    /// <summary>The newest error of this queue. 808 (a plug-in module failed to load) names no printer, so it is not read.</summary>
+    (uint Code, int Id)? PrintError(PrinterQueue q, IReadOnlyList<EventRecordInfo>? errors, DateTimeOffset since)
     {
-        (uint, int)? wide = null;
+        var now = _now().LocalDateTime;
         foreach (var e in (errors ?? Array.Empty<EventRecordInfo>()).OrderByDescending(e => e.TimeCreated))
         {
-            if (e.TimeCreated <= (e.Id == 808 ? spoolerSince : since).LocalDateTime) continue;
+            // Dated ahead (the clock was wrong then): it would stay "new" until that day.
+            if (e.TimeCreated <= since.LocalDateTime || e.TimeCreated > now) continue;
             bool Is(int index, string? name) => name != null && string.Equals(Prop(e, index)?.ToString()?.Trim(), name, StringComparison.OrdinalIgnoreCase);
             // Property positions: the event templates of Microsoft-Windows-PrintService.
             var (mine, code) = e.Id switch
@@ -255,14 +257,11 @@ public sealed class DeviceHealth(IWmi wmi, IRegistryReader reg, IEventLogReader 
                 365 => (Is(0, q.Processor), Code(Prop(e, 1))),
                 372 => (Is(2, q.Name), Code(Prop(e, 9))),
                 866 => (Is(0, q.Name), Code(Prop(e, 2))),
-                808 => (true, Code(Prop(e, 1))),
                 _ => (false, (uint?)null),
             };
-            if (!mine || code is not { } c) continue;
-            if (e.Id != 808) return (c, e.Id);
-            wide ??= (c, e.Id);
+            if (mine && code is { } c) return (c, e.Id);
         }
-        return wide;
+        return null;
     }
 
     static object? Prop(EventRecordInfo e, int i) => i < e.Properties.Count ? e.Properties[i] : null;
@@ -294,13 +293,12 @@ public sealed class DeviceHealth(IWmi wmi, IRegistryReader reg, IEventLogReader 
         catch (Exception) { return new(); }
     }
 
-    internal void Repaired(string id, DateTimeOffset at, bool spoolerRestarted)
+    internal void Repaired(string id, DateTimeOffset at)
     {
         try
         {
             var all = LoadRepaired().Where(kv => kv.Value > at - EventWindow).ToDictionary(kv => kv.Key, kv => kv.Value);
             all[id] = at;
-            if (spoolerRestarted) all[AnyPrinter] = at;
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_file))!);
             File.WriteAllText(_file, JsonSerializer.Serialize(all));
         }

@@ -39,6 +39,7 @@ public sealed class DeviceRepair(IDeviceRepairPlatform platform, DeviceHealth he
 
     public Func<TimeSpan, CancellationToken, Task> Delay { get; init; } = Task.Delay;
     internal TimeSpan StepTimeout { get; init; } = TimeSpan.FromSeconds(90);
+    internal TimeSpan NoteTimeout { get; init; } = TimeSpan.FromSeconds(15);
 
     /// <summary>Runs on the thread pool, callable from the UI thread; never throws. confirmDeleteJobs (the number of jobs; null = nobody to ask, so
     /// nothing is deleted) and progress are called on a pool thread. driver: null when the vault has none.
@@ -76,9 +77,21 @@ public sealed class DeviceRepair(IDeviceRepairPlatform platform, DeviceHealth he
         async Task<bool> Spooler()
         {
             var before = health.Now;
-            if (!await RestartSpoolerAsync(run, current).ConfigureAwait(false)) return false;
+            if (!await RestartSpoolerAsync(run).ConfigureAwait(false)) return false;
             printErrorsSince = before;
             return spoolerRestarted = true;
+        }
+
+        bool? installed = null;
+        if (Has(current, ProblemKind.NoDriver))
+        {
+            if (driver != null) installed = await ReinstallAsync(run, driver, current).ConfigureAwait(false);
+            else run.Steps.Add(new(Strings.RepairDriver, Strings.RepairNoVaultDriver, false));
+        }
+        else if (Has(current, ProblemKind.DeviceError) && driver != null)
+        {
+            (_, state, _) = await SettleAsync(id, null, s => !Has(s, ProblemKind.DeviceError), run.Ct).ConfigureAwait(false);
+            if (state != null && Has(state, ProblemKind.DeviceError)) installed = await ReinstallAsync(run, driver, state).ConfigureAwait(false);
         }
 
         if (current.Queue is { StuckJobs.Count: > 0 } q && await DeleteJobsAsync(run, current, q, confirm).ConfigureAwait(false) is { } left)
@@ -87,33 +100,29 @@ public sealed class DeviceRepair(IDeviceRepairPlatform platform, DeviceHealth he
             if (left) await Spooler().ConfigureAwait(false);
         }
 
-        var print = current.Problems.FirstOrDefault(p => p.Kind == ProblemKind.PrintError);
-        if (print != null)
+        if (current.Problems.FirstOrDefault(p => p.Kind == ProblemKind.PrintError) is { } print)
         {
-            var ok = spoolerRestarted || await Spooler().ConfigureAwait(false);
-            if (NeedsDriver(print) && driver is null)
+            var ok = false;     // not dealt with: the old error still counts
+            if (print.Code is 0x1C or 0x27 or 0x70)
+                run.Steps.Add(new(print.Text, print.Code == 0x1C ? Strings.AdvicePaper : Strings.AdviceDisk, false));   // only the user can
+            else
             {
-                run.Steps.Add(new(Strings.RepairDriver, Strings.RepairNoVaultDriver, false));
-                ok = false;
+                ok = spoolerRestarted || await Spooler().ConfigureAwait(false);
+                if (print.Code is 0x15 or 0x37 or 0x3E3 or 0x48F) run.Steps.Add(new(print.Text, Strings.AdviceCable, ok));
+                if (NeedsDriver(print))
+                {
+                    if (driver != null) installed ??= await ReinstallAsync(run, driver, current).ConfigureAwait(false);
+                    else if (!run.Steps.Any(s => s.Text == Strings.RepairDriver)) run.Steps.Add(new(Strings.RepairDriver, Strings.RepairNoVaultDriver, false));
+                    ok &= installed == true;
+                }
             }
-            else if (driver != null && (NeedsDriver(print) || print.EventId == 808)) ok &= await ReinstallAsync(run, driver, current).ConfigureAwait(false);
-            if (!ok) printErrorsSince = null;   // not dealt with: the old error still counts
-        }
-        else if (Has(current, ProblemKind.NoDriver))
-        {
-            if (driver != null) await ReinstallAsync(run, driver, current).ConfigureAwait(false);
-            else run.Steps.Add(new(Strings.RepairDriver, Strings.RepairNoVaultDriver, false));
-        }
-        else if (Has(current, ProblemKind.DeviceError) && driver != null)
-        {
-            (_, state, _) = await SettleAsync(id, null, s => !Has(s, ProblemKind.DeviceError), run.Ct).ConfigureAwait(false);
-            if (state != null && Has(state, ProblemKind.DeviceError)) await ReinstallAsync(run, driver, state).ConfigureAwait(false);
+            if (!ok) printErrorsSince = null;
         }
 
         (read, state, at) = run.Steps.Any(s => s.Ok)
             ? await SettleAsync(id, printErrorsSince, s => s.Healthy, run.Ct).ConfigureAwait(false)
             : await ReadAsync(id, printErrorsSince, run.Ct).ConfigureAwait(false);
-        if (state?.Healthy == true) health.Repaired(id, at, spoolerRestarted);
+        if (state?.Healthy == true) health.Repaired(id, at);
         return End(run, read, state);
     }
 
@@ -126,24 +135,28 @@ public sealed class DeviceRepair(IDeviceRepairPlatform platform, DeviceHealth he
         if (Has(state, ProblemKind.ServiceStopped)) await StartServiceAsync(run, state).ConfigureAwait(false);
         await FixDeviceAsync(run, state).ConfigureAwait(false);
         if (Has(state, ProblemKind.NoDriver)) await RestartDeviceAsync(run, state, Strings.ProblemNoDriver).ConfigureAwait(false);
-        if (state.Device.Kind == DeviceKind.Printer) await RestartSpoolerAsync(run, state).ConfigureAwait(false);
+        if (state.Device.Kind == DeviceKind.Printer) await RestartSpoolerAsync(run).ConfigureAwait(false);
         await Delay(Settle, ct).ConfigureAwait(false);
         return true;
     }, ct);
 
-    /// <summary>A driver was installed: print errors from before it no longer count.</summary>
-    internal void NoteInstalled(string deviceId)
+    /// <summary>A driver was installed: print errors from before it no longer count. Never throws, gives up after NoteTimeout.</summary>
+    internal async Task NoteInstalledAsync(string deviceId)
     {
         var at = health.Now;
-        if (Find(health.Read(), deviceId) is { } s) health.Repaired(s.Id, at, false);
+        try
+        {
+            if (Find(await Task.Run(health.Read).WaitAsync(NoteTimeout).ConfigureAwait(false), deviceId) is { } s) health.Repaired(s.Id, at);
+        }
+        catch (Exception) { }
     }
 
     static DeviceState? Find(List<DeviceState>? all, string deviceId) => all?.FirstOrDefault(s => s.DeviceIds.Contains(deviceId, StringComparer.OrdinalIgnoreCase));
 
     static bool Has(DeviceState s, ProblemKind kind) => s.Problems.Any(p => p.Kind == kind);
 
-    /// <summary>Access, spooler, printer name and port errors are not the driver's fault; an 808 module may belong to anyone.</summary>
-    static bool NeedsDriver(DeviceProblem p) => p.EventId is not (808 or 320 or 361 or 866) && p.Code is not (0x5 or 0x6BA or 0x709);
+    /// <summary>Errors that name the driver: no driver or print processor, its files missing, damaged or unknown to Windows.</summary>
+    static bool NeedsDriver(DeviceProblem p) => p.EventId is 215 or 319 or 365 or 367 || p.Code is 0x2 or 0x57 or 0x7E or 0x7F or 0xC1 or 0x705 or 0x706;
 
     // ---- steps
 
@@ -190,8 +203,8 @@ public sealed class DeviceRepair(IDeviceRepairPlatform platform, DeviceHealth he
         return (await Still().ConfigureAwait(false)).Count > 0;
     }
 
-    /// <summary>Refused while another printer is printing: its document would stop halfway.</summary>
-    Task<bool> RestartSpoolerAsync(Run run, DeviceState s) => run.Step(Strings.RepairSpooler, Strings.RepairSpoolerDone, ct => health.OthersPrinting(s.Queue?.Name) switch
+    /// <summary>Refused while any printer is printing: its document would stop halfway.</summary>
+    Task<bool> RestartSpoolerAsync(Run run) => run.Step(Strings.RepairSpooler, Strings.RepairSpoolerDone, ct => health.AnyPrinting() switch
     {
         true => throw new UserMessageException(Strings.RepairSpoolerBusy),
         null => throw new UserMessageException(Strings.RepairSpoolerUnknown),
@@ -200,7 +213,7 @@ public sealed class DeviceRepair(IDeviceRepairPlatform platform, DeviceHealth he
 
     Task<bool> ReinstallAsync(Run run, DriverReinstall d, DeviceState s) => run.Step(Strings.RepairDriver, async ct =>
     {
-        var o = await d.Installer.ReinstallAsync(d, s.Device, run.Progress ?? new Progress<InstallProgress>(), ct).ConfigureAwait(false);
+        var o = await d.Installer.ReinstallAsync(d, s.Device, s.DeviceIds, run.Progress ?? new Progress<InstallProgress>(), ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();      // the installer turns a cancel into an outcome
         return o.Status switch
         {

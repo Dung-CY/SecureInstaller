@@ -22,7 +22,7 @@ sealed class DeviceWorld
         public bool Readable = true, Throws;
         public IReadOnlyList<EventRecordInfo> Read(string logName, int[] ids, int max = 2000) =>
             Throws ? throw new InvalidOperationException("log") : Items.Where(e => logName == Log && ids.Contains(e.Id)).OrderByDescending(e => e.TimeCreated).ToList();
-        public bool CanRead(string logName) => Readable;
+        public IReadOnlyList<EventRecordInfo>? ReadRecent(string logName, int[] ids, TimeSpan window) => Readable ? Read(logName, ids) : null;
     }
 
     public FakeWmi Wmi { get; } = new();

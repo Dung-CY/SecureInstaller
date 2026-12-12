@@ -175,7 +175,6 @@ public class DeviceHealthTests : IDisposable
         { 361, new object?[] { "Canon LBP2900", "1801" }, 1801 },
         { 365, new object?[] { "winprint", "126", "x.dll" }, 0x7E },
         { 367, new object?[] { "Canon LBP2900", "winprint" }, 0 },
-        { 808, new object?[] { @"C:\x.dll", 0x7E, (short)1 }, 0x7E },
         { 866, new object?[] { "Canon LBP2900", "SWD", 5 }, 5 },
     };
 
@@ -204,7 +203,7 @@ public class DeviceHealthTests : IDisposable
         _w.Failed("Canon LBP2900", "126", Hour);
         var h = _w.Health();
         var id = Assert.Single(h.Read()!).Id;
-        h.Repaired(id, _w.Now, false);
+        h.Repaired(id, _w.Now);
         Assert.True(Assert.Single(Read()).Healthy);          // read by another instance: from the file
         _w.Now += Hour;
         _w.Failed("Canon LBP2900", "126", TimeSpan.FromMinutes(1));
@@ -214,12 +213,10 @@ public class DeviceHealthTests : IDisposable
     }
 
     [Fact]
-    public void Spooler_wide_error_is_gone_for_every_printer_only_after_a_spooler_restart()
+    public void Spooler_wide_808_and_an_event_dated_ahead_do_not_count()
     {
         _w.AddEvent(808, Hour, "x.dll", 0x7E, (short)1);
-        _w.Health().Repaired("another printer", _w.Now, false);
-        Assert.Equal(808, Problem().EventId);
-        _w.Health().Repaired("another printer", _w.Now, true);
+        _w.Failed("Canon LBP2900", "126", -Hour);
         Assert.True(Assert.Single(Read()).Healthy);
     }
 
@@ -227,7 +224,7 @@ public class DeviceHealthTests : IDisposable
     public void A_repair_date_in_the_future_hides_nothing()
     {
         var h = _w.Health();
-        h.Repaired(Assert.Single(h.Read()!).Id, _w.Now.AddDays(3), false);
+        h.Repaired(Assert.Single(h.Read()!).Id, _w.Now.AddDays(3));
         _w.Failed("Canon LBP2900", "126", Hour);
         Assert.Equal(0x7Eu, Problem().Code);
     }

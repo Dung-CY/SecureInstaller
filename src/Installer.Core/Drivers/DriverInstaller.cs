@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Installer.Core.Errors;
 using Installer.Core.Install;
@@ -22,6 +23,10 @@ public interface IDriverPlatform
     /// <summary>Installs the INF for the devices with this hardware id even when they already have the driver (pnputil leaves those
     /// alone). Returns 0 or the Windows error.</summary>
     int ForceDriver(string infPath, string hardwareId, out bool reboot);
+    /// <summary>DeviceIDs of every present device with this hardware id: ForceDriver changes all of them. Throws when it cannot be read.</summary>
+    IReadOnlyList<string> DevicesWith(string hardwareId);
+    /// <summary>Date and version of the driver a device runs; null for what cannot be read.</summary>
+    (DateTime? Date, Version? Version) InstalledDriver(string deviceId);
 }
 
 public sealed class WindowsDriverPlatform(IWmi wmi) : IDriverPlatform
@@ -60,6 +65,25 @@ public sealed class WindowsDriverPlatform(IWmi wmi) : IDriverPlatform
         UpdateDriverForPlugAndPlayDevices(IntPtr.Zero, hardwareId, infPath, 0x1 /* INSTALLFLAG_FORCE */ | 0x4 /* INSTALLFLAG_NONINTERACTIVE */, out reboot)
             ? 0 : Marshal.GetLastWin32Error();
 
+    public IReadOnlyList<string> DevicesWith(string hardwareId) =>
+        wmi.Query("SELECT DeviceID, HardwareID FROM Win32_PnPEntity WHERE Present = TRUE")
+            .Where(r => r["HardwareID"] is IEnumerable<string> ids && ids.Contains(hardwareId, StringComparer.OrdinalIgnoreCase))
+            .Select(r => r["DeviceID"]!.ToString()!).ToList();
+
+    public (DateTime? Date, Version? Version) InstalledDriver(string deviceId)
+    {
+        try
+        {
+            var id = deviceId.Replace(@"\", @"\\").Replace("'", @"\'");
+            var row = wmi.Query($"SELECT DriverDate, DriverVersion FROM Win32_PnPSignedDriver WHERE DeviceID = '{id}'").FirstOrDefault();
+            // DriverDate: "20060621000000.******+***", a date without time and zone.
+            return (row?["DriverDate"]?.ToString() is { Length: >= 8 } d
+                    && DateTime.TryParseExact(d[..8], "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null,
+                Version.TryParse(row?["DriverVersion"]?.ToString(), out var v) ? v : null);
+        }
+        catch (Exception) { return (null, null); }
+    }
+
     [DllImport("newdev.dll", EntryPoint = "UpdateDriverForPlugAndPlayDevicesW", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern bool UpdateDriverForPlugAndPlayDevices(IntPtr parent, string hardwareId, string fullInfPath, uint flags, out bool rebootRequired);
 }
@@ -80,14 +104,15 @@ public sealed class DriverInstaller(IRepositorySource repo, IDriverPlatform plat
     public Func<TimeSpan, CancellationToken, Task> Delay { get; init; } = Task.Delay;
 
     public Task<InstallOutcome> InstallAsync(PackageEntry pkg, DriverInfo drv, UsbDevice device, string user, HardwareInfo hw, string? unit,
-        IProgress<InstallProgress> progress, CancellationToken ct) => InstallAsync(pkg, drv, device, user, hw, unit, progress, reinstall: false, ct);
+        IProgress<InstallProgress> progress, CancellationToken ct) => InstallAsync(pkg, drv, device, user, hw, unit, progress, null, ct);
 
-    /// <summary>Over a device that already has its driver: only DeviceRepair may ask for this (it already repaired, so no repair in here).</summary>
-    internal Task<InstallOutcome> ReinstallAsync(DriverReinstall d, UsbDevice device, IProgress<InstallProgress> progress, CancellationToken ct) =>
-        InstallAsync(d.Package, d.Driver, device, d.User, d.Hardware, d.Unit, progress, reinstall: true, ct);
+    /// <summary>Over a device that already has its driver: only DeviceRepair may ask for this (it already repaired, so no repair in here).
+    /// deviceIds: every Windows entry of that device.</summary>
+    internal Task<InstallOutcome> ReinstallAsync(DriverReinstall d, UsbDevice device, IReadOnlyCollection<string> deviceIds, IProgress<InstallProgress> progress, CancellationToken ct) =>
+        InstallAsync(d.Package, d.Driver, device, d.User, d.Hardware, d.Unit, progress, deviceIds, ct);
 
     async Task<InstallOutcome> InstallAsync(PackageEntry pkg, DriverInfo drv, UsbDevice device, string user, HardwareInfo hw, string? unit,
-        IProgress<InstallProgress> progress, bool reinstall, CancellationToken ct)
+        IProgress<InstallProgress> progress, IReadOnlyCollection<string>? reinstall, CancellationToken ct)
     {
         InstallOutcome outcome;
         TempWorkspace? ws = null;
@@ -95,11 +120,12 @@ public sealed class DriverInstaller(IRepositorySource repo, IDriverPlatform plat
         {
             ws = workspace();
             outcome = await RunAsync(pkg, drv, device, ws, progress, reinstall, ct).ConfigureAwait(false);
-            if (repair != null && !reinstall && outcome.Status is InstallStatus.Success or InstallStatus.RebootRequired) repair.NoteInstalled(device.DeviceId);
         }
         catch (OperationCanceledException) { outcome = new InstallOutcome(InstallStatus.Failed, null, ErrorText.Cancelled); }
         catch (Exception ex) { outcome = new InstallOutcome(InstallStatus.Failed, null, ErrorText.ForUser(ex), ex.Message); }
         finally { try { ws?.Dispose(); } catch { } }
+        if (repair != null && reinstall is null && outcome.Status is InstallStatus.Success or InstallStatus.RebootRequired)
+            await repair.NoteInstalledAsync(device.DeviceId).ConfigureAwait(false);
 
         var unseen = outcome.Status is InstallStatus.Success or InstallStatus.RebootRequired && drv.ScanAppId is { } app
             && !repo.Catalog.Packages.Any(p => p.Id == app) ? string.Format(ScanAppUnseen, app) : null;
@@ -114,12 +140,38 @@ public sealed class DriverInstaller(IRepositorySource repo, IDriverPlatform plat
         return outcome;
     }
 
+    /// <summary>Why the vault driver must not be forced on this device, else null and the hardware ids to force it by: ids the driver names and
+    /// no other device has (a forced install changes every device with the id). A working device never gets an older driver.</summary>
+    string? ForceRefused(DriverInfo drv, UsbDevice device, IReadOnlyCollection<string> own, int code, List<string> ids)
+    {
+        if (code < 0) return Strings.RepairUnreadable;
+        var (date, version) = InfFile.SplitDriverVer(drv.DriverVer);
+        var shared = false;
+        foreach (var id in device.HardwareIds.Where(i => !DriverMatcher.IsClassId(i) && drv.HardwareIds.Contains(i, StringComparer.OrdinalIgnoreCase)))
+        {
+            IReadOnlyList<string> holders;
+            try { holders = platform.DevicesWith(id); } catch (Exception) { return Strings.RepairUnreadable; }
+            if (holders.Any(h => !own.Contains(h, StringComparer.OrdinalIgnoreCase))) { shared = true; continue; }
+            if (code == 0)
+                foreach (var h in holders)
+                {
+                    var now = platform.InstalledDriver(h);
+                    if (now.Date is not { } d || now.Version is not { } v || date is null || version is null) return Strings.DriverVersionUnknown;
+                    if (d > date || d == date && v > version) return Strings.DriverNewerKept;
+                }
+            if (holders.Count > 0) ids.Add(id);
+        }
+        return ids.Count > 0 ? null : shared ? Strings.DriverSameModel : Strings.DriverInstallFailed;
+    }
+
     async Task<InstallOutcome> RunAsync(PackageEntry pkg, DriverInfo drv, UsbDevice device, TempWorkspace ws, IProgress<InstallProgress> progress,
-        bool reinstall, CancellationToken ct)
+        IReadOnlyCollection<string>? reinstall, CancellationToken ct)
     {
         var code = platform.ErrorCode(device.DeviceId);
         // A device that already works (code 0) is never touched, except by a repair.
-        if (code == 0 && !reinstall) return new InstallOutcome(InstallStatus.Failed, null, Strings.DriverNoDevice);
+        if (code == 0 && reinstall is null) return new InstallOutcome(InstallStatus.Failed, null, Strings.DriverNoDevice);
+        var forceIds = new List<string>();
+        if (reinstall != null && code != 28 && ForceRefused(drv, device, reinstall, code, forceIds) is { } reason) return new InstallOutcome(InstallStatus.Failed, null, reason);
         var corrupt = new InstallOutcome(InstallStatus.Failed, null, Strings.PackageCorrupt);
         if (!await InstallService.ExtractAsync(repo, pkg, ws, progress, ct).ConfigureAwait(false)) return corrupt;
         // Only the top-level INFs: those are the ones DriverCheck validated when the driver entered the vault.
@@ -163,15 +215,13 @@ public sealed class DriverInstaller(IRepositorySource repo, IDriverPlatform plat
             return null;
         }
 
-        if (reinstall && code != 28)
+        if (reinstall != null && code != 28)
         {
             if (await AddAsync().ConfigureAwait(false) is { } refused) return refused;
-            // pnputil skips a device that already has this driver, so it is installed over by force, for the ids the driver names.
-            var ids = device.HardwareIds.Concat(device.CompatibleIds)
-                .Where(i => !DriverMatcher.IsClassId(i) && drv.HardwareIds.Contains(i, StringComparer.OrdinalIgnoreCase)).ToList();
+            // pnputil skips a device that already has this driver, so it is installed over by force.
             var (done, error) = (false, 0);
             foreach (var inf in infs)
-                foreach (var id in ids)
+                foreach (var id in forceIds)
                 {
                     ct.ThrowIfCancellationRequested();
                     error = platform.ForceDriver(inf, id, out var restart);
@@ -187,7 +237,7 @@ public sealed class DriverInstaller(IRepositorySource repo, IDriverPlatform plat
 
         var failed = await AddAsync().ConfigureAwait(false) ?? await TakenAsync().ConfigureAwait(false);
         var retried = false;
-        if (failed != null && repair != null && !reinstall && await repair.PrepareRetryAsync(device.DeviceId, progress, ct).ConfigureAwait(false))
+        if (failed != null && repair != null && reinstall is null && await repair.PrepareRetryAsync(device.DeviceId, progress, ct).ConfigureAwait(false))
         {
             retried = true;
             // The repair alone may have brought the driver in: then nothing is installed over it.

@@ -237,19 +237,20 @@ public class DeviceRepairTests : IDisposable
     [Fact]
     public async Task Print_error_that_comes_back_is_not_fixed()
     {
-        _w.AddEvent(808, TimeSpan.FromHours(1), "x.dll", 0x7E, (short)1);
-        _p.OnCall = c => { if (c.StartsWith("restart")) _w.AddEvent(808, TimeSpan.FromSeconds(-1), "x.dll", 0x7E, (short)1); };
+        _w.AddEvent(361, TimeSpan.FromHours(1), Q, "1801");
+        _p.OnCall = c => { if (c.StartsWith("restart")) _w.AddEvent(361, TimeSpan.FromSeconds(-1), Q, "1801"); };
         Assert.False((await Run()).Fixed);
         Assert.False(File.Exists(_w.File));
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Spooler_is_not_restarted_while_another_queue_prints_or_jobs_are_unreadable(bool unreadable)
+    [InlineData("HP LaserJet", false)]
+    [InlineData(Q, false)]
+    [InlineData("HP LaserJet", true)]
+    public async Task Spooler_is_not_restarted_while_any_queue_prints_or_jobs_are_unreadable(string queue, bool unreadable)
     {
         _w.Failed(Q, "5", TimeSpan.FromHours(1));
-        _w.AddJob("HP LaserJet", 3, 0x10, TimeSpan.FromMinutes(1));
+        _w.AddJob(queue, 3, 0x10, TimeSpan.FromMinutes(1));
         var s = State();
         if (unreadable) _w.Wmi.Throws.Add("Win32_PrintJob");
         var r = await Repair().RepairAsync(s, null, Ask, null, default);
@@ -299,5 +300,59 @@ public class DeviceRepairTests : IDisposable
         var before = State();
         var r = await Run();
         Assert.Null(DriverReports.ToProblemLog(before, r, "u", "PC1", null, DeviceWorld.T0, Path.Combine(_tmp, "s.json")));
+    }
+
+    /// <summary>A vault driver that must not be touched: installing it would throw.</summary>
+    static DriverReinstall Untouchable() => new(new DriverInstaller(null!, null!, () => throw new InvalidOperationException()), null!, null!, "u", null!, null);
+
+    [Theory]
+    [InlineData("28", "hết giấy", "thêm giấy")]
+    [InlineData("112", "đầy", "dọn bớt ổ C:")]
+    public async Task Paper_and_disk_are_for_the_user_nothing_is_changed(string code, string cause, string todo)
+    {
+        _w.Failed(Q, code, TimeSpan.FromHours(1));
+        var r = await Repair().RepairAsync(State(), Untouchable(), Ask, null, default);
+        Assert.Empty(_p.Calls);
+        Assert.False(r.Fixed);
+        var step = Assert.Single(r.Steps);
+        Assert.Contains(cause, step.Text);
+        Assert.Contains(todo, step.Outcome);
+    }
+
+    [Theory]
+    [InlineData("995")]
+    [InlineData("1167")]
+    public async Task Cable_pulled_restarts_the_spooler_and_names_the_cable_without_a_driver(string code)
+    {
+        _w.Failed(Q, code, TimeSpan.FromHours(1));
+        var r = await Repair().RepairAsync(State(), Untouchable(), Ask, null, default);
+        Assert.Equal(new[] { "restart Spooler" }, _p.Calls);
+        Assert.True(r.Fixed);
+        Assert.Contains(r.Steps, s => s.Outcome.Contains("cáp USB"));
+        Assert.DoesNotContain(r.Steps, s => s.Text == Strings.RepairDriver);
+    }
+
+    [Theory]
+    [InlineData("1801")]
+    [InlineData("9999")]
+    public async Task Unknown_code_never_asks_for_a_driver(string code)
+    {
+        _w.Failed(Q, code, TimeSpan.FromHours(1));
+        var r = await Run();
+        Assert.True(r.Fixed);
+        Assert.DoesNotContain(r.Steps, s => s.Outcome == Strings.RepairNoVaultDriver);
+    }
+
+    [Fact]
+    public async Task Problem_is_reported_when_the_last_read_failed_or_was_incomplete()
+    {
+        _w.Printers[0]["WorkOffline"] = true;
+        var before = State();
+        _p.OnCall = _ => _w.Wmi.Throws.Add("Win32_Service");
+        var r = await Run();
+        Assert.Empty(r.After!.Problems);
+        var file = Path.Combine(_tmp, "a.json");
+        Assert.NotNull(DriverReports.ToProblemLog(before, r, "u", "PC1", null, DeviceWorld.T0, file));
+        Assert.NotNull(DriverReports.ToProblemLog(before, r with { After = null }, "u", "PC1", null, DeviceWorld.T0, file + "2"));
     }
 }

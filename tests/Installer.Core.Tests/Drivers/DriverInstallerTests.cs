@@ -51,6 +51,11 @@ public class DriverInstallerTests : IDisposable
             reboot = false;
             return Path.GetFileName(infPath) == "hp.inf" ? ForceResult : 259;   // the companion INF does not know the id
         }
+        /// <summary>Who has the hardware id (null = unreadable) and the driver those devices run.</summary>
+        public List<string>? Holders = new() { DeviceWorld.Parent };
+        public (DateTime?, Version?) Installed = (new DateTime(2020, 1, 1), new Version(1, 0));
+        public IReadOnlyList<string> DevicesWith(string hardwareId) => Holders ?? throw new InvalidOperationException("wmi");
+        public (DateTime? Date, Version? Version) InstalledDriver(string deviceId) => Installed;
     }
 
     sealed class Env
@@ -388,7 +393,7 @@ public class DriverInstallerTests : IDisposable
         var e = NewVault();
         var (w, rp, r, _) = Broken(0);
         w.Failed("Canon LBP2900", "126", TimeSpan.FromHours(1));
-        e.Drv = e.Drv with { HardwareIds = new() { @"usb\vid_04a9&pid_2676", @"USB\Class_07" } };
+        e.Drv = e.Drv with { DriverVer = "01/01/2021,1.0", HardwareIds = new() { @"usb\vid_04a9&pid_2676", @"USB\Class_07" } };
         var p = new FakePlatform { CodeBefore = 0 };
         var res = await r.RepairAsync(Assert.Single(w.Health().Read()!), new DriverReinstall(e.Installer(p, r), e.Pkg, e.Drv, "u", Hw, "UBND"), null, null, default);
         File.Delete(w.File);
@@ -407,7 +412,7 @@ public class DriverInstallerTests : IDisposable
         var e = NewVault();
         var (w, _, r, _) = Broken(0);
         w.Failed("Canon LBP2900", "126", TimeSpan.FromHours(1));
-        e.Drv = e.Drv with { HardwareIds = new() { @"USB\VID_04A9&PID_2676" } };
+        e.Drv = e.Drv with { DriverVer = "01/01/2021,1.0", HardwareIds = new() { @"USB\VID_04A9&PID_2676" } };
         var p = new FakePlatform { CodeBefore = 0, ForceResult = 5 };
         var res = await r.RepairAsync(Assert.Single(w.Health().Read()!), new DriverReinstall(e.Installer(p, r), e.Pkg, e.Drv, "u", Hw, null), null, null, default);
         Assert.False(res.Fixed);
@@ -428,5 +433,123 @@ public class DriverInstallerTests : IDisposable
         Assert.Single(p.Defaults);
         Assert.Contains(res.Steps, s => s.Outcome == Strings.RepairDriverDone);
         Assert.False(res.Fixed);    // Windows (the DeviceWorld) still says 28: pnputil's word is not enough
+    }
+
+    /// <summary>Repairs a printer with a driver-type print error (or the given device code) using a vault driver dated 01/01/2021,1.0.</summary>
+    async Task<(RepairResult Res, FakePlatform P)> Reinstall(int code, FakePlatform p, string driverVer = "01/01/2021,1.0", string error = "126")
+    {
+        var e = NewVault();
+        var (w, _, r, _) = Broken(code);
+        w.Failed("Canon LBP2900", error, TimeSpan.FromHours(1));
+        e.Drv = e.Drv with { DriverVer = driverVer, HardwareIds = new() { @"USB\VID_04A9&PID_2676" } };
+        p.CodeBefore = p.CodeAfter = code;
+        var res = await r.RepairAsync(Assert.Single(w.Health().Read()!), new DriverReinstall(e.Installer(p, r), e.Pkg, e.Drv, "u", Hw, null), null, null, default);
+        File.Delete(w.File);
+        return (res, p);
+    }
+
+    public static TheoryData<DateTime?, string?, string?> Versions => new()
+    {
+        { new DateTime(2020, 5, 1), "9.0", null },                       // older date wins over a higher version
+        { new DateTime(2021, 1, 1), "0.9", null },
+        { new DateTime(2021, 1, 1), "1.0", null },                       // the same one
+        { new DateTime(2021, 1, 1), "1.1", Strings.DriverNewerKept },
+        { new DateTime(2022, 1, 1), "0.1", Strings.DriverNewerKept },
+        { null, "1.0", Strings.DriverVersionUnknown },
+        { new DateTime(2021, 1, 1), null, Strings.DriverVersionUnknown },
+    };
+
+    [Theory, MemberData(nameof(Versions))]
+    public async Task Working_device_never_gets_an_older_driver(DateTime? date, string? version, string? refused)
+    {
+        var (res, p) = await Reinstall(0, new FakePlatform { Installed = (date, version is null ? null : new Version(version)) });
+        var step = Assert.Single(res.Steps, s => s.Text == Strings.RepairDriver);
+        Assert.Equal((refused ?? Strings.RepairDriverDone, refused is null), (step.Outcome, step.Ok));
+        Assert.Equal(refused is null, p.Forced.Count > 0);
+        Assert.Equal(refused is null, p.Added.Count > 0);
+        Assert.Equal(refused is null, res.Fixed);
+    }
+
+    [Fact]
+    public async Task Vault_driver_without_a_readable_version_is_not_put_over_a_working_one()
+    {
+        var (res, p) = await Reinstall(0, new FakePlatform(), driverVer: "x");
+        Assert.Empty(p.Forced);
+        Assert.Contains(res.Steps, s => s.Outcome == Strings.DriverVersionUnknown);
+    }
+
+    [Fact]
+    public async Task Device_in_error_43_may_go_back_to_the_vault_driver()
+    {
+        var (_, p) = await Reinstall(43, new FakePlatform { Installed = (new DateTime(2025, 1, 1), new Version(9, 0)) });
+        Assert.NotEmpty(p.Forced);
+    }
+
+    [Fact]
+    public async Task Unreadable_device_code_is_never_forced()
+    {
+        var e = NewVault();
+        e.Drv = e.Drv with { DriverVer = "01/01/2021,1.0", HardwareIds = new() { @"USB\VID_03F0&PID_2B17" } };
+        var p = new FakePlatform { CodeBefore = -1, CodeAfter = -1 };
+        var ins = e.Installer(p);
+        var o = await ins.ReinstallAsync(new DriverReinstall(ins, e.Pkg, e.Drv, "u", Hw, null), Device, new[] { Device.DeviceId }, new Progress<InstallProgress>(), default);
+        Assert.Equal((InstallStatus.Failed, Strings.RepairUnreadable), (o.Status, o.Message));
+        Assert.Empty(p.Forced);
+        Assert.Empty(p.Added);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(43)]
+    public async Task Nothing_is_forced_while_an_identical_printer_is_plugged_in_or_that_cannot_be_read(int code)
+    {
+        var (res, p) = await Reinstall(code, new FakePlatform { Holders = new() { DeviceWorld.Parent, @"USB\VID_04A9&PID_2676\SN2" } });
+        Assert.Contains(new RepairStep(Strings.RepairDriver, Strings.DriverSameModel, false), res.Steps);
+        Assert.Empty(p.Forced);
+        Assert.Empty(p.Added);
+        Assert.False(res.Fixed);
+        (res, p) = await Reinstall(code, new FakePlatform { Holders = null });
+        Assert.Contains(new RepairStep(Strings.RepairDriver, Strings.RepairUnreadable, false), res.Steps);
+        Assert.Empty(p.Forced);
+    }
+
+    [Fact]
+    public async Task Compatible_id_is_never_forced()
+    {
+        var e = NewVault();
+        e.Drv = e.Drv with { DriverVer = "01/01/2021,1.0", HardwareIds = new() { "GENERIC_PCL" } };
+        var p = new FakePlatform { CodeBefore = 0 };
+        var ins = e.Installer(p);
+        var d = Device with { ErrorCode = 0, CompatibleIds = new() { "GENERIC_PCL" } };
+        var o = await ins.ReinstallAsync(new DriverReinstall(ins, e.Pkg, e.Drv, "u", Hw, null), d, new[] { d.DeviceId }, new Progress<InstallProgress>(), default);
+        Assert.Equal(InstallStatus.Failed, o.Status);
+        Assert.Empty(p.Forced);
+    }
+
+    [Fact]
+    public async Task No_driver_plus_an_old_print_error_still_installs_once()
+    {
+        var (res, p) = await Reinstall(28, new FakePlatform(), error: "5");   // an error the driver is not blamed for
+        Assert.Equal(2, p.Added.Count);
+        Assert.Empty(p.Forced);
+        Assert.Single(res.Steps, s => s.Text == Strings.RepairDriver);
+    }
+
+    sealed class BlockedWmi : IWmi
+    {
+        public readonly ManualResetEventSlim Gate = new();
+        public IReadOnlyList<IReadOnlyDictionary<string, object?>> Query(string wql, string scope = @"root\cimv2") { Gate.Wait(); throw new InvalidOperationException(); }
+    }
+
+    [Fact]
+    public async Task Noting_a_successful_install_can_neither_fail_it_nor_hold_it()
+    {
+        var e = NewVault();
+        var w = new DeviceWorld();
+        var wmi = new BlockedWmi();
+        var r = new DeviceRepair(new FakeRepairPlatform(w), new DeviceHealth(wmi, w.Reg, w.Events, w.File)) { NoteTimeout = TimeSpan.FromMilliseconds(50) };
+        var o = await Run(e, new FakePlatform(), r, Device).WaitAsync(TimeSpan.FromSeconds(30));
+        wmi.Gate.Set();
+        Assert.Equal(InstallStatus.Success, o.Status);
     }
 }
