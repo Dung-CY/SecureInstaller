@@ -22,8 +22,11 @@ public interface IDeviceRepairPlatform
 
 public sealed record RepairStep(string Text, string Outcome, bool Ok);
 
-/// <summary>After: the state read at the end; null when it could not be read, the device was gone or the repair was cancelled.</summary>
-public sealed record RepairResult(IReadOnlyList<RepairStep> Steps, bool Fixed, DeviceState? After, bool Cancelled = false);
+/// <summary>After: the state read at the end; null when it could not be read, the device was gone or the repair was cancelled.
+/// Advice: a step tells the user what to do (paper, disk, cable); never Fixed then, and nothing for the admin when After is Healthy.
+/// Found: the problems the repair itself saw at its start; null when it could not read them.</summary>
+public sealed record RepairResult(IReadOnlyList<RepairStep> Steps, bool Fixed, DeviceState? After, bool Cancelled = false, bool Advice = false,
+    IReadOnlyList<DeviceProblem>? Found = null);
 
 /// <summary>The vault driver of the device and what its log entry needs; only DeviceRepair may install it over a device that already has one.</summary>
 public sealed record DriverReinstall(DriverInstaller Installer, PackageEntry Package, DriverInfo Driver, string User, HardwareInfo Hardware, string? Unit);
@@ -49,11 +52,11 @@ public sealed class DeviceRepair(IDeviceRepairPlatform platform, DeviceHealth he
     {
         var run = new Run(this, progress, ct);
         try { return await RepairAsync(run, state.Id, driver, confirmDeleteJobs).ConfigureAwait(false); }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return new RepairResult(run.Steps, false, null, true); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return new RepairResult(run.Steps, false, null, true, run.Advice, run.Found); }
         catch (Exception ex)
         {
             run.Steps.Add(new(Strings.RepairRead, ErrorText.ForUser(ex), false));
-            return new RepairResult(run.Steps, false, null);
+            return new RepairResult(run.Steps, false, null, false, run.Advice, run.Found);
         }
     });
 
@@ -61,6 +64,7 @@ public sealed class DeviceRepair(IDeviceRepairPlatform platform, DeviceHealth he
     {
         // The page may be minutes old: what is fine by now is not touched.
         var (read, state, at) = await ReadAsync(id, null, run.Ct).ConfigureAwait(false);
+        run.Found = state?.Problems;
         if (state is null || state.Problems.Count == 0) return End(run, read, state);
 
         if (Has(state, ProblemKind.ServiceStopped) && await StartServiceAsync(run, state).ConfigureAwait(false))
@@ -68,6 +72,7 @@ public sealed class DeviceRepair(IDeviceRepairPlatform platform, DeviceHealth he
             // The queue could not be read while the service was down.
             (read, state, at) = await SettleAsync(id, null, s => !Has(s, ProblemKind.ServiceStopped) && s.Complete, run.Ct).ConfigureAwait(false);
             if (state is null) return End(run, read, state);
+            run.Found = run.Found!.UnionBy(state.Problems, p => (p.Kind, p.Code)).ToList();
         }
         var current = state;
         await FixDeviceAsync(run, current).ConfigureAwait(false);
@@ -102,21 +107,24 @@ public sealed class DeviceRepair(IDeviceRepairPlatform platform, DeviceHealth he
 
         if (current.Problems.FirstOrDefault(p => p.Kind == ProblemKind.PrintError) is { } print)
         {
-            var ok = false;     // not dealt with: the old error still counts
-            if (print.Code is 0x1C or 0x27 or 0x70)
-                run.Steps.Add(new(print.Text, print.Code == 0x1C ? Strings.AdvicePaper : Strings.AdviceDisk, false));   // only the user can
+            // Paper and disk: nothing Windows can do. A cable that was pulled can leave the spooler waiting.
+            var ok = print.Advice is Strings.AdvicePaper or Strings.AdviceDisk ? false : spoolerRestarted || await Spooler().ConfigureAwait(false);
+            if (print.Advice is { } advice)
+            {
+                run.Steps.Add(new(print.Text, advice, ok));
+                run.Advice = true;
+                printErrorsSince ??= health.Now;    // the user has been told: only a new error brings the row back
+            }
             else
             {
-                ok = spoolerRestarted || await Spooler().ConfigureAwait(false);
-                if (print.Code is 0x15 or 0x37 or 0x3E3 or 0x48F) run.Steps.Add(new(print.Text, Strings.AdviceCable, ok));
                 if (NeedsDriver(print))
                 {
                     if (driver != null) installed ??= await ReinstallAsync(run, driver, current).ConfigureAwait(false);
                     else if (!run.Steps.Any(s => s.Text == Strings.RepairDriver)) run.Steps.Add(new(Strings.RepairDriver, Strings.RepairNoVaultDriver, false));
                     ok &= installed == true;
                 }
+                if (!ok) printErrorsSince = null;   // not dealt with: the old error still counts
             }
-            if (!ok) printErrorsSince = null;
         }
 
         (read, state, at) = run.Steps.Any(s => s.Ok)
@@ -156,7 +164,7 @@ public sealed class DeviceRepair(IDeviceRepairPlatform platform, DeviceHealth he
     static bool Has(DeviceState s, ProblemKind kind) => s.Problems.Any(p => p.Kind == kind);
 
     /// <summary>Errors that name the driver: no driver or print processor, its files missing, damaged or unknown to Windows.</summary>
-    static bool NeedsDriver(DeviceProblem p) => p.EventId is 215 or 319 or 365 or 367 || p.Code is 0x2 or 0x57 or 0x7E or 0x7F or 0xC1 or 0x705 or 0x706;
+    static bool NeedsDriver(DeviceProblem p) => p.NamesDriver || p.Code is 0x2 or 0x57 or 0x7E or 0x7F or 0xC1 or 0x705 or 0x706;
 
     // ---- steps
 
@@ -209,7 +217,7 @@ public sealed class DeviceRepair(IDeviceRepairPlatform platform, DeviceHealth he
         true => throw new UserMessageException(Strings.RepairSpoolerBusy),
         null => throw new UserMessageException(Strings.RepairSpoolerUnknown),
         _ => platform.RestartServiceAsync(DeviceHealth.Spooler, ct),
-    });
+    }, Strings.RepairSpoolerTimeout);
 
     Task<bool> ReinstallAsync(Run run, DriverReinstall d, DeviceState s) => run.Step(Strings.RepairDriver, async ct =>
     {
@@ -251,27 +259,30 @@ public sealed class DeviceRepair(IDeviceRepairPlatform platform, DeviceHealth he
         }
     }
 
-    /// <summary>What is still wrong goes under the steps; "fixed" only when the last read was complete and clean.</summary>
+    /// <summary>What is still wrong goes under the steps; "fixed" only when the last read was complete and clean and nothing is left to the user.</summary>
     static RepairResult End(Run run, bool read, DeviceState? state)
     {
         if (state is null) run.Steps.Add(new(Strings.RepairRead, read ? Strings.RepairDeviceGone : Strings.RepairUnreadable, false));
         else if (state.Problems.Count == 0 && !state.Complete) run.Steps.Add(new(Strings.RepairRead, Strings.RepairUnreadable, false));
         else foreach (var p in state.Problems.Where(p => !run.Steps.Any(s => !s.Ok && s.Text == p.Text))) run.Steps.Add(new(p.Text, Strings.RepairNotFixed, false));
-        return new(run.Steps, state?.Healthy == true, state);
+        return new(run.Steps, state?.Healthy == true && !run.Advice, state, false, run.Advice, run.Found);
     }
 
     /// <summary>The steps of one repair; a failing step is written down and the next one goes on, only a cancel gets out.</summary>
     sealed class Run(DeviceRepair r, IProgress<InstallProgress>? progress, CancellationToken ct)
     {
         public List<RepairStep> Steps { get; } = new();
+        public bool Advice;
+        public IReadOnlyList<DeviceProblem>? Found;
         public IProgress<InstallProgress>? Progress => progress;
         public CancellationToken Ct => ct;
 
         public Task<bool> Step(string text, string done, Action change) => Step(text, _ => { change(); return Task.FromResult(done); }, r.StepTimeout);
-        public Task<bool> Step(string text, string done, Func<CancellationToken, Task> change) =>
-            Step(text, async c => { await change(c).ConfigureAwait(false); return done; }, r.StepTimeout);
+        public Task<bool> Step(string text, string done, Func<CancellationToken, Task> change, string late = Strings.RepairTimeout) =>
+            Step(text, async c => { await change(c).ConfigureAwait(false); return done; }, r.StepTimeout, late);
 
-        public async Task<bool> Step(string text, Func<CancellationToken, Task<string>> change, TimeSpan timeout)
+        /// <summary>late: the outcome when Windows took too long.</summary>
+        public async Task<bool> Step(string text, Func<CancellationToken, Task<string>> change, TimeSpan timeout, string late = Strings.RepairTimeout)
         {
             ct.ThrowIfCancellationRequested();
             progress?.Report(new InstallProgress(null, text));
@@ -290,7 +301,7 @@ public sealed class DeviceRepair(IDeviceRepairPlatform platform, DeviceHealth he
             }
             catch (Exception ex)
             {
-                Steps.Add(new(text, ex is TimeoutException or OperationCanceledException ? Strings.RepairTimeout : ErrorText.ForUser(ex), false));
+                Steps.Add(new(text, ex is TimeoutException or OperationCanceledException ? late : ErrorText.ForUser(ex), false));
                 return false;
             }
         }

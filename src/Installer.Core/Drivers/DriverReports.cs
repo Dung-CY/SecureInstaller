@@ -71,15 +71,17 @@ public static class DriverReports
         catch { }
     }
 
-    /// <summary>The log entry for a repair that did not fix the device: what is still wrong and what was tried. before: the state the repair
-    /// started from; its problems count as left when the read after the repair failed or was incomplete. Null when it is fixed, no problem is known, or every problem left was already
+    /// <summary>The log entry for a repair that did not fix the device: what is still wrong and what was tried. The problems found at the
+    /// start (by the repair, else those of before) count as left when the read after the repair failed or was incomplete. What the user was told
+    /// to do (paper, disk, cable) is not for the admin. Null when it is fixed, no problem is known, or every problem left was already
     /// reported for this device today. stateFile: the same as for ToLog.</summary>
     public static LogEntry? ToProblemLog(DeviceState before, RepairResult result, string user, string host, string? unit,
         DateTimeOffset now, string stateFile)
     {
         IReadOnlyList<DeviceProblem> left = result.Fixed ? Array.Empty<DeviceProblem>()
             : result.After is { Complete: true } after ? after.Problems
-            : (result.After?.Problems ?? Array.Empty<DeviceProblem>()).UnionBy(before.Problems, p => (p.Kind, p.Code)).ToList();
+            : (result.After?.Problems ?? Array.Empty<DeviceProblem>()).UnionBy(result.Found ?? before.Problems, p => (p.Kind, p.Code)).ToList();
+        if (result.Advice) left = left.Where(p => p.Advice is null).ToList();
         var today = now.ToString("yyyy-MM-dd");
         var state = ReportedOn(today, stateFile);
         // every problem is marked, also the ones after the first new one

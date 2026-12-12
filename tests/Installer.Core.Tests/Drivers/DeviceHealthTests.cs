@@ -295,4 +295,19 @@ public class DeviceHealthTests : IDisposable
         _w.Reg.DeleteKey(RegistryHive.LocalMachine, RegistryView.Registry64, @"SYSTEM\CurrentControlSet\Enum");
         Assert.Contains(Read(), s => s.Device.DeviceId == DeviceWorld.Child && s.Healthy);
     }
+
+    [Theory]
+    [InlineData(10, false, 0)]
+    [InlineData(31, false, 1)]
+    [InlineData(31, true, 0)]       // paused: it goes on when the queue does
+    public void A_job_printing_for_over_half_an_hour_hangs_the_ones_behind_it_are_not_offered(int minutes, bool paused, int stuck)
+    {
+        const string q = "Canon LBP2900";
+        if (paused) _w.Printers[0]["PrinterState"] = 1u;
+        _w.AddJob(q, 1, 0x10, TimeSpan.FromMinutes(minutes));
+        _w.AddJob(q, 2, 0, TimeSpan.FromMinutes(minutes));
+        var s = Assert.Single(Read());
+        Assert.Equal(stuck, s.Problems.SingleOrDefault(p => p.Kind == ProblemKind.StuckJobs)?.Count ?? 0);
+        Assert.Equal(stuck == 1 ? new uint[] { 1 } : Array.Empty<uint>(), s.Queue!.StuckJobs);
+    }
 }

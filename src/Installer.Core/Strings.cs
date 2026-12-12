@@ -177,6 +177,7 @@ public static class Strings
     public const string RepairNotFixed = "Chưa sửa được";
     public const string RepairCancelled = "Đã dừng theo yêu cầu";
     public const string RepairTimeout = "Quá thời gian chờ";
+    public const string RepairSpoolerTimeout = "Quá thời gian chờ. Nếu máy in vẫn không chạy, hãy khởi động lại máy";
     public const string RepairRefused = "Windows từ chối (mã {0})";
     public const string RepairServiceStuck = "Dịch vụ không dừng hoặc không chạy được. Hãy khởi động lại máy";
     public const string RepairStillDisabled = "Thiết bị chưa bật lại được. Hãy rút cáp USB rồi cắm lại";

@@ -552,4 +552,16 @@ public class DriverInstallerTests : IDisposable
         wmi.Gate.Set();
         Assert.Equal(InstallStatus.Success, o.Status);
     }
+
+    [Fact]
+    public async Task A_print_queue_entry_with_the_same_id_is_not_called_another_device()
+    {
+        const string queue = @"SWD\PRINTENUM\{1D19395F-F6E5-42A8-95AC-31DFCC081719}";
+        var (res, p) = await Reinstall(0, new FakePlatform { Holders = new() { DeviceWorld.Parent, queue } });
+        Assert.Empty(p.Forced);
+        Assert.Contains(new RepairStep(Strings.RepairDriver, Strings.DriverInstallFailed, false), res.Steps);
+        (res, p) = await Reinstall(0, new FakePlatform { Holders = new() { queue, @"USB\VID_04A9&PID_2676\SN2" } });
+        Assert.Empty(p.Forced);
+        Assert.Contains(new RepairStep(Strings.RepairDriver, Strings.DriverSameModel, false), res.Steps);
+    }
 }

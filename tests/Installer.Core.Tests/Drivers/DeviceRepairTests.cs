@@ -306,30 +306,79 @@ public class DeviceRepairTests : IDisposable
     static DriverReinstall Untouchable() => new(new DriverInstaller(null!, null!, () => throw new InvalidOperationException()), null!, null!, "u", null!, null);
 
     [Theory]
-    [InlineData("28", "hết giấy", "thêm giấy")]
-    [InlineData("112", "đầy", "dọn bớt ổ C:")]
-    public async Task Paper_and_disk_are_for_the_user_nothing_is_changed(string code, string cause, string todo)
+    [InlineData("28", "hết giấy", "thêm giấy", false)]
+    [InlineData("112", "đầy", "dọn bớt ổ C:", false)]
+    [InlineData("995", "ngắt giữa chừng", "cáp USB", true)]
+    [InlineData("1167", "mất kết nối", "cáp USB", true)]
+    public async Task Paper_disk_and_cable_give_advice_not_fixed_not_for_the_admin_and_the_row_clears(string code, string cause, string todo, bool spooler)
     {
         _w.Failed(Q, code, TimeSpan.FromHours(1));
-        var r = await Repair().RepairAsync(State(), Untouchable(), Ask, null, default);
-        Assert.Empty(_p.Calls);
-        Assert.False(r.Fixed);
-        var step = Assert.Single(r.Steps);
+        var before = State();
+        var r = await Repair().RepairAsync(before, Untouchable(), Ask, null, default);
+        Assert.Equal(spooler ? new[] { "restart Spooler" } : Array.Empty<string>(), _p.Calls);
+        Assert.Equal((false, true, true), (r.Fixed, r.Advice, r.After!.Healthy));
+        var step = Assert.Single(r.Steps, s => s.Outcome.Contains(todo));
         Assert.Contains(cause, step.Text);
-        Assert.Contains(todo, step.Outcome);
+        Assert.DoesNotContain(r.Steps, s => s.Text == Strings.RepairDriver);
+        Assert.Null(DriverReports.ToProblemLog(before, r, "u", "PC1", null, DeviceWorld.T0, Path.Combine(_tmp, "a.json")));
+        Assert.Null(DriverReports.ToProblemLog(before, r with { After = null }, "u", "PC1", null, DeviceWorld.T0, Path.Combine(_tmp, "a.json")));
+        Assert.True(State().Healthy);
+
+        _w.Now += TimeSpan.FromHours(1);
+        _w.Failed(Q, code, TimeSpan.FromMinutes(1));     // it happened again
+        Assert.Equal(ProblemKind.PrintError, Assert.Single(State().Problems).Kind);
+    }
+
+    [Fact]
+    public async Task A_real_problem_left_beside_the_advice_is_still_reported()
+    {
+        _w.Failed(Q, "28", TimeSpan.FromHours(1));
+        _w.Printers[0]["WorkOffline"] = true;
+        _p.Fails["online"] = new UserMessageException("x");
+        var before = State();
+        var r = await Run();
+        Assert.Equal((false, true), (r.Fixed, r.Advice));
+        var e = DriverReports.ToProblemLog(before, r, "u", "PC1", null, DeviceWorld.T0, Path.Combine(_tmp, "a.json"))!;
+        Assert.Equal(Strings.ProblemOfflineShort, JsonSerializer.Deserialize<DriverReport>(e.Detail!, Json.Options)!.Problem);
+    }
+
+    [Fact]
+    public async Task A_problem_only_the_repair_itself_saw_is_reported_when_the_last_read_fails()
+    {
+        var page = State();
+        Assert.True(page.Healthy);
+        _w.Printers[0]["WorkOffline"] = true;
+        _p.OnCall = _ => _w.Wmi.Throws.Add("Win32_PnPEntity");
+        var r = await Repair().RepairAsync(page, null, Ask, null, default);
+        Assert.Null(r.After);
+        Assert.Equal(ProblemKind.Offline, Assert.Single(r.Found!).Kind);
+        Assert.NotNull(DriverReports.ToProblemLog(page, r, "u", "PC1", null, DeviceWorld.T0, Path.Combine(_tmp, "a.json")));
     }
 
     [Theory]
-    [InlineData("995")]
-    [InlineData("1167")]
-    public async Task Cable_pulled_restarts_the_spooler_and_names_the_cable_without_a_driver(string code)
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_hung_printing_job_is_asked_about_and_goes_with_a_spooler_restart(bool yes)
     {
-        _w.Failed(Q, code, TimeSpan.FromHours(1));
-        var r = await Repair().RepairAsync(State(), Untouchable(), Ask, null, default);
-        Assert.Equal(new[] { "restart Spooler" }, _p.Calls);
-        Assert.True(r.Fixed);
-        Assert.Contains(r.Steps, s => s.Outcome.Contains("cáp USB"));
-        Assert.DoesNotContain(r.Steps, s => s.Text == Strings.RepairDriver);
+        _answer = yes;
+        _w.AddJob(Q, 7, 0x10, TimeSpan.FromHours(1));
+        _p.KeepJobs = true;
+        _p.OnCall = c => { if (c.StartsWith("restart")) _w.Jobs.Clear(); };
+        var r = await Run();
+        Assert.Equal(1, _asked);
+        Assert.Equal(yes ? new[] { $"job {Q} 7", "restart Spooler" } : Array.Empty<string>(), _p.Calls);
+        Assert.Equal(yes, r.Fixed);
+        Assert.Equal(yes ? 0 : 1, _w.Jobs.Count);
+    }
+
+    [Fact]
+    public async Task A_timed_out_spooler_restart_says_what_to_do()
+    {
+        _w.Failed(Q, "5", TimeSpan.FromHours(1));
+        _p.Hang = new();
+        var r = await Repair(TimeSpan.FromMilliseconds(50)).RepairAsync(State(), null, Ask, null, default);
+        Assert.Equal(new RepairStep(Strings.RepairSpooler, Strings.RepairSpoolerTimeout, false), r.Steps[0]);
+        Assert.False(r.Fixed);
     }
 
     [Theory]

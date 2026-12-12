@@ -127,12 +127,16 @@ sealed class FakeRepairPlatform(DeviceWorld w) : IDeviceRepairPlatform
     public Task RestartServiceAsync(string name, CancellationToken ct)
     {
         Do("restart " + name, () => Service(name)["State"] = "Running");
-        return Task.CompletedTask;
+        return Hang?.Task ?? Task.CompletedTask;
     }
 
     public void EnableDevice(string id) => Do("enable " + id, () => w.Device(id)["ConfigManagerErrorCode"] = 0u);
     public void RestartDevice(string id) => Do("device " + id, () => w.Device(id)["ConfigManagerErrorCode"] = (uint)CodeAfterRestart);
     public void SetOnline(string p) => Do("online " + p, () => Queue(p)["WorkOffline"] = false);
     public void Resume(string p) => Do("resume " + p, () => { Queue(p)["PrinterState"] = 0u; Queue(p)["ExtendedPrinterStatus"] = (ushort)2; });
-    public void DeleteJob(string p, uint id) => Do($"job {p} {id}", () => { if (!KeepJobs) w.Jobs.RemoveAll(j => (uint)j["JobId"]! == id); });
+    public void DeleteJob(string p, uint id) => Do($"job {p} {id}", () =>
+    {
+        if (!KeepJobs) w.Jobs.RemoveAll(j => (uint)j["JobId"]! == id);
+        else foreach (var j in w.Jobs.Where(j => (uint)j["JobId"]! == id)) j["StatusMask"] = (uint)j["StatusMask"]! | 0x4;   // as Windows: "deleting"
+    });
 }

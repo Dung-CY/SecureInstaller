@@ -40,6 +40,18 @@ public sealed record DeviceProblem(ProblemKind Kind, DeviceKind Device, uint Cod
         _ => Code == 0 ? Strings.ProblemPrintNoCodeShort : string.Format(Strings.ProblemPrintShort, Hex),
     };
 
+    /// <summary>What only the user can do about a print error (paper, disk, cable); null for every other problem.</summary>
+    internal string? Advice => Kind != ProblemKind.PrintError || Code is 0x15 or 0x37 or 0x3E3 or 0x48F && NamesDriver ? null : Code switch
+    {
+        0x1C => Strings.AdvicePaper,
+        0x27 or 0x70 => Strings.AdviceDisk,
+        0x15 or 0x37 or 0x3E3 or 0x48F => Strings.AdviceCable,
+        _ => null,
+    };
+
+    /// <summary>The event itself says the driver or its print processor is missing or was not installed.</summary>
+    internal bool NamesDriver => EventId is 215 or 319 or 365 or 367;
+
     string Hex => "0x" + Code.ToString("X");
 
     string Explain() => (Code, EventId) switch
@@ -82,6 +94,7 @@ public sealed class DeviceHealth(IWmi wmi, IRegistryReader reg, IEventLogReader 
     static readonly Guid NoContainer = new("00000000-0000-0000-ffff-ffffffffffff");
     static readonly TimeSpan EventWindow = TimeSpan.FromHours(24);
     static readonly TimeSpan StuckAfter = TimeSpan.FromMinutes(10);
+    static readonly TimeSpan HungAfter = TimeSpan.FromMinutes(30);
     static readonly Regex UsbPort = new(@"^USB\d{3}$", RegexOptions.IgnoreCase);
 
     // JOB_STATUS_* bits of Win32_PrintJob.StatusMask.
@@ -224,13 +237,14 @@ public sealed class DeviceHealth(IWmi wmi, IRegistryReader reg, IEventLogReader 
 
     static bool Printing(Job j) => (j.Status & JobPrinting) != 0 && (j.Status & (JobError | JobDeleting)) == 0;
 
-    /// <summary>Jobs in error, and those waiting too long while nothing prints. held: the queue itself is paused/offline, so waiting is expected.</summary>
+    /// <summary>Jobs in error, one "printing" for too long, and those waiting too long while nothing prints. held: the queue itself is paused/offline, so waiting is expected.</summary>
     List<uint> Stuck(List<Job> jobs, bool held)
     {
         var open = jobs.Where(j => (j.Status & JobDone) == 0).ToList();
         var now = _now().LocalDateTime;
         var idle = !held && !open.Any(Printing);
         return open.Where(j => (j.Status & (JobError | JobBlocked)) != 0
+            || !held && Printing(j) && now - j.Submitted > HungAfter
             || idle && (j.Status & JobPaused) == 0 && now - j.Submitted > StuckAfter).Select(j => j.Id).ToList();
     }
 

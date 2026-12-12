@@ -151,7 +151,13 @@ public sealed class DriverInstaller(IRepositorySource repo, IDriverPlatform plat
         {
             IReadOnlyList<string> holders;
             try { holders = platform.DevicesWith(id); } catch (Exception) { return Strings.RepairUnreadable; }
-            if (holders.Any(h => !own.Contains(h, StringComparer.OrdinalIgnoreCase))) { shared = true; continue; }
+            var others = holders.Where(h => !own.Contains(h, StringComparer.OrdinalIgnoreCase)).ToList();
+            if (others.Count > 0)
+            {
+                // A print queue's own entry is no second device, yet a forced install would change it too.
+                shared |= others.Any(h => !h.StartsWith(@"SWD\PRINTENUM\", StringComparison.OrdinalIgnoreCase));
+                continue;
+            }
             if (code == 0)
                 foreach (var h in holders)
                 {
