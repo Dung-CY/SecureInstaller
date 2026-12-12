@@ -28,11 +28,18 @@ public partial class App : Application
             ReportCrash(a.Exception, show: false);
             a.SetObserved();
         };
-        var startup = StartupViewModel.For(AppContext.BaseDirectory, e.Args, UpdateHost.Real(ex => CrashLog.Append(ex)), ServerClient.Connect,
-            Shutdown, connect => ShowLogin(() => new AppServices(AppContext.BaseDirectory, connect)));
-        if (startup is null) { ShowLogin(() => new AppServices()); return; }
-        // Server mode: the install and the self-update come first, behind a card in the same window.
         var shell = new MainViewModel();
+        StartupViewModel? startup = null;
+        startup = StartupViewModel.For(AppContext.BaseDirectory, e.Args, UpdateHost.Real(ex => CrashLog.Append(ex)), ServerClient.Connect,
+            () => { _services = null; Shutdown(); },   // handed over: OnExit cleans nothing up
+            () => ShowWindow(shell),
+            connect =>
+            {
+                if (_services is { } open) ShowWindow(open.Main);   // back from an update card: the same login screen, the name kept
+                else ShowLogin(() => new AppServices(AppContext.BaseDirectory, connect, updateFirst: startup!.FinishCheckAsync));
+            });
+        if (startup is null) { ShowLogin(() => new AppServices()); return; }
+        // Server mode: the install and a staged update come first, behind a card in the same window.
         shell.NavigateTo(startup);
         ShowWindow(shell);
         await startup.RunAsync();   // what the login screen throws reaches DispatcherUnhandledException
@@ -60,7 +67,7 @@ public partial class App : Application
 
     private void ShowLogin(Func<AppServices> services)
     {
-        try { TempWorkspace.SweepStale(TimeSpan.FromDays(1)); } catch { }
+        _ = Task.Run(() => { try { TempWorkspace.SweepStale(TimeSpan.FromDays(1)); } catch { } });
         _services = services();
         ShowWindow(_services.Main);
     }

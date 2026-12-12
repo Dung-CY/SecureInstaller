@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.IO;
-using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Installer.Core;
 using Installer.Core.Errors;
@@ -11,15 +10,16 @@ using Installer.Core.Vault;
 namespace Installer.App.ViewModels;
 
 /// <summary>The card before the login, server mode only: the first run copies the program to Program Files and hands over to it; the
-/// installed program finishes a pending update or takes a newer signed release. Everything slow runs off the UI thread.</summary>
-public sealed partial class StartupViewModel : ObservableObject
+/// installed program finishes a pending update. With nothing pending the login opens at once; the check for a newer signed release runs
+/// behind it and ends before the password is sent (<see cref="FinishCheckAsync"/>). Everything slow runs off the UI thread.</summary>
+public sealed partial class StartupViewModel : CardViewModel
 {
     private readonly string _exeDir;
     private readonly string[] _args;
     private readonly ServerConfig _cfg;
     private readonly UpdateHost _host;
     private readonly Func<ServerConfig, ServerClient> _connect;
-    private readonly Action _exit;
+    private readonly Action _exit, _card;
     private readonly Action<Func<ServerConfig, ServerClient>> _login;
     private readonly string? _stateDir, _desktopDir, _startMenuDir;
     private readonly TimeSpan _checkWait;
@@ -27,29 +27,26 @@ public sealed partial class StartupViewModel : ObservableObject
     internal Func<int, TimeSpan>? Backoff { get; set; }
     /// <summary>The one connection attempt of this start, shared by the update check and the login screen.</summary>
     private Task<ServerClient>? _connecting;
+    /// <summary>The update check running behind the login screen; null once it was used.</summary>
+    private Task<(ServerClient? Client, AppRelease? Release)>? _check;
+    private bool _loginOpen;
 
     private StartupViewModel(string exeDir, string[] args, ServerConfig cfg, UpdateHost host, Func<ServerConfig, ServerClient> connect, Action exit,
-        Action<Func<ServerConfig, ServerClient>> login, string? stateDir, TimeSpan checkWait, string? desktopDir, string? startMenuDir)
+        Action card, Action<Func<ServerConfig, ServerClient>> login, string? stateDir, TimeSpan checkWait, string? desktopDir, string? startMenuDir)
     {
-        (_exeDir, _args, _cfg, _host, _connect, _exit, _login) = (exeDir, args, cfg, host, connect, exit, login);
+        (_exeDir, _args, _cfg, _host, _connect, _exit, _card, _login) = (exeDir, args, cfg, host, connect, exit, card, login);
         (_stateDir, _checkWait, _desktopDir, _startMenuDir) = (stateDir, checkWait, desktopDir, startMenuDir);
     }
 
     /// <summary>Null in folder mode and with a broken server.json: the login screen opens as before.</summary>
     /// <param name="exit">Another copy of the program takes over: close this one.</param>
-    /// <param name="login">Go on to the login, connecting to the server with the given function.</param>
-    /// <param name="checkWait">The longest wait for the server before the login opens. Default 12 s: one dead address (5 s) and a slow answer of the next.</param>
+    /// <param name="card">Show this card in the window again, over the login screen.</param>
+    /// <param name="login">Go on to the login (a second call: back to it), connecting to the server with the given function.</param>
+    /// <param name="checkWait">The longest wait for the server before the password is sent without an answer. Default 12 s: one dead address (5 s) and a slow answer of the next.</param>
     public static StartupViewModel? For(string exeDir, string[] args, UpdateHost host, Func<ServerConfig, ServerClient> connect, Action exit,
-        Action<Func<ServerConfig, ServerClient>> login, string? stateDir = null, TimeSpan? checkWait = null, string? desktopDir = null, string? startMenuDir = null) =>
+        Action card, Action<Func<ServerConfig, ServerClient>> login, string? stateDir = null, TimeSpan? checkWait = null, string? desktopDir = null, string? startMenuDir = null) =>
         ServerConfig.TryLoad(exeDir) is { IsUsable: true } cfg
-            ? new(exeDir, args, cfg, host, connect, exit, login, stateDir, checkWait ?? TimeSpan.FromSeconds(12), desktopDir, startMenuDir) : null;
-
-    [ObservableProperty] private string _title = "SecureInstaller";
-    [ObservableProperty] private string? _note;
-    [ObservableProperty] private double _percent;
-    /// <summary>Nothing to measure yet: the bar only moves.</summary>
-    [ObservableProperty] private bool _isWaiting = true;
-    [ObservableProperty] private bool _isFailed;
+            ? new(exeDir, args, cfg, host, connect, exit, card, login, stateDir, checkWait ?? TimeSpan.FromSeconds(12), desktopDir, startMenuDir) : null;
 
     private void Show(string title, string? note = null, bool waiting = false) =>
         (Title, Note, Percent, IsWaiting, IsFailed) = (title, note, 0, waiting, false);
@@ -72,22 +69,48 @@ public sealed partial class StartupViewModel : ObservableObject
         Login();
     }
 
-    private void Login() => _login(c => Interlocked.Exchange(ref _connecting, null)?.GetAwaiter().GetResult() ?? _connect(c));
+    private void Login()
+    {
+        // back on the login screen, which has its own connection: one made for "Thử lại" must not pass for a fresh one later
+        if (_loginOpen) Interlocked.Exchange(ref _connecting, null)?.ContinueWith(t => { if (t.IsCompletedSuccessfully) t.Result.Dispose(); else _ = t.Exception; });
+        _login(c => Interlocked.Exchange(ref _connecting, null)?.GetAwaiter().GetResult() ?? _connect(c));
+        _loginOpen = true;
+    }
+
+    /// <summary>Awaited by every login before the password is sent: ends the check that began with the login screen. A newer release brings
+    /// this card back and is installed first.</summary>
+    /// <returns>False = no login now: the new program takes over, or the failure card shows.</returns>
+    internal async Task<bool> FinishCheckAsync()
+    {
+        if (_check is not { } check) return true;
+        var (client, release) = await check;
+        _check = null;
+        if (release is null) return true;
+        _card();
+        if (!await GuardedAsync(() => TakeAsync(client!, release, manual: false), Strings.UpdateFailed)) return false;
+        Login();
+        return true;
+    }
 
     /// <param name="manual">"Thử lại": also starts a staged update whose automatic attempts are used up.</param>
     internal async Task RunAsync(bool manual = false)
     {
         var installed = ClientInstall.IsInstalledCopy(_exeDir, _host.InstallDir);
-        var login = false;
-        try { login = await (installed ? UpdateAsync(manual) : InstallAsync()); }
+        if (!await GuardedAsync(() => installed ? UpdateAsync(manual) : InstallAsync(), installed ? Strings.UpdateFailed : Strings.InstallFailed)) return;
+        try { Login(); }   // an error of the login screen is not an update failure: it goes to the app's error box
+        catch { Show("SecureInstaller"); IsFailed = true; throw; }   // and the card keeps its two buttons
+    }
+
+    /// <summary>An error of <paramref name="run"/> becomes the failure card.</summary>
+    private async Task<bool> GuardedAsync(Func<Task<bool>> run, string failure)
+    {
+        try { return await run(); }
         catch (Exception ex)
         {
             _host.Log?.Invoke(ex);
-            Fail(installed ? Strings.UpdateFailed : Strings.InstallFailed, ex is PackageCorruptException ? Strings.UpdateBadPackage : ErrorText.ForUser(ex));
+            Fail(failure, ex is PackageCorruptException ? Strings.UpdateBadPackage : ErrorText.ForUser(ex));
+            return false;
         }
-        if (!login) return;
-        try { Login(); }   // an error of the login screen is not an update failure: it goes to the app's error box
-        catch { Show("SecureInstaller"); IsFailed = true; throw; }   // and the card keeps its two buttons
     }
 
     /// <returns>Like UpdateAsync: true = go on to the login.</returns>
@@ -132,6 +155,7 @@ public sealed partial class StartupViewModel : ObservableObject
         catch (TimeoutException ex) { return NotNow(manual, ex.Message); }
 
         if (pending is { Automatic: true }) return await ApplyAsync(pending);
+        if (pending is null && !manual) { _check = CheckAsync(); return true; }   // the login opens now
 
         var (client, release) = await CheckAsync();
         // Its attempts are used up: "Thử lại" downloads it again (staging replaces the old folder), a newer release gets in by itself.
@@ -142,7 +166,12 @@ public sealed partial class StartupViewModel : ObservableObject
         }
         if (pending != null && (release is null || !manual && ClientInstall.CompareVersions(release.Version, pending.Version) <= 0))
             return Failed(manual ? Strings.ServerUnreachable : Strings.UpdateNotApplied);
-        if (release is null) return true;
+        return release is null || await TakeAsync(client!, release, manual);
+    }
+
+    /// <returns>Like UpdateAsync.</returns>
+    private async Task<bool> TakeAsync(ServerClient client, AppRelease release, bool manual)
+    {
         if (!manual && await Task.Run(() => SelfUpdate.WhyRefused(release, _host)) is { } why) return Failed(why);
 
         Show(string.Format(Strings.Updating, release.Version), waiting: true);
@@ -155,7 +184,7 @@ public sealed partial class StartupViewModel : ObservableObject
         });
         try
         {
-            await Task.Run(() => SelfUpdate.StageAsync(client!.Http, release, _host, progress, default, Backoff));
+            await Task.Run(() => SelfUpdate.StageAsync(client.Http, release, _host, progress, default, Backoff));
             if (await Task.Run(_host.OtherInstance)) return NotNow(manual, OtherWindow);   // opened during the download; the next start applies it
             return await Task.Run(() => SelfUpdate.FindPending(_host)) is not { } staged || await ApplyAsync(staged);
         }

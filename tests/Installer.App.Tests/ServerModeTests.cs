@@ -49,7 +49,7 @@ public class ServerModeTests : IDisposable
         var answers = new Queue<string?>(new[] { Strings.ServerUnreachable, Strings.ServerUnreachable, null, null });
         var signedIn = 0;
         ClientSession? entered = null;
-        var vm = new LoginViewModel((_, _) => { signedIn++; return Session(AccountRole.Centre); }, null, s => entered = s,
+        var vm = new LoginViewModel((_, _, _) => { signedIn++; return Session(AccountRole.Centre); }, null, s => { entered = s; return Task.CompletedTask; },
             () => answers.Dequeue());
         await vm.Connecting;
         Assert.Equal(Strings.ServerUnreachable, vm.Error);
@@ -74,7 +74,7 @@ public class ServerModeTests : IDisposable
     [Fact]
     public async Task Session_lost_message_stays_after_a_good_connection_check()
     {
-        var vm = new LoginViewModel((_, _) => Session(AccountRole.Centre), null, _ => { }, () => null) { Error = Strings.SessionLost };
+        var vm = new LoginViewModel((_, _, _) => Session(AccountRole.Centre), null, _ => Task.CompletedTask, () => null) { Error = Strings.SessionLost };
         await vm.Connecting;
         Assert.Equal(Strings.SessionLost, vm.Error);
         Assert.False(vm.CanRetry);
@@ -83,8 +83,8 @@ public class ServerModeTests : IDisposable
     [Fact]
     public async Task Login_refusals_from_the_server_show_their_message()
     {
-        var vm = new LoginViewModel((_, _) => throw new Installer.Core.Vault.SessionBusyException("Tài khoản \"nv1\" đang mở trên máy PC2"), () => throw new Installer.Core.Vault.GuestDisabledException(),
-            _ => { }, () => null);
+        var vm = new LoginViewModel((_, _, _) => throw new Installer.Core.Vault.SessionBusyException("Tài khoản \"nv1\" đang mở trên máy PC2"), _ => throw new Installer.Core.Vault.GuestDisabledException(),
+            _ => Task.CompletedTask, () => null);
         await vm.Connecting;
         Assert.True(vm.GuestAvailable);
         await vm.LoginCommand.ExecuteAsync(null);
@@ -294,7 +294,7 @@ public class ServerModeTests : IDisposable
     [Fact]
     public async Task Unreachable_sign_in_offers_retry()
     {
-        var vm = new LoginViewModel((_, _) => throw new ServerUnreachableException(Strings.ServerUnreachable), null, _ => { }, () => null);
+        var vm = new LoginViewModel((_, _, _) => throw new ServerUnreachableException(Strings.ServerUnreachable), null, _ => Task.CompletedTask, () => null);
         await vm.Connecting;
         Assert.False(vm.CanRetry);
         await vm.LoginCommand.ExecuteAsync(null);
@@ -361,7 +361,7 @@ public class ServerModeTests : IDisposable
 
         // the button runs GuestSignIn; called directly because what follows a login scans the real machine
         server.On = true;
-        var s = app.GuestSignIn();
+        var s = app.GuestSignIn(() => { });
         Assert.Equal((AccountRole.Guest, Strings.GuestName), (s.Role, s.Username));
         Assert.Null(s.Admin);
     }
@@ -422,7 +422,7 @@ public class ServerModeTests : IDisposable
         var server = new AnyServer { Role = role };
         var (app, priv, cfg) = Pinned(server);
         await Assert.IsType<LoginViewModel>(app.Main.Current).Connecting;
-        ClientSession In() => role == AccountRole.Guest ? app.GuestSignIn() : app.SignIn("nv1", "pw");
+        ClientSession In() => role == AccountRole.Guest ? app.GuestSignIn(() => { }) : app.SignIn("nv1", "pw", () => { });
 
         server.View = View(5, cfg.VaultId, priv);
         Assert.Equal(5, In().Catalog.Version);
@@ -449,7 +449,7 @@ public class ServerModeTests : IDisposable
         ClientState.Load(Convert.FromBase64String(cfg.SigningPublicKeyB64), StateDir).RaiseCatalog(5);
         server.View = View(4, cfg.VaultId, priv);
 
-        app.OnLoggedIn(app.SignIn("nv1", "pw"));                        // the catalog comes only after the change
+        await app.OnLoggedIn(app.SignIn("nv1", "pw", () => { }));                        // the catalog comes only after the change
         Assert.Equal(1, server.Open);
         var change = Assert.IsType<ChangePasswordViewModel>(app.Main.Current);
         change.Current = "pw"; change.Next = "mat-khau-moi"; change.Confirm = "mat-khau-moi";
@@ -468,7 +468,7 @@ public class ServerModeTests : IDisposable
         var server = new AnyServer { MustChange = true, LogoutGate = gate.Task };
         var (app, _, _) = Pinned(server);
         await Assert.IsType<LoginViewModel>(app.Main.Current).Connecting;
-        app.OnLoggedIn(app.SignIn("nv1", "pw"));
+        await app.OnLoggedIn(app.SignIn("nv1", "pw", () => { }));
         Assert.Equal(1, server.Open);
         Assert.IsType<ChangePasswordViewModel>(app.Main.Current).BackCommand.Execute(null);
         Assert.IsType<LoginViewModel>(app.Main.Current);                // at once, while the server still has not answered
@@ -486,7 +486,7 @@ public class ServerModeTests : IDisposable
         var (app, priv, cfg) = Pinned(server);
         server.View = View(5, cfg.VaultId, priv);
         await Assert.IsType<LoginViewModel>(app.Main.Current).Connecting;
-        app.ShowPackages(app.SignIn("nv1", "pw"), Report());
+        app.ShowPackages(app.SignIn("nv1", "pw", () => { }), Report());
         var done = new QueueInstallViewModel("Cài đặt", Array.Empty<PackageEntry>(), (_, _, _) => throw new NotSupportedException(), () => { });
         await done.Completion;
         app.Main.BackgroundQueue = done;                                // a finished queue still on its corner card
@@ -593,7 +593,7 @@ public class ServerModeTests : IDisposable
         var server = new AnyServer { MustChange = true, CatalogGate = gate.Task };   // no View: the catalog ends in 404
         var (app, _, _) = Pinned(server);
         await Assert.IsType<LoginViewModel>(app.Main.Current).Connecting;
-        app.OnLoggedIn(app.SignIn("nv1", "pw"));
+        await app.OnLoggedIn(app.SignIn("nv1", "pw", () => { }));
         var change = Assert.IsType<ChangePasswordViewModel>(app.Main.Current);
         change.Current = "pw"; change.Next = "mat-khau-moi"; change.Confirm = "mat-khau-moi";
         await change.SaveCommand.ExecuteAsync(null);
@@ -601,7 +601,7 @@ public class ServerModeTests : IDisposable
         await Task.Delay(50);
         app.LoseSession();
         await Assert.IsType<LoginViewModel>(app.Main.Current).Connecting;
-        app.SignIn("nv2", "pw");
+        app.SignIn("nv2", "pw", () => { });
         Assert.Equal(2, server.Open);
         gate.SetResult();
         await Task.Delay(300);
@@ -619,9 +619,10 @@ public class ServerModeTests : IDisposable
     {
         var server = new AnyServer { MustChange = true };
         var (app, priv, cfg) = Pinned(server);
+        app.Prepare = _ => Nothing();
         await Assert.IsType<LoginViewModel>(app.Main.Current).Connecting;
         server.View = View(5, cfg.VaultId, priv);
-        app.OnLoggedIn(app.SignIn("nv1", "pw"));
+        await app.OnLoggedIn(app.SignIn("nv1", "pw", () => { }));
         var change = Assert.IsType<ChangePasswordViewModel>(app.Main.Current);
         change.Current = "pw"; change.Next = "mat-khau-moi"; change.Confirm = "mat-khau-moi";
         await change.SaveCommand.ExecuteAsync(null);
@@ -657,6 +658,157 @@ public class ServerModeTests : IDisposable
         server.List = null;                                             // 404: ignored
         await app.UpdateServerListAsync();
         Assert.Equal("10.0.0.9", ServerConfig.TryLoad(_root)!.Addresses.Single());
+    }
+
+    static string Steps(LoginViewModel vm) => LoginViewModelTests.Steps(vm);
+
+    /// <summary>A machine never scanned: the login ends on "Thông tin máy cài đặt".</summary>
+    static AppServices.Prepared Nothing() => new(new LastScanCache(Guid.NewGuid(), new byte[32]), "SN1", null, null, null, false);
+
+    [Fact]
+    public async Task The_password_is_sent_only_after_the_update_check_and_every_step_is_shown_when_it_happens()
+    {
+        var check = new TaskCompletionSource<bool>();
+        using var account = new ManualResetEventSlim(false);
+        using var catalog = new ManualResetEventSlim(false);
+        _ = Task.Delay(TimeSpan.FromSeconds(10)).ContinueWith(_ => { check.TrySetResult(true); });   // safety: a regression fails instead of hanging
+        var prepared = new TaskCompletionSource();
+        var sent = new List<string>();
+        var vm = new LoginViewModel((user, pw, accountOk) =>
+        {
+            sent.Add(user + "/" + pw);
+            account.Wait(TimeSpan.FromSeconds(10));
+            accountOk();
+            catalog.Wait(TimeSpan.FromSeconds(10));
+            return Session(AccountRole.Centre);
+        }, null, _ => prepared.Task, () => null, () => check.Task);
+        Assert.False(vm.IsBusy);                                        // the form is free from the first moment
+        vm.Username = "nv1"; vm.Password = "pw";
+        var login = vm.LoginCommand.ExecuteAsync(null);
+        Assert.True(vm.IsBusy);
+        Assert.Equal("", vm.Password);
+        await Task.Delay(50);
+        Assert.Empty(sent);
+        Assert.Equal("›Kết nối máy chủ ·Kiểm tra tài khoản ·Tải danh mục phần mềm ·Chuẩn bị thông tin máy", Steps(vm));
+
+        check.SetResult(true);
+        await Until(() => sent.Count == 1);
+        Assert.Equal("nv1/pw", Assert.Single(sent));
+        Assert.Equal("✓Kết nối máy chủ ›Kiểm tra tài khoản ·Tải danh mục phần mềm ·Chuẩn bị thông tin máy", Steps(vm));
+        account.Set();
+        await Until(() => Steps(vm).Contains("›Tải"));
+        Assert.Equal("✓Kết nối máy chủ ✓Kiểm tra tài khoản ›Tải danh mục phần mềm ·Chuẩn bị thông tin máy", Steps(vm));
+        Assert.Equal(62.5, vm.Card!.Percent);
+        catalog.Set();
+        await Until(() => Steps(vm).Contains("›Chuẩn"));
+        Assert.Equal("✓Kết nối máy chủ ✓Kiểm tra tài khoản ✓Tải danh mục phần mềm ›Chuẩn bị thông tin máy", Steps(vm));
+        Assert.True(vm.IsBusy);
+        prepared.SetResult();
+        await login;
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task A_newer_release_takes_over_before_any_login_call_and_the_form_keeps_the_name()
+    {
+        var sent = 0;
+        var take = true;
+        var vm = new LoginViewModel((_, _, _) => { sent++; return Session(AccountRole.Centre); }, _ => { sent++; return Session(AccountRole.Guest); },
+            _ => Task.CompletedTask, () => null, () => Task.FromResult(!take));
+        vm.Username = "nv1"; vm.Password = "pw";
+        await vm.LoginCommand.ExecuteAsync(null);
+        await vm.GuestLoginCommand.ExecuteAsync(null);
+        Assert.Equal((0, "nv1", "", false, (string?)null), (sent, vm.Username, vm.Password, vm.IsBusy, vm.Error));
+        take = false;                                                   // "Dùng bản hiện tại"
+        vm.Password = "pw";
+        await vm.LoginCommand.ExecuteAsync(null);
+        Assert.Equal(1, sent);
+    }
+
+    [Fact]
+    public async Task Pressing_twice_or_before_the_connection_is_there_logs_in_once_over_one_connection()
+    {
+        using var gate = new ManualResetEventSlim(false);
+        var (connects, sent) = (0, 0);
+        var vm = new LoginViewModel((_, _, _) => { Interlocked.Increment(ref sent); return Session(AccountRole.Centre); }, _ => { Interlocked.Increment(ref sent); return Session(AccountRole.Guest); },
+            _ => Task.CompletedTask, () => { Interlocked.Increment(ref connects); gate.Wait(TimeSpan.FromSeconds(10)); return null; });
+        vm.Username = "nv1"; vm.Password = "pw";
+        var first = vm.LoginCommand.ExecuteAsync(null);
+        var again = new[] { vm.LoginCommand.ExecuteAsync(null), vm.GuestLoginCommand.ExecuteAsync(null) };
+        await Task.Delay(50);
+        gate.Set();
+        await Task.WhenAll(again.Append(first));
+        Assert.Equal((1, 1), (connects, sent));
+    }
+
+    [Fact]
+    public async Task The_machine_is_read_off_the_ui_thread_and_a_session_lost_meanwhile_opens_nothing()
+    {
+        var server = new AnyServer();
+        var (app, priv, cfg) = Pinned(server);
+        server.View = View(5, cfg.VaultId, priv);
+        using var gate = new ManualResetEventSlim(false);
+        using var reading = new SemaphoreSlim(0);
+        app.Prepare = _ => { reading.Release(); gate.Wait(TimeSpan.FromSeconds(3)); return Nothing(); };
+        var login = Assert.IsType<LoginViewModel>(app.Main.Current);
+        login.Username = "nv1"; login.Password = "pw";
+        var entering = login.LoginCommand.ExecuteAsync(null);
+        Assert.True(await reading.WaitAsync(TimeSpan.FromSeconds(10)));
+        await Until(() => Steps(login).Contains("›Chuẩn"));
+        Assert.False(gate.IsSet);
+        Assert.Same(login, app.Main.Current);
+
+        app.LoseSession();
+        gate.Set();
+        await entering;
+        var next = Assert.IsType<LoginViewModel>(app.Main.Current);     // not the setup screen of the lost session
+        Assert.NotSame(login, next);
+        Assert.Null(app.Main.VaultInfo);
+
+        next.Username = "nv1"; next.Password = "pw";
+        await next.LoginCommand.ExecuteAsync(null);
+        Assert.IsType<SessionSetupViewModel>(app.Main.Current);
+        app.Shutdown();
+    }
+
+    [Fact]
+    public async Task A_login_that_fails_while_the_machine_is_prepared_leaves_no_session_behind()
+    {
+        var server = new AnyServer();
+        var (app, priv, cfg) = Pinned(server);
+        server.View = View(5, cfg.VaultId, priv);
+        app.Prepare = _ => throw new InvalidOperationException("boom");
+        var login = Assert.IsType<LoginViewModel>(app.Main.Current);
+        login.Username = "nv1"; login.Password = "pw";
+        await login.LoginCommand.ExecuteAsync(null);
+        await app.Ending;
+        Assert.Same(login, app.Main.Current);
+        Assert.Equal((Strings.Unexpected, "nv1", "", false), (login.Error, login.Username, login.Password, login.IsBusy));
+        Assert.Equal(0, server.Open);
+
+        app.Prepare = _ => Nothing();                                   // the same screen can log in again at once
+        login.Password = "pw";
+        await login.LoginCommand.ExecuteAsync(null);
+        Assert.IsType<SessionSetupViewModel>(app.Main.Current);
+        Assert.Equal(1, server.Open);
+        app.Shutdown();
+    }
+
+    [Fact]
+    public async Task The_account_step_is_done_when_the_server_let_it_in_not_when_the_catalog_is_there()
+    {
+        var gate = new TaskCompletionSource();
+        var server = new AnyServer { CatalogGate = gate.Task };
+        var (app, priv, cfg) = Pinned(server);
+        server.View = View(5, cfg.VaultId, priv);
+        app.Prepare = _ => Nothing();
+        var login = Assert.IsType<LoginViewModel>(app.Main.Current);
+        var entering = login.GuestLoginCommand.ExecuteAsync(null);
+        await Until(() => server.Open == 1 && login.Card is { Steps: not null } && Steps(login).Contains("›Tải"));
+        Assert.Equal("✓Kết nối máy chủ ✓Kiểm tra tài khoản ›Tải danh mục phần mềm ·Chuẩn bị thông tin máy", Steps(login));
+        gate.SetResult();
+        await entering;
+        app.Shutdown();
     }
 
     /// <summary>The server's machine data in memory; <see cref="Down"/> makes every call fail as "server unreachable".</summary>

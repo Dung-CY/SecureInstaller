@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Installer.App.Views;
 
@@ -151,6 +152,37 @@ public class SelfCheckTests
             Dispatcher.CurrentDispatcher.InvokeShutdown();
         });
         Assert.Equal(new[] { "wheel True 1 b False", "down b True", "open, down b True", "enter c False" }, log);
+    }
+
+    /// <summary>The focus starts on the user name, goes to the card while the login runs, and to the password after a failure.</summary>
+    [Fact]
+    public void The_card_replaces_the_login_form_and_a_failure_brings_it_back_ready_to_type()
+    {
+        var log = new List<string>();
+        OnWpfThread(() =>
+        {
+            new App().InitializeComponent();
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+            var answer = new TaskCompletionSource<bool>();
+            var vm = new ViewModels.LoginViewModel((_, _, _) => throw new Installer.Core.Vault.BadCredentialsException("x"), null, _ => Task.CompletedTask, () => null, () => answer.Task);
+            var view = new LoginView { DataContext = vm };
+            using var src = new HwndSource(new HwndSourceParameters("t", 1200, 800) { WindowStyle = 0, PositionX = -5000, PositionY = -5000 }) { RootVisual = view };
+            void Pump() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            void Say() { Pump(); log.Add($"form {view.UserBox.IsVisible}, card {view.Progress.IsVisible}, focus {(view.UserBox.IsFocused ? "name" : view.PwBox.IsFocused ? "password" : view.Progress.IsFocused ? "card" : "?")}, steps {Shown(view.Progress)}"); }
+            static int Shown(DependencyObject d) => (d is TextBlock { Name: "Label", IsVisible: true } ? 1 : 0)
+                + Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(d)).Sum(i => Shown(VisualTreeHelper.GetChild(d, i)));
+            Say();
+            vm.Username = "admin"; view.PwBox.Password = "pw";
+            var login = vm.LoginCommand.ExecuteAsync(null);
+            Say();
+            answer.SetResult(true);
+            for (var i = 0; i < 200 && !login.IsCompleted; i++) { Pump(); Thread.Sleep(10); }
+            Say();
+            log.Add($"{vm.Username}/{view.PwBox.Password}/{vm.Error}");
+            Dispatcher.CurrentDispatcher.InvokeShutdown();
+        });
+        Assert.Equal(new[] { "form True, card False, focus name, steps 0", "form False, card True, focus card, steps 4", "form True, card False, focus password, steps 0",
+            "admin//" + Installer.Core.Strings.BadCredentials }, log);
     }
 
     static void OnWpfThread(Action act)

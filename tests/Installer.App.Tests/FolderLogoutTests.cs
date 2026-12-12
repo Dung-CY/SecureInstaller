@@ -44,4 +44,17 @@ public class FolderLogoutTests : IDisposable
         app.Shutdown();
         Assert.Empty(new SessionLocks(_root).Active(DateTimeOffset.UtcNow));
     }
+
+    [Fact]
+    public async Task A_login_that_fails_while_the_machine_is_prepared_frees_the_lock()
+    {
+        var app = new AppServices(_root) { Prepare = _ => throw new InvalidOperationException("boom") };
+        var login = Assert.IsType<LoginViewModel>(app.Main.Current);
+        login.Username = "admin"; login.Password = "pw-1234";
+        await login.LoginCommand.ExecuteAsync(null);
+        await app.Ending;
+        Assert.Equal((Installer.Core.Strings.Unexpected, "admin", false), (login.Error, login.Username, login.IsBusy));
+        Assert.Null(app.Main.ReadOnlyNotice);
+        Assert.Empty(new SessionLocks(_root).Active(DateTimeOffset.UtcNow));
+    }
 }

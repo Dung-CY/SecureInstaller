@@ -9,7 +9,7 @@ namespace Installer.App.ViewModels;
 public partial class LoginViewModel : ObservableObject
 {
     private readonly Func<VaultStore>? _openVault;
-    private readonly Action<VaultSession>? _onSuccess;
+    private readonly Func<VaultSession, Task>? _onSuccess;
     private readonly TimeProvider _time = TimeProvider.System;
     private readonly Func<VaultSession, string?>? _admit;
 
@@ -17,31 +17,41 @@ public partial class LoginViewModel : ObservableObject
 
     /// <param name="admit">Runs after a correct password (off the UI thread); returns a message to refuse the login
     /// (e.g. the account is open on another machine), or null to let it through.</param>
-    public LoginViewModel(Func<VaultStore> openVault, Action<VaultSession> onSuccess, TimeProvider time,
+    public LoginViewModel(Func<VaultStore> openVault, Func<VaultSession, Task> onSuccess, TimeProvider time,
         Func<VaultSession, string?>? admit = null)
     {
         _openVault = openVault; _onSuccess = onSuccess; _time = time; _admit = admit;
-        try { EnsureStore(); }
-        catch (Exception ex) { Error = Describe(ex); }
+        Connecting = OpenVaultAsync();
+    }
+
+    /// <summary>Off the UI thread: a share that answers slowly must not hold up the login screen.</summary>
+    private async Task OpenVaultAsync()
+    {
+        try { await Task.Run(EnsureStore); }
+        catch (Exception ex) { Error = Describe(ex); return; }
+        OnPropertyChanged(nameof(VaultLine));
+        OnPropertyChanged(nameof(GuestAvailable));
     }
 
     // ---------- Server mode ----------
-    private readonly Func<string, string, ClientSession>? _signIn;
-    private readonly Func<ClientSession>? _guest;
-    private readonly Action<ClientSession>? _onServer;
+    private readonly Func<string, string, Action, ClientSession>? _signIn;
+    private readonly Func<Action, ClientSession>? _guest;
+    private readonly Func<ClientSession, Task>? _onServer;
     private readonly Func<string?>? _connectError;
+    private readonly Func<Task<bool>>? _updateFirst;
 
-    /// <param name="signIn">Logs in on the server and opens its catalog (off the UI thread).</param>
+    /// <param name="signIn">Logs in on the server and opens its catalog (off the UI thread); calls its last argument in between.</param>
     /// <param name="guest">Guest login; null hides the guest button.</param>
+    /// <param name="updateFirst">Ends the update check before the password is sent; false = no login now, an update took the window.</param>
     /// <param name="connectError">Checks the connection (off the UI thread): the message to show, or null when connected.</param>
-    public LoginViewModel(Func<string, string, ClientSession> signIn, Func<ClientSession>? guest, Action<ClientSession> onSuccess,
-        Func<string?> connectError)
+    public LoginViewModel(Func<string, string, Action, ClientSession> signIn, Func<Action, ClientSession>? guest, Func<ClientSession, Task> onSuccess,
+        Func<string?> connectError, Func<Task<bool>>? updateFirst = null)
     {
-        _signIn = signIn; _guest = guest; _onServer = onSuccess; _connectError = connectError;
+        _signIn = signIn; _guest = guest; _onServer = onSuccess; (_connectError, _updateFirst) = (connectError, updateFirst);
         Connecting = RetryAsync();
     }
 
-    /// <summary>The first connection check started by the server-mode constructor.</summary>
+    /// <summary>Started by the constructor: the first connection check, or the opening of the folder vault.</summary>
     internal Task Connecting { get; } = Task.CompletedTask;
 
     /// <summary>Shows "Thử lại" while the server cannot be reached.</summary>
@@ -49,7 +59,12 @@ public partial class LoginViewModel : ObservableObject
 
     /// <summary>"Thử lại": checks the connection again; true when connected.</summary>
     [RelayCommand]
-    private async Task<bool> RetryAsync()
+    private Task<bool> RetryAsync() => _checking is { IsCompleted: false } running ? running : _checking = CheckConnectionAsync();
+
+    /// <summary>The running check, shared: a login pressed before the server answered must not connect a second time.</summary>
+    private Task<bool>? _checking;
+
+    private async Task<bool> CheckConnectionAsync()
     {
         if (_connectError is null) return true;
         var err = await Task.Run(_connectError);
@@ -88,45 +103,58 @@ public partial class LoginViewModel : ObservableObject
     [ObservableProperty] private string? _error;
     [ObservableProperty, NotifyCanExecuteChangedFor(nameof(LoginCommand), nameof(GuestLoginCommand))] private bool _isBusy;
 
+    /// <summary>What shows instead of the form while <see cref="IsBusy"/>; a new one for each login.</summary>
+    [ObservableProperty] private CardViewModel? _card;
+
+    private static readonly string[] ServerSteps = { Strings.StepConnect, Strings.StepAccount, Strings.StepCatalog, Strings.StepMachine };
+    private static readonly string[] FolderSteps = { Strings.StepAccount, Strings.StepMachine };
+
     private bool CanLogin() => !IsBusy;
 
     [RelayCommand(CanExecute = nameof(CanLogin))]
-    private async Task LoginAsync()
+    private Task LoginAsync()
     {
+        var (user, pw) = (Username, Password);
+        Password = "";
+        return EnterAsync(accountOk => _signIn!(user, pw, accountOk), store => store.Unlock(user, pw, _time.GetUtcNow()));
+    }
+
+    [RelayCommand(CanExecute = nameof(CanLogin))]
+    private Task GuestLoginAsync() => EnterAsync(accountOk => _guest!(accountOk), store => store.UnlockGuest());
+
+    private async Task EnterAsync(Func<Action, ClientSession> server, Func<VaultStore, VaultSession> folder)
+    {
+        if (IsBusy) return;
+        var card = Card = new CardViewModel { Title = Strings.Entering };
+        card.ShowSteps(_signIn is null ? FolderSteps : ServerSteps, 0);
         IsBusy = true;
         Error = null;
         try
         {
-            var user = Username;
-            var pw = Password;
-            Password = "";
             if (_signIn is not null)
             {
                 // server unreachable: a clear error and a stop, never stale data
                 if (!await RetryAsync()) return;
-                var s = await Task.Run(() => _signIn(user, pw));
+                // nothing secret leaves this PC before the update check has ended
+                if (_updateFirst is not null && !await _updateFirst()) return;
+                card.ShowSteps(ServerSteps, 1);
+                IProgress<int> step = new Progress<int>(n => { if (card.Percent < 50) card.ShowSteps(ServerSteps, n); });   // never back from the last step
+                var s = await Task.Run(() => server(() => step.Report(2)));
                 CanRetry = false;
-                _onServer!(s);
+                if (!s.MustChangePassword) card.ShowSteps(ServerSteps, 3);   // with a temporary password there is no catalog yet
+                await _onServer!(s);
                 return;
             }
-            var now = _time.GetUtcNow();
-            var session = await Task.Run(() => EnsureStore().Unlock(user, pw, now));
-            if (_admit is not null && await Task.Run(() => _admit(session)) is { } refused) { Error = refused; return; }
-            _onSuccess!(session);
-        }
-        catch (Exception ex) { Error = Describe(ex); CanRetry |= ex is ServerUnreachableException; }
-        finally { IsBusy = false; }
-    }
-
-    [RelayCommand(CanExecute = nameof(CanLogin))]
-    private async Task GuestLoginAsync()
-    {
-        IsBusy = true;
-        Error = null;
-        try
-        {
-            if (_guest is not null) { if (await RetryAsync()) _onServer!(await Task.Run(_guest)); }
-            else _onSuccess!(await Task.Run(() => EnsureStore().UnlockGuest()));
+            await Connecting;
+            Error = null;   // an opening that failed is tried again
+            var (session, refused) = await Task.Run(() =>
+            {
+                var v = folder(EnsureStore());
+                return (v, _admit?.Invoke(v));
+            });
+            if (refused is not null) { Error = refused; return; }
+            card.ShowSteps(FolderSteps, 1);
+            await _onSuccess!(session);
         }
         catch (Exception ex) { Error = Describe(ex); CanRetry |= ex is ServerUnreachableException; }
         finally { IsBusy = false; }

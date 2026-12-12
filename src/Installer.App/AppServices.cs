@@ -35,17 +35,19 @@ public sealed class AppServices
     private readonly string? _stateDir;
     /// <summary>Bumped when a session ends: closures built for an older session do nothing.</summary>
     private int _gen;
+    /// <summary>Ends the update check of this start before a password is sent (StartupViewModel.FinishCheckAsync); null = none runs.</summary>
+    private readonly Func<Task<bool>>? _updateFirst;
 
     /// <summary>Bound on every non-download server call (ServerClient itself has no overall timeout).</summary>
     internal static readonly TimeSpan ServerCallTimeout = TimeSpan.FromSeconds(30);
 
     public AppServices() : this(AppContext.BaseDirectory) { }
 
-    internal AppServices(string root, Func<ServerConfig, ServerClient>? connect = null, string? stateDir = null)
+    internal AppServices(string root, Func<ServerConfig, ServerClient>? connect = null, string? stateDir = null, Func<Task<bool>>? updateFirst = null)
     {
         _root = root;
         Main.EndSession = Logout;
-        _stateDir = stateDir;
+        (_stateDir, _updateFirst) = (stateDir, updateFirst);
         _connect = connect ?? ServerClient.Connect;
         _serverMode = File.Exists(Path.Combine(root, ServerConfig.FileName));
         if (_serverMode && ServerConfig.TryLoad(root) is { IsUsable: true } c) _cfg = c;
@@ -64,11 +66,11 @@ public sealed class AppServices
         Main.Home = null;   // after a lost session the old side panel must not show over the next login's screens
         if (!_serverMode)
         {
-            Main.NavigateTo(new LoginViewModel(() => VaultStore.Open(_root), v => OnLoggedIn(OpenFolder(v)), TimeProvider.System, Admit));
+            Main.NavigateTo(new LoginViewModel(() => VaultStore.Open(_root), v => EnterAsync(() => OpenFolder(v)), TimeProvider.System, Admit));
             return;
         }
         // the guest button always shows: only the server knows its guest switch, and it refuses a guest while that is off
-        Main.NavigateTo(new LoginViewModel(SignIn, GuestSignIn, OnServerLoggedIn, ConnectError) { Error = message });
+        Main.NavigateTo(new LoginViewModel(SignIn, GuestSignIn, OnServerLoggedIn, ConnectError, _updateFirst) { Error = message });
     }
 
     /// <summary>Folder vault: the log and the repository over the vault on disk.</summary>
@@ -133,16 +135,21 @@ public sealed class AppServices
         }
     }
 
-    internal ClientSession SignIn(string user, string password) => Admitting(() =>
+    /// <param name="accountOk">Told once the server let the account in, before its catalog is read (same thread).</param>
+    internal ClientSession SignIn(string user, string password, Action accountOk) => Admitting(() =>
     {
         var (host, id) = Machine();
-        return OpenServer(user, password, Call((c, ct) => c.LoginAsync(user, password, host, id, ct)));
+        var r = Call((c, ct) => c.LoginAsync(user, password, host, id, ct));
+        accountOk();
+        return OpenServer(user, password, r);
     });
 
-    internal ClientSession GuestSignIn() => Admitting(() =>
+    internal ClientSession GuestSignIn(Action accountOk) => Admitting(() =>
     {
         var (host, id) = Machine();
-        return OpenServer(Strings.GuestName, null, Call((c, ct) => c.GuestLoginAsync(host, id, ct)));
+        var r = Call((c, ct) => c.GuestLoginAsync(host, id, ct));
+        accountOk();
+        return OpenServer(Strings.GuestName, null, r);
     });
 
     /// <summary>After the server let the account in: its catalog, checked against the signing key of server.json.</summary>
@@ -211,7 +218,7 @@ public sealed class AppServices
     /// <summary>After the forced change: a server session now fetches the catalog it could not read before.</summary>
     private async Task AfterForcedChangeAsync(ClientSession s)
     {
-        if (!_serverMode) { OnLoggedIn(s with { MustChangePassword = false }); return; }
+        if (!_serverMode) { await OnLoggedIn(s with { MustChangePassword = false }); return; }
         var (gen, client) = (_gen, _client);
         Installer.Core.Model.Catalog catalog; ServerRepositorySource repo;
         try { (catalog, repo) = await Task.Run(() => { var c = ServerCatalog(); return (c, NewServerRepo(c)); }); }   // the server call and the saved floor stay off the UI thread
@@ -223,16 +230,29 @@ public sealed class AppServices
             return;
         }
         if (gen != _gen) return;   // the session was lost meanwhile
-        OnLoggedIn(s with { MustChangePassword = false, Catalog = catalog, Repo = repo });
+        await OnLoggedIn(s with { MustChangePassword = false, Catalog = catalog, Repo = repo });
     }
 
-    private void OnServerLoggedIn(ClientSession s)
+    private Task OnServerLoggedIn(ClientSession s)
     {
         _beat?.Dispose();
         var lost = Live(LoseSession);   // found out after a logout, it must not touch the next login
         _beat = new System.Threading.Timer(_ => Beat(lost), null, SessionLocks.BeatEvery, SessionLocks.BeatEvery);
         ServerListUpdate = UpdateServerListAsync();
-        OnLoggedIn(s);
+        return EnterAsync(() => s);
+    }
+
+    /// <summary>What follows the login card's last step; when it fails, no session or lock stays behind the login screen.</summary>
+    /// <param name="open">Runs off the UI thread.</param>
+    private async Task EnterAsync(Func<ClientSession> open)
+    {
+        var gen = _gen;
+        try { await OnLoggedIn(await Task.Run(open)); }
+        catch
+        {
+            if (gen == _gen) EndSession();   // else it was lost meanwhile, and a next login may be running
+            throw;
+        }
     }
 
     /// <summary>Server heartbeat (timer thread). A lost lock or token sends the user back to the login screen.</summary>
@@ -374,35 +394,52 @@ public sealed class AppServices
     /// <summary>A server Admin account whose login could not unwrap the signing key (none pushed yet).</summary>
     internal static bool WaitsForKey(ClientSession s) => s.Vault is null && s.Role == AccountRole.Admin && s.Admin is null;
 
-    internal void OnLoggedIn(ClientSession session)
+    /// <summary>What the last login step reads and sets on this machine; tests replace it.</summary>
+    internal Func<ClientSession, Prepared> Prepare { get; set; } = PrepareMachine;
+
+    internal sealed record Prepared(LastScanCache Cache, string? Serial, ScanReport? Cached, BitLockerResult? BitLocker, Ipv6Result? Ipv6, bool SecureBootPending);
+
+    private static Prepared PrepareMachine(ClientSession session)
+    {
+        var cache = Cache(session);
+        string? serial = null;
+        try { serial = new HardwareScanner(new Wmi(), new SystemInfo()).BiosSerial(); } catch (Exception) { }
+        // The auto-fixes run on every login; their result is shown only when the setup screen is shown.
+        return new(cache, serial, cache.Load(serial, new SystemInfo().Hostname),
+            session.Catalog.DisableBitLocker ? new BitLockerControl().DisableAll() : null,
+            session.Catalog.DisableIpv6 ? new Ipv6Control().Disable() : null,
+            session.Catalog.SecureBoot is { Require: true } && new SecureBootInfo().Enabled == true);
+    }
+
+    internal async Task OnLoggedIn(ClientSession session)
     {
         if (session.MustChangePassword) { ForceChange(session); return; }
         // an Admin account whose login could not unwrap the signing key (none pushed yet) only sees this notice
         if (_serverMode && WaitsForKey(session)) { Main.NavigateTo(new NoticeViewModel(Strings.ServerAdminLater, Logout)); return; }
-        Main.SetVault(session.Catalog, session.Vault?.Store.IsReadOnly == true);
         _repo = session.Repo as ServerRepositorySource;
         _ = _repo?.FlushAsync();   // logs written offline go now, off the UI thread
 
-        var sys = new SystemInfo();
-        var cache = Cache(session);
-        string? serial = null;
-        try { serial = new HardwareScanner(new Wmi(), sys).BiosSerial(); } catch (Exception) { }
-        var cached = cache.Load(serial, sys.Hostname);
-
-        // The auto-fixes run on every login; their result is shown only when the setup screen is shown.
-        var bitLocker = session.Catalog.DisableBitLocker ? new BitLockerControl().DisableAll() : null;
-        var ipv6 = session.Catalog.DisableIpv6 ? new Ipv6Control().Disable() : null;
+        var gen = _gen;
+        var (cache, serial, cached, bitLocker, ipv6, secureBootPending) = await Task.Run(() => Prepare(session));
+        if (gen != _gen) return;   // the session was lost meanwhile
         var units = session.Catalog.Units;
         // "Thông tin máy cài đặt" is asked only the first time on this machine: afterwards the stored unit is reused,
         // unless it is no longer in the official unit list or Secure Boot still has to be turned off.
-        var secureBootPending = session.Catalog.SecureBoot is { Require: true } && new SecureBootInfo().Enabled == true;
         var knownUnit = session.LockedUnit ?? (cached?.Unit is { Length: > 0 } u ? (units is { Count: > 0 } ? UnitList.Match(units, u) : u) : null);
         if (cached != null && knownUnit != null && !secureBootPending)
         {
-            _info = new SessionInfo(knownUnit, ComputerName.PendingName());
-            EnterInstall(session, cached with { Unit = knownUnit });
+            var info = new SessionInfo(knownUnit, ComputerName.PendingName());
+            var report = cached with { Unit = knownUnit };
+            await Task.Run(() => Propose(session, report, knownUnit));
+            if (gen != _gen) return;
+            _info = info;
+            Main.SetVault(session.Catalog, session.Vault?.Store.IsReadOnly == true);
+            _landing = Task.CompletedTask;
+            Enter(session, report);
+            await _landing;
             return;
         }
+        Main.SetVault(session.Catalog, session.Vault?.Store.IsReadOnly == true);
         ShowSetup(session, cache, cached, serial, bitLocker, ipv6);
     }
 
@@ -492,19 +529,30 @@ public sealed class AppServices
         return string.Join(" · ", parts);
     }
 
-    /// <summary>Secure Boot gate before the install list; passes straight through when the check is off or Secure Boot is off/legacy.</summary>
     private void EnterInstall(ClientSession session, ScanReport report)
     {
-        _ = ReportDrivers(session, report);
+        Propose(session, report, _info?.Unit ?? report.Unit);
+        Enter(session, report);
+    }
+
+    /// <summary>Reads Dữ liệu tổng (a file or the server); needs no UI thread.</summary>
+    private static void Propose(ClientSession session, ScanReport report, string? machineUnit)
+    {
         // Anything this login knows that the machine's Dữ liệu tổng row lacks waits in Chờ duyệt for the admin.
         // (on a server only Cán bộ trung tâm and the admin read Dữ liệu tổng, so only their logins propose)
-        if (session.Data is { } data && (session.Vault != null || session.Role == AccountRole.Centre || session.Admin != null) && (_info?.Unit ?? report.Unit) is { Length: > 0 } unit)
+        if (session.Data is { } data && (session.Vault != null || session.Role == AccountRole.Centre || session.Admin != null) && machineUnit is { Length: > 0 } unit)
         {
             List<SystemMachine> master;
             try { master = data.ReadMaster(); } catch (Exception) { master = new(); }
             MasterStore.ProposeFromLogin(master, data,
                 new SystemMachine(unit, Named(report).Hardware.Hostname, MachineSystemCompare.PositionalIds(report.Hardware), MachineSystemCompare.Maker(report.Hardware.Manufacturer, report.Hardware.Model)));
         }
+    }
+
+    /// <summary>Secure Boot gate before the install list; passes straight through when the check is off or Secure Boot is off/legacy.</summary>
+    private void Enter(ClientSession session, ScanReport report)
+    {
+        _ = ReportDrivers(session, report);
         if (session.Catalog.SecureBoot is { Require: true } p && new SecureBootInfo().Enabled == true)
         {
             Main.NavigateTo(new SecureBootBlockViewModel(
@@ -646,7 +694,12 @@ public sealed class AppServices
         // an admin opens on "Tổng quan" once per login; every later return lands on the software list, which a server
         // admin does not have: it returns to Tổng quan every time
         object? login = (object?)vault ?? session.Admin;
-        if (session.IsAdmin && session.Data is { } d && (serverAdmin || !ReferenceEquals(_dashboardShownFor, login))) { _dashboardShownFor = login; _ = ShowDashboard(d, list, AdminBackend(session)); }
+        if (session.IsAdmin && session.Data is { } d && (serverAdmin || !ReferenceEquals(_dashboardShownFor, login)))
+        {
+            _dashboardShownFor = login;
+            var dashboard = ShowDashboard(d, list, AdminBackend(session));
+            if (serverAdmin) _landing = dashboard;
+        }
         if (!books) return;
         list.PendingBadge = Badge(_pendingCount);
         list.RepairBadge = Badge(_ongoingRepairs);
@@ -654,6 +707,9 @@ public sealed class AppServices
         if (vault != null || !_repairsAsked) { _repairsAsked = true; _ = CountRepairsAsync(session); }
         _ = CountPendingAsync(session);
     }
+
+    /// <summary>A server admin has no list to land on: the login card stays until Tổng quan is read.</summary>
+    private Task _landing = Task.CompletedTask;
 
     /// <summary>The login (folder vault or server admin backend) that already landed on Tổng quan.</summary>
     private object? _dashboardShownFor;

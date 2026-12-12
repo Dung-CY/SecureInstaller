@@ -24,11 +24,12 @@ public class StartupViewModelTests : IDisposable
     readonly (byte[] Priv, byte[] Pub) _key = CatalogSigner.NewKeyPair();
     readonly List<ProcessStartInfo> _started = new();
     readonly Server _server = new();
-    int _connects, _exits, _logins;
+    int _connects, _exits, _logins, _cards;
     bool _others, _down;
     int _updaterFor;
     readonly List<Exception> _log = new();
     ManualResetEventSlim? _connectGate;
+    TimeSpan? _checkWait;
     bool _loginThrows;
 
     sealed class Server : HttpMessageHandler
@@ -90,13 +91,22 @@ public class StartupViewModelTests : IDisposable
             _connectGate?.Wait();
             return _down ? throw new ServerUnreachableException(Strings.ServerUnreachable) : new ServerClient(new HttpClient(_server) { BaseAddress = new Uri("https://may-chu/") });
         },
-        () => _exits++, c => { _logins++; _connect = c; if (_loginThrows) throw new InvalidOperationException("login"); }, Path.Combine(_tmp, "state"), TimeSpan.FromSeconds(_connectGate is null ? 10 : 0.2),
+        () => _exits++, () => _cards++, c => { _logins++; _connect = c; if (_loginThrows) throw new InvalidOperationException("login"); }, Path.Combine(_tmp, "state"), _checkWait ?? TimeSpan.FromSeconds(_connectGate is null ? 10 : 0.2),
         Path.Combine(_tmp, "Desktop"), Path.Combine(_tmp, "Start"));
         if (vm != null) vm.Backoff = _ => TimeSpan.Zero;
         return vm;
     }
 
     Func<ServerConfig, ServerClient>? _connect;
+
+    /// <summary>A start whose user presses "Đăng nhập" once the login screen is there.</summary>
+    /// <returns>May the password be sent?</returns>
+    async Task<bool> Open(StartupViewModel vm)
+    {
+        var before = _logins;
+        await vm.RunAsync();
+        return _logins > before && await vm.FinishCheckAsync();
+    }
 
     [Fact]
     public void Folder_mode_never_shows_the_card_or_asks_the_server()
@@ -146,7 +156,7 @@ public class StartupViewModelTests : IDisposable
     public async Task Nothing_newer_goes_on_to_the_login_with_the_connection_already_made()
     {
         Publish("3.3.0");
-        await New()!.RunAsync();
+        Assert.True(await Open(New()!));
         Assert.Equal((1, 1, 0, 0), (_logins, _server.Asked, _server.Downloads, _started.Count));
         _connect!(null!).Dispose();
         Assert.Equal(1, _connects);                                     // the login does not connect again
@@ -158,15 +168,15 @@ public class StartupViewModelTests : IDisposable
     public async Task An_unreachable_server_is_tried_once_for_the_update_and_the_login_together()
     {
         _down = true;
-        await New()!.RunAsync();
+        Assert.True(await Open(New()!));
         Assert.Equal((1, 1), (_logins, _connects));
         Assert.Throws<ServerUnreachableException>(() => _connect!(null!));
         Assert.Equal(1, _connects);
 
-        // a server that takes too long: the login opens and waits for the same attempt
+        // a server that takes too long
         _down = false; _connects = _logins = 0; _connectGate = new(false);
         Publish("3.4.0");
-        await New()!.RunAsync();
+        Assert.True(await Open(New()!));                                // the check gives up, the login waits for the connection
         Assert.Equal((1, 0), (_logins, _server.Asked));
         _connectGate.Set();
         _connect!(null!).Dispose();
@@ -180,9 +190,9 @@ public class StartupViewModelTests : IDisposable
         var titles = new List<string>();
         var vm = New()!;
         vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(vm.Title)) titles.Add(vm.Title); };
-        await vm.RunAsync();
+        Assert.False(await Open(vm));                                   // no password goes to the server
         Assert.Contains(string.Format(Strings.Updating, "3.4.0"), titles);
-        Assert.Equal((1, 0), (_exits, _logins));
+        Assert.Equal((1, 1, 1), (_exits, _logins, _cards));
         Assert.Equal(new[] { SelfUpdate.ApplyArg, Path.Combine(Root, "3.4.0"), Install, Environment.ProcessId.ToString() }, Assert.Single(_started).ArgumentList);
         Assert.Equal("3.3.0", File.ReadAllText(Path.Combine(Install, "SecureInstaller.exe")));   // only the staged exe replaces files
     }
@@ -193,15 +203,16 @@ public class StartupViewModelTests : IDisposable
         Publish("3.4.0");
         _server.Zip[60] ^= 1;                                           // replaced on the server's disk
         var vm = New()!;
-        await vm.RunAsync();
+        Assert.False(await Open(vm));
         Assert.True(vm.IsFailed);
         Assert.Equal(string.Format(Strings.UpdateFailed, Strings.UpdateBadPackage), vm.Title + ": " + vm.Note);
-        Assert.Equal((0, 0, 0), (_exits, _logins, _started.Count));
+        Assert.Equal((0, 1, 0), (_exits, _logins, _started.Count));
 
         await vm.RetryCommand.ExecuteAsync(null);                       // still bad
         Assert.True(vm.IsFailed);
         vm.UseCurrentCommand.Execute(null);
-        Assert.Equal((0, 1), (_exits, _logins));
+        Assert.Equal((0, 2), (_exits, _logins));                        // back on the login screen
+        Assert.True(await vm.FinishCheckAsync());                       // which lets the password go now
         Assert.Equal("3.3.0", File.ReadAllText(Path.Combine(Install, "SecureInstaller.exe")));
     }
 
@@ -209,7 +220,7 @@ public class StartupViewModelTests : IDisposable
     public async Task A_repeated_failure_does_not_loop()
     {
         Publish("3.4.0");
-        await New()!.RunAsync();                                        // start 1: staged and handed over, but the staged exe never replaced anything
+        await Open(New()!);                                             // start 1: staged and handed over, but the staged exe never replaced anything
         await New()!.RunAsync();                                        // start 2: tries again without asking the server
         Assert.Equal((2, 2, 1, 1), (_started.Count, _exits, _server.Asked, _server.Downloads));
 
@@ -221,7 +232,7 @@ public class StartupViewModelTests : IDisposable
             Assert.Equal((2, 2), (_started.Count, _exits));
             vm.UseCurrentCommand.Execute(null);
         }
-        Assert.Equal((3, 1), (_logins, _server.Downloads));
+        Assert.Equal((4, 1), (_logins, _server.Downloads));             // start 1 and three times "Dùng bản hiện tại"
 
         var again = New()!;
         await again.RunAsync();
@@ -239,7 +250,7 @@ public class StartupViewModelTests : IDisposable
     public async Task After_a_failed_apply_the_old_program_shows_the_card_at_once_and_the_next_start_tries_again()
     {
         Publish("3.4.0");
-        await New()!.RunAsync();
+        await Open(New()!);
         var vm = New(null, SelfUpdate.FailedArg)!;                      // started by the apply process
         _others = true;                                                 // also when another window was the reason
         await vm.RunAsync();
@@ -267,8 +278,8 @@ public class StartupViewModelTests : IDisposable
     public async Task While_an_update_is_being_applied_a_second_click_shows_the_updating_card_and_never_the_login_on_the_old_program()
     {
         Publish("3.4.0");
-        await New()!.RunAsync();                                        // staged, the updater takes over
-        (_exits, _server.Asked) = (0, 0);
+        await Open(New()!);                                        // staged, the updater takes over
+        (_exits, _logins, _server.Asked) = (0, 0, 0);
         _updaterFor = int.MaxValue;
         var titles = new List<string>();
         var vm = New()!;
@@ -286,10 +297,10 @@ public class StartupViewModelTests : IDisposable
     public async Task A_refused_zip_is_not_downloaded_again_until_retry()
     {
         Publish("3.4.0", programVersion: "3.3.0");
-        await New()!.RunAsync();
+        await Open(New()!);
         Assert.Equal(1, _server.Downloads);
         var vm = New()!;
-        await vm.RunAsync();
+        await Open(vm);
         Assert.True(vm.IsFailed);
         Assert.StartsWith(string.Format(Strings.UpdateWrongVersion, "3.4.0"), vm.Note);
         Assert.Equal(1, _server.Downloads);
@@ -303,9 +314,9 @@ public class StartupViewModelTests : IDisposable
         Publish("3.4.0");
         _server.Busy = true;
         var vm = New()!;
-        await vm.RunAsync();
+        Assert.True(await Open(vm));                                    // the same press goes on
         Assert.False(vm.IsFailed);
-        Assert.Equal((1, 0, 0), (_logins, _exits, _started.Count));
+        Assert.Equal((2, 1, 0, 0), (_logins, _cards, _exits, _started.Count));   // the card went, the login screen is back
         Assert.Contains(Strings.ServerBusy, Assert.Single(_log).Message);
     }
 
@@ -313,7 +324,7 @@ public class StartupViewModelTests : IDisposable
     public async Task Use_current_after_a_failed_connection_connects_again()
     {
         Publish("3.4.0");
-        await New()!.RunAsync(); await New()!.RunAsync();               // attempts used up
+        await Open(New()!); await New()!.RunAsync();               // attempts used up
         _down = true; _connects = 0;
         var vm = New()!;
         await vm.RunAsync();
@@ -344,7 +355,7 @@ public class StartupViewModelTests : IDisposable
         var vm = New()!;
         var (measured, percent) = (0, 0.0);
         vm.PropertyChanged += (_, _) => { percent = Math.Max(percent, vm.Percent); if (!vm.IsWaiting || vm.Note != null) measured++; };
-        await vm.RunAsync();
+        await Open(vm);
         await Task.Delay(50);                                           // progress is posted
         Assert.Equal(100, percent);                                     // it was reported
         Assert.Equal(0, measured);
@@ -362,11 +373,11 @@ public class StartupViewModelTests : IDisposable
     public async Task Retry_when_the_server_no_longer_offers_the_used_up_release_drops_it_and_goes_to_the_login()
     {
         Publish("3.4.0");
-        await New()!.RunAsync(); await New()!.RunAsync();
+        await Open(New()!); await New()!.RunAsync();
         var vm = New()!;
         await vm.RunAsync();
         Assert.True(vm.IsFailed);
-        _server.Latest = null;
+        _server.Latest = null; _logins = 0;
         await vm.RetryCommand.ExecuteAsync(null);
         Assert.False(vm.IsFailed);
         Assert.Equal(1, _logins);
@@ -377,7 +388,7 @@ public class StartupViewModelTests : IDisposable
     public async Task Retry_with_a_used_up_release_and_no_server_keeps_it_and_says_so()
     {
         Publish("3.4.0");
-        await New()!.RunAsync(); await New()!.RunAsync();
+        await Open(New()!); await New()!.RunAsync();
         _down = true;
         var vm = New()!;
         await vm.RunAsync();
@@ -385,5 +396,51 @@ public class StartupViewModelTests : IDisposable
         Assert.True(vm.IsFailed);
         Assert.StartsWith(Strings.ServerUnreachable.TrimEnd('.'), vm.Note);
         Assert.True(Directory.Exists(Path.Combine(Root, "3.4.0")));
+    }
+
+    [Fact]
+    public async Task The_login_opens_before_the_check_ends_and_the_check_ends_before_the_password_goes()
+    {
+        Publish("3.4.0");
+        _connectGate = new(false);
+        _checkWait = TimeSpan.FromSeconds(10);
+        _ = Task.Delay(TimeSpan.FromSeconds(5)).ContinueWith(_ => _connectGate.Set());   // safety: a regression fails instead of hanging
+        var vm = New()!;
+        await vm.RunAsync();
+        Assert.False(_connectGate.IsSet);
+        Assert.Equal((1, 0, 0), (_logins, _cards, _server.Asked));      // the login screen is there, the server has not answered yet
+
+        var press = vm.FinishCheckAsync();
+        await Task.Delay(50);
+        Assert.False(press.IsCompleted);
+        Assert.Equal(0, _cards);
+        _connectGate.Set();
+        Assert.False(await press);                                      // a newer release: it is installed first
+        Assert.Equal((1, 1, 1, 1), (_logins, _cards, _started.Count, _exits));
+    }
+
+    [Fact]
+    public async Task A_newer_release_found_while_the_user_types_waits_for_the_login_press()
+    {
+        Publish("3.4.0");
+        await New()!.RunAsync();
+        for (var i = 0; i < 100 && _server.Asked == 0; i++) await Task.Delay(20);
+        await Task.Delay(50);
+        Assert.Equal((1, 1, 0, 0, 0), (_logins, _server.Asked, _cards, _server.Downloads, _started.Count));
+    }
+
+    [Fact]
+    public async Task Retry_after_the_login_opened_leaves_no_old_connection_for_a_later_reconnect()
+    {
+        Publish("3.4.0");
+        _server.Zip[60] ^= 1;
+        var vm = New()!;
+        Assert.False(await Open(vm));
+        _connect!(null!).Dispose();                                     // what the login screen did meanwhile
+        _server.Latest = null;                                          // withdrawn
+        await vm.RetryCommand.ExecuteAsync(null);
+        Assert.Equal((2, 2), (_logins, _connects));
+        _connect!(null!).Dispose();
+        Assert.Equal(3, _connects);                                     // "Thử lại" on the login screen really asks the server again
     }
 }
