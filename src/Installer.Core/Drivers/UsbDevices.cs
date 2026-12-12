@@ -63,7 +63,8 @@ public static class UsbDevices
     {
         bool Has(string prefix) => hw.Concat(compat).Any(i => i.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
         if (Has(@"USB\Class_07") || Has(@"USBPRINT\") || string.Equals(pnpClass, "Printer", StringComparison.OrdinalIgnoreCase)) return DeviceKind.Printer;
-        if (Has(@"USB\Class_06") || string.Equals(pnpClass, "Image", StringComparison.OrdinalIgnoreCase)) return DeviceKind.Scanner;
+        // Some webcams (USB video class 0E) also sit in the PnP class Image.
+        if (Has(@"USB\Class_06") || string.Equals(pnpClass, "Image", StringComparison.OrdinalIgnoreCase) && !Has(@"USB\Class_0E")) return DeviceKind.Scanner;
         return null;
     }
 

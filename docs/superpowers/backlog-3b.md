@@ -34,17 +34,15 @@ Carried from the SDD ledger (2026-12-10 to 2026-12-12). Plan: `plans/2026-12-10-
 - `DriverInfo.Name` is the driver's first model, which can differ from the device (LiDE 110 shows "Canon MX320 ser").
 - `DriverCheck`: the compressed name is wrong for extensions under 3 characters; no guard on the extracted size; the copy follows junctions.
 - Devices: the scan part of a multifunction printer usually shows a placeholder name; `Win32_PnPSignedDriver` is slow (runs in the background); a failed scan keeps the old rows.
-- A webcam with PnP class Image may be listed as a scanner.
+- A webcam with PnP class Image is skipped when it reports USB class 0E; one with only a vendor class may still be listed as a scanner.
 - ConfigManager error codes other than 28 / -1 count as installed: decide after the hardware test.
 - Admin tabs: ticks are lost when the logs reload.
-- Packager `remove-package` of a `drv-` id leaves its `DriverInfo`.
 - Two windows can log the same device twice on one day.
 - An admin app older than 3b saving the folder vault drops `Catalog.Drivers`; the hidden packages stay. Keep admin PCs on the same version.
 
 - From the re-review of the fix wave (2026-12-12):
   - a 1000-entry page of driver reports can be 1–3 MB (estimate) under the unchanged 30 s limit: an admin on a very slow link could time out;
-  - the first server start after the upgrade builds the log index; the guide's `setup` step does it before `Start-Service`, replacing only the exe does not;
-  - the log note for a linked scan app says the account cannot see it, also when the app was deleted from the vault.
+  - the first server start after the upgrade builds the log index; the guide's `setup` step does it before `Start-Service`, replacing only the exe does not.
 
 ## User decisions
 - 2026-12-09: install on one click ("Cài ngay"), no background service; only Microsoft-signed drivers; no "Hiện" switch for drivers.

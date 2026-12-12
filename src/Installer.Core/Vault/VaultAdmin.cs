@@ -263,7 +263,8 @@ public sealed class VaultAdmin
         var removed = _s.Catalog.Packages
             .Where(p => Same(p.Id, id) && (version is null || Same(p.Version, version))).ToList();
         if (removed.Count == 0) throw new Errors.UserMessageException("Không tìm thấy phần mềm");
-        Commit(_s.Catalog.Packages.Except(removed).ToList());
+        Commit(_s.Catalog.Packages.Except(removed).ToList(),
+            drivers: DriverList.Any(d => Same(d.PackageId, id)) ? DriverList.Where(d => !Same(d.PackageId, id)).ToList() : null);
         foreach (var e in removed) DeleteFiles(e);
     }
 

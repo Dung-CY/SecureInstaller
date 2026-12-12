@@ -59,7 +59,7 @@ public sealed class DriverInstaller(IRepositorySource repo, IDriverPlatform plat
 {
     public const string NoNewQueue = "Không thấy hàng in USB mới: không đặt máy in mặc định";
     /// <summary>Log note: the scan app linked to the driver is hidden or not open to this account, so the client cannot queue it.</summary>
-    public const string ScanAppUnseen = "Không cài kèm phần mềm scan {0}: tài khoản này không thấy phần mềm đó trong kho";
+    public const string ScanAppUnseen = "Không cài kèm phần mềm scan {0}: phần mềm đã bị xóa khỏi kho hoặc tài khoản này không thấy nó";
     public static readonly TimeSpan Poll = TimeSpan.FromSeconds(2);
     public static readonly TimeSpan MaxWait = TimeSpan.FromSeconds(60);
     /// <summary>The spooler may add the queue a moment after the device took the driver.</summary>

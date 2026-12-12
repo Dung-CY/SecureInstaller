@@ -74,6 +74,14 @@ public class UsbDevicesTests
     }
 
     [Fact]
+    public void Webcam_of_class_Image_is_not_a_scanner()
+    {
+        var wmi = Wmi(Dev(@"USB\VID_046D&PID_0825&MI_00\6&1", "HD Webcam", "Image",
+            new[] { @"USB\VID_046D&PID_0825&MI_00" }, new[] { @"USB\Class_0e&SubClass_01&Prot_00" }, 0));
+        Assert.Empty(UsbDevices.Scan(wmi));
+    }
+
+    [Fact]
     public void Unnamed_scanner_gets_placeholder_name()
     {
         var wmi = Wmi(Dev(@"USB\VID_1234&PID_0001\5&1", "USB Device", "Image",

@@ -65,6 +65,17 @@ public class VaultAdminDriverTests : IDisposable
     }
 
     [Fact]
+    public void RemovePackage_of_a_driver_drops_its_DriverInfo()   // the Packager's remove-package drv-…
+    {
+        var (root, a) = NewVault();
+        var d = a.AddDriver(DriverFixture.Printer(_tmp), DriverFixture.MsCat);
+        a.RemovePackage(d.PackageId, null);
+        var c = Reopen(root);
+        Assert.Empty(c.Packages);
+        Assert.Empty(c.Drivers!);
+    }
+
+    [Fact]
     public void AddPackage_refuses_drv_prefix()
     {
         var (_, a) = NewVault();
