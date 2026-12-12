@@ -41,6 +41,11 @@ Carried from the SDD ledger (2026-12-10 to 2026-12-12). Plan: `plans/2026-12-10-
 - Two windows can log the same device twice on one day.
 - An admin app older than 3b saving the folder vault drops `Catalog.Drivers`; the hidden packages stay. Keep admin PCs on the same version.
 
+- From the re-review of the fix wave (2026-12-12):
+  - a 1000-entry page of driver reports can be 1–3 MB (estimate) under the unchanged 30 s limit: an admin on a very slow link could time out;
+  - the first server start after the upgrade builds the log index; the guide's `setup` step does it before `Start-Service`, replacing only the exe does not;
+  - the log note for a linked scan app says the account cannot see it, also when the app was deleted from the vault.
+
 ## User decisions
 - 2026-12-09: install on one click ("Cài ngay"), no background service; only Microsoft-signed drivers; no "Hiện" switch for drivers.
 - 2026-12-10: never take driver files from clients. Approved plan 3b and mockups 1–5; added "Số máy đã cài" per driver and the driver figures on Tổng quan.
