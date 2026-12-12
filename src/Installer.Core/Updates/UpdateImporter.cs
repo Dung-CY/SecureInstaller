@@ -29,6 +29,8 @@ public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> work
 {
     /// <summary>Item kind of a winget "portable" program: a bare exe stored as a zip package (spec §5.1).</summary>
     public const string Portable = "Portable";
+    /// <summary>Item kind of a zipped USB printer/scanner driver folder fetched from the Microsoft Update Catalog.</summary>
+    public const string Driver = "Driver";
 
     readonly Func<string, SignerInfo?> _signature = signature ?? Authenticode.Read;
 
@@ -105,6 +107,7 @@ public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> work
         var ok = new List<Checked>();
         foreach (var (i, file) in items)
         {
+            if (Same(i.Kind, Driver)) { ImportDriver(i, file, workDir, report, ct); continue; }
             try
             {
                 if (!string.Equals(Sha(file), i.Sha256, StringComparison.OrdinalIgnoreCase)) { Skip(i, i.Version, Strings.ImportSkipHash); continue; }
@@ -195,6 +198,23 @@ public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> work
             catch (Exception ex) when (Recoverable(ex)) { Skip(i, label, ErrorText.ForUser(ex)); }
         }
         return report with { Updated = updated, Added = added };
+    }
+
+    /// <summary>A zipped driver folder from the Cập nhật app: unpacked (zip-slip checked) and handed to AddDriver, which runs every
+    /// WHQL check itself. Never paired with a package. Already in the vault = a note; any other refusal = skipped with its message.</summary>
+    void ImportDriver(UpdateItem i, string zip, string workDir, ImportReport report, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        try
+        {
+            if (!string.Equals(Sha(zip), i.Sha256, StringComparison.OrdinalIgnoreCase)) { report.Skipped.Add($"{Label(i.Name, i.Version)}: {Strings.ImportSkipHash}"); return; }
+            var dir = Path.Combine(workDir, "driver-" + Guid.NewGuid().ToString("N")[..8]);
+            InstallService.ExtractZip(zip, dir, ct);
+            var d = admin.AddDriver(dir);
+            report.Notes.Add($"Đã thêm driver {d.Name}.");
+        }
+        catch (UserMessageException ex) when (ex.Message == Strings.DriverExists) { report.Notes.Add($"{Label(i.Name, i.Version)}: {ex.Message}"); }
+        catch (Exception ex) when (Recoverable(ex)) { report.Skipped.Add($"{Label(i.Name, i.Version)}: {ErrorText.ForUser(ex)}"); }
     }
 
     /// <summary>The source, signer and codes written after the version exists; a failure leaves the version in and is noted.</summary>

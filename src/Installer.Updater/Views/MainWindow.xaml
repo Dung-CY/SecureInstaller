@@ -11,8 +11,9 @@
             <!-- heading + add buttons -->
             <DockPanel DockPanel.Dock="Top">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
-                    <Button Command="{Binding AddCommand}" Style="{StaticResource SecondaryButton}" Padding="16,9" MinWidth="170" Content="+ Thêm phần mềm…"/>
-                    <Button Command="{Binding AddFilesCommand}" Style="{StaticResource SecondaryButton}" Padding="16,9" MinWidth="170" Margin="10,0,0,0" Content="Thêm tệp…"/>
+                    <Button Command="{Binding AddCommand}" Style="{StaticResource SecondaryButton}" Padding="16,9" MinWidth="224" Content="+ Thêm phần mềm…"/>
+                    <Button Command="{Binding AddFilesCommand}" Style="{StaticResource SecondaryButton}" Padding="16,9" MinWidth="224" Margin="10,0,0,0" Content="Thêm tệp…"/>
+                    <Button Command="{Binding OpenDriversCommand}" Padding="16,9" MinWidth="224" Margin="10,0,0,0" Content="Mở danh sách thiếu driver…"/>
                 </StackPanel>
                 <ctl:Heading Style="{StaticResource ScreenHeading}" Text="Theo dõi phần mềm"
                              Subtitle="Tìm bản mới, tải về rồi xuất ra thư mục để chép sang máy chủ."/>
@@ -39,6 +40,78 @@
                     <Button Command="{Binding ExportCommand}" Padding="16,9" MinWidth="170" Margin="10,0,0,0" Content="Xuất ra thư mục…"/>
                 </StackPanel>
             </DockPanel>
+
+            <!-- Driver thiếu (mockup 3b-d): the admin's thieu-driver-*.json, searched in the Microsoft Update Catalog row by row -->
+            <ContentControl DockPanel.Dock="Top" Style="{StaticResource Raised}" Padding="20,16" Margin="0,0,0,14"
+                            Visibility="{Binding DriverFile, Converter={StaticResource NullToCollapsed}}">
+                <DockPanel>
+                    <ctl:Heading DockPanel.Dock="Top" Style="{StaticResource SectionBand}" Text="{Binding DriverFile, StringFormat='Driver thiếu · {0}'}" Glyph="&#xE749;" Margin="0,0,0,10"/>
+                    <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                        <Button DockPanel.Dock="Right" Command="{Binding CancelDriversCommand}" Style="{StaticResource SecondaryButton}" Padding="16,9" MinWidth="170" Content="Hủy"/>
+                        <TextBlock Text="Driver đã tải được đưa vào &quot;Xuất ra thư mục…&quot; cùng phần mềm." FontSize="12.5" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <Grid DockPanel.Dock="Top" Margin="14,4,14,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="40"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="290"/>
+                            <ColumnDefinition Width="380"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="STT" Style="{StaticResource ColumnHeader}"/>
+                        <TextBlock Grid.Column="1" Text="Thiết bị" Style="{StaticResource ColumnHeader}"/>
+                        <TextBlock Grid.Column="2" Text="Mã phần cứng" Style="{StaticResource ColumnHeader}"/>
+                        <TextBlock Grid.Column="3" Text="Kết quả" Style="{StaticResource ColumnHeader}"/>
+                    </Grid>
+                    <ScrollViewer MaxHeight="232" Style="{StaticResource OverlayScroll}" Focusable="False">
+                        <ItemsControl ItemsSource="{Binding Drivers}" Focusable="False" AutomationProperties.Name="Driver thiếu">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:DriverRow}">
+                                    <Border x:Name="Row" Background="{StaticResource SideCardBrush}" CornerRadius="12" Padding="14,7" Margin="0,3" MinHeight="44">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="40"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="290"/>
+                                                <ColumnDefinition Width="380"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Stt}" FontSize="13" FontWeight="Medium" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Want.Name}" FontSize="14.5" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,12,0"
+                                                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Want.Name}"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding HardwareId}" FontFamily="Consolas" FontSize="12" VerticalAlignment="Center" Margin="0,0,12,0"
+                                                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding HardwareId}"/>
+                                            <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Border x:Name="Pill" Style="{StaticResource Pill}" ToolTip="{Binding Text}" MaxWidth="370">
+                                                    <TextBlock x:Name="PillText" Text="{Binding Text}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
+                                                </Border>
+                                                <TextBlock Text="{Binding Hint}" FontSize="12.5" Foreground="{StaticResource HintBrush}" Margin="6,0,0,0" VerticalAlignment="Center"
+                                                           Visibility="{Binding Hint, Converter={StaticResource NullToCollapsed}}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding State}" Value="Waiting">
+                                            <Setter TargetName="Pill" Property="Visibility" Value="Hidden"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding State}" Value="Searching">
+                                            <Setter TargetName="Pill" Property="Background" Value="{StaticResource PendingBgBrush}"/>
+                                            <Setter TargetName="PillText" Property="Foreground" Value="{StaticResource PendingBrush}"/>
+                                            <Setter TargetName="Row" Property="Background" Value="{StaticResource AccentSoftBrush}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding State}" Value="Found">
+                                            <Setter TargetName="Pill" Property="Background" Value="{StaticResource SuccessBgBrush}"/>
+                                            <Setter TargetName="PillText" Property="Foreground" Value="{StaticResource SuccessBrush}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding State}" Value="Error">
+                                            <Setter TargetName="Pill" Property="Background" Value="{StaticResource DangerBgBrush}"/>
+                                            <Setter TargetName="PillText" Property="Foreground" Value="{StaticResource DangerBrush}"/>
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </ContentControl>
 
             <ContentControl Style="{StaticResource Raised}" Padding="10,8">
                 <DockPanel>

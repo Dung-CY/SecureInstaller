@@ -1,10 +1,15 @@
+using System.Collections.ObjectModel;
 using System.Security.Cryptography;
+using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Installer.App.ViewModels;
 using Installer.Core;
+using Installer.Core.Drivers;
+using Installer.Core.Model;
 using Installer.Core.Platform;
 using Installer.Core.Updates;
+using Installer.Updater.Drivers;
 using Installer.Updater.Watch;
 using Installer.Updater.Winget;
 
@@ -66,6 +71,27 @@ public sealed partial class WatchRow(WatchItem item) : ObservableObject, ITickRo
     public string Tip => ErrorDetail is { } d && State == RowState.Error ? StateText + Environment.NewLine + d : StateText;
 }
 
+public enum DriverRowState { Waiting, Searching, Found, NotFound, Error }
+
+/// <summary>One device of the opened thieu-driver-*.json and what the catalog search gave.</summary>
+public sealed partial class DriverRow(DriverWantRow want, int stt) : ObservableObject
+{
+    public DriverWantRow Want { get; } = want;
+    public int Stt { get; } = stt;
+    public string HardwareId => Want.HardwareIds.FirstOrDefault() ?? Want.Key;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(State), nameof(Text), nameof(Hint))] private bool _searching;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(State), nameof(Text), nameof(Hint))] private DriverFetchResult? _result;
+
+    public DriverRowState State => Searching ? DriverRowState.Searching
+        : Result is null ? DriverRowState.Waiting
+        : Result.Info is not null ? DriverRowState.Found
+        : Result.State == DriverFetch.NotFound ? DriverRowState.NotFound
+        : DriverRowState.Error;
+
+    public string Text => State switch { DriverRowState.Searching => "Đang tìm…", DriverRowState.Waiting => "—", _ => Result!.State };
+    public string? Hint => Result?.Info is { } i ? $"bản {InfFile.SplitDriverVer(i.DriverVer).Version?.ToString() ?? "?"} · Microsoft WHQL" : null;
+}
+
 /// <summary>"Theo dõi phần mềm": the watch list of SecureInstaller Cập nhật — add, check, download, export (spec §5.1).
 /// Downloaded files are only read, never run.</summary>
 public sealed partial class MainViewModel : ObservableObject
@@ -80,6 +106,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         _store = store; _downloadDir = downloadDir; _http = http; _loadIndex = loadIndex;
         Ticks = new TickSet<WatchRow>(Refresh);
+        FetchDriver = new DriverFetch(http, downloadDir).FetchAsync;
     }
 
     // UI seams, set by the window (tests set their own)
@@ -89,13 +116,15 @@ public sealed partial class MainViewModel : ObservableObject
     public Func<string, bool> Confirm { get; set; } = _ => false;
     public Action<string> OpenFolder { get; set; } = _ => { };
     public Func<DateTimeOffset> Now { get; set; } = () => DateTimeOffset.Now;
+    public Func<string?> PickDriverList { get; set; } = () => null;
+    public Func<DriverWantRow, CancellationToken, Task<DriverFetchResult>> FetchDriver { get; set; }
 
     public TickSet<WatchRow> Ticks { get; }
     [ObservableProperty] private string? _status;
     /// <summary>The zip of the last export: shows "Mở thư mục".</summary>
     [ObservableProperty] private string? _exportedZip;
     [ObservableProperty, NotifyCanExecuteChangedFor(nameof(AddCommand), nameof(AddFilesCommand), nameof(CheckCommand),
-        nameof(DownloadCommand), nameof(ExportCommand), nameof(RemoveCommand))]
+        nameof(DownloadCommand), nameof(ExportCommand), nameof(RemoveCommand), nameof(OpenDriversCommand))]
     private bool _busy;
 
     bool Idle => !Busy;
@@ -261,15 +290,21 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var rows = Ticks.Rows.Where(r => r.Item is { LastItem: not null, LastVersion: not null, LastFile: { } f } && File.Exists(f)
             && (r.Reexport || r.Item.LastExportedVersion != r.Item.LastVersion)).ToList();
-        if (rows.Count == 0) { Status = "Không có bản mới nào để xuất."; ExportedZip = null; return; }
+        var drivers = Drivers.Where(d => d.Result is { Info: not null, Folder: { } f } && Directory.Exists(f)).ToList();
+        if (rows.Count == 0 && drivers.Count == 0) { Status = "Không có bản mới nào để xuất."; ExportedZip = null; return; }
         if (PickFolder() is not { } folder) return;
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var items = rows.Select(r => (Item: r.Item.LastItem! with { File = Unique(r.Item.LastItem!.File, used) }, Path: r.Item.LastFile!)).ToList();
+        foreach (var d in drivers)
+        {
+            var (item, path) = await Task.Run(() => DriverFetch.Pack(d.Want, d.Result!));
+            items.Add((item with { File = Unique(item.File, used) }, path));
+        }
         var zip = await Task.Run(() => UpdateBundle.Write(folder, Now(), items));
         foreach (var r in rows) { r.Item = r.Item with { LastExportedVersion = r.Item.LastVersion }; r.Reexport = false; }
         Save();
         ExportedZip = zip;
-        Status = $"Đã xuất {rows.Count} phần mềm vào {zip}";
+        Status = drivers.Count > 0 ? $"Đã xuất {rows.Count} phần mềm, {drivers.Count} driver vào {zip}" : $"Đã xuất {rows.Count} phần mềm vào {zip}";
     });
 
     /// <summary>Two programs may serve the same file name (setup.exe): later ones become setup-2.exe, setup-3.exe… in the bundle.</summary>
@@ -279,6 +314,53 @@ public sealed partial class MainViewModel : ObservableObject
         for (var n = 2; !used.Add(name); n++) name = $"{Path.GetFileNameWithoutExtension(file)}-{n}{Path.GetExtension(file)}";
         return name;
     }
+
+    public ObservableCollection<DriverRow> Drivers { get; } = new();
+    /// <summary>The opened list's file name, shown in the card heading; null = no card.</summary>
+    [ObservableProperty] private string? _driverFile;
+    CancellationTokenSource? _driverCts;
+
+    [RelayCommand(CanExecute = nameof(Idle))]
+    Task OpenDrivers() => PickDriverList() is { } file ? OpenDriversAsync(file) : Task.CompletedTask;
+
+    /// <summary>Loads the admin's thieu-driver-*.json and searches every device at once, one after another; "Hủy" stops the rest.</summary>
+    public Task OpenDriversAsync(string file) => Run(async () =>
+    {
+        DriverWantList? list;
+        try { list = JsonSerializer.Deserialize<DriverWantList>(await File.ReadAllTextAsync(file), Json.Options); }
+        catch (JsonException) { list = null; }
+        var devices = list?.Devices?.Where(d => d is { Key: not null, Name: not null, HardwareIds: not null, CompatibleIds: not null }).ToList();
+        if (devices is not { Count: > 0 }) { Status = $"Lỗi: {Path.GetFileName(file)} không phải danh sách thiếu driver đọc được."; return; }
+        Drivers.Clear();
+        foreach (var (d, n) in devices.Select((d, n) => (d, n))) Drivers.Add(new DriverRow(d, n + 1));
+        DriverFile = Path.GetFileName(file);
+        Status = null;
+        _driverCts = new CancellationTokenSource();
+        CancelDriversCommand.NotifyCanExecuteChanged();
+        try
+        {
+            foreach (var r in Drivers)
+            {
+                if (_driverCts.IsCancellationRequested) break;
+                r.Searching = true;
+                try { r.Result = await FetchDriver(r.Want, _driverCts.Token); }
+                catch (OperationCanceledException) { break; }
+                finally { r.Searching = false; }
+            }
+        }
+        finally
+        {
+            _driverCts.Dispose();
+            _driverCts = null;
+            CancelDriversCommand.NotifyCanExecuteChanged();
+        }
+        Status = $"Đã tải {Drivers.Count(d => d.State == DriverRowState.Found)} / {Drivers.Count} driver.";
+    });
+
+    bool CanCancelDrivers => _driverCts is not null;
+
+    [RelayCommand(CanExecute = nameof(CanCancelDrivers))]
+    void CancelDrivers() => _driverCts?.Cancel();
 
     [RelayCommand]
     void OpenExported() { if (ExportedZip is { } z) OpenFolder(z); }

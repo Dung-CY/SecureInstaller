@@ -38,6 +38,11 @@ public partial class MainWindow : Window
                 var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Bộ cài (*.exe;*.msi)|*.exe;*.msi", Multiselect = true };
                 return dlg.ShowDialog(this) == true ? dlg.FileNames : null;
             }),
+            PickDriverList = () => Dim.While(() =>
+            {
+                var dlg = new Microsoft.Win32.OpenFileDialog { Title = "Mở danh sách thiếu driver", Filter = "Danh sách thiếu driver (thieu-driver-*.json)|thieu-driver-*.json|Tệp JSON (*.json)|*.json" };
+                return dlg.ShowDialog(this) == true ? dlg.FileName : null;
+            }),
             Confirm = msg => Dim.While(() => MessageBox.Show(this, msg, "Xác nhận", MessageBoxButton.YesNo, MessageBoxImage.Question)) == MessageBoxResult.Yes,
             OpenFolder = zip => Process.Start("explorer.exe", $"/select,\"{zip}\""),
         };

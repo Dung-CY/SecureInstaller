@@ -76,7 +76,7 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
 
         var dl = w.LastFile is { } last && File.Exists(last) && Sha(last) == expected
             ? new Download(last, w.ETag, w.LastModified)   // already here from an earlier run
-            : await Get(w, inst.Url, ct, progress).ConfigureAwait(false);
+            : await Get(w.Key, inst.Url, ct, progress).ConfigureAwait(false);
         var path = dl.Path;
         var name = Path.GetFileName(path);
         var sha = Sha(path);
@@ -100,7 +100,7 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
     async Task<FetchResult> FromUrl(WatchItem w, CancellationToken ct, IProgress<int>? progress)
     {
         var (link, entry) = Split(w.Source);
-        var dl = await Get(w, link, ct, progress).ConfigureAwait(false);
+        var dl = await Get(w.Key, link, ct, progress).ConfigureAwait(false);
         var path = entry is null ? dl.Path : ExtractEntry(dl.Path, entry);
         var sha = Sha(path);
         if (sha == w.LastSha256 && w.LastVersion is not null && File.Exists(w.LastFile))
@@ -197,12 +197,15 @@ public sealed class Fetcher(HttpClient http, string downloadDir, WingetIndex? in
         }
     }
 
+    /// <summary>Downloads url into downloadDir\&lt;key&gt;\_moi\ (resumable, same as a watched program); the caller checks the file.</summary>
+    internal async Task<string> GetFileAsync(string key, string url, CancellationToken ct) => (await Get(key, url, ct, null).ConfigureAwait(false)).Path;
+
     /// <summary>GET into &lt;name&gt;.part; a later call resumes it with Range + If-Range (the validator of the response that
     /// started the .part, kept in .part.tag). Without a validator, or when the server's answer does not continue exactly where the
     /// .part ends, the download starts again, so bytes of two different files are never joined. The .part is kept when the stream drops.</summary>
-    async Task<Download> Get(WatchItem w, string url, CancellationToken ct, IProgress<int>? progress)
+    async Task<Download> Get(string key, string url, CancellationToken ct, IProgress<int>? progress)
     {
-        var dir = Path.Combine(downloadDir, Safe(w.Key));
+        var dir = Path.Combine(downloadDir, Safe(key));
         Directory.CreateDirectory(dir);
         var name = NameOf(url);
         var part = Path.Combine(dir, name + ".part");

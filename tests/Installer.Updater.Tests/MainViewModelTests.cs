@@ -313,4 +313,72 @@ public class MainViewModelTests
         var w = Assert.Single(store.Load());
         Assert.Equal((SignedBy, false), (w.Signer, w.Unsigned));
     }
+
+    static Installer.Core.Drivers.DriverWantRow Want(string key, string name) =>
+        new(key, Installer.Core.Drivers.DeviceKind.Printer, name, true, [key], [], 1, ["UBND"], DateTimeOffset.Now, null, null);
+
+    static string WantFile(string dir, params Installer.Core.Drivers.DriverWantRow[] rows)
+    {
+        var f = Path.Combine(dir, "thieu-driver-20261210-1430.json");
+        File.WriteAllText(f, JsonSerializer.Serialize(new Installer.Core.Drivers.DriverWantList(1, DateTimeOffset.Now, rows.ToList()), Installer.Core.Model.Json.Options));
+        return f;
+    }
+
+    [Fact]
+    public async Task Opening_the_driver_list_searches_every_row_and_export_adds_found_drivers()
+    {
+        var (vm, _, dir) = Make(Exe(Fixtures.Sha(Signed)));
+        var folder = Path.Combine(dir, "drv", "files");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "hp.inf"), "inf");
+        var info = new Installer.Core.Drivers.DriverInfo("drv-1", "HP LaserJet 1020", "Printer", "HP", "05/01/2024,6.2.1.0", [@"USB\VID_1"], ["HP LaserJet 1020"], "ab", "CN=Microsoft Windows Hardware Compatibility Publisher");
+        var asked = new List<string>();
+        vm.FetchDriver = (w, _) =>
+        {
+            asked.Add(w.Key);
+            return Task.FromResult(w.Key == @"USB\VID_1" ? new Installer.Updater.Drivers.DriverFetchResult("Đã tải", folder, info)
+                : new Installer.Updater.Drivers.DriverFetchResult("Không tìm thấy", null, null));
+        };
+        await vm.OpenDriversAsync(WantFile(dir, Want(@"USB\VID_1", "HP LaserJet 1020"), Want(@"USB\VID_2", "Epson L3150")));
+        Assert.Equal([@"USB\VID_1", @"USB\VID_2"], asked);
+        Assert.Equal("thieu-driver-20261210-1430.json", vm.DriverFile);
+        Assert.Equal([(1, DriverRowState.Found, "Đã tải", "bản 6.2.1.0 · Microsoft WHQL"), (2, DriverRowState.NotFound, "Không tìm thấy", null)],
+            vm.Drivers.Select(r => (r.Stt, r.State, r.Text, r.Hint)));
+
+        var outDir = Path.Combine(dir, "out");
+        vm.PickFolder = () => outDir;
+        await vm.ExportCommand.ExecuteAsync(null);
+        using var z = ZipFile.OpenRead(vm.ExportedZip!);
+        using var m = z.GetEntry(UpdateBundle.ManifestName)!.Open();
+        var item = Assert.Single(JsonSerializer.Deserialize<UpdateManifest>(m, Installer.Core.Model.Json.Options)!.Items);
+        Assert.Equal(("Driver", @"driver:USB\VID_1", "6.2.1.0"), (item.Kind, item.Source, item.Version));
+    }
+
+    [Fact]
+    public async Task Cancel_stops_the_remaining_driver_rows()
+    {
+        var (vm, _, dir) = Make(Exe(Fixtures.Sha(Signed)));
+        vm.FetchDriver = (w, ct) =>
+        {
+            vm.CancelDriversCommand.Execute(null);   // "Hủy" pressed while the first row searches
+            ct.ThrowIfCancellationRequested();
+            return Task.FromResult(new Installer.Updater.Drivers.DriverFetchResult("Không tìm thấy", null, null));
+        };
+        Assert.False(vm.CancelDriversCommand.CanExecute(null));
+        await vm.OpenDriversAsync(WantFile(dir, Want("A", "A"), Want("B", "B")));
+        Assert.All(vm.Drivers, r => Assert.Equal(DriverRowState.Waiting, r.State));
+        Assert.False(vm.CancelDriversCommand.CanExecute(null));
+        Assert.False(vm.Busy);
+    }
+
+    [Fact]
+    public async Task A_file_that_is_not_a_driver_list_says_so()
+    {
+        var (vm, _, dir) = Make(Exe(Fixtures.Sha(Signed)));
+        var f = Path.Combine(dir, "x.json");
+        File.WriteAllText(f, "not json");
+        await vm.OpenDriversAsync(f);
+        Assert.StartsWith("Lỗi: x.json", vm.Status);
+        Assert.Empty(vm.Drivers);
+    }
 }
