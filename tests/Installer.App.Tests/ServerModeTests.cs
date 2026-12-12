@@ -428,6 +428,7 @@ public class ServerModeTests : IDisposable
         Assert.Equal(5, In().Catalog.Version);
         app.Logout();
         await Assert.IsType<LoginViewModel>(app.Main.Current).Connecting;
+        await app.Ending;
         Assert.Equal(0, server.Open);
 
         server.View = View(4, cfg.VaultId, priv);
@@ -475,6 +476,68 @@ public class ServerModeTests : IDisposable
         gate.SetResult();
         await Until(() => server.Open == 0);
         Assert.Equal(0, server.Open);
+    }
+
+    [Fact]
+    public async Task Logout_shows_the_login_at_once_and_clears_the_old_session()
+    {
+        var gate = new TaskCompletionSource();
+        var server = new AnyServer { LogoutGate = gate.Task };
+        var (app, priv, cfg) = Pinned(server);
+        server.View = View(5, cfg.VaultId, priv);
+        await Assert.IsType<LoginViewModel>(app.Main.Current).Connecting;
+        app.ShowPackages(app.SignIn("nv1", "pw"), Report());
+        var done = new QueueInstallViewModel("Cài đặt", Array.Empty<PackageEntry>(), (_, _, _) => throw new NotSupportedException(), () => { });
+        await done.Completion;
+        app.Main.BackgroundQueue = done;                                // a finished queue still on its corner card
+        Assert.True(app.Main.ShowShell);
+
+        app.Main.LogoutCommand.Execute(null);
+        var login = Assert.IsType<LoginViewModel>(app.Main.Current);    // at once, while the server still has not answered
+        Assert.Equal(("", "", (string?)null), (login.Username, login.Password, login.Error));
+        Assert.False(app.Main.ShowShell);
+        Assert.Null(app.Main.Home);
+        Assert.Null(app.Main.BackgroundQueue);
+        Assert.Null(app.Main.VaultInfo);
+        Assert.Equal(1, server.Open);
+        gate.SetResult();
+        await app.Ending;
+        Assert.Equal(0, server.Open);
+        Assert.Same(login, app.Main.Current);
+    }
+
+    [Fact]
+    public async Task What_the_old_session_was_still_reading_never_reaches_the_next_one()
+    {
+        var old = new MemData { Gate = new(false), Repairs = { new RepairRecord("r1", "LamThao", "PC1", "SN1 |  | ", DateTime.Today, "nv1", "Hỏng nguồn", null, null, null, null) } };
+        old.Book.Add(new ScanBookEntry(DateTimeOffset.Now, "nv1", "HoaBinh", "PC2", "HP", "Pro", "SN2", new(), new()));
+        _ = Task.Delay(TimeSpan.FromSeconds(10)).ContinueWith(_ => old.Gate.Set());   // safety: a regression fails instead of hanging
+        var app = new AppServices(_root);
+        app.ShowPackages(Session(AccountRole.Centre) with { Data = old }, Report());   // both badges are being counted
+        app.Main.Home!.OpenDashboardCommand.Execute(null);                             // and Tổng quan is being read
+
+        app.Main.LogoutCommand.Execute(null);
+        app.ShowPackages(Session(AccountRole.Centre) with { Data = new MemData() }, Report());
+        var home = app.Main.Home!;
+        old.Gate.Set();
+        await Until(() => old.Calls >= 5);
+        await Task.Delay(200);
+        Assert.Same(home, app.Main.Current);
+        Assert.Null(home.RepairBadge);
+        Assert.Null(home.PendingBadge);
+    }
+
+    [Fact]
+    public async Task A_lost_session_found_out_after_the_logout_does_not_disturb_the_next_login()
+    {
+        var app = new AppServices(_root);
+        var lost = app.Live(app.LoseSession);           // what the heartbeat of this session would post to the window
+        app.Logout();
+        var login = Assert.IsType<LoginViewModel>(app.Main.Current);
+        lost();
+        Assert.Same(login, app.Main.Current);
+        await login.Connecting;
+        Assert.NotEqual(Strings.SessionLost, login.Error);
     }
 
     [Fact]

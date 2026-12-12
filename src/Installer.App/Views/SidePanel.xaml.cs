@@ -1,15 +1,17 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Threading;
 using Installer.App.Controls;
 
 namespace Installer.App.Views;
 
-/// <summary>The side panel rests as a rail of icons and opens over the page while the pointer or keyboard focus is on it.</summary>
+/// <summary>The side panel beside the page: open, or folded to a rail of icons by its button; the choice is kept on this machine.</summary>
 public partial class SidePanel : UserControl
 {
     public const double Narrow = 76, Wide = 252;
+
+    /// <summary>Open or a rail; the labels fade and the width moves along (<see cref="Expansion"/>).</summary>
+    public static readonly DependencyProperty IsOpenProperty = DependencyProperty.Register(nameof(IsOpen), typeof(bool), typeof(SidePanel), new PropertyMetadata(true));
+    public bool IsOpen { get => (bool)GetValue(IsOpenProperty); private set => SetValue(IsOpenProperty, value); }
 
     /// <summary>0 = rail, 1 = open; labels fade with it.</summary>
     public static readonly DependencyProperty ExpansionProperty = DependencyProperty.Register(nameof(Expansion), typeof(double), typeof(SidePanel),
@@ -21,44 +23,36 @@ public partial class SidePanel : UserControl
         new PropertyMetadata(1.0));
     public double Collapse { get => (double)GetValue(CollapseProperty); private set => SetValue(CollapseProperty, value); }
 
-    private readonly DispatcherTimer _timer = new();
-    private bool _want;
+    private readonly string? _statePath;
 
-    public SidePanel()
+    public SidePanel() : this(null) { }
+
+    /// <param name="statePath">The ui.json to use (null = this user's own; tests pass theirs).</param>
+    internal SidePanel(string? statePath)
     {
+        _statePath = statePath;
         InitializeComponent();
-        _timer.Tick += (_, _) => { _timer.Stop(); Apply(_want); };
-        // a short wait before opening so passing over the rail does not flash it open
-        MouseEnter += (_, _) => Schedule(true, 120);
-        // a clicked menu item keeps keyboard focus, so focus alone must not hold the panel open: only focus reached by keyboard (Tab) does
-        MouseLeave += (_, _) => { if (!(IsKeyboardFocusWithin && ByKeyboard)) Schedule(false, 250); };
-        IsKeyboardFocusWithinChanged += (_, e) =>
+        Show(UiState.Load(statePath).SidePanelOpen);
+    }
+
+    private void Toggle(object sender, RoutedEventArgs e)
+    {
+        var open = !IsOpen;
+        if (Motion.Enabled)
         {
-            if ((bool)e.NewValue) { if (ByKeyboard) Schedule(true, 0); }
-            else if (!IsMouseOver) Schedule(false, 250);
-        };
+            IsOpen = open;
+            Rail.BeginAnimation(WidthProperty, Motion.To(open ? Wide : Narrow));
+            BeginAnimation(ExpansionProperty, Motion.To(open ? 1 : 0));
+        }
+        else Show(open);
+        (open ? FoldButton : UnfoldButton).Focus();   // the pressed button is hidden now: keyboard focus goes to its counterpart
+        new UiState(open).Save(_statePath);
     }
 
-    private static bool ByKeyboard => InputManager.Current.MostRecentInputDevice is KeyboardDevice;
-
-    private void Schedule(bool open, int delayMs)
-    {
-        _want = open;
-        _timer.Stop();
-        if (delayMs == 0) { Apply(open); return; }
-        _timer.Interval = TimeSpan.FromMilliseconds(delayMs);
-        _timer.Start();
-    }
-
-    private void Apply(bool open)
-    {
-        Rail.BeginAnimation(WidthProperty, Motion.To(open ? Wide : Narrow));
-        BeginAnimation(ExpansionProperty, Motion.To(open ? 1 : 0));
-    }
-
-    /// <summary>For screenshots: shows the panel open or as a rail at once.</summary>
+    /// <summary>Open or a rail at once, without motion (the start, screenshots).</summary>
     internal void Show(bool open)
     {
+        IsOpen = open;
         Rail.BeginAnimation(WidthProperty, null);
         BeginAnimation(ExpansionProperty, null);
         Rail.Width = open ? Wide : Narrow;

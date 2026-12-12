@@ -45,6 +45,70 @@ public class SelfCheckTests
         Assert.Null(Application.Current);
     }
 
+    /// <summary>The side panel starts open and folds only by its buttons; the choice is kept for the next start. On the rail every
+    /// button says its name; hidden buttons cannot be reached.</summary>
+    [Fact]
+    public void The_side_panel_folds_by_its_button_and_remembers_it()
+    {
+        var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "SI_panel_" + Guid.NewGuid().ToString("N"));
+        var path = System.IO.Path.Combine(dir, "ui.json");
+        var log = new List<string>();
+        var unnamed = new List<string>();
+        try
+        {
+            OnWpfThread(() =>
+            {
+                new App().InitializeComponent();
+                Controls.Motion.Override = false;
+                try
+                {
+                    SidePanel Panel()
+                    {
+                        var p = new SidePanel(path) { DataContext = new ViewModels.MainViewModel() };
+                        p.Measure(new Size(400, 800)); p.Arrange(new Rect(0, 0, 400, 800));
+                        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                        return p;
+                    }
+                    void Say(SidePanel p) => log.Add($"{p.IsOpen} {p.DesiredSize.Width} {p.FoldButton.IsVisibleIn(p)} {p.UnfoldButton.IsVisibleIn(p)}");
+                    void Click(SidePanel p, Button b)
+                    {
+                        b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                        p.Measure(new Size(400, 800)); p.Arrange(new Rect(0, 0, 400, 800));
+                        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                    }
+
+                    var panel = Panel();
+                    Say(panel);
+                    panel.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseEnterEvent });
+                    Click(panel, panel.FoldButton);
+                    Say(panel);
+                    foreach (var b in Buttons(panel).Where(b => b.IsVisibleIn(panel)))
+                        if (System.Windows.Automation.AutomationProperties.GetName(b) is not { Length: > 0 } name || b.ToolTip is not string tip || !tip.StartsWith(name))
+                            unnamed.Add($"{System.Windows.Automation.AutomationProperties.GetName(b)}: {b.ToolTip}");
+                    var next = Panel();   // the next start
+                    Say(next);
+                    Click(next, next.UnfoldButton);
+                    Say(next);
+                    Say(Panel());
+                }
+                finally { Controls.Motion.Override = null; Dispatcher.CurrentDispatcher.InvokeShutdown(); }
+            });
+        }
+        finally { try { System.IO.Directory.Delete(dir, true); } catch { } }
+        const string open = "True 252 True False", rail = "False 76 False True";
+        Assert.Equal(new[] { open, rail, rail, open, open }, log);
+        Assert.Empty(unnamed);
+    }
+
+    static IEnumerable<Button> Buttons(DependencyObject d)
+    {
+        foreach (var c in LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>())
+        {
+            if (c is Button b) yield return b;
+            foreach (var x in Buttons(c)) yield return x;
+        }
+    }
+
     /// <summary>The scan-app box of a driver row publishes every change: closed, the wheel and the keys must leave it alone, and
     /// in the open list only Enter picks.</summary>
     [Fact]
@@ -106,5 +170,16 @@ public class SelfCheckTests
         t.Start();
         t.Join();
         if (error != null) throw new InvalidOperationException("WPF thread", error);
+    }
+}
+
+static class Visuals
+{
+    /// <summary>Nothing from the element up to <paramref name="root"/> is collapsed (IsVisible needs a window).</summary>
+    public static bool IsVisibleIn(this FrameworkElement e, FrameworkElement root)
+    {
+        for (DependencyObject? d = e; d != null && d != root; d = LogicalTreeHelper.GetParent(d))
+            if (d is UIElement { Visibility: not Visibility.Visible }) return false;
+        return true;
     }
 }

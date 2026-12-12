@@ -44,6 +44,7 @@ public sealed class AppServices
     internal AppServices(string root, Func<ServerConfig, ServerClient>? connect = null, string? stateDir = null)
     {
         _root = root;
+        Main.EndSession = Logout;
         _stateDir = stateDir;
         _connect = connect ?? ServerClient.Connect;
         _serverMode = File.Exists(Path.Combine(root, ServerConfig.FileName));
@@ -57,7 +58,9 @@ public sealed class AppServices
         _gen++;
         Interlocked.Exchange(ref _serverAdmin, null)?.Dispose();
         DropClient();       // the next connection check really probes the server again (and may fail over)
-        _counting = null; _pendingCount = null; _ongoingRepairs = null; _repairsAsked = false;   // the next login counts both badges again
+        _counting = null; _pendingCount = null; _scanFigures = null; _ongoingRepairs = null; _repairsAsked = false;   // the next login counts both badges again
+        Main.BackgroundQueue = null;   // a finished queue's corner card belongs to the old session too
+        Main.VaultInfo = Main.ReadOnlyNotice = null;
         Main.Home = null;   // after a lost session the old side panel must not show over the next login's screens
         if (!_serverMode)
         {
@@ -226,21 +229,18 @@ public sealed class AppServices
     private void OnServerLoggedIn(ClientSession s)
     {
         _beat?.Dispose();
-        _beat = new System.Threading.Timer(_ => Beat(), null, SessionLocks.BeatEvery, SessionLocks.BeatEvery);
+        var lost = Live(LoseSession);   // found out after a logout, it must not touch the next login
+        _beat = new System.Threading.Timer(_ => Beat(lost), null, SessionLocks.BeatEvery, SessionLocks.BeatEvery);
         ServerListUpdate = UpdateServerListAsync();
         OnLoggedIn(s);
     }
 
     /// <summary>Server heartbeat (timer thread). A lost lock or token sends the user back to the login screen.</summary>
-    private void Beat()
+    private void Beat(Action lost)
     {
         if (_client is null) return;
         try { Call((c, ct) => c.HeartbeatAsync(ct)); }
-        catch (SessionExpiredException)
-        {
-            _beat?.Dispose();
-            System.Windows.Application.Current?.Dispatcher.BeginInvoke(LoseSession);
-        }
+        catch (SessionExpiredException) { System.Windows.Application.Current?.Dispatcher.BeginInvoke(lost); }   // LoseSession stops the heartbeat
         catch (Exception) { }   // unreachable for a while: the next beat tells whether the session survived
     }
 
@@ -249,13 +249,12 @@ public sealed class AppServices
     {
         foreach (var q in new[] { Main.BackgroundQueue, Main.Current as QueueInstallViewModel })
             if (q is { IsDone: false } && q.CancelCommand.CanExecute(null)) q.CancelCommand.Execute(null);
-        Main.BackgroundQueue = null;
         Main.Current = null;   // else NavigateTo would minimise a running queue into the corner card again
         ShowLogin(Strings.SessionLost);
     }
 
     /// <summary>For closures kept by screens: runs <paramref name="go"/> only while the session that built it is the live one.</summary>
-    private Action Live(Action go)
+    internal Action Live(Action go)
     {
         var gen = _gen;
         return () => { if (gen == _gen) go(); };
@@ -295,14 +294,7 @@ public sealed class AppServices
             Live(async () =>
             {
                 if (leaving) return;   // a second click while the catalog is on its way
-                if (!changed)
-                {
-                    // the login screen at once; the server session ends behind it on its own client
-                    var client = Interlocked.Exchange(ref _client, null);
-                    ShowLogin();
-                    _ = Task.Run(() => { EndServerSession(client); client?.Dispose(); });
-                    return;
-                }
+                if (!changed) { Logout(); return; }
                 leaving = true;
                 try { await AfterForcedChangeAsync(s); }
                 catch { leaving = false; throw; }   // reported by the app; the button works again
@@ -319,36 +311,53 @@ public sealed class AppServices
     }
 
     // ---------- Session lock: one account open on one machine at a time ----------
-    private SessionLocks? _locks;
-    private string? _lockUser, _machineId;
+    /// <summary>Frees the lock this login took; null when it took none (guest, server mode).</summary>
+    private Action? _release;
     private System.Threading.Timer? _beat;
 
     /// <summary>After a correct password (background thread): refuse when the account is live on another machine, else take its lock.</summary>
-    private string? Admit(VaultSession session)
+    internal string? Admit(VaultSession session)
     {
         if (session.IsGuest) return null;   // no account, nothing to lock
+        Ending.Wait();   // a logout still freeing its lock would delete the one taken here
         var (host, machineId) = Machine();
         var locks = new SessionLocks(session.Store.Root);
         if (locks.TryAcquire(session.Username, host, machineId, DateTimeOffset.UtcNow) is { } holder)
             return string.Format(Strings.SessionBusy, session.Username, holder.Machine, holder.Since.ToLocalTime());
-        _locks = locks; _lockUser = session.Username; _machineId = machineId;
-        _beat = new System.Threading.Timer(_ => _locks?.Beat(_lockUser!, _machineId!, DateTimeOffset.UtcNow), null, SessionLocks.BeatEvery, SessionLocks.BeatEvery);
+        _release = () => locks.Release(session.Username, machineId);
+        _beat = new System.Threading.Timer(_ => locks.Beat(session.Username, machineId, DateTimeOffset.UtcNow), null, SessionLocks.BeatEvery, SessionLocks.BeatEvery);
         return null;
     }
 
-    /// <summary>App exit: stop the heartbeat and free this machine's lock so the account can be used elsewhere at once.</summary>
-    public void Shutdown()
+    /// <summary>The end of the last session (heartbeat, lock, server logout), running off the UI thread; never faults.</summary>
+    internal Task Ending { get; private set; } = Task.CompletedTask;
+
+    /// <summary>Takes the session's heartbeat, lock and server client away at once and ends them in the background, bounded on a slow server.</summary>
+    private void EndSession()
     {
-        _beat?.Dispose();
-        _repo?.WaitIdle(TimeSpan.FromSeconds(3));   // a log being sent is on disk already; this only saves a re-send
-        if (_locks != null && _lockUser != null && _machineId != null) _locks.Release(_lockUser, _machineId);
-        EndServerSession();
+        var (beat, release, client, repo) = (Interlocked.Exchange(ref _beat, null), Interlocked.Exchange(ref _release, null), Interlocked.Exchange(ref _client, null), _repo);
+        _repo = null;
+        Ending = Task.WhenAll(Ending, Task.Run(async () =>
+        {
+            if (beat != null) await beat.DisposeAsync();   // a beat still writing would bring the released lock back
+            release?.Invoke();
+            repo?.WaitIdle(TimeSpan.FromSeconds(3));       // a log being sent is on disk already; this only saves a re-send
+            EndServerSession(client);
+            client?.Dispose();
+        }));
     }
 
-    /// <summary>The "Đăng xuất" button: free the server lock (bounded wait), then back to the login screen.</summary>
+    /// <summary>App exit: free this login's lock so the account can be used elsewhere at once.</summary>
+    public void Shutdown()
+    {
+        EndSession();
+        Ending.Wait(TimeSpan.FromSeconds(10));
+    }
+
+    /// <summary>"Đăng xuất": the login screen at once; the session ends behind it on its own client.</summary>
     internal void Logout()
     {
-        EndServerSession();
+        EndSession();
         ShowLogin();
     }
 
@@ -446,10 +455,11 @@ public sealed class AppServices
             new UsbStorageHistoryScanner(reg, new EventLogReader(), new FileTextReader(), dates: dates),
             new InternetEvidenceScanner(new EventLogReader()));
 
+        var unit = _info?.Unit;   // read now: the user may log out, and another login pick its own unit, while this scan runs
         var vm = new ScanReportViewModel(
             async (progress, ct) =>
             {
-                var report = await scanner.ScanAsync(session.Catalog, progress, ct) with { Unit = _info?.Unit };
+                var report = await scanner.ScanAsync(session.Catalog, progress, ct) with { Unit = unit };
                 _ = LogScan(session, report);
                 cache.Save(report);
                 return report;
@@ -732,7 +742,7 @@ public sealed class AppServices
         // every load, approval, import or drop rebuilds the list: the badge follows at once
         var gen = _gen;
         vm.PropertyChanged += (_, e) => { if (gen == _gen && e.PropertyName == nameof(MachinesViewModel.PendingCountText)) Remember(vm); };
-        vm.RepairsAdded = () => _ = CountRepairsAsync(session);
+        vm.RepairsAdded = Live(() => _ = CountRepairsAsync(session));
         Main.NavigateTo(vm);
         _ = vm.LoadCommand.ExecuteAsync(null);   // both screens load at once (the scan book makes it quick)
     }

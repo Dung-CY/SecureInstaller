@@ -62,4 +62,50 @@ public class MainViewModelTests
         await u.Completion;
         Assert.Null(main.CloseBlockedMessage);
     }
+
+    [Fact]
+    public async Task Logout_is_blocked_while_a_queue_runs_and_free_again_when_it_is_done()
+    {
+        var ended = 0;
+        var main = new MainViewModel { EndSession = () => ended++ };
+        var changes = 0;
+        main.LogoutCommand.CanExecuteChanged += (_, _) => changes++;
+        Assert.True(main.LogoutCommand.CanExecute(null));
+
+        var gate = new TaskCompletionSource<Installer.Core.Install.InstallOutcome>();
+        var q = new QueueInstallViewModel("Cài đặt", new[] { Pkg() }, (_, _, _) => gate.Task, () => { });
+        main.NavigateTo(q);
+        Assert.False(main.LogoutCommand.CanExecute(null));
+        main.BackgroundQueue = q;                       // minimised: the queue still blocks from another screen
+        main.NavigateTo(new NoticeViewModel("x"));
+        Assert.False(main.LogoutCommand.CanExecute(null));
+        main.LogoutCommand.Execute(null);               // a click that slips through does nothing
+        Assert.Equal(0, ended);
+
+        changes = 0;
+        var tips = 0;
+        main.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainViewModel.CloseBlockedMessage)) tips++; };
+        gate.SetResult(new(Installer.Core.Install.InstallStatus.Success, 0, "ok"));
+        await q.Completion;
+        Assert.True(changes > 0 && tips > 0);           // the button and its tooltip follow without a click anywhere
+        Assert.True(main.LogoutCommand.CanExecute(null));
+        main.LogoutCommand.Execute(null);
+        Assert.Equal(1, ended);
+    }
+
+    [Fact]
+    public async Task Logout_is_blocked_while_the_admin_screen_is_busy()
+    {
+        var main = new MainViewModel();
+        var admin = new AdminViewModel(new FakeServerAdmin(), () => null, () => null, _ => true, () => { }, deferLoad: true);
+        await admin.InitialLoad;
+        main.NavigateTo(admin);
+        var changes = 0;
+        main.LogoutCommand.CanExecuteChanged += (_, _) => changes++;
+        admin.IsBusy = true;
+        Assert.False(main.LogoutCommand.CanExecute(null));
+        admin.IsBusy = false;
+        Assert.True(main.LogoutCommand.CanExecute(null));
+        Assert.Equal(2, changes);
+    }
 }

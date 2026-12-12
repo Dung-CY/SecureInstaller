@@ -1,4 +1,5 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+﻿using System.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using Installer.Core;
 using Installer.Core.Model;
 
@@ -26,7 +27,36 @@ public partial class MainViewModel : ObservableObject
         _ => "install",
     };
 
-    partial void OnCurrentChanged(object? value) { OnPropertyChanged(nameof(ShowShell)); OnPropertyChanged(nameof(ActivePage)); }
+    partial void OnCurrentChanged(object? oldValue, object? newValue)
+    {
+        Watch(oldValue, newValue);
+        OnPropertyChanged(nameof(ShowShell)); OnPropertyChanged(nameof(ActivePage));
+    }
+    partial void OnBackgroundQueueChanged(QueueInstallViewModel? oldValue, QueueInstallViewModel? newValue) => Watch(oldValue, newValue);
+
+    /// <summary>"Đăng xuất" follows <see cref="CloseBlockedMessage"/>, which depends on the screen or queue shown and on its IsDone / IsBusy.</summary>
+    private void Watch(object? old, object? now)
+    {
+        if (old is INotifyPropertyChanged o) o.PropertyChanged -= OnBusyChanged;
+        if (now is INotifyPropertyChanged n) n.PropertyChanged += OnBusyChanged;
+        CloseBlockedChanged();
+    }
+
+    private void OnBusyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(QueueInstallViewModel.IsDone) or nameof(AdminViewModel.IsBusy)) CloseBlockedChanged();
+    }
+
+    private void CloseBlockedChanged() { OnPropertyChanged(nameof(CloseBlockedMessage)); LogoutCommand.NotifyCanExecuteChanged(); }
+
+    /// <summary>Set by the app: ends the session and shows the login screen.</summary>
+    public Action? EndSession { get; set; }
+
+    private bool CanLogout() => CloseBlockedMessage is null;
+
+    /// <summary>"Đăng xuất" in the side panel; blocked as closing the window is (its tooltip says why).</summary>
+    [CommunityToolkit.Mvvm.Input.RelayCommand(CanExecute = nameof(CanLogout))]
+    private void Logout() { if (CanLogout()) EndSession?.Invoke(); }
 
     /// <summary>"Cài phần mềm" in the side panel.</summary>
     [CommunityToolkit.Mvvm.Input.RelayCommand]
