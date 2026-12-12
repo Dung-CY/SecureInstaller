@@ -88,4 +88,16 @@ public class UsbDevicesTests
             new[] { @"USB\VID_1234&PID_0001" }, new[] { @"USB\Class_06&SubClass_01" }, 28));
         Assert.Equal("Máy scan (chưa rõ tên)", Assert.Single(UsbDevices.Scan(wmi)).Name);
     }
+
+    [Fact]
+    public void Unreadable_code_is_not_a_working_device_and_a_failed_driver_list_loses_no_device()
+    {
+        var d = Dev(@"USB\VID_1234&PID_0001\5&1", "Scan", "Image", new[] { @"USB\VID_1234&PID_0001" }, new[] { @"USB\Class_06" }, 0);
+        d["ConfigManagerErrorCode"] = null;
+        var wmi = Wmi(d);
+        wmi.Throws.Add("Win32_PnPSignedDriver");
+        var found = Assert.Single(UsbDevices.Scan(wmi));
+        Assert.Equal(-1, found.ErrorCode);
+        Assert.False(found.NeedsDriver);
+    }
 }

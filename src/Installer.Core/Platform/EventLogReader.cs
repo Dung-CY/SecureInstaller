@@ -29,4 +29,16 @@ public sealed class EventLogReader : IEventLogReader
         catch (Exception) { }   // missing/disabled log or no rights: return what we have
         return result;
     }
+
+    public bool CanRead(string logName)
+    {
+        try
+        {
+            using var config = new EventLogConfiguration(logName);
+            if (!config.IsEnabled) return false;
+            using var reader = new System.Diagnostics.Eventing.Reader.EventLogReader(new EventLogQuery(logName, PathType.LogName));
+            return true;
+        }
+        catch (Exception) { return false; }
+    }
 }

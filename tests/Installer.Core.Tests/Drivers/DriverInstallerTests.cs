@@ -43,6 +43,14 @@ public class DriverInstallerTests : IDisposable
         public int ErrorCode(string deviceId) => Added.Count > 0 ? CodeAfter : CodeBefore;
         public IReadOnlyList<(string Name, string Port)> Printers() => Added.Count > 0 ? After : Before;
         public bool SetDefault(string printer, string port) { Defaults.Add((printer, port)); return true; }
+        public List<(string Inf, string Id)> Forced { get; } = new();
+        public int ForceResult;
+        public int ForceDriver(string infPath, string hardwareId, out bool reboot)
+        {
+            Forced.Add((Path.GetFileName(infPath), hardwareId));
+            reboot = false;
+            return Path.GetFileName(infPath) == "hp.inf" ? ForceResult : 259;   // the companion INF does not know the id
+        }
     }
 
     sealed class Env
@@ -54,8 +62,8 @@ public class DriverInstallerTests : IDisposable
         public DriverInfo Drv = null!;
         public TempWorkspace? Ws;
         public List<TimeSpan> Waits = new();
-        public DriverInstaller Installer(FakePlatform p) =>
-            new(new PortableRepositorySource(Session, Log), p, () => Ws = TempWorkspace.Create(Path.Combine(Path.GetTempPath(), "SItest_ws", "work")))
+        public DriverInstaller Installer(FakePlatform p, DeviceRepair? repair = null) =>
+            new(new PortableRepositorySource(Session, Log), p, () => Ws = TempWorkspace.Create(Path.Combine(Path.GetTempPath(), "SItest_ws", "work")), repair)
             { Delay = (t, _) => { Waits.Add(t); return Task.CompletedTask; } };
         public List<LogEntry> Logs() => EncryptedLog.ReadAll(Path.Combine(Root, "logs"), Session.Store.Meta.VaultId, Session.VaultKey).ToList();
     }
@@ -287,5 +295,138 @@ public class DriverInstallerTests : IDisposable
         e.Drv = e.Drv with { ScanAppId = "ijscan" };
         await Run(e, new FakePlatform { Exit = _ => 1 });   // a failed driver would not have brought it anyway
         Assert.DoesNotContain("ijscan", Report(Assert.Single(e.Logs())).Note);
+    }
+
+    // ---- one repair + one retry, reinstalling through DeviceRepair
+
+    /// <summary>The same printer with an error code, seen by a DeviceHealth of fakes.</summary>
+    static (DeviceWorld W, FakeRepairPlatform P, DeviceRepair R, UsbDevice D) Broken(int code = 28)
+    {
+        var w = new DeviceWorld();
+        w.Device(DeviceWorld.Child)["ConfigManagerErrorCode"] = (uint)code;
+        var p = new FakeRepairPlatform(w) { CodeAfterRestart = code };
+        var d = UsbDevices.Scan(w.Wmi).Single(x => x.DeviceId == DeviceWorld.Child);
+        return (w, p, new DeviceRepair(p, w.Health()) { Delay = (_, _) => Task.CompletedTask }, d);
+    }
+
+    static Task<InstallOutcome> Run(Env e, FakePlatform p, DeviceRepair r, UsbDevice d) =>
+        e.Installer(p, r).InstallAsync(e.Pkg, e.Drv, d, "admin", Hw, "UBND", new Progress<InstallProgress>(), CancellationToken.None);
+
+    [Fact]
+    public async Task Failed_install_repairs_once_and_retries_once()
+    {
+        var e = NewVault();
+        var (w, rp, r, d) = Broken();
+        w.AddJob("Canon LBP2900", 1, 0x2, TimeSpan.FromHours(1));
+        var runs = 0;
+        var p = new FakePlatform { Exit = inf => inf == "z-usb.inf" && runs++ == 0 ? 5 : 0 };
+        var o = await Run(e, p, r, d);
+        File.Delete(w.File);
+        Assert.Equal(InstallStatus.Success, o.Status);
+        Assert.Contains(Strings.DriverRetried, o.Detail);
+        Assert.Contains(Strings.DriverRetried, Report(Assert.Single(e.Logs())).Note);
+        Assert.Equal(new[] { "device " + DeviceWorld.Child, "restart Spooler" }, rp.Calls);
+        Assert.Single(w.Jobs);      // never deletes jobs
+    }
+
+    [Fact]
+    public async Task Second_failure_is_final_and_says_it_was_retried()
+    {
+        var e = NewVault();
+        var (_, rp, r, d) = Broken();
+        var p = new FakePlatform { Exit = _ => 5, CodeAfter = 28 };
+        var o = await Run(e, p, r, d);
+        Assert.Equal((InstallStatus.Failed, Strings.DriverInstallFailed, 5), (o.Status, o.Message, o.ExitCode));
+        Assert.Contains(Strings.DriverRetried, o.Detail);
+        Assert.Contains("mã thoát 5", o.Detail);
+        Assert.Equal(2, p.Added.Count);
+        Assert.Single(rp.Calls, c => c.StartsWith("device"));
+    }
+
+    [Fact]
+    public async Task Device_that_took_the_driver_during_the_repair_is_not_installed_over()
+    {
+        var e = NewVault();
+        var (w, rp, r, d) = Broken();
+        var p = new FakePlatform { CodeAfter = 28 };
+        rp.OnCall = _ => p.CodeAfter = 0;
+        var o = await Run(e, p, r, d);
+        File.Delete(w.File);
+        Assert.Equal(InstallStatus.Success, o.Status);
+        Assert.Equal(2, p.Added.Count);     // the two INFs of the first try only
+    }
+
+    [Fact]
+    public async Task Unplugged_device_is_not_retried()
+    {
+        var e = NewVault();
+        var (w, rp, r, d) = Broken();
+        w.Devices.Clear();
+        var p = new FakePlatform { CodeAfter = -1 };
+        var o = await Run(e, p, r, d);
+        Assert.Equal(Strings.DriverNotTaken, o.Message);
+        Assert.Equal(2, p.Added.Count);
+        Assert.Empty(rp.Calls);
+    }
+
+    [Fact]
+    public async Task Successful_install_hides_the_print_errors_of_the_failed_tries()
+    {
+        var e = NewVault();
+        var (w, _, r, d) = Broken();
+        w.Failed("Canon LBP2900", "126", TimeSpan.FromMinutes(5));
+        await Run(e, new FakePlatform(), r, d);
+        w.Device(DeviceWorld.Child)["ConfigManagerErrorCode"] = 0u;
+        var healthy = Assert.Single(w.Health().Read()!).Healthy;
+        File.Delete(w.File);
+        Assert.True(healthy);
+    }
+
+    [Fact]
+    public async Task Repair_reinstalls_over_a_working_printer_and_leaves_the_default_printer()
+    {
+        var e = NewVault();
+        var (w, rp, r, _) = Broken(0);
+        w.Failed("Canon LBP2900", "126", TimeSpan.FromHours(1));
+        e.Drv = e.Drv with { HardwareIds = new() { @"usb\vid_04a9&pid_2676", @"USB\Class_07" } };
+        var p = new FakePlatform { CodeBefore = 0 };
+        var res = await r.RepairAsync(Assert.Single(w.Health().Read()!), new DriverReinstall(e.Installer(p, r), e.Pkg, e.Drv, "u", Hw, "UBND"), null, null, default);
+        File.Delete(w.File);
+        Assert.True(res.Fixed, string.Join("; ", res.Steps));
+        Assert.Equal(2, p.Added.Count);
+        Assert.Equal(new[] { ("hp.inf", @"USB\VID_04A9&PID_2676"), ("z-usb.inf", @"USB\VID_04A9&PID_2676") }, p.Forced.Order());
+        Assert.Empty(p.Defaults);
+        Assert.Equal("restart Spooler", Assert.Single(rp.Calls));
+        Assert.Contains(new RepairStep(Strings.RepairDriver, Strings.RepairDriverDone, true), res.Steps);
+        Assert.Equal(DriverReports.InstallAction, Assert.Single(e.Logs()).Action);
+    }
+
+    [Fact]
+    public async Task Reinstall_windows_refuses_is_not_fixed()
+    {
+        var e = NewVault();
+        var (w, _, r, _) = Broken(0);
+        w.Failed("Canon LBP2900", "126", TimeSpan.FromHours(1));
+        e.Drv = e.Drv with { HardwareIds = new() { @"USB\VID_04A9&PID_2676" } };
+        var p = new FakePlatform { CodeBefore = 0, ForceResult = 5 };
+        var res = await r.RepairAsync(Assert.Single(w.Health().Read()!), new DriverReinstall(e.Installer(p, r), e.Pkg, e.Drv, "u", Hw, null), null, null, default);
+        Assert.False(res.Fixed);
+        Assert.Contains(res.Steps, s => s.Text == Strings.RepairDriver && !s.Ok);
+        Assert.Equal(ProblemKind.PrintError, Assert.Single(res.After!.Problems).Kind);
+        Assert.Equal(2, p.Added.Count);     // no repair inside the repair
+    }
+
+    [Fact]
+    public async Task Missing_driver_is_installed_from_the_vault()
+    {
+        var e = NewVault();
+        var (w, rp, r, _) = Broken();
+        var p = new FakePlatform();
+        p.After.Add(("Canon LBP2900", "USB001"));
+        var res = await r.RepairAsync(Assert.Single(w.Health().Read()!), new DriverReinstall(e.Installer(p, r), e.Pkg, e.Drv, "u", Hw, null), null, null, default);
+        Assert.Empty(p.Forced);
+        Assert.Single(p.Defaults);
+        Assert.Contains(res.Steps, s => s.Outcome == Strings.RepairDriverDone);
+        Assert.False(res.Fixed);    // Windows (the DeviceWorld) still says 28: pnputil's word is not enough
     }
 }

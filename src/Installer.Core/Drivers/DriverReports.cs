@@ -15,14 +15,18 @@ public record DriverWantList(int Format, DateTimeOffset Created, List<DriverWant
 
 public record DriverInstallStats(int Drivers, int Machines, Dictionary<string, List<(string Host, string? Unit)>> ByDriver);
 
-/// <summary>The Detail of driver-missing / driver-seen (and driver-install) log entries.</summary>
-public record DriverReport(UsbDevice Device, string? Unit, string? Note = null);
+/// <summary>The Detail of driver-missing / driver-seen (and driver-install, driver-problem) log entries.
+/// Problem, Tried: driver-problem only.</summary>
+public record DriverReport(UsbDevice Device, string? Unit, string? Note = null, string? Problem = null, string? Tried = null);
 
 public static class DriverReports
 {
     public const string MissingAction = "driver-missing";
     public const string SeenAction = "driver-seen";
     public const string InstallAction = "driver-install";
+    /// <summary>A problem the self-repair could not fix; <see cref="ProblemDoneAction"/> is the admin's "Đã xử lý" mark.</summary>
+    public const string ProblemAction = "driver-problem";
+    public const string ProblemDoneAction = "driver-problem-done";
     public static readonly TimeSpan Window = TimeSpan.FromDays(90);
 
     public static string Detail(UsbDevice d, string? unit, string? note = null) => JsonSerializer.Serialize(new DriverReport(d, unit, note), Json.Options);
@@ -33,10 +37,7 @@ public static class DriverReports
         DateTimeOffset now, string stateFile)
     {
         var today = now.ToString("yyyy-MM-dd"); // the date in now's own offset: callers pass DateTimeOffset.Now, the machine's local day
-        Dictionary<string, string> state;
-        try { state = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(stateFile)) ?? new(); }
-        catch { state = new(); }
-        state = state.Where(kv => kv.Value == today).ToDictionary(kv => kv.Key, kv => kv.Value);
+        var state = ReportedOn(today, stateFile);
 
         var entries = new List<LogEntry>();
         foreach (var d in devices)
@@ -48,14 +49,46 @@ public static class DriverReports
             if (!state.TryAdd(key, today)) continue;
             entries.Add(new LogEntry(now, user, host, null, action, null, null, "ok", null, Detail(d, unit)));
         }
-        if (entries.Count > 0)
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(stateFile))!);
-                File.WriteAllText(stateFile, JsonSerializer.Serialize(state));
-            }
-            catch { }
+        if (entries.Count > 0) Save(state, stateFile);
         return entries;
+    }
+
+    static Dictionary<string, string> ReportedOn(string today, string stateFile)
+    {
+        Dictionary<string, string> state;
+        try { state = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(stateFile)) ?? new(); }
+        catch { state = new(); }
+        return state.Where(kv => kv.Value == today).ToDictionary(kv => kv.Key, kv => kv.Value);
+    }
+
+    static void Save(Dictionary<string, string> state, string stateFile)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(stateFile))!);
+            File.WriteAllText(stateFile, JsonSerializer.Serialize(state));
+        }
+        catch { }
+    }
+
+    /// <summary>The log entry for a repair that did not fix the device: what is still wrong (before: the state the repair started from, used when
+    /// nothing could be read after it) and what was tried. Null when it is fixed, no problem is known, or every problem left was already
+    /// reported for this device today. stateFile: the same as for ToLog.</summary>
+    public static LogEntry? ToProblemLog(DeviceState before, RepairResult result, string user, string host, string? unit,
+        DateTimeOffset now, string stateFile)
+    {
+        var left = result.Fixed ? Array.Empty<DeviceProblem>() : (result.After ?? before).Problems;
+        var today = now.ToString("yyyy-MM-dd");
+        var state = ReportedOn(today, stateFile);
+        // every problem is marked, also the ones after the first new one
+        if (left.Count(p => state.TryAdd($"{ProblemAction}|{before.Id}|{p.Kind}|{p.Code}", today)) == 0) return null;
+        Save(state, stateFile);
+
+        var problem = string.Join("; ", left.Select(p => p.Short));
+        var tried = string.Join("; ", result.Steps.Where(s => s.Outcome != Strings.RepairNotFixed).Select(s => $"{s.Text}: {s.Outcome}"));
+        var note = tried.Length == 0 ? problem : string.Format(Strings.ProblemTried, problem, tried);
+        return new LogEntry(now, user, host, null, ProblemAction, null, null, "Failed", null,
+            JsonSerializer.Serialize(new DriverReport(before.Device, unit, note, problem, tried.Length == 0 ? null : tried), Json.Options));
     }
 
     static DriverReport? Parse(string? detail)
