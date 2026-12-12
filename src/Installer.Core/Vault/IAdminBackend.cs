@@ -62,6 +62,8 @@ public interface IAdminBackend
 
     /// <summary>The server caps Take at 1000, so a server backend must page through the results. Newest first. Folder mode returns every entry (the screen filters); Skip/Take are applied.</summary>
     IReadOnlyList<LogEntry> ReadLogs(LogQuery q);
+    /// <summary>Stores one entry where every admin PC reads it; throws when it could not (no queue and no local copy, unlike the session's log).</summary>
+    void WriteLog(LogEntry entry);
 
     // Tab Máy chủ, server only: folder mode throws NotSupportedException.
 

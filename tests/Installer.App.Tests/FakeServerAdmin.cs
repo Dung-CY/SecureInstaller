@@ -119,6 +119,10 @@ internal sealed class FakeServerAdmin : IAdminBackend
     public Action? OnReadLogs { get; set; }
     public IReadOnlyList<LogEntry> ReadLogs(LogQuery q) { var now = Logs.ToList(); OnReadLogs?.Invoke(); return now; }
 
+    /// <summary>Runs before an entry is stored; throwing = the write failed.</summary>
+    public Action? OnWriteLog { get; set; }
+    public void WriteLog(LogEntry entry) { OnWriteLog?.Invoke(); Logs.Add(entry); }
+
     // ---- Máy chủ ----
     public bool FailServerTab { get; set; }
     public AppRelease? Release { get; set; }

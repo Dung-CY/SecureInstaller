@@ -86,6 +86,8 @@ public sealed class FolderAdminBackend : IAdminBackend
             .OrderByDescending(e => e.Ts).Skip(q.Skip).Take(q.Take).ToList();
     }
 
+    public void WriteLog(LogEntry entry) => EncryptedLog.Write(_logsDir, _s.Store.Meta.VaultId, _s.VaultKey, entry);
+
     public Uri? ServerAddress => throw new NotSupportedException();
     public AppRelease? ReadAppRelease() => throw new NotSupportedException();
     public string ReadReleaseVersion(string zipPath) => throw new NotSupportedException();

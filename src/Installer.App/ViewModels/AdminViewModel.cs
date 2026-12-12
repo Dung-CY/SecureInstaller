@@ -105,7 +105,8 @@ public sealed partial class LogRow(LogEntry entry) : ObservableObject, ITickRow
     public string TimeText => entry.Ts.ToLocalTime().ToString("dd/MM HH:mm");
     public string ActionText => entry.Action switch { "install" => "Cài", "uninstall" => "Gỡ", "scan" => "Quét", "rename" => "Đổi tên máy",
         "driver-add" => "Thêm driver", "driver-remove" => "Xóa driver", "driver-scan-app" => "Đặt phần mềm scan", "driver-install" => "Cài driver",
-        "driver-missing" => "Thiết bị chưa có driver", "driver-seen" => "Kho chưa có driver", var a => a };
+        "driver-missing" => "Thiết bị chưa có driver", "driver-seen" => "Kho chưa có driver",
+        "driver-problem" => "Thiết bị có lỗi", "driver-problem-done" => "Đã xử lý thiết bị", var a => a };
     public string PackageText => entry.PackageId is { Length: > 0 } id ? $"{id} {entry.PackageVersion}".Trim() : "—";
     /// <summary>The result pill: ok (green), warn (amber), bad (red).</summary>
     public string StatusKind => entry.Status switch { "ok" or "Success" => "ok", "RebootRequired" or "Blocked" => "warn", _ => "bad" };
@@ -283,7 +284,7 @@ public partial class AdminViewModel : ObservableObject
         nameof(ShowTickedCommand), nameof(ToggleForUnitCommand), nameof(ToggleForGuestCommand), nameof(ShowTickedToUnitCommand),
         nameof(ShowTickedToGuestCommand), nameof(ClearUnitAndGuestCommand),
         nameof(PickReleaseCommand), nameof(PublishReleaseCommand), nameof(SaveAddressesCommand), nameof(ImportUpdatesCommand),
-        nameof(AddDriverCommand), nameof(RemoveDriversCommand), nameof(ExportMissingDriversCommand))]
+        nameof(AddDriverCommand), nameof(RemoveDriversCommand), nameof(ExportMissingDriversCommand), nameof(MarkProblemsDoneCommand))]
     [NotifyPropertyChangedFor(nameof(BusyMessage))]
     private bool _isBusy;
 

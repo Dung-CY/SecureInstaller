@@ -31,11 +31,21 @@ public sealed class EncryptedLog
         ActiveDir = Path.Combine(vaultRoot, "logs");
     }
 
-    private string FileName(LogEntry e)
+    private static string FileName(Guid vaultId, LogEntry e)
     {
         var host = e.Hostname ?? "";
         foreach (var c in Path.GetInvalidFileNameChars()) host = host.Replace(c, '_');
-        return $"{_vaultId:N}-{e.Ts.ToLocalTime():yyyyMMdd}-{host}.log.enc";
+        return $"{vaultId:N}-{e.Ts.ToLocalTime():yyyyMMdd}-{host}.log.enc";
+    }
+
+    private static byte[] Line(LogEntry e, byte[] vk) => Encoding.ASCII.GetBytes(Convert.ToBase64String(PackageCrypto.EncryptBytes(
+        Encoding.UTF8.GetBytes(JsonSerializer.Serialize(e, Json.Options)), vk)) + "\n");
+
+    /// <summary>One entry into exactly this folder: throws instead of falling back to this PC's own folder.</summary>
+    public static void Write(string dir, Guid vaultId, byte[] vaultKey, LogEntry e)
+    {
+        Directory.CreateDirectory(dir);
+        AppendBytes(Path.Combine(dir, FileName(vaultId, e)), Line(e, vaultKey));
     }
 
     public void Append(LogEntry e)
@@ -44,10 +54,8 @@ public sealed class EncryptedLog
         {
             lock (_lock)
             {
-                var line = Convert.ToBase64String(PackageCrypto.EncryptBytes(
-                    Encoding.UTF8.GetBytes(JsonSerializer.Serialize(e, Json.Options)), _vk)) + "\n";
-                var bytes = Encoding.ASCII.GetBytes(line);
-                var name = FileName(e);
+                var bytes = Line(e, _vk);
+                var name = FileName(_vaultId, e);
                 try { WriteTo(ActiveDir, name, bytes); return; }
                 catch (Exception ex)
                 {

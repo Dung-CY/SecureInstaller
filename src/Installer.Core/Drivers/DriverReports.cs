@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Installer.Core.Logging;
 using Installer.Core.Model;
@@ -6,12 +7,16 @@ using Installer.Core.Vault;
 
 namespace Installer.Core.Drivers;
 
-/// <summary>One row of Quản trị › "Thiết bị chưa có driver". Missing: "Chưa có driver" (device unusable) vs "Kho chưa có driver" (works, vault lacks it).</summary>
+/// <summary>One "no vault driver" row of Quản trị › "Thiết bị cần xử lý". Missing: "Chưa có driver" (device unusable) vs "Kho chưa có driver" (works, vault lacks it).</summary>
 public record DriverWantRow(string Key, DeviceKind Kind, string Name, bool Missing, List<string> HardwareIds, List<string> CompatibleIds,
     int Machines, List<string> Units, DateTimeOffset LastSeen, string? RunningVersion, string? RunningProvider);
 
 /// <summary>Body of thieu-driver-yyyyMMdd-HHmm.json, read by the Cập nhật app.</summary>
 public record DriverWantList(int Format, DateTimeOffset Created, List<DriverWantRow> Devices);
+
+/// <summary>One problem row of Quản trị › "Thiết bị cần xử lý": Device.Missing is not used; Reports: machine → the times (Unix ms) of its
+/// reports, what "Đánh dấu đã xử lý" covers.</summary>
+public record DeviceProblemRow(DriverWantRow Device, string State, string? Tried, Dictionary<string, List<long>> Reports);
 
 public record DriverInstallStats(int Drivers, int Machines, Dictionary<string, List<(string Host, string? Unit)>> ByDriver);
 
@@ -95,38 +100,122 @@ public static class DriverReports
             JsonSerializer.Serialize(new DriverReport(before.Device, unit, note, problem, tried.Length == 0 ? null : tried), Json.Options));
     }
 
+    /// <summary>Reports come from any client: too long, broken or incomplete ones are skipped, and what is left is short plain text.</summary>
     static DriverReport? Parse(string? detail)
     {
-        if (detail is null) return null;
+        if (detail is null || detail.Length > 64 * 1024) return null;
         try
         {
-            return JsonSerializer.Deserialize<DriverReport>(detail, Json.Options) is
-                { Device: { Key: not null, Name: not null, HardwareIds: not null, CompatibleIds: not null } } r ? r : null;
+            if (JsonSerializer.Deserialize<DriverReport>(detail, Json.Options) is not { Device: { HardwareIds: not null, CompatibleIds: not null } d } r
+                || Clean(d.Key) is not { } key || !Enum.IsDefined(d.Kind)) return null;
+            List<string> Ids(List<string> ids) => ids.Select(i => Clean(i)).OfType<string>().Take(50).ToList();
+            return new(d with { Key = key, Name = Clean(d.Name) ?? key, HardwareIds = Ids(d.HardwareIds), CompatibleIds = Ids(d.CompatibleIds),
+                    Provider = Clean(d.Provider), DriverVer = Clean(d.DriverVer) },
+                Clean(r.Unit), Clean(r.Note, 300), Clean(r.Problem, 300), Clean(r.Tried, 1000));
         }
         catch { return null; }
     }
 
-    /// <summary>Groups the last 90 days of reports by device; rows the vault now has a driver for are dropped. Missing rows first.</summary>
+    /// <summary>One line without control, direction and surrogate characters, cut at max; null when nothing is left.</summary>
+    static string? Clean(string? s, int max = 200)
+    {
+        if (s is null) return null;
+        s = string.Concat(s.Where(c => !char.IsSurrogate(c) && char.GetUnicodeCategory(c) != UnicodeCategory.Format).Select(c => char.IsControl(c) ? ' ' : c));
+        s = string.Join(' ', s.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        return s.Length == 0 ? null : s.Length > max ? s[..max] : s;
+    }
+
+    sealed record Seen(LogEntry Entry, DriverReport Report)
+    {
+        public string Machine { get; } = (Clean(DriverReports.Machine(Entry)) ?? "").ToUpperInvariant();
+        public bool IsMissing => Entry.Action == MissingAction;
+        public long At => Entry.Ts.ToUnixTimeMilliseconds();
+    }
+
+    /// <summary>The readable reports of the last 90 days, by device model.</summary>
+    static IEnumerable<IGrouping<(string Key, DeviceKind Kind), Seen>> ByDevice(IEnumerable<LogEntry> entries, Func<LogEntry, bool> wanted, DateTimeOffset now,
+        Func<(string Key, DeviceKind Kind), Seen, bool>? keep = null) =>
+        entries.Where(e => wanted(e) && e.Ts >= now - Window)
+            .Select(e => Parse(e.Detail) is { } r ? new Seen(e, r) : null).OfType<Seen>()
+            .Select(x => (Id: (Key: x.Report.Device.Key.ToUpperInvariant(), x.Report.Device.Kind), x))
+            .Where(x => keep?.Invoke(x.Id, x.x) != false)
+            .GroupBy(x => x.Id, x => x.x);
+
+    /// <summary>The newest report of each machine: a machine counts once, in the state it had last.</summary>
+    static IEnumerable<Seen> Newest(IEnumerable<Seen> reports) =>
+        reports.GroupBy(x => x.Machine).Select(m => m.OrderByDescending(x => x.Entry.Ts).ThenByDescending(x => x.IsMissing).First());
+
+    static DriverWantRow Row(UsbDevice dev, bool missing, IReadOnlyCollection<Seen> machines, UsbDevice? running) =>
+        new(dev.Key, dev.Kind, dev.Name, missing, dev.HardwareIds, dev.CompatibleIds, machines.Count, Units(machines.Select(x => x.Report.Unit)),
+            machines.Max(x => x.Entry.Ts), running?.DriverVer, running?.Provider);
+
+    static List<string> Units(IEnumerable<string?> units) =>
+        units.OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>The last 90 days of driver-missing / driver-seen reports, one row per device and state; devices the vault now has a driver
+    /// for are dropped. Missing rows first.</summary>
     public static List<DriverWantRow> Aggregate(IEnumerable<LogEntry> entries, Catalog c, DateTimeOffset now) =>
-        entries.Where(e => e.Action is MissingAction or SeenAction && e.Ts >= now - Window)
-            .Select(e => (e, r: Parse(e.Detail)))
-            .Where(x => x.r != null)
-            .GroupBy(x => (x.r!.Device.Key.ToUpperInvariant(), x.r.Device.Kind))
-            .Select(g =>
+        ByDevice(entries, e => e.Action is MissingAction or SeenAction, now)
+            .SelectMany(g =>
             {
-                var newest = g.MaxBy(x => x.e.Ts);
-                var dev = newest.r!.Device;
-                if (DriverMatcher.Best(dev, c.Drivers) != null) return null;
-                var seen = g.Where(x => x.e.Action == SeenAction).OrderByDescending(x => x.e.Ts).Select(x => x.r!.Device).FirstOrDefault();
-                return new DriverWantRow(dev.Key, dev.Kind, dev.Name, g.Any(x => x.e.Action == MissingAction), dev.HardwareIds, dev.CompatibleIds,
-                    g.Select(x => Machine(x.e)).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
-                    g.Select(x => x.r!.Unit).Where(u => !string.IsNullOrWhiteSpace(u)).Distinct(StringComparer.OrdinalIgnoreCase)
-                        .Order(StringComparer.OrdinalIgnoreCase).ToList()!,
-                    newest.e.Ts, seen?.DriverVer, seen?.Provider);
+                var dev = g.MaxBy(x => x.Entry.Ts)!.Report.Device;
+                if (DriverMatcher.Best(dev, c.Drivers) != null) return Enumerable.Empty<DriverWantRow>();
+                var running = g.Where(x => !x.IsMissing).MaxBy(x => x.Entry.Ts)?.Report.Device;
+                return Newest(g).GroupBy(x => x.IsMissing).Select(s => Row(dev, s.Key, s.ToList(), running));
             })
-            .OfType<DriverWantRow>()
             .OrderByDescending(r => r.Missing).ThenByDescending(r => r.Machines).ThenByDescending(r => r.LastSeen)
             .ToList();
+
+    /// <summary>For the export: a device that is missing on one machine and works on another is listed once, as missing.</summary>
+    public static List<DriverWantRow> OnePerDevice(IEnumerable<DriverWantRow> rows) =>
+        rows.GroupBy(r => (r.Key.ToUpperInvariant(), r.Kind)).Select(g => g.OrderByDescending(r => r.Missing).First() with
+        { Machines = g.Sum(r => r.Machines), Units = Units(g.SelectMany(r => r.Units)), LastSeen = g.Max(r => r.LastSeen) }).ToList();
+
+    /// <summary>The driver-problem reports of the last 90 days no admin marked done, one row per device and state. Nothing reports a later fix,
+    /// so a row stays until it is marked or too old. A mark names the reports it covers (machine + time), so no two clocks are ever compared:
+    /// every report the admin has not had on screen brings the row back.</summary>
+    public static List<DeviceProblemRow> Problems(IEnumerable<LogEntry> entries, DateTimeOffset now)
+    {
+        var all = entries.ToList();
+        var done = all.Where(e => e.Action == ProblemDoneAction).SelectMany(e => Marks(e.Detail))
+            .SelectMany(m => m.Reports.SelectMany(r => (r.Value ?? new()).Select(at => (m.Key, m.Kind, r.Key, at)))).ToHashSet();
+        return ByDevice(all, e => e.Action == ProblemAction, now, (id, x) => !done.Contains((id.Key, id.Kind, x.Machine, x.At)))
+            .SelectMany(g => Newest(g).GroupBy(x => StateOf(x.Report), StringComparer.OrdinalIgnoreCase).Select(s =>
+            {
+                var machines = s.ToList();
+                var newest = machines.MaxBy(x => x.Entry.Ts)!;
+                return new DeviceProblemRow(Row(newest.Report.Device, false, machines, null), s.Key, newest.Report.Tried,
+                    machines.ToDictionary(m => m.Machine, m => g.Where(x => x.Machine == m.Machine).Select(x => x.At).ToList()));
+            }))
+            .OrderByDescending(r => r.Device.Machines).ThenByDescending(r => r.Device.LastSeen)
+            .ToList();
+    }
+
+    /// <summary>"Cài lỗi (mã 43)" only when the vault driver was installed and the device still has that code; else "Có lỗi: " + the problem.</summary>
+    static string StateOf(DriverReport r)
+    {
+        if ((r.Problem ?? r.Note) is not { } problem) return "Có lỗi";
+        var reinstalled = new[] { Strings.RepairDriverDone, Strings.DriverInstallFailed, Strings.DriverNotTaken }
+            .Any(o => (r.Tried + ";").Contains($"{Strings.RepairDriver}: {o};"));
+        var device = Strings.ProblemDeviceShort.Split('(')[0];
+        return !reinstalled || problem.Contains(';') ? $"Có lỗi: {problem}"
+            : problem == Strings.ProblemNoDriverShort ? "Cài lỗi (mã 28)"
+            : problem.StartsWith(device) ? $"Cài lỗi {problem[device.Length..]}" : $"Có lỗi: {problem}";
+    }
+
+    /// <summary>Detail of driver-problem-done, one per marked row: the device and the reports covered (machine → times in Unix ms).</summary>
+    sealed record Mark(string Key, DeviceKind Kind, Dictionary<string, List<long>> Reports);
+
+    static IEnumerable<Mark> Marks(string? detail)
+    {
+        try { return JsonSerializer.Deserialize<List<Mark?>>(detail ?? "[]")?.OfType<Mark>().Where(m => m.Key != null && m.Reports != null).ToList() ?? new(); }
+        catch { return Array.Empty<Mark>(); }
+    }
+
+    /// <summary>The entry behind "Đánh dấu đã xử lý".</summary>
+    public static LogEntry DoneLog(IEnumerable<DeviceProblemRow> rows, string user, string host, DateTimeOffset now) =>
+        new(now, user, host, null, ProblemDoneAction, null, null, "ok", null,
+            JsonSerializer.Serialize(rows.Select(r => new Mark(r.Device.Key.ToUpperInvariant(), r.Device.Kind, r.Reports))));
 
     /// <summary>Writes the rows to folder\thieu-driver-yyyyMMdd-HHmm.json; returns its path.</summary>
     public static string Export(IEnumerable<DriverWantRow> rows, string folder, DateTimeOffset now)
@@ -137,11 +226,13 @@ public static class DriverReports
     }
 
     /// <summary>Server: one full read per action (Take = all: the backend pages and filters on its side). The folder backend ignores
-    /// Action/From and decrypts the whole log on every read, so it is read once and filtered here.</summary>
+    /// Action/From and decrypts the whole log on every read, so it is read once and filtered here. On a server only the admin's own marks count:
+    /// any account can send a log entry, and the server stamps it with the sender.</summary>
     public static List<LogEntry> ReadAll(IAdminBackend admin, DateTimeOffset now) => admin.IsServer
-        ? Read(admin, MissingAction, now - Window).Concat(Read(admin, SeenAction, now - Window)).ToList()
-        : admin.ReadLogs(new LogQuery(From: now - Window, Take: int.MaxValue))
-            .Where(e => e.Action is MissingAction or SeenAction && e.Ts >= now - Window).ToList();
+        ? new[] { MissingAction, SeenAction, ProblemAction }.SelectMany(a => Read(admin, a, now - Window))
+            .Concat(Read(admin, ProblemDoneAction, null).Where(e => string.Equals(e.Username, admin.Username, StringComparison.OrdinalIgnoreCase))).ToList()
+        : admin.ReadLogs(new LogQuery(Take: int.MaxValue))
+            .Where(e => e.Action is ProblemDoneAction || e.Action is MissingAction or SeenAction or ProblemAction && e.Ts >= now - Window).ToList();
 
     public static List<LogEntry> ReadInstalls(IAdminBackend admin) => Read(admin, InstallAction, null).ToList();
 

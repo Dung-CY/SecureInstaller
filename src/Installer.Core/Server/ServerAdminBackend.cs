@@ -322,6 +322,8 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
         return all;
     }
 
+    public void WriteLog(LogEntry entry) => Run(Call(ct => _client.SendLogsAsync([new LogUpload(Guid.NewGuid().ToString("N"), entry)], ct)));
+
     // ---- Máy chủ: app releases and the address list ----
 
     /// <summary>An upload that moves no byte for this long has failed; there is no total limit, so a slow line only takes longer.</summary>

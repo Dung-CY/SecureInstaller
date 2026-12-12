@@ -1242,66 +1242,79 @@
                 </ContentControl>
             </TabItem>
 
-            <!-- 9: Thiết bị chưa có driver (approved mockup c): devices reported in the last 90 days, exported for the Cập nhật app -->
-            <TabItem Header="Thiết bị chưa có driver" Style="{StaticResource ReportTab}" Tag="Bare">
+            <!-- 9: Thiết bị cần xử lý (approved mockup 5): devices with an error, or without a vault driver, reported in the last 90 days -->
+            <TabItem Header="{Binding MissingDriversTitle}" Style="{StaticResource ReportTab}" Tag="Bare">
                 <ContentControl Style="{StaticResource Raised}" Padding="20,18" VerticalAlignment="Top">
                     <DockPanel>
-                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
-                            <Button DockPanel.Dock="Right" Content="Xuất danh sách cho máy Cập nhật…" Command="{Binding ExportMissingDriversCommand}" Padding="16,9"
-                                    ToolTip="Xuất các thiết bị đã tích ra tệp thieu-driver-….json để mở trên máy Cập nhật"/>
-                            <ctl:UnitFilterBox Text="{Binding MissingDriverUnitFilter}" Units="{Binding MissingDriverUnits}" Margin="0,0,10,0"/>
-                            <TextBlock Text="Đang tải thiết bị…" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0"
-                                       Visibility="{Binding IsLoadingMissingDrivers, Converter={StaticResource BoolToVisibility}}"/>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                            <UniformGrid DockPanel.Dock="Right" Rows="1" VerticalAlignment="Top">
+                                <Button Content="Đánh dấu đã xử lý" Command="{Binding MarkProblemsDoneCommand}" Style="{StaticResource SoftButton}" Padding="14,9" Margin="0,0,5,0"
+                                        ToolTip="{Binding MarkDoneTip}" ToolTipService.ShowOnDisabled="True"/>
+                                <Button Content="Xuất danh sách cho máy Cập nhật…" Command="{Binding ExportMissingDriversCommand}" Style="{StaticResource SoftButton}" Padding="14,9" Margin="5,0,0,0"
+                                        ToolTip="Xuất các thiết bị đã tích mà kho chưa có driver ra tệp thieu-driver-….json để mở trên máy Cập nhật. Không gồm dòng có lỗi."
+                                        ToolTipService.ShowOnDisabled="True"/>
+                            </UniformGrid>
+                            <!-- a narrow window puts the state filter under the unit filter -->
+                            <WrapPanel>
+                                <ctl:UnitFilterBox Text="{Binding MissingDriverUnitFilter}" Units="{Binding MissingDriverUnits}" Margin="0,0,10,8"/>
+                                <ComboBox Style="{StaticResource AppComboBox}" Width="180" Margin="0,0,0,8" ItemsSource="{Binding MissingDriverStates}" SelectedItem="{Binding MissingDriverStateFilter}"
+                                          AutomationProperties.Name="Lọc trạng thái thiết bị"/>
+                                <TextBlock Text="Đang tải thiết bị…" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,12,8" TextTrimming="CharacterEllipsis"
+                                           Visibility="{Binding IsLoadingMissingDrivers, Converter={StaticResource BoolToVisibility}}"/>
+                            </WrapPanel>
                         </DockPanel>
                         <Grid DockPanel.Dock="Top" Margin="14,0,14,6">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="44"/><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="100"/>
-                                <ColumnDefinition Width="230"/><ColumnDefinition Width="200"/><ColumnDefinition Width="70"/><ColumnDefinition Width="170"/><ColumnDefinition Width="120"/>
+                                <ColumnDefinition Width="36"/><ColumnDefinition Width="40"/><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="90"/><ColumnDefinition Width="1.3*" MinWidth="172"/>
+                                <ColumnDefinition Width="62"/><ColumnDefinition Width="0.9*" MinWidth="96"/><ColumnDefinition Width="108"/><ColumnDefinition Width="1.4*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="STT" Style="{StaticResource ColumnHeader}"/>
-                            <CheckBox Grid.Column="1" Style="{StaticResource RowCheck}" HorizontalAlignment="Left" IsThreeState="True" IsChecked="{Binding MissingDriverTicks.AllChecked}"
+                            <CheckBox Style="{StaticResource RowCheck}" HorizontalAlignment="Left" IsThreeState="True" IsChecked="{Binding MissingDriverTicks.AllChecked}"
                                       ToolTip="Chọn tất cả" AutomationProperties.Name="Chọn tất cả thiết bị"/>
+                            <TextBlock Grid.Column="1" Text="STT" Style="{StaticResource ColumnHeader}"/>
                             <TextBlock Grid.Column="2" Text="Thiết bị" Style="{StaticResource ColumnHeader}"/>
                             <TextBlock Grid.Column="3" Text="Loại" Style="{StaticResource ColumnHeader}"/>
                             <TextBlock Grid.Column="4" Text="Trạng thái" Style="{StaticResource ColumnHeader}"/>
-                            <TextBlock Grid.Column="5" Text="Mã phần cứng" Style="{StaticResource ColumnHeader}"/>
-                            <TextBlock Grid.Column="6" Text="Số máy" Style="{StaticResource ColumnHeader}" HorizontalAlignment="Right" Margin="0,0,16,0"/>
-                            <TextBlock Grid.Column="7" Text="Đơn vị" Style="{StaticResource ColumnHeader}"/>
-                            <TextBlock Grid.Column="8" Text="Thấy lần cuối" Style="{StaticResource ColumnHeader}"/>
+                            <TextBlock Grid.Column="5" Text="Số máy" Style="{StaticResource ColumnHeader}"/>
+                            <TextBlock Grid.Column="6" Text="Đơn vị" Style="{StaticResource ColumnHeader}"/>
+                            <TextBlock Grid.Column="7" Text="Thấy lần cuối" Style="{StaticResource ColumnHeader}"/>
+                            <TextBlock Grid.Column="8" Text="Đã thử tự sửa" Style="{StaticResource ColumnHeader}"/>
                         </Grid>
-                        <TextBlock DockPanel.Dock="Top" Text="Không có thiết bị nào thiếu driver." Style="{StaticResource Muted}" FontSize="14" Margin="14,10"
+                        <TextBlock DockPanel.Dock="Top" Text="Không có thiết bị nào cần xử lý." Style="{StaticResource Muted}" FontSize="14" Margin="14,10"
                                    ctl:Reveal.IsOpen="{Binding MissingDriverTicks.Rows.Count, Converter={StaticResource ZeroToTrue}}"/>
                         <ListBox ItemsSource="{Binding MissingDrivers}" ItemContainerStyle="{StaticResource TickRow}" Style="{StaticResource SoftList}"
-                                 VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Danh sách thiết bị chưa có driver">
+                                 VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Danh sách thiết bị cần xử lý">
                             <ListBox.ItemTemplate>
                                 <DataTemplate DataType="{x:Type vm:MissingDriverRow}">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="44"/><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="100"/>
-                                            <ColumnDefinition Width="230"/><ColumnDefinition Width="200"/><ColumnDefinition Width="70"/><ColumnDefinition Width="170"/><ColumnDefinition Width="120"/>
+                                            <ColumnDefinition Width="36"/><ColumnDefinition Width="40"/><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="90"/><ColumnDefinition Width="1.3*" MinWidth="172"/>
+                                            <ColumnDefinition Width="62"/><ColumnDefinition Width="0.9*" MinWidth="96"/><ColumnDefinition Width="108"/><ColumnDefinition Width="1.4*"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{Binding Stt}" FontSize="13" FontWeight="Medium" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
-                                        <CheckBox Grid.Column="1" Style="{StaticResource RowCheck}" HorizontalAlignment="Left" VerticalAlignment="Center"
-                                                  IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding Name, StringFormat='Chọn {0}'}"/>
-                                        <TextBlock Grid.Column="2" Text="{Binding Name}" FontWeight="Bold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" ToolTip="{Binding Name}"/>
+                                        <CheckBox Style="{StaticResource RowCheck}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                  IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}">
+                                            <AutomationProperties.Name>
+                                                <MultiBinding StringFormat="Chọn {0}, {1}"><Binding Path="Name"/><Binding Path="StateText"/></MultiBinding>
+                                            </AutomationProperties.Name>
+                                        </CheckBox>
+                                        <TextBlock Grid.Column="1" Text="{Binding Stt}" FontSize="13" FontWeight="Medium" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding Name}" FontWeight="Bold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxHeight="56" Margin="0,0,12,0" ToolTip="{Binding IdsTooltip}"/>
                                         <TextBlock Grid.Column="3" Text="{Binding KindText}" VerticalAlignment="Center"/>
-                                        <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Border x:Name="StatePill" Style="{StaticResource Pill}">
-                                                <TextBlock x:Name="StateLabel" Text="{Binding StateText}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"/>
-                                            </Border>
-                                            <TextBlock Text="{Binding VersionHint}" Style="{StaticResource Muted}" FontSize="12.5" VerticalAlignment="Center" Margin="8,0,0,0"
-                                                       Visibility="{Binding VersionHint, Converter={StaticResource NullToCollapsed}}"/>
-                                        </StackPanel>
-                                        <TextBlock Grid.Column="5" Text="{Binding FirstId}" FontFamily="Consolas" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
-                                                   Margin="0,0,12,0" ToolTip="{Binding IdsTooltip}"/>
-                                        <TextBlock Grid.Column="6" Text="{Binding Machines}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,16,0"/>
-                                        <TextBlock Grid.Column="7" Text="{Binding UnitsText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" ToolTip="{Binding UnitsText}"/>
-                                        <TextBlock Grid.Column="8" Text="{Binding LastSeenText}" VerticalAlignment="Center"/>
+                                        <Border Grid.Column="4" x:Name="StatePill" Style="{StaticResource Pill}" VerticalAlignment="Center" Margin="0,0,10,0" ToolTip="{Binding StateTip}">
+                                            <TextBlock x:Name="StateLabel" Text="{Binding StateText}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" MaxHeight="50"/>
+                                        </Border>
+                                        <TextBlock Grid.Column="5" Text="{Binding Machines}" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="6" Text="{Binding UnitsText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxHeight="56" Margin="0,0,10,0" ToolTip="{Binding UnitsText}"/>
+                                        <TextBlock Grid.Column="7" Text="{Binding LastSeenText}" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="8" Text="{Binding TriedText}" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxHeight="56" ToolTip="{Binding TriedText}"/>
                                     </Grid>
                                     <DataTemplate.Triggers>
-                                        <DataTrigger Binding="{Binding Missing}" Value="True">
+                                        <DataTrigger Binding="{Binding State}" Value="Có lỗi">
                                             <Setter TargetName="StatePill" Property="Background" Value="{StaticResource DangerBgBrush}"/>
                                             <Setter TargetName="StateLabel" Property="Foreground" Value="{StaticResource DangerBrush}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding State}" Value="Chưa có driver">
+                                            <Setter TargetName="StatePill" Property="Background" Value="{StaticResource WarnBgBrush}"/>
+                                            <Setter TargetName="StateLabel" Property="Foreground" Value="{StaticResource WarnBrush}"/>
                                         </DataTrigger>
                                     </DataTemplate.Triggers>
                                 </DataTemplate>

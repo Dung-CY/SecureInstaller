@@ -578,6 +578,35 @@ public class ServerAdminBackendTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task Device_problems_are_marked_done_for_every_admin_pc_and_only_by_the_admin()
+    {
+        var (b, c) = await Backend();
+        using var _ = c;
+        using var centre = await Centre();
+        var now = DateTimeOffset.Now;
+        var device = new Core.Drivers.UsbDevice(@"USB\X", "VID_04A9&PID_2676", Core.Drivers.DeviceKind.Printer, "Canon LBP2900", [@"USB\VID_04A9&PID_2676"], [], 43);
+        var report = new LogEntry(now.AddHours(-1), "", "PC-c", null, "driver-problem", null, null, "Failed", null,
+            System.Text.Json.JsonSerializer.Serialize(new Core.Drivers.DriverReport(device, "UBND", null, "lỗi thiết bị (mã 43)", null), Json.Options));
+        await centre.SendLogsAsync([new LogUpload("p1", report)]);
+        List<Core.Drivers.DeviceProblemRow> Rows(IAdminBackend a) => Core.Drivers.DriverReports.Problems(Core.Drivers.DriverReports.ReadAll(a, now), now);
+        var mark = Core.Drivers.DriverReports.DoneLog(Rows(b), "", "PC-a", now);
+
+        await centre.SendLogsAsync([new LogUpload("m1", mark with { Username = "sadmin" })]);   // the server stamps "centre"
+        Assert.Single(Rows(b));
+
+        b.WriteLog(mark);
+        var (b2, c2) = await Backend();
+        using var __ = c2;
+        Assert.Empty(Rows(b2));
+        await centre.SendLogsAsync([new LogUpload("p2", report with { Ts = now.AddMinutes(-30) })]);
+        Assert.Single(Rows(b2));
+
+        var (off, c3) = await Backend(new Fail(r => r.RequestUri!.AbsolutePath == "/api/logs", times: 1, Mode.DropBefore));
+        using var ___ = c3;
+        Assert.Throws<ServerUnreachableException>(() => off.WriteLog(mark));
+    }
+
     // ---- Máy chủ: app releases and the address list ----
 
     static readonly string[] Dlls = ["D3DCompiler_47_cor3.dll", "PenImc_cor3.dll", "PresentationNative_cor3.dll", "vcruntime140_cor3.dll", "wpfgfx_cor3.dll"];
