@@ -14,11 +14,12 @@ public partial class MainViewModel : ObservableObject
     /// <summary>The side panel shows once the session has its main list, and not on the login / setup / Secure Boot screens.</summary>
     public bool ShowShell => Home != null && Current is not (LoginViewModel or CardViewModel or SessionSetupViewModel or SecureBootBlockViewModel);
 
-    /// <summary>Which side-panel item is lit: install, scan, machines, approval, repair, password or admin.</summary>
+    /// <summary>Which side-panel item is lit: install, scan, devices, machines, approval, repair, password or admin.</summary>
     public string ActivePage => Current switch
     {
         DashboardViewModel => "dashboard",
         ScanReportViewModel => "scan",
+        DevicesViewModel => "devices",
         MachinesViewModel { IsApprovalPage: true } => "approval",
         MachinesViewModel => "machines",
         RepairViewModel => "repair",
@@ -36,6 +37,7 @@ public partial class MainViewModel : ObservableObject
         Watch(left ? null : oldValue, back ? null : newValue);
         OnPropertyChanged(nameof(ShowShell)); OnPropertyChanged(nameof(ActivePage));
     }
+    partial void OnDevicesChanged(DevicesViewModel? oldValue, DevicesViewModel? newValue) => Watch(oldValue, newValue);
     partial void OnBackgroundQueueChanged(QueueInstallViewModel? oldValue, QueueInstallViewModel? newValue) => Watch(oldValue, newValue);
 
     /// <summary>"Đăng xuất" follows <see cref="CloseBlockedMessage"/>, which depends on the screen or queue shown and on its IsDone / IsBusy.</summary>
@@ -86,6 +88,21 @@ public partial class MainViewModel : ObservableObject
         if (Current is AdminViewModel a && a.BackCommand.CanExecute(null)) { a.BackCommand.Execute(null); return; }
         if (Home != null) NavigateTo(Home);
     }
+
+    /// <summary>"Máy in, máy scan" of this session: kept while the user is elsewhere, so its job goes on; null before login.</summary>
+    [ObservableProperty] private DevicesViewModel? _devices;
+
+    /// <summary>"Máy in, máy scan" in the side panel.</summary>
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void OpenDevices()
+    {
+        // from Quản trị, its own Back first takes over the catalog the admin may have changed
+        if (Current is AdminViewModel a && a.BackCommand.CanExecute(null)) a.BackCommand.Execute(null);
+        if (Devices is not { } d) return;
+        NavigateTo(d);
+        _ = d.RefreshAsync();
+    }
+
     /// <summary>An install/uninstall queue running behind the corner card (the user minimised it); null when none.</summary>
     [ObservableProperty] private QueueInstallViewModel? _backgroundQueue;
 
@@ -124,7 +141,7 @@ public partial class MainViewModel : ObservableObject
     internal TimeSpan PrepareLimit { get; set; } = TimeSpan.FromMinutes(2);
 
     /// <summary>Message to show when the user tries to close the window mid-operation; null when closing is safe.</summary>
-    public string? CloseBlockedMessage => PreparingSince is { } t && Environment.TickCount64 - t < PrepareLimit.TotalMilliseconds ? Strings.PreparingMachine : (BackgroundQueue is { IsDone: false } ? BackgroundQueue : Current) switch
+    public string? CloseBlockedMessage => PreparingSince is { } t && Environment.TickCount64 - t < PrepareLimit.TotalMilliseconds ? Strings.PreparingMachine : Devices?.BusyMessage ?? (BackgroundQueue is { IsDone: false } ? BackgroundQueue : Current) switch
     {
         QueueInstallViewModel { IsDone: false, IsUninstall: true } => "Đang gỡ cài đặt. Vui lòng đợi hoặc bấm Hủy trước khi thoát.",
         QueueInstallViewModel { IsDone: false } => "Đang cài đặt. Vui lòng đợi hoặc bấm Hủy trước khi thoát.",

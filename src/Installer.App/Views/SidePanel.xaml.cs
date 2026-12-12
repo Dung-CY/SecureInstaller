@@ -23,6 +23,11 @@ public partial class SidePanel : UserControl
         new PropertyMetadata(1.0));
     public double Collapse { get => (double)GetValue(CollapseProperty); private set => SetValue(CollapseProperty, value); }
 
+    /// <summary>A short window: the items stand closer, so an admin still sees all of them.</summary>
+    public static readonly DependencyProperty IsTightProperty = DependencyProperty.Register(nameof(IsTight), typeof(bool), typeof(SidePanel));
+    public bool IsTight { get => (bool)GetValue(IsTightProperty); private set => SetValue(IsTightProperty, value); }
+    protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo) { base.OnRenderSizeChanged(sizeInfo); IsTight = sizeInfo.NewSize.Height < 770; }
+
     private readonly string? _statePath;
 
     public SidePanel() : this(null) { }

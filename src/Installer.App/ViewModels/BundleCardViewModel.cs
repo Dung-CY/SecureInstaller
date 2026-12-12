@@ -51,7 +51,7 @@ public sealed partial class BundleCardViewModel : ObservableObject
         InstallCommand.NotifyCanExecuteChanged();
     }
 
-    private bool CanInstall() => !_owner.IsInstalling && Items.Any(i => i.SkipReason is null);
+    private bool CanInstall() => !_owner.IsLocked && Items.Any(i => i.SkipReason is null);
 
     [RelayCommand(CanExecute = nameof(CanInstall))]
     private void Install() => _owner.InstallBundle(Bundle);

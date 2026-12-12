@@ -115,6 +115,7 @@ public static class DriverCheck
             .Select(x => x.ToUpperInvariant()).Distinct().ToList();
         var cls = main.Inf.Class!.Equals("Printer", StringComparison.OrdinalIgnoreCase) ? "Printer" : "Image";
         return new DriverInfo(DriverIds.For(sha), models[0], cls, main.Inf.Provider, main.Inf.DriverVer, ids, models, sha,
-            signers[main.Path].Signer ?? "");
+            signers[main.Path].Signer ?? "",
+            Multi: infs.Where(i => IsDeviceClass(i.Inf.Class)).Select(i => i.Inf.Class!.ToUpperInvariant()).Distinct().Count() > 1);
     }
 }

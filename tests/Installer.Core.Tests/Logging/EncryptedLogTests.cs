@@ -207,4 +207,25 @@ public class EncryptedLogTests : IClassFixture<LogVaultFixture>
         Assert.EndsWith(",0,\"a, \"\"b\"\" ư\"", lines[2]);
         Assert.Equal("", lines[3]);
     }
+
+    [Fact]
+    public void Delivered_is_false_while_an_entry_waits_on_this_PC()
+    {
+        var root = NewDir("root"); var fb = NewDir("fb");
+        var log = new EncryptedLog(root, _f.VaultId, _f.Vk, false, fb);
+        log.Append(E(1));
+        Assert.True(log.Delivered);
+
+        var block = Path.Combine(root, "logs");
+        Directory.Delete(block, true);
+        File.WriteAllText(block, "x");
+        log.Append(E(2));
+        Assert.False(log.Delivered);
+
+        File.Delete(block);
+        var next = new EncryptedLog(root, _f.VaultId, _f.Vk, false, fb);   // the next login, before its entries moved over
+        Assert.False(next.Delivered);
+        next.SyncFallbackIntoVault();
+        Assert.True(next.Delivered);
+    }
 }

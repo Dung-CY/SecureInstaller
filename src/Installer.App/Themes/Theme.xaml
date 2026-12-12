@@ -743,6 +743,7 @@
         <Setter Property="Focusable" Value="False"/>
         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
         <Setter Property="Margin" Value="0,2"/>
+        <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ListBoxItem">
@@ -750,7 +751,7 @@
                         <Border x:Name="Shadow" CornerRadius="12" Background="{StaticResource RaisedBrush}" Visibility="Collapsed">
                             <Border.Effect><DropShadowEffect Color="{StaticResource ShadowColor}" BlurRadius="8" ShadowDepth="1" Opacity="0.09" Direction="270"/></Border.Effect>
                         </Border>
-                        <Border x:Name="Bd" CornerRadius="12" Background="Transparent" Padding="14,9">
+                        <Border x:Name="Bd" CornerRadius="12" Background="{TemplateBinding Background}" Padding="14,9">
                             <ContentPresenter/>
                         </Border>
                     </Grid>
@@ -914,6 +915,55 @@
         <Setter Property="HorizontalAlignment" Value="Left"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
         <Setter Property="Background" Value="{StaticResource SubtleBrush}"/>
+    </Style>
+
+    <!-- One part of a switch on a SubtleBrush bar ("Tất cả phần mềm | Bộ cài đặt"); Tag="active" raises it -->
+    <Style x:Key="SegTab" TargetType="Button">
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Padding" Value="16,8"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardRing}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <Border x:Name="Shadow" CornerRadius="10" Background="{StaticResource RaisedBrush}" Visibility="Collapsed">
+                            <Border.Effect><DropShadowEffect Color="{StaticResource ShadowColor}" BlurRadius="8" ShadowDepth="1" Opacity="0.12" Direction="270"/></Border.Effect>
+                        </Border>
+                        <Border x:Name="Bd" CornerRadius="10" Background="Transparent" Padding="{TemplateBinding Padding}">
+                            <TextBlock x:Name="Tx" Text="{TemplateBinding Content}" FontSize="14" FontWeight="Medium" Foreground="{StaticResource MutedBrush}" TextWrapping="NoWrap"/>
+                        </Border>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Tag" Value="active">
+                            <Setter TargetName="Shadow" Property="Visibility" Value="Visible"/>
+                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource RaisedBrush}"/>
+                            <Setter TargetName="Tx" Property="Foreground" Value="{StaticResource TextBrush}"/>
+                            <Setter TargetName="Tx" Property="FontWeight" Value="Bold"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A state by its item's Tone: ok, warn, danger or (default) muted -->
+    <Style x:Key="TonePill" TargetType="Border" BasedOn="{StaticResource Pill}">
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Tone}" Value="ok"><Setter Property="Background" Value="{StaticResource SuccessBgBrush}"/></DataTrigger>
+            <DataTrigger Binding="{Binding Tone}" Value="warn"><Setter Property="Background" Value="{StaticResource WarnBgBrush}"/></DataTrigger>
+            <DataTrigger Binding="{Binding Tone}" Value="danger"><Setter Property="Background" Value="{StaticResource DangerBgBrush}"/></DataTrigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="ToneText" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+        <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+        <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Tone}" Value="ok"><Setter Property="Foreground" Value="{StaticResource SuccessBrush}"/></DataTrigger>
+            <DataTrigger Binding="{Binding Tone}" Value="warn"><Setter Property="Foreground" Value="{StaticResource WarnBrush}"/></DataTrigger>
+            <DataTrigger Binding="{Binding Tone}" Value="danger"><Setter Property="Foreground" Value="{StaticResource DangerBrush}"/></DataTrigger>
+        </Style.Triggers>
     </Style>
 
     <!-- Rows are not "selected" by clicking: the checkbox carries selection, so the container is inert -->

@@ -31,6 +31,21 @@ public sealed class EncryptedLog
         ActiveDir = Path.Combine(vaultRoot, "logs");
     }
 
+    /// <summary>Every entry of this PC is in the vault's own logs folder, none waits in this PC's fallback folder.</summary>
+    public bool Delivered
+    {
+        get
+        {
+            try
+            {
+                lock (_lock)
+                    return !string.Equals(ActiveDir, _fallback, StringComparison.OrdinalIgnoreCase)
+                        && !(Directory.Exists(_fallback) && Directory.EnumerateFiles(_fallback, $"{_vaultId:N}-*").Any());
+            }
+            catch (Exception) { return false; }
+        }
+    }
+
     private static string FileName(Guid vaultId, LogEntry e)
     {
         var host = e.Hostname ?? "";

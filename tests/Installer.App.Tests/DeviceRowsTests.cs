@@ -5,9 +5,11 @@ using Installer.Core.Licensing;
 using Installer.Core.Model;
 using Installer.Core.Scanning;
 using Installer.Core.Versioning;
+using static Installer.App.Tests.DevicesPageTests;
 
 namespace Installer.App.Tests;
 
+/// <summary>The main list and the page "Máy in, máy scan" share one lock: only one of them changes the PC at a time.</summary>
 public class DeviceRowsTests
 {
     static LicenseInfo Lic => new("Windows", "Pro", LicenseChannel.Retail, true, null, null, LicenseVerdict.Genuine, new());
@@ -15,114 +17,106 @@ public class DeviceRowsTests
     static ScanReport Report => new(DateTimeOffset.Now, new HardwareInfo("PC1", "Dell", "Opti", "SN1", new(), new(), new(), new()),
         new NetworkHistory(new(), true), Lic, Lic, new KeywordScanResult(new(), false, false));
 
-    static readonly PackageEntry DrvPkg = new("drv-abc", "Canon LBP2900", "1.0", InstallerType.Zip, "a.zip", "", null, 60,
-        new DetectRule(null, "^x$"), new(), new(), new(), "b.enc", "00", "AA==", Hidden: true);
-
-    static Catalog Cat => Catalog.Empty() with
+    sealed class World
     {
-        Packages = new() { DrvPkg },
-        Drivers = new() { new DriverInfo("drv-abc", "Canon LBP2900", "Printer", "Canon", "01/01/2024,1.0", new() { @"USBPRINT\CANONLBP2900287A" }, new(), "00", "MS") },
-    };
+        public List<object> Nav = new();
+        public List<string> Installs = new();
+        public int Reads;
+        public TaskCompletionSource<RepairResult> Repair = new();
+        public DevicesViewModel Page;
+        public PackageListViewModel List;
 
-    static UsbDevice Canon => new(@"USB\VID_04A9&PID_2676\1", @"USBPRINT\CANONLBP2900287A", DeviceKind.Printer, "Canon LBP2900",
-        new() { @"USBPRINT\CANONLBP2900287A" }, new(), 28);
-    static UsbDevice Unknown => new(@"USB\VID_04A9&PID_1909\2", "VID_04A9&PID_1909", DeviceKind.Scanner, UsbDevices.UnnamedScanner,
-        new() { @"USB\VID_04A9&PID_1909" }, new(), 28);
-    static UsbDevice Working => Canon with { DeviceId = "USB\\other", ErrorCode = 0 };
-
-    static (PackageListViewModel Vm, List<object> Nav, List<string> Installs) Create(string? user = "u1")
-    {
-        var nav = new List<object>();
-        var installs = new List<string>();
-        var vm = new PackageListViewModel(Cat, Report, _ => new List<InstalledApp>(),
-            (p, pr, ct) => { installs.Add(p.Id); return Task.FromResult(new InstallOutcome(InstallStatus.Success, 0, "ok")); },
-            (p, d, ct) => Task.FromResult(""), _ => true, _ => { }, nav.Add,
-            (p, m, pr, ct) => Task.FromResult(new InstallOutcome(InstallStatus.Success, 0, "ok")), (p, m) => true, username: user);
-        vm.CreateQueueVm = (t, items, run, back, running) =>
-            new QueueInstallViewModel(t, items, run, back, a => new QueueInstallViewModelTests.SyncProgress(a), running);
-        return (vm, nav, installs);
+        public World()
+        {
+            var cat = Cat with { Packages = Cat.Packages.Append(Pkg("app", "7-Zip") with { Hidden = false }).ToList() };
+            List = new PackageListViewModel(cat, Report, _ => new List<InstalledApp>(),
+                (p, _, _) => { Installs.Add(p.Id); return Task.FromResult(new InstallOutcome(InstallStatus.Success, 0, "ok")); },
+                (_, _, _) => Task.FromResult(""), _ => true, _ => { }, Nav.Add,
+                (_, _, _, _) => Task.FromResult(new InstallOutcome(InstallStatus.Success, 0, "ok")), (_, _) => true, () => { }, rescan: () => { });
+            List.CreateQueueVm = (t, items, run, back, running) =>
+                new QueueInstallViewModel(t, items, run, back, a => new QueueInstallViewModelTests.SyncProgress(a), running);
+            Page = new DevicesViewModel
+            {
+                Read = () => { Interlocked.Increment(ref Reads); return new() { Dev("Canon LBP2900", hw: @"USBPRINT\CANONLBP2900", problems: P(ProblemKind.NoDriver)), Dev("HP", problems: P(ProblemKind.Paused)) }; },
+                Repair = (_, _, _, _) => Repair.Task,
+                Locked = () => List.IsInstalling,
+                BusyChanged = () => List.LockChanged(),
+            };
+            Page.Install = p => List.InstallDriver(p, Page);
+            List.DevicesPage = Page;
+            Page.Use(cat);
+        }
     }
 
-    [Fact]
-    public async Task Device_with_match_shows_install()
-    {
-        var (vm, _, _) = Create();
-        vm.ScanDevices = () => new List<UsbDevice> { Canon, Working };
-        await vm.LoadDevicesAsync();
-        var row = Assert.Single(vm.Devices);
-        Assert.True(vm.HasDevices);
-        Assert.Equal("Canon LBP2900 chưa có driver", row.Text);
-        Assert.Equal("Máy in", row.KindText);
-        Assert.Null(row.VidPid);
-        Assert.True(row.CanInstall);
-        Assert.Null(row.Note);
-        Assert.True(row.InstallCommand.CanExecute(null));
-    }
+    static async Task Until(Func<bool> ok) { for (var i = 0; i < 250 && !ok(); i++) await Task.Delay(20); Assert.True(ok()); }
 
     [Fact]
-    public async Task Device_without_match_shows_reported_note()
+    public async Task Cai_ngay_runs_the_queue_comes_back_to_the_page_and_reads_again()
     {
-        var (vm, _, _) = Create();
-        vm.ScanDevices = () => new List<UsbDevice> { Unknown };
-        await vm.LoadDevicesAsync();
-        var row = Assert.Single(vm.Devices);
-        Assert.Equal("Máy scan (chưa rõ tên) chưa có driver", row.Text);
-        Assert.Equal("Máy scan", row.KindText);
-        Assert.Equal("VID_04A9&PID_1909", row.VidPid);
-        Assert.False(row.CanInstall);
-        Assert.Equal("đã báo quản trị", row.Note);
-        Assert.False(row.InstallCommand.CanExecute(null));
-    }
-
-    [Fact]
-    public async Task No_devices_hides_group()
-    {
-        var (vm, _, _) = Create();
-        Assert.False(vm.HasDevices);
-        vm.ScanDevices = () => new List<UsbDevice> { Working };
-        await vm.LoadDevicesAsync();
-        Assert.Empty(vm.Devices);
-        Assert.False(vm.HasDevices);
-    }
-
-    [Fact]
-    public async Task Install_queues_driver_package()
-    {
-        var (vm, nav, installs) = Create();
-        var scans = 0;
-        vm.ScanDevices = () => { scans++; return new List<UsbDevice> { Canon }; };
-        await vm.LoadDevicesAsync();
-        vm.Devices[0].InstallCommand.Execute(null);
-        var q = Assert.IsType<QueueInstallViewModel>(Assert.Single(nav));
+        var w = new World();
+        await w.Page.RefreshAsync();
+        Assert.Equal(new[] { "Canon LBP2900", "HP" }, w.Page.Attention.Select(d => d.Name));
+        await w.Page.Devices[0].ActCommand.ExecuteAsync(null);
+        var q = Assert.IsType<QueueInstallViewModel>(Assert.Single(w.Nav));
         await q.Completion;
-        Assert.Equal(new[] { "drv-abc" }, installs);
-        Assert.False(vm.Devices[0].InstallCommand.CanExecute(null));   // one queue at a time
+        Assert.Equal(new[] { "drv-1" }, w.Installs);
+        Assert.All(w.Page.Devices, d => Assert.False(d.ActCommand.CanExecute(null)));   // one queue at a time
+        w.Page.Drivers.Rows[0].IsChecked = true;
+        Assert.False(w.Page.DownloadCommand.CanExecute(null));
         q.BackCommand.Execute(null);
-        for (var i = 0; i < 100 && scans < 2; i++) await Task.Delay(20);   // the rescan after the queue runs off the UI thread
-        Assert.Equal(2, scans);
+        Assert.Same(w.Page, w.Nav[^1]);
+        await Until(() => w.Reads == 2);
+        await Until(() => w.Page.Devices[0].ActCommand.CanExecute(null));
+        Assert.True(w.Page.DownloadCommand.CanExecute(null));
     }
 
     [Fact]
-    public async Task Guest_session_still_sees_group()
+    public async Task Nothing_installs_while_a_repair_runs()
     {
-        var (vm, _, _) = Create(user: null);
-        vm.ScanDevices = () => new List<UsbDevice> { Canon };
-        await vm.LoadDevicesAsync();
-        Assert.True(vm.HasDevices);
-        Assert.True(vm.Devices[0].CanInstall);
+        var w = new World();
+        await w.Page.RefreshAsync();
+        var row = Assert.Single(w.List.Rows);
+        row.IsSelected = true;
+        bool[] Can() => new[] { row.InstallCommand.CanExecute(null), w.List.InstallSelectedCommand.CanExecute(null), w.List.RescanCommand.CanExecute(null), w.List.OpenAdminCommand.CanExecute(null) };
+        Assert.All(Can(), Assert.True);
+        var changed = 0;
+        row.InstallCommand.CanExecuteChanged += (_, _) => changed++;
+        var run = w.Page.Devices[1].ActCommand.ExecuteAsync(null);
+        Assert.All(Can(), Assert.False);
+        w.List.StartInstall(new[] { row });
+        w.List.InstallDriver(w.Page.Devices[0].Driver!, w.List);
+        Assert.Empty(w.Nav);
+        Assert.Equal(1, changed);
+        w.Repair.SetResult(new(Array.Empty<RepairStep>(), true, null));
+        await run;
+        Assert.All(Can(), Assert.True);
+        Assert.Equal(2, changed);
     }
 
     [Fact]
-    public async Task Every_scan_is_handed_over_for_reporting()
+    public async Task The_page_keeps_its_job_while_the_user_is_elsewhere_and_holds_the_window_open()
     {
-        var (vm, _, _) = Create();
-        var reported = new List<IReadOnlyList<UsbDevice>>();
-        vm.ReportDevices = reported.Add;
-        vm.ScanDevices = () => new List<UsbDevice>();
-        await vm.LoadDevicesAsync();
-        vm.ScanDevices = () => new List<UsbDevice> { Unknown, Working };   // plugged in after the login
-        await vm.LoadDevicesAsync();
-        Assert.Equal(new[] { 0, 2 }, reported.Select(r => r.Count));
-        Assert.Equal("đã báo quản trị", Assert.Single(vm.Devices).Note);
+        var w = new World();
+        var main = new MainViewModel { Home = w.List, Devices = w.Page };
+        await w.Page.RefreshAsync();
+        main.NavigateTo(w.List);
+        main.OpenDevicesCommand.Execute(null);
+        Assert.Same(w.Page, main.Current);
+        Assert.Equal("devices", main.ActivePage);
+        Assert.True(main.ShowShell);
+        Assert.Null(main.CloseBlockedMessage);
+        await Until(() => w.Reads == 2 && !w.Page.IsReading);
+
+        var told = 0; main.LogoutCommand.CanExecuteChanged += (_, _) => told++;
+        var run = w.Page.Devices[1].ActCommand.ExecuteAsync(null);
+        main.NavigateTo(w.List);
+        Assert.Equal(w.Page.BusyMessage, main.CloseBlockedMessage);
+        Assert.Contains("máy in", main.CloseBlockedMessage);
+        Assert.False(main.LogoutCommand.CanExecute(null));
+        Assert.True(told > 0);
+        w.Repair.SetResult(new(Array.Empty<RepairStep>(), true, null));
+        await run;
+        Assert.Null(main.CloseBlockedMessage);
+        Assert.True(main.LogoutCommand.CanExecute(null));
     }
 }

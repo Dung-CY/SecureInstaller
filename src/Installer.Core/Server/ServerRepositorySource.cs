@@ -55,6 +55,10 @@ public sealed class ServerRepositorySource(ServerClient client, Catalog catalog,
     bool _again, _allRefusedLogged;
     // The last save failed: the next flush saves again. Entries sent before that save reach the server twice; it deduplicates by id.
     bool _saveFailed;
+    // Actions of this account the last flush left unsent; null = no flush got that far.
+    volatile HashSet<string>? _unsent;
+    /// <summary>Actions of entries the server refused and the queue dropped; DeliveredAsync tells each once.</summary>
+    readonly HashSet<string> _dropped = new();
 
     /// <summary>One line into the local crash log (set by the App).</summary>
     public Action<string>? Log { get; set; }
@@ -92,6 +96,13 @@ public sealed class ServerRepositorySource(ServerClient client, Catalog catalog,
         }
     }
 
+    public async Task<bool> DeliveredAsync(string action)
+    {
+        await FlushAsync().ConfigureAwait(false);
+        lock (_gate) if (_dropped.Remove(action)) return false;
+        return _unsent is { } waiting && !waiting.Contains(action);
+    }
+
     /// <summary>App exit: waits up to <paramref name="max"/> for a running flush (entries are on disk before any send, so this only saves a re-send).</summary>
     public void WaitIdle(TimeSpan max)
     {
@@ -118,6 +129,7 @@ public sealed class ServerRepositorySource(ServerClient client, Catalog catalog,
     // FlushOnce runs one at a time (see FlushAsync), and it is the only code touching `state`: ClientState is not thread-safe.
     async Task FlushOnce()
     {
+        _unsent = null;
         state.Refresh();   // the entries WriteLog saved, and what another window sent
         List<LogUpload> fresh;
         lock (_gate) { fresh = _fresh.ToList(); _fresh.Clear(); }
@@ -156,11 +168,12 @@ public sealed class ServerRepositorySource(ServerClient client, Catalog catalog,
         {
             // entries refused while others went through are bad; refused with nothing accepted can be a proxy or a changed contract: keep them
             if (accepted.Count > 0)
-                foreach (var u in refused) { sent.Add(u.Id); Say($"Máy chủ từ chối mục nhật ký {u.Id} ({u.Entry.Action}); đã bỏ."); }
+                foreach (var u in refused) { sent.Add(u.Id); lock (_gate) _dropped.Add(u.Entry.Action); Say($"Máy chủ từ chối mục nhật ký {u.Id} ({u.Entry.Action}); đã bỏ."); }
             else if (!_allRefusedLogged) { _allRefusedLogged = true; Say($"Máy chủ từ chối {refused.Count} mục nhật ký và không nhận mục nào: giữ lại trong hàng đợi."); }
         }
         state.UnsentLogs.RemoveAll(u => sent.Contains(u.Id));
         if (sent.Count > 0 || _saveFailed) SaveState();
+        _unsent = queue.Where(u => !sent.Contains(u.Id)).Select(u => u.Entry.Action).ToHashSet();
     }
 
     async Task SendBatch(List<LogUpload> batch, HashSet<string> accepted, List<LogUpload> refused)

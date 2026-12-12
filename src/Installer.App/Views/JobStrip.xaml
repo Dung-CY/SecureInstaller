@@ -1,0 +1,21 @@
+<UserControl x:Class="Installer.App.Views.JobStrip"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- DataContext: DevicesViewModel. The running repair or download, and how the last one ended when no box told it. -->
+    <StackPanel>
+        <Border Background="{StaticResource AccentSoftBrush}" CornerRadius="14" Padding="16,12" Margin="0,0,0,14" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Hủy" Command="{Binding CancelJobCommand}" Style="{StaticResource DangerOutline}" FontSize="14" Width="110" Padding="0,8" Margin="16,0,0,0" VerticalAlignment="Center"/>
+                <StackPanel>
+                    <TextBlock Text="{Binding JobTitle}" FontSize="14.5" FontWeight="Bold" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding JobStep}" Style="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap"/>
+                    <ProgressBar Height="8" Margin="0,8,0,0" Minimum="0" Maximum="100" Value="{Binding JobPercent, Mode=OneWay, TargetNullValue=0}"
+                                 IsIndeterminate="{Binding IsJobIndeterminate, Mode=OneWay}" Foreground="{StaticResource AccentBrush}" BorderThickness="0"
+                                 Background="{StaticResource RaisedBrush}" AutomationProperties.Name="{Binding JobTitle}"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <TextBlock Text="{Binding Status}" Foreground="{StaticResource SuccessBrush}" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="{Binding Status, Converter={StaticResource NullToCollapsed}}"/>
+        <TextBlock Text="{Binding StatusError}" Style="{StaticResource ErrorText}" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="{Binding StatusError, Converter={StaticResource NullToCollapsed}}"/>
+    </StackPanel>
+</UserControl>

@@ -32,6 +32,15 @@ public class PackageListViewModelTests
 
     static InstallOutcome Ok => new(InstallStatus.Success, 0, "Cài đặt thành công");
 
+    /// <summary>The main list of an admin with every side-panel item (SelfCheckTests).</summary>
+    internal static PackageListViewModel AdminHome()
+    {
+        static void Nop() { }
+        return new(Cat(), Report() with { Unit = "LamThao" }, _ => Apps("", null), (_, _, _) => Task.FromResult(Ok), (_, _, _) => Task.FromResult(""), _ => true, _ => { }, _ => { },
+            (_, _, _, _) => Task.FromResult(Ok), (_, _) => true, openAdmin: Nop, rescan: Nop, openRepair: Nop, username: "admin", changePassword: Nop, openMachines: Nop, openApproval: Nop)
+        { OpenDashboard = Nop };
+    }
+
     static readonly string[] BlockRules = { "block_if_windows_cracked" };
 
     sealed class Harness

@@ -4,27 +4,40 @@ using Installer.Core.Model;
 
 namespace Installer.App.ViewModels;
 
-/// <summary>A USB printer/scanner without a driver on the main screen: "Cài ngay" when the vault has one, else "đã báo quản trị".</summary>
+/// <summary>A connected USB printer/scanner, its state and the one button that helps it ("Cài ngay", "Sửa lỗi", "Kiểm tra" or none).</summary>
 public sealed class DeviceRowViewModel
 {
-    public DeviceRowViewModel(int stt, UsbDevice device, PackageEntry? driver, Func<bool> idle, Action<PackageEntry> install)
+    /// <param name="driver">The vault's driver for this device, if any.</param>
+    /// <param name="reported">The admin has the devices the vault holds no driver for.</param>
+    public DeviceRowViewModel(DeviceState state, PackageEntry? driver, bool reported, DevicesViewModel page)
     {
-        Stt = stt;
-        Name = device.Name;
+        State = state;
         // an unnamed device is told apart by its VID/PID
-        VidPid = device.Name is UsbDevices.UnnamedPrinter or UsbDevices.UnnamedScanner ? UsbDevices.VidPidOf(device.DeviceId, device.HardwareIds) : null;
-        KindText = device.Kind == DeviceKind.Printer ? "Máy in" : "Máy scan";
-        CanInstall = driver != null;
-        Note = CanInstall ? null : "đã báo quản trị";
-        InstallCommand = new RelayCommand(() => install(driver!), () => CanInstall && idle());
+        Title = Name is UsbDevices.UnnamedPrinter or UsbDevices.UnnamedScanner ? $"{Name} {UsbDevices.VidPidOf(state.Device.DeviceId, state.Device.HardwareIds)}".Trim() : Name;
+        var faults = state.Problems.Where(p => p.Kind != ProblemKind.NoDriver).ToList();
+        var noDriver = faults.Count < state.Problems.Count;
+        (StateText, Tone, ActionText, IsPrimary) =
+            noDriver && driver != null ? ("Chưa có driver", "warn", "Cài ngay", true)
+            : faults.Count > 0 ? ("Có lỗi: " + string.Join("; ", faults.Select(p => p.Short)), "danger", "Sửa lỗi", true)
+            : noDriver ? ("Kho chưa có driver" + (reported ? ", đã báo quản trị" : ""), "muted", null, false)
+            : state.Complete ? ("Đang dùng tốt", "ok", "Kiểm tra", false)
+            : ("Chưa kiểm tra được hết", "muted", "Kiểm tra", false);
+        if (noDriver) Driver = driver;
+        ActCommand = new AsyncRelayCommand(() => page.ActAsync(this), () => ActionText != null && page.CanAct);
     }
 
-    public int Stt { get; }
-    public string Name { get; }
-    public string? VidPid { get; }
-    public string Text => $"{Name} chưa có driver";
-    public string KindText { get; }
-    public bool CanInstall { get; }
-    public string? Note { get; }
-    public IRelayCommand InstallCommand { get; }
+    public DeviceState State { get; }
+    /// <summary>The package "Cài ngay" installs; null on every other row.</summary>
+    public PackageEntry? Driver { get; }
+    public int Stt { get; set; }
+    public string Name => State.Device.Name;
+    public string Title { get; }
+    public string KindText => State.Device.Kind == DeviceKind.Printer ? "Máy in" : "Máy scan";
+    public string StateText { get; }
+    /// <summary>ok, warn, danger or muted.</summary>
+    public string Tone { get; }
+    public string? ActionText { get; }
+    /// <summary>The device needs this button; the badge counts these.</summary>
+    public bool IsPrimary { get; }
+    public IAsyncRelayCommand ActCommand { get; }
 }

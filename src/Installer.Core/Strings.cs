@@ -186,6 +186,9 @@ public static class Strings
     public const string RepairStillDisabled = "Thiết bị chưa bật lại được. Hãy rút cáp USB rồi cắm lại";
     public const string DriverRetried = "Đã tự sửa rồi cài lại 1 lần";
     public const string ProblemTried = "{0}. Đã thử: {1}";
+    public const string TestPageGone = "Windows không còn máy in này. Hãy bấm Quét lại thiết bị";
+    public const string TestPageDenied = "Windows không cho in thử trên máy in này";
+    public const string TestPageFailed = "Windows không in thử được (mã {0})";
 
     // Tải driver ra ngoài (DriverExport)
     public const string DriverExportLabel = "Tải driver ra ngoài";

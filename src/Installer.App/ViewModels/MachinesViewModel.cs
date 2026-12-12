@@ -369,15 +369,17 @@ public sealed partial class MachinesViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(NotBusy))]
     private async Task OpenRemoved()
     {
-        var dlg = new RemovedMachinesViewModel(_data, IsAdmin, _pickSaveAs, _confirm, deferLoad: true, SaveAsync);
-        IsBusy = true;
-        try { dlg.Apply(await Task.Run(dlg.Fetch)); }   // the two reads of the dialog, off the UI thread
-        finally { IsBusy = false; }
-        _showDialog(dlg);
-        await (dlg.RestoreCommand.ExecutionTask ?? Task.CompletedTask);   // closed while a restore runs
-        if (dlg.Restored == 0) return;
-        IsBusy = true;
-        try { await RebuildAsync(); Status = dlg.Status; }
+        var dlg = new RemovedMachinesViewModel(_data, IsAdmin, _pickSaveAs, _confirm, deferLoad: true);
+        IsBusy = true;   // until the list is rebuilt: a command started in between would lose its own busy state
+        try
+        {
+            dlg.Apply(await Task.Run(dlg.Fetch));   // the two reads of the dialog, off the UI thread
+            _showDialog(dlg);
+            await (dlg.RestoreCommand.ExecutionTask ?? Task.CompletedTask);   // closed while a restore runs
+            if (dlg.Restored == 0) return;
+            await RebuildAsync();
+            Status = dlg.Status;
+        }
         finally { IsBusy = false; }
     }
 

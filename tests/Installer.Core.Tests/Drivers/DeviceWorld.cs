@@ -1,3 +1,4 @@
+using System.IO;
 using System.Management;
 using Installer.Core.Drivers;
 using Installer.Core.Platform;

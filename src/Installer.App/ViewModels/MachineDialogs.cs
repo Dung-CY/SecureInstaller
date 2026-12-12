@@ -93,14 +93,10 @@ public sealed partial class RemovedMachinesViewModel : DialogViewModel
     private readonly Func<string, string?> _pickSaveAs;
     private readonly Func<string, bool> _confirm;
     private List<RemovedRow> _all = new();
-    private readonly Func<Action, Task> _save;
 
-    /// <param name="save">Runs a write off the UI thread; the machine screen passes its own, which keeps it busy (no logout) meanwhile.</param>
     /// <param name="deferLoad">The caller reads with <see cref="Fetch"/> off the UI thread and shows it with <see cref="Apply"/>.</param>
-    public RemovedMachinesViewModel(IMachineData data, bool isAdmin, Func<string, string?> pickSaveAs, Func<string, bool> confirm, bool deferLoad = false,
-        Func<Action, Task>? save = null)
+    public RemovedMachinesViewModel(IMachineData data, bool isAdmin, Func<string, string?> pickSaveAs, Func<string, bool> confirm, bool deferLoad = false)
     {
-        _save = save ?? (a => Task.Run(a));
         _data = data; IsAdmin = isAdmin; _pickSaveAs = pickSaveAs; _confirm = confirm;
         _to = DateTime.Today; _from = DateTime.Today.AddMonths(-3);
         if (!deferLoad) Reload();
@@ -177,7 +173,7 @@ public sealed partial class RemovedMachinesViewModel : DialogViewModel
         var machines = picked.Select(r => r.Machine).ToList();
         try
         {
-            await _save(() =>
+            await Task.Run(() =>
             {
                 var master = _data.ReadMaster();
                 var displaced = machines.Select(m => MasterStore.Restore(master, m)).OfType<SystemMachine>().ToList();

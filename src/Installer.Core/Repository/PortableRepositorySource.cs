@@ -42,4 +42,6 @@ public sealed class PortableRepositorySource : IRepositorySource
     }
 
     public void WriteLog(LogEntry entry) => _log.Append(entry);
+
+    public Task<bool> DeliveredAsync(string action) => Task.FromResult(_log.Delivered);
 }

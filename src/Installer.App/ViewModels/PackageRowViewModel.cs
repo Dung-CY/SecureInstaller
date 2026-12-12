@@ -131,12 +131,12 @@ public partial class PackageRowViewModel : ObservableObject
         UninstallCommand.NotifyCanExecuteChanged();
     }
 
-    private bool CanInstall() => Allowed && NeedsInstall && !_owner.IsInstalling;
+    private bool CanInstall() => Allowed && NeedsInstall && !_owner.IsLocked;
 
     [RelayCommand(CanExecute = nameof(CanInstall))]
     private void Install() => _owner.StartInstall(new[] { this });
 
-    private bool CanRunUninstall() => CanUninstall && !_owner.IsInstalling;
+    private bool CanRunUninstall() => CanUninstall && !_owner.IsLocked;
 
     [RelayCommand(CanExecute = nameof(CanRunUninstall))]
     private void Uninstall() => _owner.StartUninstall(this);

@@ -1292,6 +1292,28 @@ public class ServerModeTests : IDisposable
     }
 
     [Fact]
+    public async Task May_da_xoa_stays_busy_from_the_click_to_the_rebuilt_list()
+    {
+        var data = new RecData();
+        data.Removed.Add(new SystemMachine("LamThao", "PC1", Ids1));
+        var inDialog = false;
+        MachinesViewModel vm = null!;
+        vm = AdminScreen(data, d =>
+        {
+            inDialog = vm.IsBusy;
+            var r = (RemovedMachinesViewModel)d;
+            r.AllChecked = true;
+            _ = r.RestoreCommand.ExecuteAsync(null);
+            return false;
+        });
+        var freed = 0;
+        vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(vm.IsBusy) && !vm.IsBusy) freed++; };
+        await vm.OpenRemovedCommand.ExecuteAsync(null);
+        Assert.Equal((true, 1), (inDialog, freed));                     // freed once, at the end: no other command slips in between
+        Assert.Equal("Đã khôi phục 1 máy vào Dữ liệu tổng", vm.Status);
+    }
+
+    [Fact]
     public async Task Repair_form_cannot_be_changed_while_a_save_waits_for_the_server()
     {
         var data = new RecData();

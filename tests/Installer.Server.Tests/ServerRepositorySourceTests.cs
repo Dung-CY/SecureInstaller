@@ -424,4 +424,22 @@ public class ServerRepositorySourceTests : IDisposable
         Assert.Equal(10, q.Count(l => l.Entry.ScanReportJson is not null));
         Assert.Equal("{\"n\":11}", q[^1].Entry.ScanReportJson);
     }
+
+    [Fact]
+    public async Task Delivered_only_when_the_server_took_every_entry_of_that_action()
+    {
+        using var down = Down();
+        var off = new ServerRepositorySource(down, _cat, _dl, State(_keyA));
+        off.WriteLog(Entry("n0") with { Username = Installer.Core.Strings.GuestName });   // a client that never logged in is the guest
+        Assert.False(await off.DeliveredAsync("install"));
+        Assert.True(await off.DeliveredAsync("scan"));       // nothing of that action waits
+
+        using var up = Online(new LogTap { RefuseBad = true });
+        var src = new ServerRepositorySource(up, _cat, _dl, State(_keyA));
+        src.WriteLog(Entry("bad") with { Action = "driver-problem" });
+        src.WriteLog(Entry("n1"));
+        Assert.False(await src.DeliveredAsync("driver-problem"));   // refused: the admin never sees it
+        Assert.True(await src.DeliveredAsync("install"));
+        Assert.Equal(1, ServerRows());
+    }
 }

@@ -4,6 +4,8 @@
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <UseWPF>true</UseWPF>
+    <!-- knobs of the linked fakes that no test here turns -->
+    <NoWarn>$(NoWarn);CS0649</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -18,6 +20,14 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Installer.App/Installer.App.csproj" />
+  </ItemGroup>
+
+  <!-- the fake PC of the Core tests: nothing here reads or changes a real device -->
+  <ItemGroup>
+    <Compile Include="../Installer.Core.Tests/Drivers/DeviceWorld.cs" Link="Fakes/DeviceWorld.cs" />
+    <Compile Include="../Installer.Core.Tests/Drivers/DriverFixture.cs" Link="Fakes/DriverFixture.cs" />
+    <Compile Include="../Installer.Core.Tests/Fakes/FakeWmi.cs" Link="Fakes/FakeWmi.cs" />
+    <Compile Include="../Installer.Core.Tests/Fakes/FakeRegistry.cs" Link="Fakes/FakeRegistry.cs" />
   </ItemGroup>
 
 </Project>

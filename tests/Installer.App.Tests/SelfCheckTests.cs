@@ -101,6 +101,70 @@ public class SelfCheckTests
         Assert.Empty(unnamed);
     }
 
+    /// <summary>At the smallest window (960x600, drawn at 80%) an admin's open panel shows every item without scrolling.</summary>
+    [Fact]
+    public void The_open_admin_panel_fits_the_smallest_window()
+    {
+        var log = new List<string>();
+        OnWpfThread(() =>
+        {
+            new App().InitializeComponent();
+            try
+            {
+                var home = PackageListViewModelTests.AdminHome();
+                var main = new ViewModels.MainViewModel { Home = home };
+                main.SetVault(Installer.Core.Model.Catalog.Empty(), false);
+                var panel = new SidePanel(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "SI_none_" + Guid.NewGuid().ToString("N"))) { DataContext = main };
+                for (var i = 0; i < 2; i++)   // the second pass after the panel has learnt its height
+                {
+                    panel.Measure(new Size(252, 714)); panel.Arrange(new Rect(0, 0, 252, 714));
+                    Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                }
+                log.AddRange(Buttons(panel.Menu).Where(b => b.IsVisibleIn(panel)).Select(System.Windows.Automation.AutomationProperties.GetName).Where(n => n != "Quét lại máy"));
+                log.Add($"hidden {panel.Menu.ScrollableHeight}");
+            }
+            finally { Dispatcher.CurrentDispatcher.InvokeShutdown(); }
+        });
+        Assert.Equal(new[] { "Tổng quan", "Cài phần mềm", "Máy in, máy scan", "Báo cáo quét", "Danh sách máy", "Duyệt máy", "Sửa chữa, cài đặt", "Quản trị", "hidden 0" }, log);
+    }
+
+    /// <summary>"Hướng dẫn cài chung" is folded at first; Enter and Space on its row open and fold it, and a screen reader hears which.</summary>
+    [Fact]
+    public void The_guide_opens_and_folds_by_keyboard_and_tells_its_state()
+    {
+        var log = new List<string>();
+        OnWpfThread(() =>
+        {
+            new App().InitializeComponent();
+            Controls.Motion.Override = false;
+            try
+            {
+                var view = new DevicesView { DataContext = new ViewModels.DevicesViewModel() };
+                using var src = new HwndSource(new HwndSourceParameters("t", 1200, 800) { WindowStyle = 0, PositionX = -5000, PositionY = -5000 }) { RootVisual = view };
+                void Pump() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                Pump();
+                var row = (System.Windows.Controls.Primitives.ToggleButton)view.Guide.Template.FindName("HeaderSite", view.Guide);
+                var save = ((Grid)VisualTreeHelper.GetParent(row)).Children.OfType<Button>().Single();
+                void Say(string after)
+                {
+                    Pump();
+                    var state = ((System.Windows.Automation.Provider.IExpandCollapseProvider)System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(view.Guide)
+                        .GetPattern(System.Windows.Automation.Peers.PatternInterface.ExpandCollapse)).ExpandCollapseState;
+                    log.Add($"{after}: {state}, steps {view.Steps.IsVisible}, save {save.IsVisible}");
+                }
+                void Press(Key k)
+                {
+                    foreach (var e in new[] { UIElement.KeyDownEvent, UIElement.KeyUpEvent }) row.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, src, 0, k) { RoutedEvent = e });
+                }
+                Say("start");
+                Press(Key.Enter); Say("Enter");
+                Press(Key.Space); Say("Space");
+            }
+            finally { Controls.Motion.Override = null; Dispatcher.CurrentDispatcher.InvokeShutdown(); }
+        });
+        Assert.Equal(new[] { "start: Collapsed, steps False, save False", "Enter: Expanded, steps True, save True", "Space: Collapsed, steps False, save False" }, log);
+    }
+
     static IEnumerable<Button> Buttons(DependencyObject d)
     {
         foreach (var c in LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>())

@@ -82,6 +82,10 @@
             </Setter>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsOpen, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True"><Setter Property="ToolTip" Value="{x:Null}"/></DataTrigger>
+                <DataTrigger Binding="{Binding IsTight, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                    <Setter Property="Margin" Value="0,0,0,1"/>
+                    <Setter Property="Padding" Value="14,9"/>
+                </DataTrigger>
             </Style.Triggers>
         </Style>
         <!-- "‹" beside the brand, "›" under the logo -->
@@ -165,6 +169,8 @@
                 </Border>
             </StackPanel>
 
+            <!-- scrolls when a small window has no room for every item -->
+            <ScrollViewer x:Name="Menu" Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
             <StackPanel>
                 <!-- The machine being set up: a tile on the rail, the card when open -->
                 <Grid Margin="0,18,0,18">
@@ -210,6 +216,24 @@
                         Tag="{Binding ActivePage, Converter={StaticResource ActiveIf}, ConverterParameter=install}"
                         Visibility="{Binding Home.CanInstall, Converter={StaticResource BoolToVisibility}, FallbackValue=Visible}">
                     <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE719;" Style="{StaticResource SideGlyph}"/><TextBlock Text="Cài phần mềm" Style="{StaticResource SideLabel}"/></StackPanel>
+                </Button>
+                <Button Style="{StaticResource SideItem}" Command="{Binding OpenDevicesCommand}" AutomationProperties.Name="Máy in, máy scan"
+                        Tag="{Binding ActivePage, Converter={StaticResource ActiveIf}, ConverterParameter=devices}">
+                    <Grid>
+                        <StackPanel Orientation="Horizontal">
+                            <Grid>
+                                <TextBlock Text="&#xE749;" Style="{StaticResource SideGlyph}"/>
+                                <Canvas Width="0" Height="0" HorizontalAlignment="Left" VerticalAlignment="Top" Opacity="{Binding Collapse, RelativeSource={RelativeSource AncestorType=UserControl}}" Visibility="{Binding Devices.Badge, Converter={StaticResource NullToCollapsed}, FallbackValue=Collapsed}">
+                                    <Ellipse Width="7" Height="7" Canvas.Left="10" Canvas.Top="0" Fill="{StaticResource WarnBrush}"/>
+                                </Canvas>
+                            </Grid>
+                            <TextBlock Text="Máy in, máy scan" Style="{StaticResource SideLabel}"/>
+                        </StackPanel>
+                        <Border ToolTip="Thiết bị cần xử lý" Background="{StaticResource WarnBgBrush}" CornerRadius="9" Padding="8,1" VerticalAlignment="Center" HorizontalAlignment="Right"
+                                Opacity="{Binding Expansion, RelativeSource={RelativeSource AncestorType=UserControl}}" Visibility="{Binding Devices.Badge, Converter={StaticResource NullToCollapsed}, FallbackValue=Collapsed}">
+                            <TextBlock Text="{Binding Devices.Badge}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource WarnBrush}"/>
+                        </Border>
+                    </Grid>
                 </Button>
                 <Button Style="{StaticResource SideItem}" Command="{Binding Home.ViewScanCommand}" AutomationProperties.Name="Báo cáo quét"
                         Tag="{Binding ActivePage, Converter={StaticResource ActiveIf}, ConverterParameter=scan}">
@@ -265,6 +289,7 @@
                     <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" Style="{StaticResource SideGlyph}"/><TextBlock Text="Quản trị" Style="{StaticResource SideLabel}"/></StackPanel>
                 </Button>
             </StackPanel>
+            </ScrollViewer>
         </DockPanel>
     </ContentControl>
 </UserControl>

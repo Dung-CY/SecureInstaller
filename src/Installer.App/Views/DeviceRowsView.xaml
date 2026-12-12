@@ -1,0 +1,59 @@
+<UserControl x:Class="Installer.App.Views.DeviceRowsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Installer.App.ViewModels">
+    <!-- Connected printers and scanners, one button per row, so no ticks. The page around it scrolls: no scroller here, it would take the wheel. -->
+    <StackPanel>
+        <Grid Margin="14,0,14,4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="40"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="100"/>
+                <ColumnDefinition Width="270"/>
+                <ColumnDefinition Width="110"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="STT" Style="{StaticResource ColumnHeader}"/>
+            <TextBlock Grid.Column="1" Text="Thiết bị" Style="{StaticResource ColumnHeader}"/>
+            <TextBlock Grid.Column="2" Text="Loại" Style="{StaticResource ColumnHeader}"/>
+            <TextBlock Grid.Column="3" Text="Tình trạng" Style="{StaticResource ColumnHeader}"/>
+            <TextBlock Grid.Column="4" Text="Thao tác" Style="{StaticResource ColumnHeader}"/>
+        </Grid>
+        <ItemsControl ItemsSource="{Binding Rows, RelativeSource={RelativeSource AncestorType=UserControl}}" Focusable="False" AutomationProperties.Name="Máy in, máy scan đang kết nối">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type vm:DeviceRowViewModel}">
+                    <Border Background="{StaticResource SideCardBrush}" CornerRadius="12" Padding="14,6" Margin="0,3" MinHeight="46">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="40"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="100"/>
+                                <ColumnDefinition Width="270"/>
+                                <ColumnDefinition Width="110"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding Stt}" FontSize="13" FontWeight="Medium" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                       Text="{Binding Title}" ToolTip="{Binding Title}"/>
+                            <TextBlock Grid.Column="2" Text="{Binding KindText}" FontSize="14" VerticalAlignment="Center"/>
+                            <Border Grid.Column="3" Style="{StaticResource TonePill}" Margin="0,0,12,0">
+                                <TextBlock Text="{Binding StateText}" Style="{StaticResource ToneText}"/>
+                            </Border>
+                            <Button Grid.Column="4" Content="{Binding ActionText}" Command="{Binding ActCommand}" Padding="0,8" VerticalAlignment="Center" FocusVisualStyle="{StaticResource KeyboardRing}"
+                                    AutomationProperties.HelpText="{Binding Title}" Visibility="{Binding IsPrimary, Converter={StaticResource BoolToVisibility}}"/>
+                            <Button Grid.Column="4" Content="{Binding ActionText}" Command="{Binding ActCommand}" Padding="0,7" VerticalAlignment="Center" FontSize="14"
+                                    AutomationProperties.HelpText="{Binding Title}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource SoftButton}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsPrimary}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                            <DataTrigger Binding="{Binding ActionText}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </StackPanel>
+</UserControl>

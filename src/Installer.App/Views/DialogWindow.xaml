@@ -42,6 +42,9 @@
         <DataTemplate DataType="{x:Type vm:DriverMachinesViewModel}">
             <v:DriverMachinesView/>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:RepairResultViewModel}">
+            <v:RepairResultView/>
+        </DataTemplate>
     </Window.Resources>
     <ContentControl Content="{Binding}" Margin="20"/>
 </Window>

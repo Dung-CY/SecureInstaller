@@ -1,0 +1,67 @@
+<UserControl x:Class="Installer.App.Views.RepairResultView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Result of a repair or a driver download (mockup 12-12: mau-4 v2) -->
+    <StackPanel Margin="8">
+        <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="Bold" TextWrapping="Wrap"/>
+        <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Muted}" FontSize="14" TextWrapping="Wrap"/>
+        <ScrollViewer Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" MaxHeight="320" Margin="0,12,0,0">
+            <ItemsControl ItemsSource="{Binding Rows}" Focusable="False" AutomationProperties.Name="Kết quả">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Background="{StaticResource SideCardBrush}" CornerRadius="12" Padding="14,8" Margin="0,3" MinHeight="44">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto" MaxWidth="250"/></Grid.ColumnDefinitions>
+                                <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource ToneText}">
+                                            <Setter Property="Text" Value="&#xE73E;"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Tone}" Value="danger"><Setter Property="Text" Value="&#xE711;"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding Tone}" Value="warn"><Setter Property="Text" Value="&#xE7BA;"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding Tone}" Value="muted"><Setter Property="Text" Value="&#xE738;"/></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock Text="{Binding Text}" FontSize="14" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding Sub}" Style="{StaticResource Muted}" FontSize="12.5" TextWrapping="Wrap" Visibility="{Binding Sub, Converter={StaticResource NullToCollapsed}}"/>
+                                </StackPanel>
+                                <Border Grid.Column="2" Style="{StaticResource TonePill}">
+                                    <TextBlock Text="{Binding Outcome}" Style="{StaticResource ToneText}"/>
+                                </Border>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+        <Border CornerRadius="12" Padding="14,10" Margin="0,9,0,0">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Background" Value="{StaticResource SuccessBgBrush}"/>
+                    <Setter Property="TextElement.Foreground" Value="{StaticResource SuccessBrush}"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding NoteTone}" Value="warn">
+                            <Setter Property="Background" Value="{StaticResource WarnBgBrush}"/>
+                            <Setter Property="TextElement.Foreground" Value="{StaticResource WarnBrush}"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <StackPanel>
+                <TextBlock Text="{Binding NoteHead}" FontSize="14" FontWeight="Bold" TextWrapping="Wrap" Foreground="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Border}}"/>
+                <TextBlock Text="{Binding NoteBody}" FontSize="14" TextWrapping="Wrap" Foreground="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Border}}"
+                           Visibility="{Binding NoteBody, Converter={StaticResource NullToCollapsed}}"/>
+            </StackPanel>
+        </Border>
+        <TextBlock Text="{Binding Status}" Style="{StaticResource Muted}" FontSize="13.5" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="{Binding Status, Converter={StaticResource NullToCollapsed}}"/>
+        <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+            <Button Content="Đóng" Command="{Binding CancelCommand}" Style="{StaticResource SecondaryButton}" FontSize="14" IsCancel="True" Width="130" Padding="0,8"/>
+            <Button Content="{Binding PrimaryText}" Command="{Binding PrimaryCommand}" IsDefault="True" Width="130" Padding="0,9" Margin="10,0,0,0" FocusVisualStyle="{StaticResource KeyboardRing}"
+                    Visibility="{Binding PrimaryText, Converter={StaticResource NullToCollapsed}}"/>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

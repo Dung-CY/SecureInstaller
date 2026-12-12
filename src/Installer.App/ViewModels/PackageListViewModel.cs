@@ -2,7 +2,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Installer.Core;
-using Installer.Core.Drivers;
 using Installer.Core.Errors;
 using Installer.Core.Install;
 using Installer.Core.Model;
@@ -41,9 +40,9 @@ public partial class PackageListViewModel : ObservableObject
         OpenApprovalCommand = new RelayCommand(() => openApproval?.Invoke());
         MachineText = machineText;
         CanRescan = rescan != null;
-        RescanCommand = new RelayCommand(() => rescan?.Invoke(), () => !IsInstalling);
+        RescanCommand = new RelayCommand(() => rescan?.Invoke(), () => !IsLocked);
         CanOpenAdmin = openAdmin != null;
-        OpenAdminCommand = new RelayCommand(() => openAdmin?.Invoke(), () => !IsInstalling);   // never edit packages mid-install
+        OpenAdminCommand = new RelayCommand(() => openAdmin?.Invoke(), () => !IsLocked);   // never edit packages mid-install
         CanOpenRepair = openRepair != null;
         AccountText = username is null ? null : "Tài khoản: " + username;
         Username = username;
@@ -161,7 +160,7 @@ public partial class PackageListViewModel : ObservableObject
     /// <summary>The "Tài liệu" column only takes room when some package has a guide.</summary>
     public System.Windows.GridLength DocsWidth => new(Rows.Any(r => r.HasDocs) ? 140 : 0);
     public string UpdateAllLabel => $"Cập nhật tất cả ({Updatable.Count()})";
-    private bool CanUpdateAll() => HasUpdates && !IsInstalling;
+    private bool CanUpdateAll() => HasUpdates && !IsLocked;
     [RelayCommand(CanExecute = nameof(CanUpdateAll))]
     private void UpdateAll() => StartInstall(Updatable.ToList());
 
@@ -236,22 +235,33 @@ public partial class PackageListViewModel : ObservableObject
         get { var inst = VisibleRows.Where(IsInstallable).ToList(); return inst.Count > 0 && inst.All(r => r.IsSelected); }
         set
         {
-            if (IsInstalling) { OnPropertyChanged(); return; }
+            if (IsLocked) { OnPropertyChanged(); return; }
             // Only what the filter shows gets ticked; rows hidden by the filter are cleared too.
             foreach (var r in Rows) r.IsSelected = value && IsInstallable(r) && VisibleRows.Contains(r);
             OnPropertyChanged();
         }
     }
 
+    /// <summary>"Máy in, máy scan" (set by the app): its rows also head the main screen; a repair or a download there locks the installs here.</summary>
+    public DevicesViewModel? DevicesPage { get; set; }
+    /// <summary>One thing at a time changes this PC: an install queue, or a job of <see cref="DevicesPage"/>.</summary>
+    public bool IsLocked => IsInstalling || DevicesPage?.IsBusy == true;
+
     partial void OnIsInstallingChanged(bool value)
     {
+        DevicesPage?.LockChanged();
+        LockChanged();
+    }
+
+    internal void LockChanged()
+    {
+        InstallSelectedCommand.NotifyCanExecuteChanged();
         ClearSelectionCommand.NotifyCanExecuteChanged();
         RescanCommand.NotifyCanExecuteChanged();
         OpenAdminCommand.NotifyCanExecuteChanged();
         UpdateAllCommand.NotifyCanExecuteChanged();
         foreach (var r in Rows) r.NotifyInstallingChanged();
         foreach (var c in BundleCards) c.Refresh();
-        foreach (var d in Devices) d.InstallCommand.NotifyCanExecuteChanged();
     }
 
     internal void OnSelectionChanged()
@@ -283,7 +293,7 @@ public partial class PackageListViewModel : ObservableObject
     /// <summary>"Cài bộ này": applies the bundle (ticks + install order), then queues what was ticked.</summary>
     internal void InstallBundle(Bundle bundle)
     {
-        if (IsInstalling) return;
+        if (IsLocked) return;
         SelectedBundle = null; // re-applies even when the same bundle was applied before
         SelectedBundle = bundle;
         InstallSelected();
@@ -328,7 +338,7 @@ public partial class PackageListViewModel : ObservableObject
         SetNotices(notices);
     }
 
-    private bool CanClearSelection() => !IsInstalling;
+    private bool CanClearSelection() => !IsLocked;
 
     [RelayCommand(CanExecute = nameof(CanClearSelection))]
     private void ClearSelection()
@@ -344,32 +354,6 @@ public partial class PackageListViewModel : ObservableObject
         OnPropertyChanged(nameof(HasBundleNotices));
     }
 
-    // ---------- "Máy in, máy scan": USB devices needing a driver ----------
-
-    /// <summary>Set by the app: the USB scan (slow WMI; run off the UI thread). Null = no group.</summary>
-    public Func<IReadOnlyList<UsbDevice>>? ScanDevices { get; set; }
-    /// <summary>Set by the app: every scan's devices, for the admin's missing-driver list (once a day per device; returns at once).</summary>
-    public Action<IReadOnlyList<UsbDevice>>? ReportDevices { get; set; }
-    public ObservableCollection<DeviceRowViewModel> Devices { get; } = new();
-    public bool HasDevices => Devices.Count > 0;
-
-    /// <summary>Scans the USB devices off the UI thread and lists those needing a driver; called on showing the list and after a queue.</summary>
-    internal async Task LoadDevicesAsync()
-    {
-        if (ScanDevices is not { } scan) return;
-        IReadOnlyList<UsbDevice> found;
-        try { found = await Task.Run(scan); } catch (Exception) { return; }
-        ReportDevices?.Invoke(found);   // a device plugged in after the login was in no report yet
-        Devices.Clear();
-        foreach (var d in found.Where(d => d.NeedsDriver))
-        {
-            var pkg = DriverMatcher.Best(d, _catalog.Drivers) is { } drv ? _catalog.Packages.FirstOrDefault(p => p.Id == drv.PackageId) : null;
-            Devices.Add(new DeviceRowViewModel(Devices.Count + 1, d, pkg, () => !IsInstalling,
-                p => RunQueue(InstallQueueTitle, new[] { p }, (x, pr, ct) => _install(x, pr, ct), "Đang cài")));
-        }
-        OnPropertyChanged(nameof(HasDevices));
-    }
-
     internal QueueInstallViewModel? Current { get; private set; }
 
     /// <summary>Tests replace this to inject a synchronous progress factory. Args: title, items, run, onBack, runningText.</summary>
@@ -377,7 +361,7 @@ public partial class PackageListViewModel : ObservableObject
         Action, string, QueueInstallViewModel> CreateQueueVm { get; set; } =
         (t, items, run, back, running) => new QueueInstallViewModel(t, items, run, back, running);
 
-    private bool CanInstallSelected() => SelectedCount > 0 && !IsInstalling;
+    private bool CanInstallSelected() => SelectedCount > 0 && !IsLocked;
 
     /// <summary>Installs the ticked rows: in bundle order right after a bundle was applied, otherwise in display order.</summary>
     [RelayCommand(CanExecute = nameof(CanInstallSelected))]
@@ -386,7 +370,7 @@ public partial class PackageListViewModel : ObservableObject
 
     internal void StartInstall(IReadOnlyList<PackageRowViewModel> rows)
     {
-        if (IsInstalling || rows.Count == 0) return;
+        if (IsLocked || rows.Count == 0) return;
 
         // Downgrades are confirmed once, up front; a "no" drops those rows from the queue.
         var downgrades = rows.Where(r => r.NeedsDowngradeConfirm).ToList();
@@ -412,7 +396,7 @@ public partial class PackageListViewModel : ObservableObject
 
     internal void StartUninstall(PackageRowViewModel row)
     {
-        if (IsInstalling || !row.CanUninstall) return;
+        if (IsLocked || !row.CanUninstall) return;
         var pkg = row.Package;
         // Name the program(s) Windows will actually remove, so a wrong detection is visible before confirming.
         var targets = row.Matches.Where(a => !a.PerUser && !a.IsMarker).Select(a => a.DisplayName).Distinct().ToList();
@@ -441,8 +425,14 @@ public partial class PackageListViewModel : ObservableObject
         return ShowDialog(dlg) ? dlg.Picked : Array.Empty<PackageEntry>();
     }
 
+    /// <summary>"Cài ngay" of a device; the queue goes back to the screen it was started from.</summary>
+    internal void InstallDriver(PackageEntry driver, object from)
+    {
+        if (!IsLocked) RunQueue(InstallQueueTitle, new[] { driver }, (p, pr, ct) => _install(p, pr, ct), "Đang cài", from);
+    }
+
     private void RunQueue(string title, IReadOnlyList<PackageEntry> items,
-        Func<PackageEntry, IProgress<InstallProgress>, CancellationToken, Task<InstallOutcome>> run, string runningText)
+        Func<PackageEntry, IProgress<InstallProgress>, CancellationToken, Task<InstallOutcome>> run, string runningText, object? from = null)
     {
         Error = null;
         IsInstalling = true;
@@ -455,11 +445,11 @@ public partial class PackageListViewModel : ObservableObject
             OnPropertyChanged(nameof(AllInstallableSelected));
             IsInstalling = false;
             Current = null;
-            _ = LoadDevicesAsync();   // a driver may have just been installed
+            _ = DevicesPage?.RefreshAsync(true);   // a driver may have just been installed
             // Closed from the corner card: the user stays on whatever screen they are on.
-            if (vm?.IsMinimized != true) _navigate(this);
+            if (vm?.IsMinimized != true) _navigate(from ?? this);
         }, runningText);
-        if (ShowInBackground != null) vm.OnMinimize = () => { ShowInBackground(vm); _navigate(this); };
+        if (ShowInBackground != null) vm.OnMinimize = () => { ShowInBackground(vm); _navigate(from ?? this); };
         if (runningText == "Đang cài" && ShowDialog != null) vm.PickMore = () => PickMore(vm);
         vm.ShowDialog = ShowDialog;
         Current = vm;

@@ -310,4 +310,14 @@ public class DriverCheckTests : IDisposable
         Assert.False(s.Valid);
         Assert.False(s.Microsoft);
     }
+
+    [Theory]
+    [InlineData("Image", true)]
+    [InlineData("USB", false)]
+    public void A_package_with_a_printer_and_a_scanner_part_is_marked(string cls, bool multi)
+    {
+        var part = PrinterInf(cls: cls, cat: "scan.cat", file: "scan.sys");
+        var dir = Folder(_tmp, new() { ["a-scan.inf"] = part, ["hp.inf"] = PrinterInf() }, "hp.cat", "hpdrv.dll", "scan.cat", "scan.sys");
+        Assert.Equal(multi, DriverCheck.Check(dir, MsCat).Multi);
+    }
 }

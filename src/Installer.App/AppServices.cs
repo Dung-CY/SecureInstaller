@@ -74,6 +74,7 @@ public sealed class AppServices
         Interlocked.Exchange(ref _serverAdmin, null)?.Dispose();
         DropClient();       // the next connection check really probes the server again (and may fail over)
         _counting = null; _pendingCount = null; _scanFigures = null; _ongoingRepairs = null; _repairsAsked = false;   // the next login counts both badges again
+        Main.Devices?.End(); Main.Devices = null; _seenDevices = null;
         Main.BackgroundQueue = null;   // a finished queue's corner card belongs to the old session too
         Main.VaultInfo = Main.ReadOnlyNotice = null;
         Main.Home = null;   // after a lost session the old side panel must not show over the next login's screens
@@ -271,10 +272,16 @@ public sealed class AppServices
     /// <summary>Server heartbeat (timer thread). A lost lock or token sends the user back to the login screen.</summary>
     private void Beat(Action lost)
     {
-        if (_client is null) return;
-        try { Call((c, ct) => c.HeartbeatAsync(ct)); }
-        catch (SessionExpiredException) { System.Windows.Application.Current?.Dispatcher.BeginInvoke(lost); }   // LoseSession stops the heartbeat
-        catch (Exception) { }   // unreachable for a while: the next beat tells whether the session survived
+        if (SessionGone()) System.Windows.Application.Current?.Dispatcher.BeginInvoke(lost);   // LoseSession stops the heartbeat
+    }
+
+    /// <summary>Asks the server (not on the UI thread); unreachable for a while is not gone: the next beat tells whether the session survived.</summary>
+    private bool SessionGone()
+    {
+        if (_client is null) return false;
+        try { Call((c, ct) => c.HeartbeatAsync(ct)); return false; }
+        catch (SessionExpiredException) { return true; }
+        catch (Exception) { return false; }
     }
 
     /// <summary>The server ended the session (UI thread): stop any install queue, drop its corner card, back to login.</summary>
@@ -602,7 +609,7 @@ public sealed class AppServices
     {
         var drv = session.Catalog.Drivers!.First(d => d.PackageId == pkg.Id);
         progress.Report(new InstallProgress(null, "Đang tìm thiết bị"));
-        var device = await Task.Run(() => DriverMatcher.DeviceFor(pkg.Id, UsbDevices.Scan(new Wmi()), session.Catalog.Drivers), ct);
+        var device = await Task.Run(() => DriverMatcher.DeviceFor(pkg.Id, UsbDevices.Scan(Tools.Wmi), session.Catalog.Drivers), ct);
         if (device is null)
         {
             var none = new InstallOutcome(InstallStatus.Failed, null, Strings.DriverNoDevice);
@@ -616,27 +623,97 @@ public sealed class AppServices
         return outcome;
     }
 
+    /// <summary>What "Máy in, máy scan" reads and changes on this PC; tests put fakes here.</summary>
+    internal sealed record DeviceTools(IWmi Wmi, DeviceHealth Health, IDeviceRepairPlatform Repair, IDriverPlatform Driver, ITestPage TestPage,
+        Func<TempWorkspace> Workspace, string ReportFile);
+
+    internal DeviceTools Tools { get; set; } = new(new Wmi(), new DeviceHealth(new Wmi(), new RegistryReader(), new EventLogReader()), new WindowsDeviceRepairPlatform(),
+        new WindowsDriverPlatform(new Wmi()), new WindowsTestPage(), () => TempWorkspace.Create(),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SecureInstaller", "driver-reports.json"));
+
     private readonly object _reporting = new();
 
     /// <summary>After every scan/login and every look at the USB devices (<paramref name="found"/>, else scanned here): those the vault has
-    /// no driver for go to the log (once a day per device), off the UI thread.</summary>
-    internal Task ReportDrivers(ClientSession session, ScanReport r, IReadOnlyList<UsbDevice>? found = null)
+    /// no driver for go to the log (once a day per device), off the UI thread. True = the admin has them all, the ones of earlier today too.</summary>
+    internal Task<bool> ReportDrivers(ClientSession session, ScanReport r, IReadOnlyList<UsbDevice>? found = null)
     {
         var unit = _info?.Unit ?? r.Unit;
-        var state = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SecureInstaller", "driver-reports.json");
-        return Task.Run(() =>
+        return Task.Run(async () =>
         {
             try
             {
-                found ??= UsbDevices.Scan(new Wmi());
-                List<LogEntry> entries;
-                lock (_reporting)   // the login and the main list report at the same time: one of them reads the other's state file
-                    entries = DriverReports.ToLog(found, session.Catalog, session.Username, r.Hardware.Hostname, unit, DateTimeOffset.Now, state).ToList();
-                foreach (var e in entries)
-                    session.Repo.WriteLog(e with { BiosSerial = r.Hardware.BiosSerial });
+                found ??= UsbDevices.Scan(Tools.Wmi);
+                lock (_reporting)   // the login and the page report at the same time: one of them reads the other's state file, and its entries must be written by then
+                    foreach (var e in DriverReports.ToLog(found, session.Catalog, session.Username, r.Hardware.Hostname, unit, DateTimeOffset.Now, Tools.ReportFile))
+                        session.Repo.WriteLog(e with { BiosSerial = r.Hardware.BiosSerial });
+                return await Delivered(session, DriverReports.MissingAction);
             }
-            catch (Exception) { }
+            catch (Exception) { return false; }
         });
+    }
+
+    /// <summary>Whether the admin can read these entries by now; a slow server counts as no.</summary>
+    private static async Task<bool> Delivered(ClientSession session, string action)
+    {
+        try { return await session.Repo.DeliveredAsync(action).WaitAsync(TimeSpan.FromSeconds(10)); }
+        catch (Exception) { return false; }
+    }
+
+    /// <summary>Every device entry the page has read this session; null before its first read.</summary>
+    private HashSet<string>? _seenDevices;
+
+    private DevicesViewModel WireDevices(ClientSession session, ScanReport report, PackageListViewModel list, DriverInstaller drivers, DeviceRepair repair, bool serverAdmin)
+    {
+        var page = Main.Devices ??= new DevicesViewModel();
+        var unit = _info?.Unit ?? report.Unit;
+        page.Locked = () => list.IsInstalling;
+        page.BusyChanged = list.LockChanged;
+        page.Install = pkg => list.InstallDriver(pkg, Main.Current is DevicesViewModel ? page : list);
+        (page.PickFolder, page.PickSaveAs, page.Confirm, page.ShowDialog) = (() => PickFolder("Chọn USB hoặc thư mục để lưu driver"), PickSaveAs, ConfirmDelete, Views.DialogWindow.Show);
+        page.OpenFolder = path => Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        page.Print = Tools.TestPage.Print;
+        page.Read = serverAdmin ? null : Tools.Health.Read;
+        page.Report = states =>
+        {
+            // The read above has no driver versions: a working device plugged in after the login needs the full scan of its own (driver-seen).
+            var working = states.Where(s => s.Device.ErrorCode == 0).SelectMany(s => s.DeviceIds).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var plugged = _seenDevices != null && !working.IsSubsetOf(_seenDevices);
+            (_seenDevices ??= new(StringComparer.OrdinalIgnoreCase)).UnionWith(working);
+            return ReportDrivers(session, report, plugged ? null : states.Select(s => s.Device).ToList());
+        };
+        page.Repair = (state, ask, progress, ct) =>
+        {
+            var driver = DriverMatcher.Best(state.Device, session.Catalog.Drivers);
+            var pkg = driver is null ? null : session.Catalog.Packages.FirstOrDefault(p => p.Id == driver.PackageId);
+            return repair.RepairAsync(state, pkg is null ? null : new(drivers, pkg, driver!, session.Username, report.Hardware, unit), ask, progress, ct);
+        };
+        page.Send = (state, result) => Task.Run<bool?>(async () =>
+        {
+            lock (_reporting)
+            {
+                if (DriverReports.ToProblemLog(state, result, session.Username, report.Hardware.Hostname, unit, DateTimeOffset.Now, Tools.ReportFile) is not { } e) return null;
+                session.Repo.WriteLog(e with { BiosSerial = report.Hardware.BiosSerial });
+            }
+            return await Delivered(session, DriverReports.ProblemAction);
+        });
+        page.Export = async (ids, target, progress, ct) =>
+        {
+            var gen = _gen;
+            var results = await Task.Run(() =>
+            {
+                var repo = session.Repo;
+                // the admin changed the catalog since the login
+                if (repo is ServerRepositorySource r && !ReferenceEquals(r.Catalog, session.Catalog)) { var fresh = NewServerRepo(session.Catalog); fresh.Waiting = page.SetWaiting; repo = fresh; }
+                return new DriverExport(repo, Tools.Workspace, new[] { AppContext.BaseDirectory, _root, Path.Combine(_root, "vault") })
+                    .ExportAsync(ids, target, session.Username, report.Hardware, progress, ct);
+            });
+            if (!_serverMode || results.All(r => r.State != DriverExportState.Failed) || !await Task.Run(SessionGone)) return results;
+            if (gen == _gen) LoseSession();
+            return null;
+        };
+        page.Use(session.Catalog);
+        _ = page.RefreshAsync();
+        return page;
     }
 
     private void Restart()
@@ -650,6 +727,8 @@ public sealed class AppServices
 
     internal void ShowPackages(ClientSession session, ScanReport report)
     {
+        // an open queue belongs to the list that started it: a new list would not know it and could install beside it
+        if (Main.Home is { IsInstalling: true } open) { Main.NavigateTo(open); return; }
         Main.SetVault(session.Catalog, session.Vault?.Store.IsReadOnly == true);
         // the machine books and repair book go through session.Data: every non-guest in folder mode, Cán bộ trung tâm on a
         // server, and a server admin holding the key (a unit or guest session has Data only for the sổ máy quét)
@@ -671,7 +750,8 @@ public sealed class AppServices
             (pkg, row, progress, ct) => uninstallService.RemoveEntryAsync(pkg, row, session.Username, report.Hardware, progress, ct),
             (pkg, text) => session.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, session.Username, report.Hardware.Hostname,
                 report.Hardware.BiosSerial, "update-check", pkg.Id, pkg.Version, "note", null, text)));
-        var drivers = new DriverInstaller(session.Repo, new WindowsDriverPlatform(new Wmi()), () => TempWorkspace.Create());
+        var repair = new DeviceRepair(Tools.Repair, Tools.Health);
+        var drivers = new DriverInstaller(session.Repo, Tools.Driver, Tools.Workspace, repair);
         PackageListViewModel list = null!;
         list = new PackageListViewModel(session.Catalog, report,
             pkg => apps.FindForPackage(pkg),
@@ -713,10 +793,10 @@ public sealed class AppServices
         };
         if (session.Data is { } data && (session.IsAdmin || (vault is null && books)))
             list.OpenDashboard = () => _ = ShowDashboard(data, list, session.IsAdmin ? AdminBackend(session) : null);
-        if (!serverAdmin) { list.ScanDevices = () => UsbDevices.Scan(new Wmi()); list.ReportDevices = d => _ = ReportDrivers(session, report, d); _ = list.LoadDevicesAsync(); }   // "Máy in, máy scan"
+        list.DevicesPage = WireDevices(session, report, list, drivers, repair, serverAdmin);
         list.CanInstall = !serverAdmin;                          // a server admin never installs ("Cài phần mềm" hidden)
         Main.Home = list;                                        // the side panel follows this session's list
-        if (session.Repo is ServerRepositorySource sr) sr.Waiting = w => list.Current?.SetWaiting(w);   // "Chờ mạng…" on the queue step
+        if (session.Repo is ServerRepositorySource sr) sr.Waiting = w => { list.Current?.SetWaiting(w); list.DevicesPage.SetWaiting(w); };   // "Chờ mạng…" on the queue step
         list.ShowInBackground = q => Main.BackgroundQueue = q;   // "Thu nhỏ": the corner card
         list.ShowDialog = Views.DialogWindow.Show;               // "Thêm phần mềm…" while installing
         if (!serverAdmin) Main.NavigateTo(list);
@@ -934,6 +1014,10 @@ public sealed class AppServices
 
     private static bool ConfirmYesNo(string msg) =>
         Views.Dim.While(() => MessageBox.Show(msg, "Xác nhận", MessageBoxButton.YesNo, MessageBoxImage.Question)) == MessageBoxResult.Yes;
+
+    /// <summary>For what cannot be undone: Enter means No.</summary>
+    private static bool ConfirmDelete(string msg) =>
+        Views.Dim.While(() => MessageBox.Show(msg, "Xác nhận", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)) == MessageBoxResult.Yes;
 
     /// <summary>
     /// The report under the name the machine will have after the pending rename (done on the setup screen, effective
