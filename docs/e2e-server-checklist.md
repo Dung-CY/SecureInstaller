@@ -57,3 +57,16 @@ Mỗi mục tick sau khi đạt; ghi lại lỗi và `crash.log` (`%LOCALAPPDATA
 12. **Đổi chứng chỉ sau khi đã lưu danh sách địa chỉ**
     - [ ] Làm: sau bước 9 (đã có danh sách đã ký), chạy `install-server.ps1 ... -NewCert`, `client-config`; làm mục 7.2 theo thứ tự (máy quản trị chép `server.json`, Lưu danh sách; rồi từng máy trạm chép `server.json`); máy trạm đăng nhập, thoát, mở lại hai lần.
     - Kết quả mong đợi: máy trạm vẫn kết nối ở mọi lần mở (danh sách cũ mang mã ghim cũ bị bỏ qua, danh sách mới được nhận).
+
+13. **Cài driver máy in USB thật (kho đã có driver)**
+    - [ ] Chuẩn bị: một máy in USB Windows không tự nhận (ví dụ Canon LBP 2900, nối thẳng vào máy trạm hoặc chuyển USB vào máy ảo), máy trạm ngắt Internet để Windows Update không tự cài driver; driver 64-bit của hãng đã giải nén, thêm bằng Quản trị › Driver › Thêm driver….
+    - [ ] Làm: cắm máy in, đăng nhập bằng Cán bộ đơn vị, bấm **Cài ngay** ở nhóm "Máy in, máy scan"; in trang thử. Làm lại một lần trên máy mà tài khoản UAC khác tài khoản Windows đang đăng nhập.
+    - Kết quả mong đợi: Windows không bật hộp hỏi nào; dòng trong hàng chờ báo thành công và thiết bị biến khỏi nhóm; máy in mới là máy in mặc định của **người đang đăng nhập Windows** (cả sau khi đăng xuất, đăng nhập lại); trang thử in ra; Quản trị › Driver tăng "Số máy đã cài", Nhật ký có "Cài driver". Ghi lại mã phần cứng thật của máy in trong Device Manager (có đủ cả `USBPRINT\...` và mã không tiền tố hay không).
+
+14. **Thiết bị kho chưa có driver: báo, xuất, tải, nhập**
+    - [ ] Làm: cắm một máy in hoặc máy scan mà kho chưa có driver và Microsoft Update Catalog có (ví dụ Canon LiDE 110/120); đăng nhập máy trạm; làm đủ vòng ở hướng dẫn mục 10.2; mở lại máy trạm và bấm Cài ngay. Thử thêm một máy không có trên Catalog (ví dụ LBP 2900).
+    - Kết quả mong đợi: máy trạm hiện `đã báo quản trị`; Quản trị › Thiết bị chưa có driver có đúng một dòng với đúng số máy, đơn vị; ứng dụng Cập nhật báo `Đã tải` (LBP 2900: `Không tìm thấy`); nhập zip xong dòng đó tự ẩn; máy trạm cài được; máy scan quét được bằng ứng dụng Scan của Windows.
+
+15. **Driver cài lỗi và driver bị từ chối**
+    - [ ] Làm: rút cáp máy in ngay sau khi bấm Cài ngay; thử Thêm driver… với tệp `.exe` và với một driver chỉ do hãng tự ký.
+    - Kết quả mong đợi: dòng trong hàng chờ báo lỗi, máy in mặc định giữ nguyên, hộp "Cách khắc phục" mở; hai tệp sau bị từ chối với đúng thông báo ở hướng dẫn mục 10.3 và không có gì vào kho.

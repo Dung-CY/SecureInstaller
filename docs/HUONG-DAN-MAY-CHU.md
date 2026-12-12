@@ -355,7 +355,56 @@ Chỉ ba đường: `/api/app/latest`, `/api/app/package/{v}` (tải gói cập 
 
 Khi nhập gói cập nhật (Quản trị › Phần mềm › **Nhập gói cập nhật…**), máy quản trị kiểm chữ ký số của từng bộ cài mà không lên mạng, nên cần có sẵn chứng chỉ gốc của hãng ký. Máy quản trị không nối Internet lâu ngày sẽ thiếu chứng chỉ gốc mới và bỏ qua tệp với lý do `không kiểm tra được chữ ký số trên máy này (thiếu chứng chỉ gốc — cập nhật chứng chỉ gốc Windows cho máy quản trị)`. Đây không phải tệp bị sửa (tệp bị sửa hoặc sai hãng báo `chữ ký không đúng hãng ...`). Cách xử lý: giữ chứng chỉ gốc của máy quản trị luôn mới — trên một máy có Internet chạy `certutil -generateSSTFromWU roots.sst`, chép `roots.sst` sang máy quản trị rồi nhập vào kho Trusted Root Certification Authorities của máy (chạy quyền quản trị: `Get-ChildItem roots.sst | Import-Certificate -CertStoreLocation Cert:\LocalMachine\Root`), hoặc cài gói cập nhật chứng chỉ gốc của Microsoft; sau đó nhập lại gói cập nhật. Làm lại định kỳ, ví dụ mỗi lần mang gói cập nhật sang.
 
-## 10. Bảng tra nhanh
+## 10. Driver máy in, máy scan (cắm USB)
+
+Máy trạm tự nhận ra máy in, máy scan cắm USB chưa có driver. Kho có driver phù hợp thì người dùng bấm **Cài ngay**; kho chưa có thì máy trạm tự báo về máy chủ. Máy in mạng, máy in chia sẻ không thuộc phần này. Thiết bị Windows đã tự nhận thì chương trình không đụng tới.
+
+### 10.1. Người dùng cài driver
+
+1. Cắm máy in hoặc máy scan, bật nguồn, mở SecureInstaller và đăng nhập.
+2. Màn hình chính hiện nhóm **Máy in, máy scan**:
+   - `<tên máy> chưa có driver` kèm nút **Cài ngay**: bấm một lần, driver đi qua hàng chờ như phần mềm.
+   - `đã báo quản trị`: kho chưa có driver, chờ quản trị làm mục 10.2.
+3. Cài xong, máy in vừa cài thành máy in mặc định. Máy scan có gắn phần mềm scan (mục 10.4) thì phần mềm đó được cài tiếp.
+
+Báo `Đã cài driver nhưng thiết bị vẫn chưa nhận...` thì rút cáp USB, cắm lại rồi bấm Cài ngay lần nữa.
+
+### 10.2. Lấy driver còn thiếu về kho
+
+1. Quản trị › **Thiết bị chưa có driver**: mỗi dòng là một đời máy, kèm số máy và đơn vị.
+   - `Chưa có driver`: thiết bị đang không dùng được, làm trước.
+   - `Kho chưa có driver`: thiết bị đang chạy tốt, nên lấy driver về kho để dành cho máy khác.
+2. Tích các dòng cần lấy, bấm **Xuất danh sách cho máy Cập nhật…**, lưu tệp `thieu-driver-....json`.
+3. Chép tệp sang máy có Internet, mở `SecureInstaller.CapNhat.exe`, bấm **Mở danh sách thiếu driver…**. Chương trình tự tìm trên Microsoft Update Catalog và tải. Mỗi dòng báo `Đã tải`, `Không tìm thấy` hoặc `Lỗi: ...`.
+4. Bấm **Xuất ra thư mục…**. Driver nằm chung tệp zip `CapNhat-....zip` với phần mềm.
+5. Chép zip về máy quản trị, Quản trị › Phần mềm › **Nhập gói cập nhật…**. Driver dùng được ngay, không phải bật "Hiện". Dòng tương ứng trong "Thiết bị chưa có driver" tự ẩn.
+
+Một dòng cũng tự ẩn khi 90 ngày không còn máy nào báo.
+
+### 10.3. Khi báo `Không tìm thấy`: thêm driver bằng tay
+
+Microsoft Update Catalog không có driver của mọi máy; nhiều máy in phổ biến (ví dụ Canon LBP 2900, Epson L3150) không tìm thấy ở đó.
+
+1. Tải driver Windows 10/11 **64-bit** từ trang chính thức của hãng.
+2. Nếu hãng chỉ cho tệp `.exe`, giải nén nó (ví dụ bằng 7-Zip) và tìm thư mục có tệp `.inf`. SecureInstaller không nhận và không chạy tệp `.exe` trong phần driver.
+3. Quản trị › **Driver** › **Thêm driver…**, chọn tệp `.inf` trong thư mục đó (cả thư mục được lấy theo), hoặc tệp `.zip` / `.cab`.
+
+| Thông báo | Nghĩa và cách làm |
+|---|---|
+| `Driver chưa được Microsoft kiểm định...` | Driver chỉ do hãng tự ký, không cài ngầm được. Tìm bản khác có chữ ký WHQL, hoặc đưa bộ cài của hãng vào kho như một phần mềm thường. |
+| `Driver không có phần cho Windows 64-bit.` | Tải nhầm bản 32-bit. |
+| `Driver thiếu tệp ... mà tệp .inf cần.` | Thư mục giải nén thiếu tệp; giải nén lại toàn bộ. |
+| `Không thấy driver máy in hoặc máy scan trong thư mục này.` | Chọn nhầm thư mục. |
+| `Driver này đã có trong kho.` | Không cần thêm; nhiều đời máy dùng chung một driver. |
+
+### 10.4. Quản lý driver trong kho
+
+- Quản trị › **Driver** liệt kê đời máy, loại, hãng, phiên bản và số máy đã cài (bấm vào số để xem các máy). Tên hiển thị là đời máy đầu tiên ghi trong driver, nên có thể khác tên thiết bị đã báo thiếu.
+- Cột **Phần mềm scan**: chọn một phần mềm có sẵn trong kho để cài kèm sau driver máy scan.
+- **Xóa** bỏ driver khỏi kho. Máy đã cài vẫn giữ driver.
+- Tổng quan có tổng số driver và tổng số máy đã được cài. Quản trị › Nhật ký ghi mọi lần thêm, xóa và cài driver.
+
+## 11. Bảng tra nhanh
 
 | Việc | Lệnh / nơi làm |
 |---|---|
@@ -372,6 +421,8 @@ Khi nhập gói cập nhật (Quản trị › Phần mềm › **Nhập gói c�
 | Phát hành bản mới | Quản trị › Máy chủ › Chọn file… › Đưa lên máy chủ |
 | Đổi địa chỉ máy chủ | Quản trị › Máy chủ › Địa chỉ máy chủ › Lưu danh sách |
 | Tài khoản, chế độ khách, gỡ khóa | Quản trị › Người dùng |
+| Lấy driver còn thiếu | Quản trị › Thiết bị chưa có driver › Xuất danh sách cho máy Cập nhật… (mục 10.2) |
+| Thêm driver tải tay | Quản trị › Driver › Thêm driver… (mục 10.3) |
 | Trạng thái dịch vụ | `Get-Service SecureInstallerServer` |
 | Thông cổng từ máy trạm | `Test-NetConnection may-chu.local -Port 8443` |
 | Sao lưu dữ liệu | `Stop-Service SecureInstallerServer`; `robocopy "D:\SecureInstallerData" "<nơi sao lưu>" /E /COPYALL`; `Start-Service SecureInstallerServer` |
