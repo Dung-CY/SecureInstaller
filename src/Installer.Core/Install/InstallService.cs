@@ -110,6 +110,21 @@ public sealed class InstallService
         return outcome;
     }
 
+    /// <summary>Bytes of the download as a queue step, told once per percent and in order (Progress&lt;T&gt; could deliver one after the next step).</summary>
+    sealed class Received(long size, IProgress<InstallProgress> steps) : IProgress<long>
+    {
+        int _last = -1;
+        public void Report(long have)
+        {
+            if (size <= 0) return;
+            var percent = (int)Math.Min(100, have * 100 / size);
+            if (percent == _last) return;
+            _last = percent;
+            static long Mb(long b) => (b + (1 << 20) - 1) >> 20;
+            steps.Report(new InstallProgress(percent, string.Format(Strings.PackageDownloading, Mb(have), Mb(size))));
+        }
+    }
+
     /// <summary>Verifies SHA-256, decrypts and unzips the package into <c>ws\pkg</c>; false when it is corrupt. Shared with the script uninstall.</summary>
     internal static async Task<bool> ExtractAsync(IRepositorySource repo, PackageEntry pkg, TempWorkspace ws,
         IProgress<InstallProgress> progress, CancellationToken ct)
@@ -122,7 +137,7 @@ public sealed class InstallService
         string actual;
         using (var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
         {
-            await using var src = await repo.OpenPackageBlobAsync(pkg, ct).ConfigureAwait(false);
+            await using var src = await repo.OpenPackageBlobAsync(pkg, new Received(pkg.BlobSize, progress), ct).ConfigureAwait(false);
             await using var dst = new FileStream(encPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true);
             var buf = new byte[81920];
             int n;

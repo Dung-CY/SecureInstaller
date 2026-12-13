@@ -24,6 +24,12 @@ public class ServerRepositorySourceTests : IDisposable
     readonly byte[] _keyA = Enumerable.Range(1, 32).Select(i => (byte)i).ToArray();
     readonly byte[] _keyB = Enumerable.Range(40, 32).Select(i => (byte)i).ToArray();
 
+    sealed class Steps : IProgress<InstallProgress>
+    {
+        public readonly List<InstallProgress> All = new();
+        public void Report(InstallProgress p) => All.Add(p);
+    }
+
     sealed class Runner : IInstallerRunner
     {
         public string? Path; public bool Existed;
@@ -71,9 +77,11 @@ public class ServerRepositorySourceTests : IDisposable
         var runner = new Runner();
         var svc = new InstallService(_src, new InstallerRunnerFactory(_ => runner),
             () => TempWorkspace.Create(Path.Combine(_base, "ws"))) { Unit = () => "LamThao" };
+        var steps = new Steps();
         var o = await svc.InstallAsync(_pkg, "bob", new HardwareInfo("H", null, null, "B", new(), new(), new(), new()),
-            new Progress<InstallProgress>(), default);
+            steps, default);
         Assert.Equal(InstallStatus.Success, o.Status);
+        Assert.Contains(new InstallProgress(100, "Đang tải về 1/1 MB"), steps.All);
         Assert.True(runner.Existed);
         Assert.EndsWith("setup.exe", runner.Path);
         Assert.Equal("<x/>", File.ReadAllText(Path.Combine(Target, "sub", "LamThao.xml"))); // DuLieu came from the server

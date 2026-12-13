@@ -14,10 +14,14 @@ public sealed class ServerRepositorySource(ServerClient client, Catalog catalog,
 
     public Catalog Catalog => catalog;
 
-    public async Task<Stream> OpenPackageBlobAsync(PackageEntry pkg, CancellationToken ct)
+    public Task<Stream> OpenPackageBlobAsync(PackageEntry pkg, CancellationToken ct) => Blob(pkg, null, ct);
+
+    public Task<Stream> OpenPackageBlobAsync(PackageEntry pkg, IProgress<long> received, CancellationToken ct) => Blob(pkg, received, ct);
+
+    async Task<Stream> Blob(PackageEntry pkg, IProgress<long>? received, CancellationToken ct)
     {
         var url = $"api/packages/{Uri.EscapeDataString(pkg.Id)}/{Uri.EscapeDataString(pkg.Version)}/blob";
-        var file = await ResumableDownload.FetchAsync(client.Http, url, downloadDir, pkg.Sha256, pkg.BlobSize, null, ct, waiting: Waiting, untilOnline: true).ConfigureAwait(false);
+        var file = await ResumableDownload.FetchAsync(client.Http, url, downloadDir, pkg.Sha256, pkg.BlobSize, received, ct, waiting: Waiting, untilOnline: true).ConfigureAwait(false);
         return new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
     }
 

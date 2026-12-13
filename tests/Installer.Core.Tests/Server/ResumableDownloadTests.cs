@@ -89,6 +89,17 @@ public class ResumableDownloadTests : IDisposable
     }
 
     [Fact]
+    public async Task A_damaged_kept_part_is_downloaded_again_from_the_start()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllBytes(Path.Combine(_dir, Sha + ".part"), new byte[50_000]);   // zeros, as after a power cut
+        var h = new Handler(r => r.Headers.Range is null ? new(HttpStatusCode.OK) { Content = new ByteArrayContent(_data) } : Rest(r, _data));
+        var path = await ResumableDownload.FetchAsync(new HttpClient(h), "http://x/blob", _dir, Sha, _data.Length, null, default, Fast);
+        Assert.Equal(_data, File.ReadAllBytes(path));
+        Assert.Equal(2, h.Ranges.Count);
+    }
+
+    [Fact]
     public void MachineKey_is_stable_between_calls()
     {
         var a = MachineKey.Get(_dir);

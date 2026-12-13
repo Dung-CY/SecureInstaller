@@ -7,6 +7,8 @@ public interface IRepositorySource
 {
     Catalog Catalog { get; }
     Task<Stream> OpenPackageBlobAsync(PackageEntry pkg, CancellationToken ct);
+    /// <summary>Server mode: <paramref name="received"/> is told the bytes of the package that have arrived so far.</summary>
+    Task<Stream> OpenPackageBlobAsync(PackageEntry pkg, IProgress<long> received, CancellationToken ct) => OpenPackageBlobAsync(pkg, ct);
     Task<Stream> OpenDocBlobAsync(PackageEntry pkg, string docName, CancellationToken ct);
     Task<byte[]> GetPackageKeyAsync(PackageEntry pkg, CancellationToken ct);
     Task<byte[]> GetDocsKeyAsync(PackageEntry pkg, CancellationToken ct);

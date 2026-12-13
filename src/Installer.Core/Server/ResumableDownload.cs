@@ -47,6 +47,7 @@ public static class ResumableDownload
         }
 
         var best = Reached(part);
+        var resumed = best > 0;
         for (var attempt = 0; ; attempt++)
         {
             try
@@ -72,6 +73,8 @@ public static class ResumableDownload
         if (await HashOf(part, ct).ConfigureAwait(false) != sha256Hex)
         {
             File.Delete(part);
+            // a power cut can leave a damaged end in the kept part: once more from the first byte, then it is the server's file that is wrong
+            if (resumed) return await FetchCore(http, url, partDir, sha256Hex, size, progress, ct, backoff, stall, wait, untilOnline).ConfigureAwait(false);
             throw new PackageCorruptException(Strings.PackageCorrupt);
         }
         File.Move(part, done, true);
