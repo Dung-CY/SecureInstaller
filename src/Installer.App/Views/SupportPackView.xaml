@@ -1,0 +1,53 @@
+<UserControl x:Class="Installer.App.Views.SupportPackView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Installer.App.ViewModels">
+    <!-- Đóng gói gửi hỗ trợ (approved mockup 8, 13-12) -->
+    <DockPanel Margin="8">
+        <TextBlock DockPanel.Dock="Top" Text="Đóng gói gửi hỗ trợ" FontSize="20" FontWeight="Bold"/>
+        <TextBlock DockPanel.Dock="Top" Text="Tệp chỉ lưu trên máy này. Chương trình không tự gửi đi đâu." Style="{StaticResource Muted}" FontSize="14" Margin="0,2,0,14"/>
+        <TextBlock DockPanel.Dock="Top" Text="Mô tả thêm (không bắt buộc)" Style="{StaticResource FieldLabel}" Margin="0,0,0,6"/>
+        <TextBox DockPanel.Dock="Top" Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" Height="62" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"
+                 VerticalScrollBarVisibility="Auto" MaxLength="4000" AutomationProperties.Name="Mô tả thêm"/>
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button Content="Hủy" Command="{Binding CancelCommand}" Style="{StaticResource SecondaryButton}" Width="150" Padding="0,10" Margin="0,0,10,0" IsCancel="True"/>
+            <Button Content="Lưu tệp…" Command="{Binding SaveCommand}" Width="150" Padding="0,10"/>
+        </StackPanel>
+        <TextBlock DockPanel.Dock="Bottom" Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"/>
+        <Border DockPanel.Dock="Bottom" Background="{StaticResource WarnBgBrush}" CornerRadius="12" Padding="14,10" Margin="0,14,0,0">
+            <TextBlock TextWrapping="Wrap" FontSize="13.5" Foreground="{StaticResource WarnBrush}">
+                <Run Text="Hãy xem qua trước khi lưu." FontWeight="Bold"/><Run Text=" Tên máy, tài khoản, đơn vị, serial, MAC và địa chỉ mạng đã được che. Mục nào còn thông tin nội bộ thì bỏ tích."/>
+            </TextBlock>
+        </Border>
+        <Grid Margin="0,16,0,0">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="5*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="7*"/></Grid.ColumnDefinitions>
+            <DockPanel>
+                <Grid DockPanel.Dock="Top" Margin="14,0,14,6">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="36"/><ColumnDefinition/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions>
+                    <CheckBox Style="{StaticResource RowCheck}" HorizontalAlignment="Left" IsThreeState="True" IsChecked="{Binding AllChecked}" ToolTip="Chọn tất cả" AutomationProperties.Name="Chọn tất cả mục"/>
+                    <TextBlock Grid.Column="1" Text="STT" Style="{StaticResource ColumnHeader}"/>
+                    <TextBlock Grid.Column="2" Text="Nội dung trong tệp" Style="{StaticResource ColumnHeader}"/>
+                    <TextBlock Grid.Column="3" Text="Cỡ" Style="{StaticResource ColumnHeader}"/>
+                </Grid>
+                <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" ItemContainerStyle="{StaticResource TickRow}" Style="{StaticResource SoftList}" AutomationProperties.Name="Nội dung trong tệp">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:SupportPackItem}">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="36"/><ColumnDefinition/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions>
+                                <CheckBox Style="{StaticResource RowCheck}" HorizontalAlignment="Left" VerticalAlignment="Center" IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding Title}"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Stt}" FontSize="13" FontWeight="Medium" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="2" Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="{Binding Title}"/>
+                                <TextBlock Grid.Column="3" Text="{Binding SizeText}" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+            <DockPanel Grid.Column="2">
+                <TextBlock DockPanel.Dock="Top" Text="{Binding PreviewTitle}" Style="{StaticResource FieldLabel}" TextTrimming="CharacterEllipsis" Margin="0,0,0,6"/>
+                <TextBox Text="{Binding PreviewText, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas" FontSize="12.5" TextWrapping="Wrap" AcceptsReturn="True"
+                         VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Xem trước"/>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</UserControl>

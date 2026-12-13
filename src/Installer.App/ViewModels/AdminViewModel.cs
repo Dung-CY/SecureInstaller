@@ -106,7 +106,8 @@ public sealed partial class LogRow(LogEntry entry) : ObservableObject, ITickRow
     public string ActionText => entry.Action switch { "install" => "Cài", "uninstall" => "Gỡ", "scan" => "Quét", "rename" => "Đổi tên máy",
         "driver-add" => "Thêm driver", "driver-remove" => "Xóa driver", "driver-scan-app" => "Đặt phần mềm scan", "driver-install" => "Cài driver", "driver-export" => Core.Strings.DriverExportLabel,
         "driver-missing" => "Thiết bị chưa có driver", "driver-seen" => "Kho chưa có driver",
-        "driver-problem" => "Thiết bị có lỗi", "driver-problem-done" => "Đã xử lý thiết bị", "driver-problem-fixed" => "Thiết bị đã hết lỗi", var a => a };
+        "driver-problem" => "Thiết bị có lỗi", "driver-problem-done" => "Đã xử lý thiết bị", "driver-problem-fixed" => "Thiết bị đã hết lỗi",
+        "app-error" => "Chương trình báo lỗi", "error-fixed" => "Đánh dấu đã sửa lỗi", var a => a };
     public string PackageText => entry.PackageId is { Length: > 0 } id ? $"{id} {entry.PackageVersion}".Trim() : "—";
     /// <summary>The result pill: ok (green), warn (amber), bad (red).</summary>
     public string StatusKind => entry.Status switch { "ok" or "Success" => "ok", "RebootRequired" or "Blocked" => "warn", _ => "bad" };
@@ -126,7 +127,7 @@ public sealed partial class LogRow(LogEntry entry) : ObservableObject, ITickRow
     public string? DetailText => Help?.Explain ?? DetailTip;
     /// <summary>The tooltip: the whole detail; the devices of a "Đã xử lý thiết bị" mark instead of its JSON.</summary>
     public string? DetailTip { get; } = (entry.Action is Installer.Core.Drivers.DriverReports.ProblemDoneAction or Installer.Core.Drivers.DriverReports.ProblemFixedAction
-        ? Installer.Core.Drivers.DriverReports.DoneText(entry.Detail) : null) ?? entry.Detail;
+        ? Installer.Core.Drivers.DriverReports.DoneText(entry.Detail) : Installer.Core.Errors.ErrorReports.DetailText(entry)) ?? entry.Detail;
     /// <summary>The blue "Cách khắc phục" line under a failed row.</summary>
     public string? FixText => Help is { } h ? string.Join("  ", h.Steps.Select((s, i) => $"{i + 1}. {s}")) : null;
 
@@ -287,7 +288,8 @@ public partial class AdminViewModel : ObservableObject
         nameof(ShowTickedCommand), nameof(ToggleForUnitCommand), nameof(ToggleForGuestCommand), nameof(ShowTickedToUnitCommand),
         nameof(ShowTickedToGuestCommand), nameof(ClearUnitAndGuestCommand),
         nameof(PickReleaseCommand), nameof(PublishReleaseCommand), nameof(SaveAddressesCommand), nameof(ImportUpdatesCommand),
-        nameof(AddDriverCommand), nameof(RemoveDriversCommand), nameof(ExportMissingDriversCommand), nameof(MarkProblemsDoneCommand))]
+        nameof(AddDriverCommand), nameof(RemoveDriversCommand), nameof(ExportMissingDriversCommand), nameof(MarkProblemsDoneCommand),
+        nameof(MarkErrorsFixedCommand), nameof(PackErrorsCommand))]
     [NotifyPropertyChangedFor(nameof(BusyMessage))]
     private bool _isBusy;
 
@@ -1135,6 +1137,7 @@ public partial class AdminViewModel : ObservableObject
         ApplyHistoryFilterFromStart();
         ShowUnitCounts();
         RefreshDrivers();   // the install counts come from the same logs
+        RefreshErrors();
     }
 
     // ---------- Dữ liệu tổng: read here only for the Đơn vị tab's machine counts ----------

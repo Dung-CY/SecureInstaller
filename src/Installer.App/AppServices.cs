@@ -394,6 +394,7 @@ public sealed class AppServices
     {
         var (beat, release, client, repo) = (Interlocked.Exchange(ref _beat, null), Interlocked.Exchange(ref _release, null), Interlocked.Exchange(ref _client, null), Repo);
         Repo = null;
+        CrashLog.Errors?.Attach(null);
         Ending = Task.WhenAll(Ending, End(beat, release, client, repo));
     }
 
@@ -455,6 +456,11 @@ public sealed class AppServices
         if (_serverMode && WaitsForKey(session)) { Main.NavigateTo(new NoticeViewModel(Strings.ServerAdminLater, Logout)); return; }
         Repo = session.Repo as ServerRepositorySource;
         _ = Repo?.FlushAsync();   // logs written offline go now, off the UI thread
+        if (CrashLog.Errors is { } errors)
+        {
+            errors.Screen = () => ErrorQueue.ScreenName(Main.Current);
+            errors.Attach((at, e) => session.Repo.WriteLog(Installer.Core.Errors.ErrorReports.ToLog(e, at, session.Username, Environment.MachineName)));
+        }
 
         var gen = _gen;
         var since = Main.PreparingSince = Environment.TickCount64;
@@ -1043,8 +1049,7 @@ public sealed class AppServices
 
     private static string? PickSaveAs(string fileName)
     {
-        var filter = Path.GetExtension(fileName).Equals(".txt", StringComparison.OrdinalIgnoreCase)
-            ? "Văn bản (*.txt)|*.txt" : "CSV (*.csv)|*.csv";
+        var filter = Path.GetExtension(fileName).ToLowerInvariant() switch { ".txt" => "Văn bản (*.txt)|*.txt", ".zip" => "Tệp nén (*.zip)|*.zip", _ => "CSV (*.csv)|*.csv" };
         var dlg = new SaveFileDialog { Filter = filter, FileName = fileName };
         return Views.Dim.While(() => dlg.ShowDialog()) == true ? dlg.FileName : null;
     }

@@ -141,7 +141,7 @@ public static class DriverReports
     }
 
     /// <summary>Reports come from any client: too long, broken or incomplete ones are skipped, and what is left is short plain text.</summary>
-    static DriverReport? Parse(string? detail)
+    internal static DriverReport? Parse(string? detail)
     {
         if (detail is null || detail.Length > 64 * 1024) return null;
         try
@@ -246,7 +246,7 @@ public static class DriverReports
     static bool Reinstall(DriverReport r, params string[] outcomes) => outcomes.Any(o => (r.Tried + ";").Contains($"{Strings.RepairDriver}: {o};"));
 
     /// <summary>"Cài lỗi (mã 43)" only when the vault driver was installed and the device still has that code; else "Có lỗi: " + the problem.</summary>
-    static string StateOf(DriverReport r)
+    internal static string StateOf(DriverReport r)
     {
         if ((r.Problem ?? r.Note) is not { } problem) return "Có lỗi";
         var reinstalled = Reinstall(r, Strings.RepairDriverDone, Strings.DriverInstallFailed, Strings.DriverNotTaken);

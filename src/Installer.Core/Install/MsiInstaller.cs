@@ -97,7 +97,7 @@ public sealed class MsiInstaller : IInstallerRunner
             try { File.Delete(log); } catch (Exception) { }
             return outcome;
         }
-        return File.Exists(log) ? outcome with { Message = outcome.Message + ". Log chi tiết: " + log } : outcome;
+        return File.Exists(log) ? outcome with { Message = outcome.Message + ". Log chi tiết: " + log, Excerpt = MsiLogExcerpt.Read(log) } : outcome;
     }
 
     private static readonly Regex Token = new(@"(?:""[^""]*""|[^\s""])+", RegexOptions.Compiled);

@@ -103,7 +103,7 @@ public sealed class InstallService
         try
         {
             _repo.WriteLog(new LogEntry(DateTimeOffset.Now, username, hw.Hostname, hw.BiosSerial, "install",
-                pkg.Id, pkg.Version, outcome.Status.ToString(), outcome.ExitCode, detail));
+                pkg.Id, pkg.Version, outcome.Status.ToString(), outcome.ExitCode, detail, Excerpt: outcome.Excerpt));
         }
         catch { }
         return outcome;

@@ -15,6 +15,8 @@ public record InstallOutcome(InstallStatus Status, int? ExitCode, string Message
 {
     /// <summary>Said to the user after Message.</summary>
     public string? Note { get; init; }
+    /// <summary>For the log only: why a failed MSI failed, from its verbose log.</summary>
+    public string? Excerpt { get; init; }
 }
 
 public interface IInstallerRunner

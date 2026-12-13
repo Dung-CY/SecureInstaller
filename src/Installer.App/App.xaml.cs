@@ -28,9 +28,10 @@ public partial class App : Application
             ReportCrash(a.Exception, show: false);
             a.SetObserved();
         };
+        ErrorText.Unexpected = ErrorQueue.Shown;
         var shell = new MainViewModel();
         StartupViewModel? startup = null;
-        startup = StartupViewModel.For(AppContext.BaseDirectory, e.Args, UpdateHost.Real(ex => CrashLog.Append(ex)), ServerClient.Connect,
+        startup = StartupViewModel.For(AppContext.BaseDirectory, e.Args, UpdateHost.Real(ex => CrashLog.Report(ex, "update")), ServerClient.Connect,
             () => { _services = null; Shutdown(); },   // handed over: OnExit cleans nothing up
             () => ShowWindow(shell),
             connect =>
@@ -81,7 +82,7 @@ public partial class App : Application
 
     private static void ReportCrash(Exception ex, bool show = true)
     {
-        CrashLog.Append(ex);
+        CrashLog.Report(ex);
         if (!show) return;
         try
         {

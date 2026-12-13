@@ -9,6 +9,12 @@ public static class CrashLog
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SecureInstaller", "crash.log");
 
+    /// <summary>What "Quản trị › Lỗi" gets; only the running program sets it (Program.Main), so tests never write the real file.</summary>
+    internal static ErrorQueue? Errors { get; set; }
+
+    /// <summary>The log on this PC and the admin's error list.</summary>
+    internal static void Report(Exception ex, string kind = "app") { Append(ex); Errors?.Add(ex, kind); }
+
     /// <summary>Best effort; never throws.</summary>
     public static void Append(Exception ex, string? path = null)
     {

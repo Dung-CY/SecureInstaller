@@ -41,7 +41,7 @@ public sealed class PortableRepositorySource : IRepositorySource
         catch (FormatException) { throw new PackageCorruptException(Strings.PackageCorrupt); }
     }
 
-    public void WriteLog(LogEntry entry) => _log.Append(entry);
+    public void WriteLog(LogEntry entry) => _log.Append(Errors.ErrorReports.Stamp(entry));
 
     public Task<bool> DeliveredAsync(string action) => Task.FromResult(_log.Delivered);
 }

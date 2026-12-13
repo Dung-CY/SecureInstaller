@@ -76,7 +76,7 @@ public sealed class ServerRepositorySource(ServerClient client, Catalog catalog,
     {
         try
         {
-            var u = new LogUpload(Guid.NewGuid().ToString("N"), entry);
+            var u = new LogUpload(Guid.NewGuid().ToString("N"), Errors.ErrorReports.Stamp(entry));
             var one = new List<LogUpload> { u };
             TrimReports(one);
             if (!state.AppendLog(one[0], e => Say("client-state.dat: " + e.Message))) lock (_gate) _fresh.Add(one[0]);

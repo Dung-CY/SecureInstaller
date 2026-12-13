@@ -11,7 +11,8 @@ internal static class Program
     {
         var first = args.Length > 0 ? args[0] : "";
         if (first == SelfUpdate.SelfCheckArg) return SelfCheck();
-        var host = UpdateHost.Real(ex => CrashLog.Append(ex));
+        CrashLog.Errors = new ErrorQueue(ErrorQueue.DefaultPath);
+        var host = UpdateHost.Real(ex => CrashLog.Report(ex, "update"));
         if (first == SelfUpdate.ApplyArg) return SelfUpdate.RunApply(args, Environment.ProcessPath ?? "", host);
         if (!SelfUpdate.ResumeBeforeWindow(AppContext.BaseDirectory, args, host)) RunApp();
         return 0;

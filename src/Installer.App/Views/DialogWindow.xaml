@@ -45,6 +45,12 @@
         <DataTemplate DataType="{x:Type vm:RepairResultViewModel}">
             <v:RepairResultView/>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:SupportPackViewModel}">
+            <v:SupportPackView/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:MarkFixedViewModel}">
+            <v:MarkFixedView/>
+        </DataTemplate>
     </Window.Resources>
     <ContentControl Content="{Binding}" Margin="20"/>
 </Window>
