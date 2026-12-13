@@ -44,3 +44,10 @@
 ## Workstation MSI (approved by the user 2026-12-13, done)
 
 `build/build-msi.ps1`, `build/may-tram.wxs`, `build/dong-goi-msi.ps1`; guide section 4.1. Run on SI-CL1 with MSIs made from the 3.3.0–3.3.2 releases: clean install; over a copy installed from USB; opened, self-updated 3.3.0 → 3.3.1 (MSI install); a re-packed 3.3.0 over the updated program (still there, updated itself again); upgrade 3.3.1 → 3.3.2; an older MSI over a newer one refused (1603); uninstall leaves nothing of the program. Not run: Group Policy, a double click by an ordinary user, installing while the program is open.
+
+## User decisions, 2026-12-13 late evening
+
+- MSI + re-pack file: approved (done, 83f7ff0). The program opens in guest mode: agreed; pictures mau-14a/14b wait for approval before coding.
+- Attendance: the machine is rescanned at least every 7 days, with a chart in Tổng quan; pictures mau-15a/15b wait for approval.
+- Not yet answered: the server correcting the time of log entries, vendor scan apps linked by themselves.
+- Driver vault: grows only from devices the machines report; the user need not list models.
