@@ -16,6 +16,10 @@ public sealed record LogUpload(string Id, LogEntry Entry);
 public sealed record PendingDto(DateTimeOffset At, string Source, Installer.Core.Scanning.SystemMachine Machine, bool Edited);
 public sealed record IgnoredDto(string Ids, DateTimeOffset At);
 public sealed record RemovedDto(DateTimeOffset At, Installer.Core.Scanning.SystemMachine Machine);
+/// <summary>What the background part of a workstation sends without an account: the machine is on today. Logs: its scan and device reports.</summary>
+public sealed record PresenceReport(string Host, string? Unit, string Ids, LogUpload[]? Logs = null);
+/// <summary>One machine's attendance: the days it was on within the last 30 (the server's days), and the last one ever.</summary>
+public sealed record PresenceRow(string Ids, string Host, string? Unit, DateOnly Last, List<DateOnly> Days);
 public sealed record MasterBlob(string Json, string SigB64);
 public sealed record LiveSessionInfo(string Machine, DateTimeOffset Since, DateTimeOffset Beat);
 public sealed record AccountInfo(string Username, AccountRole Role, string? Unit, bool MustChange, bool HasSigningKey, LiveSessionInfo? Session);

@@ -220,6 +220,8 @@ public sealed class ServerClient : IDisposable
 
     Task PostJson<T>(string path, T body) => Bounded(ct => Ok(() => Http.PostAsJsonAsync(path, body, ct), ct));
 
+    public Task SendPresenceAsync(PresenceReport r) => PostJson("api/presence", r);
+    public Task<PresenceRow[]> GetPresenceAsync() => List<PresenceRow>("api/machines/presence");
     public Task<PendingDto[]> GetPendingAsync() => List<PendingDto>("api/machines/pending");
     public Task AddPendingAsync(PendingDto[] add) => PostJson("api/machines/pending", add);
     public Task RemovePendingAsync(string[] ids) => PostJson("api/machines/pending/remove", ids);

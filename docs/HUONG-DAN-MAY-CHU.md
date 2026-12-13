@@ -376,7 +376,7 @@ Số phiên bản tối thiểu được nhớ **theo khóa ký**: một máy ch
 
 ### 9.6. Những gì máy chủ mở cho mọi máy (không cần đăng nhập)
 
-Chỉ ba đường: `/api/app/latest`, `/api/app/package/{v}` (tải gói cập nhật) và `/api/server-config` (danh sách địa chỉ đã ký). Vì vậy gói cập nhật không được chứa dữ liệu kho (mục 6). Tải gói cập nhật dùng một nhóm lượt tải riêng, không chặn việc cài phần mềm.
+Ba đường đọc: `/api/app/latest`, `/api/app/package/{v}` (tải gói cập nhật) và `/api/server-config` (danh sách địa chỉ đã ký). Một đường chỉ ghi: `/api/presence` (máy báo mình đang bật, kèm thông tin quét và thiết bị của chính máy đó); qua đường này không đọc được gì. Mỗi ngày nhận tối đa 20.000 máy. Vì vậy gói cập nhật không được chứa dữ liệu kho (mục 6). Tải gói cập nhật dùng một nhóm lượt tải riêng, không chặn việc cài phần mềm.
 
 ### 9.7. Nhập gói cập nhật báo «không kiểm tra được chữ ký số trên máy này»
 

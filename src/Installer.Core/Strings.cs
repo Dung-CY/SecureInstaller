@@ -9,6 +9,8 @@ public static class Strings
     public const string PackageFileBroken = "gói bị hỏng (thiếu hoặc sai tệp gói) — hãy xóa rồi thêm lại";
     public const string BadCredentials = "Sai tên đăng nhập hoặc mật khẩu.";
     public const string GuestName = "Khách";
+    /// <summary>The user name on what a workstation reports without anybody signed in.</summary>
+    public const string BackgroundUser = "Tự động";
     public const string GuestDisabled = "Chế độ khách đang tắt.";
     public const string UnitLeftList = "Đơn vị {0} không còn trong danh sách đơn vị nên tài khoản này tạm khóa. Liên hệ quản trị viên.";
     public const string SessionBusy = "Tài khoản \"{0}\" đang mở trên máy {1} (từ {2:HH:mm}). Đóng phần mềm ở máy đó, hoặc chờ tối đa 3 phút nếu máy đó đã tắt bất thường.";
