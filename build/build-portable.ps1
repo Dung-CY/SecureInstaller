@@ -13,7 +13,7 @@ param(
     [ValidateSet('test', 'office')][string]$DemoSet = 'test',
     [string]$Configuration = 'Release',
     # Phiên bản gắn vào SecureInstaller.exe và Packager (máy khách so sánh để tự cập nhật).
-    [string]$Version = '3.3.0',
+    [string]$Version = '1.0',
     # Chỉ dùng cho CI/thử nghiệm: mật khẩu truyền qua tham số sẽ hiện trong danh sách tiến trình.
     [string]$AdminPassword,
     # Thư mục chứa bộ cài demo đã tải (tải về đây nếu thiếu).

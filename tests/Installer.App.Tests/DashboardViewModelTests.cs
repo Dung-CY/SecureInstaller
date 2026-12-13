@@ -38,25 +38,86 @@ public class DashboardViewModelTests
     }
 
     [Fact]
-    public void Repairs_show_eight_weeks_ongoing_late_and_the_longest()
+    public void The_period_decides_the_columns_and_the_units_of_the_repairs()
     {
         var vm = Make(repairs: new[]
         {
             Rep("a", "KeToan", Today.AddDays(-6), host: "PC-A"),         // ongoing, 6 days: late
             Rep("b", "VanThu", Today.AddDays(-1), host: "PC-B"),         // ongoing
-            Rep("c", "KeToan", Today.AddDays(-2), Today),                // done
-            Rep("d", "KeToan", Today.AddDays(-80), Today.AddDays(-70)),  // outside the 8 weeks
+            Rep("c", "ketoan", Today.AddDays(-2), Today),                // done
+            Rep("d", "KeToan", Today.AddDays(-89), Today.AddDays(-70)),  // the first day of the 90
+            Rep("e", "UBND", new(2025, 12, 1)), Rep("f", "UBND", new(2025, 11, 30)),   // inside and just outside the 12 months
         });
 
-        Assert.Equal((2, 1), (vm.Ongoing, vm.Over));
-        Assert.Equal(8, vm.Weeks.Count);
-        Assert.Equal("23/11", vm.Weeks[^1].Label);                     // this week starts on Monday 23/11
-        Assert.Equal((2, 1), (vm.Weeks[^1].Received, vm.Weeks[^1].Done)); // b and c received, c returned this week
-        Assert.Equal(1, vm.Weeks[^2].Received);                       // a, received Friday 20/11
-        Assert.Equal((3, 1), (vm.Weeks.Sum(w => w.Received), vm.Weeks.Sum(w => w.Done)));
-        Assert.Equal(1.0, vm.Weeks[^1].ReceivedRatio);                 // both series share one scale
-        Assert.Equal(new[] { "PC-A", "PC-B" }, vm.LongRepairs.Select(r => r.Host));
-        Assert.True(vm.LongRepairs[0].Over);
+        Assert.Equal((4, 3), (vm.Ongoing, vm.Over));
+        Assert.Equal("90 ngày", vm.Periods[vm.PeriodIndex]);
+        Assert.Equal(("29/08", "31/08", "23/11"), (vm.Repairs[0].Label, vm.Repairs[1].Label, vm.Repairs[^1].Label));   // cut at day one, then Mondays
+        Assert.Equal((2, 1, 1.0, 0.5), (vm.Repairs[^1].First, vm.Repairs[^1].Second, vm.Repairs[^1].FirstRatio, vm.Repairs[^1].SecondRatio));
+        Assert.Equal("Tuần từ 23/11: nhận 2, trả 1 máy", vm.Repairs[^1].Tip);
+        Assert.Equal(4, vm.Repairs.Sum(w => w.First));
+        Assert.Equal(new[] { ("KeToan", 3), ("VanThu", 1) }, vm.RepairUnits.Select(r => (r.Label, r.Value)));
+
+        vm.PeriodIndex = 0;
+        Assert.Equal(3, vm.Repairs.Sum(w => w.First));
+        Assert.Equal(("28/10", 5), (vm.Repairs[0].Label, vm.Repairs.Count));
+        vm.PeriodIndex = 2;
+        Assert.Equal((12, "T12", "T11", "Máy nhận và trả theo tháng"), (vm.Repairs.Count, vm.Repairs[0].Label, vm.Repairs[^1].Label, vm.RepairTitle));
+        Assert.Equal(5, vm.Repairs.Sum(w => w.First));
+        Assert.Equal(vm.Repairs.Sum(w => w.First), vm.RepairUnits.Sum(u => u.Value));
+    }
+
+    [Fact]
+    public void The_coverage_adds_up_each_machines_first_scan()
+    {
+        var vm = Make();
+        vm.SetFirstScans(new[] { Today.AddDays(-200), Today.AddDays(-89), Today.AddHours(9) });
+        Assert.Equal((2, 3), (vm.Coverage[0].Value, vm.Coverage[^1].Value));
+        Assert.Equal("Đến hết tuần từ 23/11: 3 máy đã quét", vm.Coverage[^1].Tip);
+    }
+
+    static Installer.Core.Logging.LogEntry Log(string action, string? id, string? version, string status, double daysAgo, string pc, string? serial = null) =>
+        new(new DateTimeOffset(Today.AddHours(8).AddDays(-daysAgo)), "u", pc, serial, action, id, version, status, 0, null);
+
+    [Fact]
+    public async Task Installs_are_counted_from_the_log_of_twelve_months()
+    {
+        var b = new FakeServerAdmin();
+        b.Catalog.Packages.AddRange(new[]
+        {
+            FakeServerAdmin.Package("chrome", "Chrome", "9.0"), FakeServerAdmin.Package("chrome", "Chrome", "10.0"),
+            FakeServerAdmin.Package("chrome", "Chrome", "11.0") with { Hidden = true },
+            FakeServerAdmin.Package("acad", "AutoCAD", "2.0") with { UpdateSource = Installer.Core.Updates.UpdateSources.Pinned },
+        });
+        b.Logs.AddRange(new[]
+        {
+            Log("install", "chrome", "9.0", "Success", 1, "PC-1", "S1"), Log("install", "chrome", "9.0", "RebootRequired", 2, "PC-1-cu", "s1"),   // one machine, renamed
+            Log("install", "chrome", "10.0", "Success", 3, "PC-2"), Log("install", "chrome", "9.0", "Success", 40, "PC-2"),   // brought up to date
+            Log("install", "chrome", "9.0", "Success", 50, "PC-3"), Log("uninstall", "chrome", "9.0", "Success", 45, "PC-3"),
+            Log("install", "chrome", "10.0", "Failed", 1, "PC-4"), Log("install", "chrome", "9.0", "Success", 60, "PC-4"),    // the failed update changed nothing
+            Log("install", "acad", "1.0", "Success", 1, "PC-1"), Log("install", "cu", "1", "Timeout", 100, "PC-1"),
+            Log("install", "chrome", "9.0", "Success", 400, "PC-9"), Log("scan", null, null, "", 1, "PC-1"),
+        });
+        var vm = Make();
+        Assert.False(vm.ShowInstalls);
+        await vm.LoadInstallsAsync(b);
+
+        Assert.True(vm.ShowInstalls && vm.InstallsLoaded);
+        Assert.Equal("1 lượt lỗi trong 8 lượt", vm.InstallNote);
+        Assert.Equal((7, 1), (vm.Installs.Sum(c => c.First), vm.Installs.Sum(c => c.Second)));
+        Assert.Equal(new[] { ("Chrome", 4), ("AutoCAD", 1) }, vm.TopPackages.Select(t => (t.Label, t.Value)));
+        Assert.Equal(("Chrome", 2), Assert.Single(vm.NeedUpdate.Select(t => (t.Label, t.Value))));   // S1 and PC-4; a pinned package never
+        vm.PeriodIndex = 2;
+        Assert.Equal("2 lượt lỗi trong 9 lượt", vm.InstallNote);
+        Assert.Equal("Lượt cài phần mềm theo tháng", vm.InstallTitle);
+    }
+
+    [Fact]
+    public async Task An_unreadable_log_is_said_so()
+    {
+        var vm = Make();
+        await vm.LoadInstallsAsync(new FakeServerAdmin { OnReadLogs = () => throw new InvalidOperationException() });
+        Assert.False(vm.InstallsLoaded);
+        Assert.Equal("Không đọc được nhật ký.", vm.InstallState);
     }
 
     [Fact]

@@ -60,13 +60,63 @@
             <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="VerticalAlignment" Value="Top"/>
         </Style>
-
+        <!-- STT, name, bar, value: the short rankings -->
+        <DataTemplate x:Key="BarRow" DataType="{x:Type vm:BarItem}">
+            <Grid Height="28" Background="Transparent" ToolTip="{Binding Tip}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="26"/>
+                    <ColumnDefinition Width="*" MinWidth="82"/>
+                    <ColumnDefinition Width="2*"/>
+                    <ColumnDefinition Width="48"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Stt}" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="13.5" VerticalAlignment="Center" Margin="0,0,10,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                <Grid Grid.Column="2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="{Binding Fill}"/>
+                        <ColumnDefinition Width="{Binding Rest}"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Height="10" CornerRadius="0,4,4,0" Background="{StaticResource AccentBrush}"/>
+                </Grid>
+                <TextBlock Grid.Column="3" Text="{Binding Value, StringFormat={}{0:N0}, ConverterCulture=vi-VN}" FontSize="13.5" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+            </Grid>
+        </DataTemplate>
+        <ItemsPanelTemplate x:Key="OneRow"><UniformGrid Rows="1"/></ItemsPanelTemplate>
+        <!-- 30 ngày / 90 ngày / 12 tháng -->
+        <Style x:Key="PeriodItem" TargetType="ListBoxItem">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd" CornerRadius="10" Padding="0,7" MinWidth="92" BorderThickness="1.5" BorderBrush="Transparent" Background="Transparent">
+                            <TextBlock x:Name="T" Text="{Binding}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource RaisedBrush}"/>
+                                <Setter TargetName="T" Property="Foreground" Value="{StaticResource TextBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </UserControl.Resources>
 
     <ScrollViewer Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
         <StackPanel Margin="26,22,26,20">
-            <ctl:Heading Style="{StaticResource ScreenHeading}" Text="Tổng quan" Glyph="&#xE9D2;"
-                         Subtitle="Số liệu chung của kho — bấm vào từng khối để mở màn chi tiết."/>
+            <DockPanel>
+                <Border DockPanel.Dock="Right" VerticalAlignment="Center" Background="{StaticResource BorderBrushSoft}" CornerRadius="13" Padding="4">
+                    <ListBox ItemsSource="{Binding Periods}" SelectedIndex="{Binding PeriodIndex}" ItemContainerStyle="{StaticResource PeriodItem}"
+                             Background="Transparent" BorderThickness="0" Padding="0" AutomationProperties.Name="Khoảng thời gian của biểu đồ">
+                        <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+                    </ListBox>
+                </Border>
+                <ctl:Heading Style="{StaticResource ScreenHeading}" Text="Tổng quan" Glyph="&#xE9D2;"
+                             Subtitle="Số liệu chung của kho — bấm vào từng khối để mở màn chi tiết."/>
+            </DockPanel>
 
             <!-- Figures -->
             <UniformGrid Rows="1" Margin="0,16,-16,14">
@@ -117,6 +167,7 @@
                 </Button>
             </UniformGrid>
 
+            <ctl:Heading Style="{StaticResource SectionBand}" Text="Máy tính" Glyph="&#xE7F4;" Margin="0,4,0,12"/>
             <!-- Machines: per unit | scanned by state + waiting by source -->
             <Grid Margin="0,0,0,16">
                 <Grid.ColumnDefinitions>
@@ -253,10 +304,102 @@
                 </ContentControl>
             </Grid>
 
-            <!-- Repairs: received per week | the longest open ones -->
+            <ContentControl Style="{StaticResource Raised}" Padding="22,18" Margin="0,0,0,20">
+                <StackPanel>
+                    <TextBlock Text="Độ phủ quét" Style="{StaticResource ChartTitle}"/>
+                    <TextBlock Text="Số máy đã quét ít nhất một lần, cộng dồn" Style="{StaticResource ChartNote}"/>
+                    <TextBlock Text="Đang đếm các máy đã quét…" Style="{StaticResource Muted}" ctl:Reveal.IsOpen="{Binding ScanLoaded, Converter={StaticResource Not}}"/>
+                    <Grid ctl:Reveal.IsOpen="{Binding ScanLoaded}">
+                        <ctl:TrendLine Points="{Binding Coverage}" Height="130" VerticalAlignment="Top"/>
+                        <ItemsControl ItemsSource="{Binding Coverage}" ItemsPanel="{StaticResource OneRow}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:TrendPoint}">
+                                    <Grid Background="Transparent" ToolTip="{Binding Tip}">
+                                        <Grid.RowDefinitions><RowDefinition Height="130"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                        <TextBlock Grid.Row="2" Text="{Binding Label}" Style="{StaticResource Muted}" FontSize="12" HorizontalAlignment="Center" Margin="0,6,0,0" TextWrapping="NoWrap"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Grid>
+                </StackPanel>
+            </ContentControl>
+
+            <!-- Installs, from the log (admins only): per week | most installed | machines behind the vault -->
+            <StackPanel Visibility="{Binding ShowInstalls, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,20">
+                <ctl:Heading Style="{StaticResource SectionBand}" Text="Cài phần mềm" Glyph="&#xE896;" Margin="0,0,0,12"/>
+                <TextBlock Text="{Binding InstallState}" Style="{StaticResource Muted}" ctl:Reveal.IsOpen="{Binding InstallsLoaded, Converter={StaticResource Not}}"/>
+                <StackPanel Visibility="{Binding InstallsLoaded, Converter={StaticResource BoolToVisibility}}">
+                    <ContentControl Style="{StaticResource Raised}" Padding="22,18" Margin="0,0,0,16">
+                        <StackPanel>
+                            <TextBlock Text="{Binding InstallTitle}" Style="{StaticResource ChartTitle}"/>
+                            <TextBlock Text="{Binding InstallNote}" Style="{StaticResource ChartNote}"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,-4,0,8">
+                            <Border Width="10" Height="10" CornerRadius="3" Background="{StaticResource AccentBrush}"/>
+                            <TextBlock Text="Thành công" FontSize="12.5" Margin="6,0,14,0"/>
+                            <Border Width="10" Height="10" CornerRadius="3" Background="{StaticResource DangerBrush}"/>
+                            <TextBlock Text="Lỗi" FontSize="12.5" Margin="6,0,0,0"/>
+                        </StackPanel>
+                            <ItemsControl ItemsSource="{Binding Installs}" ItemsPanel="{StaticResource OneRow}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:PeriodColumn}">
+                                        <Grid Background="Transparent" ToolTip="{Binding Tip}">
+                                            <Grid.RowDefinitions><RowDefinition Height="0"/><RowDefinition Height="140"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                            <Grid Grid.Row="1">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="{Binding StackRest}"/>
+                                                    <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="{Binding SecondFill}"/>
+                                                    <RowDefinition Height="{Binding FirstFill}"/>
+                                                </Grid.RowDefinitions>
+                                                <TextBlock Grid.Row="1" Text="{Binding Total, StringFormat={}{0:N0}, ConverterCulture=vi-VN}" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,0,0,4"/>
+                                                <Border x:Name="Bad" Grid.Row="2" Width="22" MinHeight="3" CornerRadius="3,3,0,0" Background="{StaticResource DangerBrush}"/>
+                                                <Border x:Name="Good" Grid.Row="3" Width="22" Margin="0,2,0,0" CornerRadius="2,2,0,0" Background="{StaticResource AccentBrush}"/>
+                                            </Grid>
+                                            <Border Grid.Row="1" Height="1" VerticalAlignment="Bottom" Background="{StaticResource BorderBrushSoft}"/>
+                                            <TextBlock Grid.Row="2" Text="{Binding Label}" Style="{StaticResource Muted}" FontSize="12" HorizontalAlignment="Center" Margin="0,6,0,0" TextWrapping="NoWrap"/>
+                                        </Grid>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Second}" Value="0">
+                                                <Setter TargetName="Bad" Property="Visibility" Value="Collapsed"/>
+                                                <Setter TargetName="Good" Property="Margin" Value="0"/>
+                                                <Setter TargetName="Good" Property="CornerRadius" Value="4,4,0,0"/>
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ContentControl>
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="16"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <ContentControl Grid.Column="0" Style="{StaticResource Raised}" Padding="22,18">
+                    <StackPanel>
+                        <TextBlock Text="Cài nhiều nhất" Style="{StaticResource ChartTitle}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding TopPackageNote}" Style="{StaticResource ChartNote}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                        <ItemsControl ItemsSource="{Binding TopPackages}" ItemTemplate="{StaticResource BarRow}" Focusable="False"/>
+                        <TextBlock Text="Chưa có lượt cài nào trong khoảng này." Style="{StaticResource Muted}" TextWrapping="Wrap"
+                                   ctl:Reveal.IsOpen="{Binding TopPackages.Count, Converter={StaticResource ZeroToTrue}}"/>
+                    </StackPanel>
+                </ContentControl>
+                <ContentControl Grid.Column="2" Style="{StaticResource Raised}" Padding="22,18">
+                    <StackPanel>
+                        <TextBlock Text="Máy đang cần cập nhật" Style="{StaticResource ChartTitle}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="Theo bản cài qua chương trình trong 12 tháng" Style="{StaticResource ChartNote}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                        <ItemsControl ItemsSource="{Binding NeedUpdate}" ItemTemplate="{StaticResource BarRow}" Focusable="False"/>
+                        <TextBlock Text="Không có máy nào dùng bản cũ." Style="{StaticResource Muted}" TextWrapping="Wrap"
+                                   ctl:Reveal.IsOpen="{Binding NeedUpdate.Count, Converter={StaticResource ZeroToTrue}}"/>
+                    </StackPanel>
+                </ContentControl>
+                    </Grid>
+                </StackPanel>
+            </StackPanel>
+
+            <!-- Repairs: received and returned | units that send the most -->
+            <ctl:Heading Style="{StaticResource SectionBand}" Text="Sửa chữa" Glyph="&#xE90F;" Margin="0,0,0,12"/>
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1.15*"/>
+                    <ColumnDefinition Width="1.7*"/>
                     <ColumnDefinition Width="16"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
@@ -265,47 +408,43 @@
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="Sổ sửa chữa" Command="{Binding OpenRepairCommand}" Style="{StaticResource MoreLink}"/>
                             <StackPanel>
-                                <TextBlock Text="Máy nhận và trả theo tuần" Style="{StaticResource ChartTitle}"/>
-                                <TextBlock Text="8 tuần gần nhất, tính từ thứ Hai" Style="{StaticResource ChartNote}"/>
+                                <TextBlock Text="{Binding RepairTitle}" Style="{StaticResource ChartTitle}"/>
+                                <TextBlock Text="{Binding RepairNote}" Style="{StaticResource ChartNote}"/>
                             </StackPanel>
                         </DockPanel>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,-4,0,6">
+                        <StackPanel Orientation="Horizontal" Margin="0,-4,0,8">
                             <Border Width="10" Height="10" CornerRadius="3" Background="{StaticResource AccentBrush}"/>
                             <TextBlock Text="Nhận" FontSize="12.5" Margin="6,0,14,0"/>
                             <Border Width="10" Height="10" CornerRadius="3" Background="{StaticResource DoneSeries}"/>
                             <TextBlock Text="Trả" FontSize="12.5" Margin="6,0,0,0"/>
                         </StackPanel>
-                        <ItemsControl ItemsSource="{Binding Weeks}" Focusable="False">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
+                        <ItemsControl ItemsSource="{Binding Repairs}" ItemsPanel="{StaticResource OneRow}" Focusable="False">
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate DataType="{x:Type vm:WeekPair}">
+                                <DataTemplate DataType="{x:Type vm:PeriodColumn}">
                                     <Grid Background="Transparent" ToolTip="{Binding Tip}">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="112"/>
                                             <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
-                                        <TextBlock Text="{Binding Received}" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                                         <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center">
-                                            <Grid Width="14">
+                                            <Grid Width="11">
                                                 <Grid.RowDefinitions>
-                                                    <RowDefinition Height="{Binding ReceivedRest}"/>
-                                                    <RowDefinition Height="{Binding ReceivedFill}"/>
+                                                    <RowDefinition Height="{Binding FirstRest}"/>
+                                                    <RowDefinition Height="{Binding FirstFill}"/>
                                                 </Grid.RowDefinitions>
                                                 <Border Grid.Row="1" CornerRadius="4,4,0,0" Background="{StaticResource AccentBrush}"/>
                                             </Grid>
-                                            <Grid Width="14" Margin="2,0,0,0">
+                                            <Grid Width="11" Margin="2,0,0,0">
                                                 <Grid.RowDefinitions>
-                                                    <RowDefinition Height="{Binding DoneRest}"/>
-                                                    <RowDefinition Height="{Binding DoneFill}"/>
+                                                    <RowDefinition Height="{Binding SecondRest}"/>
+                                                    <RowDefinition Height="{Binding SecondFill}"/>
                                                 </Grid.RowDefinitions>
                                                 <Border Grid.Row="1" CornerRadius="4,4,0,0" Background="{StaticResource DoneSeries}"/>
                                             </Grid>
                                         </StackPanel>
                                         <Border Grid.Row="1" Height="1" VerticalAlignment="Bottom" Background="{StaticResource BorderBrushSoft}"/>
-                                        <TextBlock Grid.Row="2" Text="{Binding Label}" Style="{StaticResource Muted}" FontSize="12" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                                        <TextBlock Grid.Row="2" Text="{Binding Label}" Style="{StaticResource Muted}" FontSize="11" HorizontalAlignment="Center" Margin="0,6,0,0" TextWrapping="NoWrap"/>
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
@@ -314,57 +453,11 @@
                 </ContentControl>
                 <ContentControl Grid.Column="2" Style="{StaticResource Raised}" Padding="22,18">
                     <StackPanel>
-                        <TextBlock Text="Máy sửa lâu nhất" Style="{StaticResource ChartTitle}"/>
-                        <TextBlock Text="Đang sửa, xếp theo số ngày" Style="{StaticResource ChartNote}"/>
-                        <StackPanel ctl:Reveal.IsOpen="{Binding HasLongRepairs}">
-                            <Grid Margin="0,0,0,6">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="34"/>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="84"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="STT" Style="{StaticResource ColumnHeader}"/>
-                                <TextBlock Grid.Column="1" Text="Máy" Style="{StaticResource ColumnHeader}"/>
-                                <TextBlock Grid.Column="2" Text="Lý do" Style="{StaticResource ColumnHeader}"/>
-                                <TextBlock Grid.Column="3" Text="Thời gian" Style="{StaticResource ColumnHeader}"/>
-                            </Grid>
-                            <ItemsControl ItemsSource="{Binding LongRepairs}" Focusable="False">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate DataType="{x:Type vm:LongRepair}">
-                                        <Border BorderBrush="{StaticResource SubtleBrush}" BorderThickness="0,1,0,0" Padding="0,6">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="34"/>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="84"/>
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Text="{Binding Stt}" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
-                                                <StackPanel Grid.Column="1" Margin="0,0,10,0" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding Host}" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Host}"/>
-                                                    <TextBlock Text="{Binding Unit}" Style="{StaticResource Muted}" FontSize="12.5" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
-                                                </StackPanel>
-                                                <TextBlock Grid.Column="2" Text="{Binding Reason}" VerticalAlignment="Center" Margin="0,0,10,0"
-                                                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Reason}"/>
-                                                <Border x:Name="Pill" Grid.Column="3" CornerRadius="10" Padding="10,3" HorizontalAlignment="Left" VerticalAlignment="Center"
-                                                        Background="{StaticResource AccentSoftBrush}">
-                                                    <TextBlock x:Name="PillText" Text="{Binding DaysText}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" TextWrapping="NoWrap"/>
-                                                </Border>
-                                            </Grid>
-                                        </Border>
-                                        <DataTemplate.Triggers>
-                                            <DataTrigger Binding="{Binding Over}" Value="True">
-                                                <Setter TargetName="Pill" Property="Background" Value="{StaticResource WarnBgBrush}"/>
-                                                <Setter TargetName="PillText" Property="Foreground" Value="{StaticResource WarnBrush}"/>
-                                            </DataTrigger>
-                                        </DataTemplate.Triggers>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                        <TextBlock Text="Không có máy đang sửa." Style="{StaticResource Muted}"
-                                   ctl:Reveal.IsOpen="{Binding HasLongRepairs, Converter={StaticResource Not}}"/>
+                        <TextBlock Text="Đơn vị sửa chữa nhiều nhất" Style="{StaticResource ChartTitle}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding RepairUnitNote}" Style="{StaticResource ChartNote}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                        <ItemsControl ItemsSource="{Binding RepairUnits}" ItemTemplate="{StaticResource BarRow}" Focusable="False"/>
+                        <TextBlock Text="Không có máy nhận sửa trong khoảng này." Style="{StaticResource Muted}" TextWrapping="Wrap"
+                                   ctl:Reveal.IsOpen="{Binding RepairUnits.Count, Converter={StaticResource ZeroToTrue}}"/>
                     </StackPanel>
                 </ContentControl>
             </Grid>

@@ -13,15 +13,20 @@ public sealed record BarItem(int Stt, string Label, int Value, double Ratio, str
     public GridLength Rest => new(Math.Max(1 - Ratio, 0.0001), GridUnitType.Star);
 }
 
-/// <summary>One week of the repair book: machines received and returned, both on the scale of the busiest week.</summary>
-public sealed record WeekPair(string Label, int Received, int Done, double ReceivedRatio, double DoneRatio)
+/// <summary>One week or month of a column chart: two series on the scale of the busiest column (side by side or stacked).</summary>
+public sealed record PeriodColumn(string Label, int First, int Second, double FirstRatio, double SecondRatio, string Tip)
 {
-    public string Tip => $"Tuần từ {Label}: nhận {Received}, trả {Done} máy";
-    public GridLength ReceivedFill => new(Math.Max(ReceivedRatio, 0.0001), GridUnitType.Star);
-    public GridLength ReceivedRest => new(Math.Max(1 - ReceivedRatio, 0.0001), GridUnitType.Star);
-    public GridLength DoneFill => new(Math.Max(DoneRatio, 0.0001), GridUnitType.Star);
-    public GridLength DoneRest => new(Math.Max(1 - DoneRatio, 0.0001), GridUnitType.Star);
+    static GridLength Star(double r) => new(Math.Max(r, 0.0001), GridUnitType.Star);
+    public int Total => First + Second;
+    public GridLength FirstFill => Star(FirstRatio);
+    public GridLength FirstRest => Star(1 - FirstRatio);
+    public GridLength SecondFill => Star(SecondRatio);
+    public GridLength SecondRest => Star(1 - SecondRatio);
+    public GridLength StackRest => Star(1 - FirstRatio - SecondRatio);
 }
+
+/// <summary>One point of the "Độ phủ quét" line.</summary>
+public sealed record TrendPoint(string Label, int Value, string Tip);
 
 /// <summary>One state of the scanned machines: its share of the ring (null when 0) and its legend line.</summary>
 public sealed record DonutSlice(string Label, int Value, string Percent, System.Windows.Media.Geometry? Arc)
@@ -29,19 +34,17 @@ public sealed record DonutSlice(string Label, int Value, string Percent, System.
     public string Tip => $"{Label}: {Value:N0} máy ({Percent})";
 }
 
-/// <summary>A repair still open, longest first.</summary>
-public sealed record LongRepair(int Stt, string Host, string Unit, string Reason, string DaysText, bool Over);
-
 /// <summary>"Tổng quan" (admins only): the whole vault at a glance — machines per unit, repairs per week, what waits for approval.
 /// Everything here is cheap to read; the scanned-machine figures arrive later from the background count of the scan book.</summary>
 public sealed partial class DashboardViewModel : ObservableObject
 {
-    public const int WeekCount = 8, LongestShown = 4;
     private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
 
     public DashboardViewModel(IReadOnlyList<SystemMachine> master, IReadOnlyList<RepairRecord> repairs, DateTime today,
         int packageCount, int missingHere, int updatesHere)
     {
+        _today = today.Date;
+        _repairs = repairs;
         MasterCount = master.Count;
         var units = master.GroupBy(m => string.IsNullOrWhiteSpace(m.Unit) ? null : m.Unit!.Trim(), StringComparer.OrdinalIgnoreCase)
             .Select(g => (Label: g.Key ?? "(Chưa có đơn vị)", Count: g.Count(), Real: g.Key != null))
@@ -59,15 +62,7 @@ public sealed partial class DashboardViewModel : ObservableObject
         Ongoing = open.Count;
         Over = open.Count(r => r.IsOver(today));
         DoneThisMonth = repairs.Count(r => r.Returned is { } x && x.Year == today.Year && x.Month == today.Month);
-        var monday = today.Date.AddDays(-(((int)today.DayOfWeek + 6) % 7));
-        var weeks = Enumerable.Range(0, WeekCount).Select(i => monday.AddDays(-7 * (WeekCount - 1 - i))).ToList();
-        static bool In(DateTime? d, DateTime week) => d is { } x && x.Date >= week && x.Date < week.AddDays(7);
-        var counts = weeks.Select(w => (Week: w, Received: repairs.Count(r => In(r.Received, w)), Done: repairs.Count(r => In(r.Returned, w)))).ToList();
-        var top = Math.Max(1, counts.Max(c => Math.Max(c.Received, c.Done)));
-        Weeks = counts.Select(c => new WeekPair(c.Week.ToString("dd/MM", Vi), c.Received, c.Done, (double)c.Received / top, (double)c.Done / top)).ToList();
-        LongRepairs = open.OrderByDescending(r => r.Days(today)).ThenBy(r => r.Received).Take(LongestShown)
-            .Select((r, i) => new LongRepair(i + 1, string.IsNullOrWhiteSpace(r.Hostname) ? "(chưa có tên máy)" : r.Hostname!, r.Unit ?? "",
-                r.Reason, $"{r.Days(today)} ngày", r.IsOver(today))).ToList();
+        BuildPeriod();
 
         PackageCount = packageCount;
         PackageDetail = $"Máy này: {missingHere} chưa cài · {updatesHere} cần cập nhật";
@@ -86,9 +81,6 @@ public sealed partial class DashboardViewModel : ObservableObject
     public int Over { get; }
     public int DoneThisMonth { get; }
     public string RepairDetail => Over > 0 ? $"⚠ {Over} máy quá {RepairRecord.OverDays} ngày" : $"Xong tháng này: {DoneThisMonth}";
-    public IReadOnlyList<WeekPair> Weeks { get; }
-    public IReadOnlyList<LongRepair> LongRepairs { get; }
-    public bool HasLongRepairs => LongRepairs.Count > 0;
     public int PackageCount { get; }
     public string PackageDetail { get; }
 

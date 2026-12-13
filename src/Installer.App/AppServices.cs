@@ -873,7 +873,7 @@ public sealed class AppServices
     /// <summary>The login (folder vault or server admin backend) that already landed on Tổng quan.</summary>
     private object? _dashboardShownFor;
     /// <summary>Figures of the last loaded machine list (pending sources, scanned machines by status) for "Tổng quan".</summary>
-    private (List<string> Sources, int On, int Incomplete, int Not)? _scanFigures;
+    private (List<string> Sources, int On, int Incomplete, int Not, IReadOnlyList<DateTime> First)? _scanFigures;
 
     private void Remember(MachinesViewModel vm)
     {
@@ -881,8 +881,15 @@ public sealed class AppServices
         _pendingCount = vm.PendingImport.Count;
         if (Main.Home is { } home) home.PendingBadge = Badge(_pendingCount);
         _scanFigures = (vm.PendingImport.Select(r => r.Source).ToList(), vm.MachineRows.Count(r => r.Status == SystemStatus.OnSystem),
-            vm.MachineRows.Count(r => r.Status == SystemStatus.IncompleteInfo), vm.MachineRows.Count(r => r.Status == SystemStatus.NotOnSystem));
-        if (Main.Current is DashboardViewModel d) d.SetScan(_scanFigures.Value.Sources, _scanFigures.Value.On, _scanFigures.Value.Incomplete, _scanFigures.Value.Not);
+            vm.MachineRows.Count(r => r.Status == SystemStatus.IncompleteInfo), vm.MachineRows.Count(r => r.Status == SystemStatus.NotOnSystem), vm.FirstScans);
+        if (Main.Current is DashboardViewModel d) ShowScan(d);
+    }
+
+    private void ShowScan(DashboardViewModel d)
+    {
+        if (_scanFigures is not { } s) return;
+        d.SetFirstScans(s.First);
+        d.SetScan(s.Sources, s.On, s.Incomplete, s.Not);
     }
 
     /// <summary>"Tổng quan" (admins): Dữ liệu tổng, the repair book and the software list are read at once; the scan-book
@@ -909,8 +916,8 @@ public sealed class AppServices
                 if (Main.Current is AdminViewModel a) a.SelectedTabIndex = AdminViewModel.DriverTabIndex;
             }, () => list.OpenAdminCommand.CanExecute(null)),
         };
-        if (_scanFigures is { } s) d.SetScan(s.Sources, s.On, s.Incomplete, s.Not);
-        if (admin != null) _ = d.LoadDriversAsync(admin);   // "Driver": read in the background like the scan-book figures
+        ShowScan(d);
+        if (admin != null) { _ = d.LoadDriversAsync(admin); _ = d.LoadInstallsAsync(admin); }   // read in the background like the scan-book figures
         Main.NavigateTo(d);
     }
 

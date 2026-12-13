@@ -204,6 +204,21 @@ public static class MachineSystemCompare
     public sealed record Result(IReadOnlyList<CompareRow> Report, IReadOnlyList<SystemMachine> Master, IReadOnlyList<SystemMachine> Removed,
         IReadOnlyList<PendingScan> New);
 
+    /// <summary>When each machine was scanned for the first time; one machine = <see cref="Compatible"/>, as in <see cref="Run"/>.</summary>
+    public static List<DateTimeOffset> FirstScans(IEnumerable<ScanHistoryItem> history)
+    {
+        var first = new List<DateTimeOffset>();
+        var seen = new MachineIndex(new List<SystemMachine>());
+        foreach (var h in history.OrderBy(x => x.Ts))
+        {
+            var ids = PositionalIds(h.Report.Hardware);
+            if (ScanTokens(h.Report.Hardware).Count > 0 && seen.FindCompatible(ids) >= 0) continue;
+            seen.Add(new SystemMachine(null, null, ids));
+            first.Add(h.Ts);
+        }
+        return first;
+    }
+
     public static Result Run(IReadOnlyList<SystemMachine> master, IReadOnlyList<ScanHistoryItem> history)
     {
         var working = (master ?? new List<SystemMachine>()).ToList();

@@ -168,7 +168,7 @@ cd "C:\SecureInstallerServer"
 1. Trên máy đóng gói, đóng gói chương trình máy trạm **không có kho** (không dùng `-InitVault`), vào một thư mục mới:
 
    ```powershell
-   powershell -ExecutionPolicy Bypass -File "D:\Claude Code\SecureInstaller\build\build-portable.ps1" -Out "D:\temp\si-client" -Version 3.3.0
+   powershell -ExecutionPolicy Bypass -File "D:\Claude Code\SecureInstaller\build\build-portable.ps1" -Out "D:\temp\si-client" -Version 1.0
    ```
 
 2. Chép `server.json` (bước 3.3) vào `D:\temp\si-client\SecureInstaller\`, cạnh `SecureInstaller.exe`.
@@ -188,25 +188,25 @@ Quản lý trong **Quản trị › Người dùng** (đăng nhập bằng tài 
 2. **Cán bộ trung tâm**: các tài khoản chuyển từ kho cũ, hoặc tạo mới trong form.
 3. **Cán bộ đơn vị**: gắn với một đơn vị trong danh sách **Đơn vị**; chỉ cài được phần mềm được tích cột **Cán bộ đơn vị** (nút **Cho cán bộ đơn vị thấy** ở tab Phần mềm).
 4. **Khách**: bật công tắc **Chế độ khách** trong tab Người dùng; người dùng bấm **Vào chế độ khách** ở màn hình đăng nhập, chỉ thấy phần mềm được tích cột **Khách** (nút **Cho khách thấy**).
-5. **Tạo tài khoản cho các đơn vị**: một tài khoản Cán bộ đơn vị cho mỗi đơn vị chưa có tài khoản, tất cả cùng **một mật khẩu đầu** (nhập hai lần). Mỗi người phải đổi mật khẩu ở lần đăng nhập đầu.
+5. **Tạo tài khoản cho các đơn vị**: một tài khoản Cán bộ đơn vị cho mỗi đơn vị chưa có tài khoản, tất cả cùng **một mật khẩu đầu** (nhập hai lần). Mỗi người phải đổi mật khẩu ở lần đăng nhập đầu. Tên đăng nhập là tên đơn vị viết liền, không hoa, không dấu (`LamThao` → `lamthao`). Máy chủ nhớ mật khẩu đầu này (chỉ lưu dạng băm): đơn vị thêm sau đó **tự có tài khoản** với mật khẩu này. Muốn đổi mật khẩu đầu cho các đơn vị sau này thì bấm lại nút và nhập mật khẩu mới; tài khoản đã tạo không đổi. Xóa đơn vị khỏi danh sách thì tài khoản của đơn vị đó bị khóa ở lần đăng nhập sau, thêm lại đơn vị là mở lại.
 6. Một tài khoản chỉ mở trên một máy một lúc. Máy treo hoặc mất điện thì sau 3 phút khóa tự hết hạn; muốn gỡ ngay, bấm **Gỡ khóa** ở dòng tài khoản đó.
 
 ## 6. Phát hành bản SecureInstaller mới
 
 Máy trạm hỏi bản mới ngay khi mở chương trình, trong lúc màn hình đăng nhập đã hiện. Có bản mới thì sau khi người dùng bấm **Đăng nhập**, chương trình cập nhật, tự mở lại và người dùng đăng nhập lần nữa; mật khẩu chưa được gửi đi trước bước này. Máy chủ phải được cập nhật chương trình **trước** (mục 2.1), rồi mới phát hành bản mới hơn cho máy trạm.
 
-1. **Tăng số phiên bản mỗi lần phát hành** (mặc định `3.3.0`; tối đa 4 phần, chỉ số và dấu chấm). Phiên bản **chỉ đi lên**: bản đã phát hành không rút lại được, chỉ thay bằng một bản cao hơn.
+1. **Tăng số phiên bản mỗi lần phát hành** (mặc định `1.0`; tối đa 4 phần, chỉ số và dấu chấm). Phiên bản **chỉ đi lên**: bản đã phát hành không rút lại được, chỉ thay bằng một bản cao hơn.
 2. Đóng gói vào một thư mục **mới, không có kho**:
 
    ```powershell
-   powershell -ExecutionPolicy Bypass -File "D:\Claude Code\SecureInstaller\build\build-portable.ps1" -Out "D:\temp\si-3.3.1" -Version 3.3.1
+   powershell -ExecutionPolicy Bypass -File "D:\Claude Code\SecureInstaller\build\build-portable.ps1" -Out "D:\temp\si-1.1" -Version 1.1
    ```
 
-3. (Tùy chọn, cho gói nhẹ hơn) xóa `D:\temp\si-3.3.1\SecureInstaller\tools\BCU`: gói cập nhật không cần nó, máy trạm giữ bản BCU đang có.
+3. (Tùy chọn, cho gói nhẹ hơn) xóa `D:\temp\si-1.1\SecureInstaller\tools\BCU`: gói cập nhật không cần nó, máy trạm giữ bản BCU đang có.
 4. Nén thành `.zip` (thư mục gốc `SecureInstaller\` trong zip, hoặc các tệp nằm ngay ở gốc zip đều được):
 
    ```powershell
-   Compress-Archive -Path "D:\temp\si-3.3.1\SecureInstaller" -DestinationPath "D:\temp\SecureInstaller-3.3.1.zip"
+   Compress-Archive -Path "D:\temp\si-1.1\SecureInstaller" -DestinationPath "D:\temp\SecureInstaller-1.1.zip"
    ```
 
    Gói phải có `SecureInstaller.exe` và đủ năm tệp `D3DCompiler_47_cor3.dll`, `PenImc_cor3.dll`, `PresentationNative_cor3.dll`, `vcruntime140_cor3.dll`, `wpfgfx_cor3.dll`. Gói **bị từ chối** nếu có `vault`, `logs`, `sessions`, `DuLieu`, tệp `*.csv`, `*.enc` hoặc `vault.meta` — vì **máy nào trong mạng cũng tải được gói cập nhật mà không cần đăng nhập**.
@@ -470,8 +470,8 @@ Quản trị › **Lỗi** gom lỗi của mọi máy trong 90 ngày gần nhấ
 | Đẩy dữ liệu còn lại | `SecureInstaller.Packager.exe push-data "E:\SecureInstaller" --server may-chu.local --port 8443 --pin "<mã ghim>" --user admin --server-user admin` |
 | Tiếp tục lần nhập dở | lệnh `push-data` như trên, thêm `--continue` (cùng tệp Packager) |
 | Tạo `server.json` cho máy trạm | `.\Installer.Server.exe client-config --out "C:\SecureInstallerServer\server.json"` |
-| Đóng gói máy trạm / bản mới | `powershell -ExecutionPolicy Bypass -File "D:\Claude Code\SecureInstaller\build\build-portable.ps1" -Out "D:\temp\si-client" -Version 3.3.0` |
-| Nén gói cập nhật | `Compress-Archive -Path "D:\temp\si-3.3.1\SecureInstaller" -DestinationPath "D:\temp\SecureInstaller-3.3.1.zip"` |
+| Đóng gói máy trạm / bản mới | `powershell -ExecutionPolicy Bypass -File "D:\Claude Code\SecureInstaller\build\build-portable.ps1" -Out "D:\temp\si-client" -Version 1.0` |
+| Nén gói cập nhật | `Compress-Archive -Path "D:\temp\si-1.1\SecureInstaller" -DestinationPath "D:\temp\SecureInstaller-1.1.zip"` |
 | Phát hành bản mới | Quản trị › Máy chủ › Chọn file… › Đưa lên máy chủ |
 | Đổi địa chỉ máy chủ | Quản trị › Máy chủ › Địa chỉ máy chủ › Lưu danh sách |
 | Tài khoản, chế độ khách, gỡ khóa | Quản trị › Người dùng |

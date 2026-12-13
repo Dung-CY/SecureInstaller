@@ -179,6 +179,8 @@ public sealed partial class MachinesViewModel : ObservableObject
 
     // ---------- Scan history (loaded on demand) ----------
     private List<ScanHistoryItem> _history = new();
+    /// <summary>When each machine was first scanned (the "Độ phủ quét" line of Tổng quan).</summary>
+    public IReadOnlyList<DateTime> FirstScans { get; private set; } = Array.Empty<DateTime>();
     private int _loadSeq;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ScannedText), nameof(NotOnSystemText), nameof(PendingCountText))]
     private bool _isLoaded;
@@ -194,11 +196,16 @@ public sealed partial class MachinesViewModel : ObservableObject
         var seq = ++_loadSeq;
         IsLoading = true;
         List<ScanHistoryItem> history;
+        List<DateTime> first;
         Snapshot snap;
         try
         {
             // every read on a worker thread; only the comparison below runs on the UI thread
-            (history, snap) = await Task.Run(() => (_data.ReadScanBook().Select(e => e.ToItem()).OrderByDescending(h => h.Ts).ToList(), Fetch()));
+            (history, first, snap) = await Task.Run(() =>
+            {
+                var book = _data.ReadScanBook().Select(e => e.ToItem()).OrderByDescending(h => h.Ts).ToList();
+                return (book, MachineSystemCompare.FirstScans(book).Select(t => t.LocalDateTime).ToList(), Fetch());
+            });
         }
         catch (Exception ex)
         {
@@ -209,6 +216,7 @@ public sealed partial class MachinesViewModel : ObservableObject
         }
         if (seq != _loadSeq) return;
         _history = history;
+        FirstScans = first;
         Error = null;
         Apply(snap);
         IsLoaded = true;
