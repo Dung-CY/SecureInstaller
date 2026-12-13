@@ -88,3 +88,7 @@ Mỗi mục tick sau khi đạt; ghi lại lỗi và `crash.log` (`%LOCALAPPDATA
 19. **Mang driver sang máy khác bằng USB**
     - [ ] Làm: tải hai driver ra USB FAT32 và USB exFAT; sang một máy Windows 10 và một máy Windows 11 không có SecureInstaller, bấm đúp CAI-DRIVER khi máy in đã cắm, rồi khi chưa cắm. Thử USB gần đầy, USB khóa ghi, rút USB giữa chừng, bấm Hủy. Tắt mạng tới máy chủ giữa lúc tải.
     - Kết quả mong đợi: có máy in thì báo `XONG` và in được; chưa có thì báo `DA THEM DRIVER, nhung chua co thiet bi nao nhan...`; mọi trường hợp lỗi có thông báo rõ và không để lại thư mục trông như đã tải xong.
+
+20. **Lỗi của các máy và gói gửi hỗ trợ**
+    - [ ] Làm: trên máy trạm cài một phần mềm chắc chắn lỗi (ví dụ gói MSI bị chặn bởi bản mới hơn đã có); gây một lỗi của chương trình trước khi đăng nhập; đăng nhập. Ở máy quản trị mở Quản trị › Lỗi, tích hai dòng, **Đóng gói gửi hỗ trợ…**, lưu, giải nén tệp; rồi **Đánh dấu đã sửa…**.
+    - Kết quả mong đợi: mỗi lỗi một dòng, có phiên bản và bản Windows; nội dung tệp giống hệt phần xem trước, không có tên máy, tài khoản, đơn vị, serial, MAC, địa chỉ máy chủ; dòng đã đánh dấu thành `Đã sửa ...`, gặp lại lỗi thì thành `Vẫn còn lỗi`; tab Nhật ký vẫn ghi đúng máy bị lỗi.

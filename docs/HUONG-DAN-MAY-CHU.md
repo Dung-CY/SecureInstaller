@@ -443,7 +443,22 @@ Microsoft Update Catalog không có driver của mọi máy; nhiều máy in ph�
 - **Xóa** bỏ driver khỏi kho. Máy đã cài vẫn giữ driver.
 - Tổng quan có tổng số driver và tổng số máy đã được cài. Quản trị › Nhật ký ghi mọi lần thêm, xóa, cài driver, đổi phần mềm scan, thiết bị có lỗi, đánh dấu đã xử lý và tải driver ra ngoài.
 
-## 11. Bảng tra nhanh
+## 11. Lỗi của các máy và gói gửi hỗ trợ
+
+Quản trị › **Lỗi** gom lỗi của mọi máy trong 90 ngày gần nhất theo nguyên nhân: lỗi của chương trình, lỗi cập nhật, cài hoặc gỡ phần mềm không được, máy in và máy scan không sửa được. Cùng một lỗi ở nhiều máy chỉ là một dòng, có số lần gặp, phiên bản SecureInstaller và bản Windows. Tab này không ghi máy nào bị lỗi; muốn biết máy thì xem ở tab **Nhật ký**.
+
+- Lỗi xảy ra trước khi đăng nhập hoặc lúc chương trình bị đóng được giữ trên máy đó và gửi ở lần đăng nhập sau.
+- Trạng thái: `Mới`; `Đã sửa ở ...` / `Đã sửa gói` sau khi đánh dấu; `Vẫn còn lỗi (...)` khi lỗi gặp lại sau bản đã sửa.
+
+**Gửi lỗi cho người hỗ trợ:**
+
+1. Tích các lỗi cần gửi, bấm **Đóng gói gửi hỗ trợ…**.
+2. Bấm từng mục bên trái để xem đúng nội dung sẽ nằm trong tệp. Tên máy, tài khoản, đơn vị, serial, MAC, địa chỉ mạng đã được che bằng `<đã che>`. Việc che là tự động nên có thể sót: mục nào còn thông tin nội bộ, hoặc là lỗi của phần mềm nội bộ, thì bỏ tích.
+3. Bấm **Lưu tệp…**. Chương trình không tự gửi tệp đi đâu; người quản trị tự gửi.
+
+**Sau khi có bản sửa:** đưa bản mới lên máy chủ (mục 6) hoặc cập nhật gói phần mềm, tích lỗi, bấm **Đánh dấu đã sửa…** và chọn bản đã sửa. Lỗi nằm ở gói phần mềm hoặc driver thì chọn `Đã sửa gói (phần mềm hoặc driver)`.
+
+## 12. Bảng tra nhanh
 
 | Việc | Lệnh / nơi làm |
 |---|---|
@@ -461,6 +476,7 @@ Microsoft Update Catalog không có driver của mọi máy; nhiều máy in ph�
 | Đổi địa chỉ máy chủ | Quản trị › Máy chủ › Địa chỉ máy chủ › Lưu danh sách |
 | Tài khoản, chế độ khách, gỡ khóa | Quản trị › Người dùng |
 | Thiết bị máy trạm báo lỗi | Quản trị › Thiết bị cần xử lý (mục 10.2) |
+| Xem lỗi của các máy, đóng gói gửi hỗ trợ | Quản trị › Lỗi (mục 11) |
 | Mang driver sang máy khác | Máy in, máy scan › Driver máy in, máy scan › Tải về… (mục 10.1b) |
 | Lấy driver còn thiếu | Quản trị › Thiết bị cần xử lý › Xuất danh sách cho máy Cập nhật… (mục 10.2) |
 | Thêm driver tải tay | Quản trị › Driver › Thêm driver… (mục 10.3) |
