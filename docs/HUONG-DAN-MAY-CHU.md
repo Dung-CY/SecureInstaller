@@ -172,7 +172,7 @@ cd "C:\SecureInstallerServer"
    ```
 
 2. Chép `server.json` (bước 3.3) vào `D:\temp\si-client\SecureInstaller\`, cạnh `SecureInstaller.exe`.
-3. Chép cả thư mục `SecureInstaller` vào USB.
+3. Chép cả thư mục `SecureInstaller` vào USB. Thư mục `SecureInstaller-BoQuanTri` bên cạnh (file Excel mẫu, `Script-mau`) chỉ dành cho quản trị viên, không chép cho máy trạm.
 4. Trên mỗi máy trạm: chạy `SecureInstaller.exe` từ USB, chấp nhận UAC (cần quyền quản trị). Chương trình hiện `Đang cài SecureInstaller vào máy…`, tự cài vào `C:\Program Files\SecureInstaller`, tạo lối tắt **SecureInstaller** trên Desktop và Start menu cho mọi người dùng, rồi tự mở lại từ đó. Lần sau mở bằng lối tắt.
 
 Lưu ý:

@@ -827,7 +827,7 @@
                             <Border Height="1" Background="{StaticResource SubtleBrush}" Margin="0,18"/>
                             <TextBlock Text="Nhập / xuất" FontSize="16" FontWeight="Bold"/>
                             <TextBlock Style="{StaticResource Muted}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,12"
-                                       Text="File mẫu mau-don-vi.xlsx (cột STT, Đơn vị) cạnh phần mềm — điền rồi lưu thành CSV. Đơn vị trùng được bỏ qua."/>
+                                       Text="File mẫu mau-don-vi.xlsx (cột STT, Đơn vị) trong bộ quản trị (thư mục SecureInstaller-BoQuanTri) — điền rồi lưu thành CSV. Đơn vị trùng được bỏ qua."/>
                             <Button Content="Nhập từ file mẫu (CSV)…" Command="{Binding ImportUnitsCommand}" Style="{StaticResource SecondaryButton}" Padding="0,9" Margin="0,0,0,8"/>
                             <Button Content="{Binding ExportUnitsLabel}" Command="{Binding ExportUnitsCommand}" Style="{StaticResource SecondaryButton}" Padding="0,9"
                                     ToolTip="Xuất các đơn vị đã tích; không tích đơn vị nào thì xuất cả danh sách"/>

@@ -11,6 +11,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        if (Installer.Core.Errors.ErrorReports.AppVersion is { } v) Title += " " + v;
         Closing += OnClosing;
         _fixedZoom = UiZoom.Load();
         SizeChanged += (_, _) => ApplyZoom();

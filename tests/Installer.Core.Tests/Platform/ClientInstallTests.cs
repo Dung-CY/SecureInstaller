@@ -50,9 +50,9 @@ public class ClientInstallTests : IDisposable
 
         ClientInstall.CopyProgram(Src, Dst);
 
-        foreach (var ok in new[] { "SecureInstaller.exe", "server.json", "tools/BCU/BCU-console.exe", "Script-mau/a.ps1", "mau-don-vi.xlsx", "wpfgfx_cor3.dll", "HUONG-DAN-SU-DUNG.txt" })
+        foreach (var ok in new[] { "SecureInstaller.exe", "server.json", "tools/BCU/BCU-console.exe", "wpfgfx_cor3.dll", "HUONG-DAN-SU-DUNG.txt" })
             Assert.True(File.Exists(Path.Combine(Dst, ok)), ok);
-        foreach (var no in new[] { "vault", "logs", "DuLieu", "sessions", "x.pkg.part", "so-sua-chua.csv", "may-cho-duyet.csv", "du-lieu-tong.csv", "random.dll" })
+        foreach (var no in new[] { "vault", "logs", "DuLieu", "sessions", "x.pkg.part", "so-sua-chua.csv", "may-cho-duyet.csv", "du-lieu-tong.csv", "random.dll", "Script-mau", "mau-don-vi.xlsx" })
             Assert.False(File.Exists(Path.Combine(Dst, no)) || Directory.Exists(Path.Combine(Dst, no)), no);
         Assert.Empty(Directory.GetFiles(Dst, "*.new", SearchOption.AllDirectories));
     }

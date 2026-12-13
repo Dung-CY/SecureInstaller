@@ -85,12 +85,21 @@ Publish-Project 'src\Installer.Packager' $toolsDir
 
 # User guide ships next to the exe in every build.
 Copy-Item (Join-Path $repo 'docs\HUONG-DAN-SU-DUNG.txt') (Join-Path $appDir 'HUONG-DAN-SU-DUNG.txt') -Force
-# Import templates for the admin tabs Danh sách máy and Đơn vị (fill in Excel, save as CSV).
-Get-ChildItem (Join-Path $repo 'samples') -Filter 'mau-*.xlsx' | Copy-Item -Destination $appDir -Force
-# Sample scripts for the package editor (pre/post/uninstall hooks), with their guide.
-$scriptDir = Join-Path $appDir 'Script-mau'
+# Only an admin uses these, so they go in their own folder beside the program: the import templates (Dữ liệu tổng, Đơn vị)
+# and the sample scripts for the package editor. Copies that an earlier build put beside the exe are removed, by name only.
+$adminDir = Join-Path $outFull 'SecureInstaller-BoQuanTri'
+$scriptDir = Join-Path $adminDir 'Script-mau'
 New-Item -ItemType Directory -Force -Path $scriptDir | Out-Null
-Copy-Item (Join-Path $repo 'samples\Script-mau\*') -Destination $scriptDir -Force
+$oldScriptDir = Join-Path $appDir 'Script-mau'
+foreach ($f in Get-ChildItem (Join-Path $repo 'samples') -Filter 'mau-*.xlsx') {
+    Copy-Item -LiteralPath $f.FullName -Destination $adminDir -Force
+    Remove-Item -LiteralPath (Join-Path $appDir $f.Name) -Force -ErrorAction SilentlyContinue
+}
+foreach ($f in Get-ChildItem (Join-Path $repo 'samples\Script-mau') -File) {
+    Copy-Item -LiteralPath $f.FullName -Destination $scriptDir -Force
+    Remove-Item -LiteralPath (Join-Path $oldScriptDir $f.Name) -Force -ErrorAction SilentlyContinue
+}
+if ((Test-Path -LiteralPath $oldScriptDir) -and -not (Get-ChildItem -LiteralPath $oldScriptDir -Force)) { Remove-Item -LiteralPath $oldScriptDir -Force }
 
 $packager = Join-Path $toolsDir 'SecureInstaller.Packager.exe'
 if (-not (Test-Path -LiteralPath $packager)) { throw "Không thấy $packager sau khi publish." }
@@ -240,6 +249,7 @@ if ($sizeMb -gt 120) { throw ('Bản build vượt 120 MB ({0} MB)' -f $sizeMb) 
 
 Write-Host ''
 Write-Host "Hoàn tất. Thư mục portable: $appDir"
+Write-Host "Bộ quản trị (file Excel mẫu, script mẫu; không phát cho máy trạm): $adminDir"
 if ($fingerprint) { Write-Host "Mã kho (hiện trong trang Quản trị): $fingerprint" }
 if ($WithDemo) {
     Write-Host "Lưu ý: tài khoản 'nguoidung' dùng cùng mật khẩu với '$Admin', CHỈ để thử nghiệm. Hãy xóa trước khi phát hành:"

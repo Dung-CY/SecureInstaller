@@ -31,7 +31,7 @@ dotnet run --project src/Installer.App                   # triggers UAC (require
 powershell -ExecutionPolicy Bypass -File build/build-portable.ps1 -Out D:\temp\usb -InitVault -Admin admin [-WithDemo]
 ```
 
-`-WithDemo` downloads the real installers listed in `samples/demo-installers.json` (pinned SHA-256, cached in the gitignored `samples/.cache/installers`) and adds 9 packages plus a bundle. Never execute downloaded installers in tests. Without `-InitVault` the script only republishes the exe and leaves an existing vault untouched. The 120 MB size budget covers the program only, not the vault.
+`-WithDemo` downloads the real installers listed in `samples/demo-installers.json` (pinned SHA-256, cached in the gitignored `samples/.cache/installers`) and adds 9 packages plus a bundle. Never execute downloaded installers in tests. Without `-InitVault` the script only republishes the exe and leaves an existing vault untouched. The 120 MB size budget covers the program only, not the vault. The Excel templates and `Script-mau` go to `<Out>\SecureInstaller-BoQuanTri` (admins only), never beside the exe. The window title shows the exe's version; the official release is built with `-Version 1.0`.
 
 Server (details and every switch: `docs/HUONG-DAN-MAY-CHU.md`):
 

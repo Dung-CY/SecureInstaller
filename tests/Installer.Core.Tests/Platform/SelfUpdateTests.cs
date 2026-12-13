@@ -191,7 +191,7 @@ public class SelfUpdateTests : IDisposable
         Assert.Equal(Mine, s[Path.Combine(Install, "server.json")]);
         Assert.Equal("bcu", s[Path.Combine(Install, "tools", "BCU", "BCU-console.exe")]);
         Assert.Equal("packager", s[Path.Combine(Install, "tools", "SecureInstaller.Packager.exe")]);
-        Assert.DoesNotContain(s.Keys, f => f.EndsWith("random.dll") || f.Contains("DuLieu") || f.EndsWith(".new") || f.EndsWith("pending"));
+        Assert.DoesNotContain(s.Keys, f => f.EndsWith("random.dll") || f.Contains("DuLieu") || f.EndsWith(".xlsx") || f.Contains("Script-mau") || f.EndsWith(".new") || f.EndsWith("pending"));
         Assert.Null(SelfUpdate.FindPending(Host));
         var p = Assert.Single(_started);
         Assert.Equal((Exe, 0), (p.FileName, p.ArgumentList.Count));
@@ -451,16 +451,15 @@ public class SelfUpdateTests : IDisposable
     }
 
     [Fact]
-    public async Task An_open_template_or_guide_is_skipped_and_logged_the_program_still_updates()
+    public async Task An_open_guide_is_skipped_and_logged_the_program_still_updates()
     {
-        Put(Install, "mau-don-vi.xlsx", "old tpl");
+        Put(Install, "HUONG-DAN-SU-DUNG.txt", "old guide");
         var staged = await Staged();
-        using (new FileStream(Path.Combine(Install, "mau-don-vi.xlsx"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        using (new FileStream(Path.Combine(Install, "HUONG-DAN-SU-DUNG.txt"), FileMode.Open, FileAccess.Read, FileShare.Read))
             Assert.Equal(0, Run(staged));
         Assert.Equal("3.4.0", File.ReadAllText(Exe));
-        Assert.Equal("old tpl", File.ReadAllText(Path.Combine(Install, "mau-don-vi.xlsx")));
-        Assert.Equal("guide", File.ReadAllText(Path.Combine(Install, "HUONG-DAN-SU-DUNG.txt")));
-        Assert.Contains("mau-don-vi.xlsx", Assert.Single(_log).Message);
+        Assert.Equal("old guide", File.ReadAllText(Path.Combine(Install, "HUONG-DAN-SU-DUNG.txt")));
+        Assert.Contains("HUONG-DAN-SU-DUNG.txt", Assert.Single(_log).Message);
         Assert.Empty(Directory.GetFiles(Install, "*.new", SearchOption.AllDirectories));
     }
 

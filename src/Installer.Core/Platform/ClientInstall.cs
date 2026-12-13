@@ -17,7 +17,6 @@ public static class ClientInstall
         "D3DCompiler_47_cor3.dll", "PenImc_cor3.dll", "PresentationNative_cor3.dll", "vcruntime140_cor3.dll", "wpfgfx_cor3.dll",
         "HUONG-DAN-SU-DUNG.txt",
     };
-    static readonly string[] TreeDirs = { "Script-mau", "tools" };
 
     static string Full(string p) => Path.GetFullPath(p).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
@@ -130,9 +129,8 @@ public static class ClientInstall
                 if (!f.EndsWith(".part", StringComparison.OrdinalIgnoreCase)) Add(Path.Combine(rel, Path.GetFileName(f)));
             foreach (var sub in Directory.GetDirectories(d)) Tree(Path.Combine(rel, Path.GetFileName(sub)));
         }
-        foreach (var t in TreeDirs) Tree(t);
+        Tree("tools");
         foreach (var f in TopFiles) Add(f);
-        foreach (var x in Directory.GetFiles(fromDir, "mau-*.xlsx")) Add(Path.GetFileName(x));
         if (serverJson) Add(ServerConfig.FileName);
         Add(ExeName);   // last: an exe in place means a complete install
         return files;

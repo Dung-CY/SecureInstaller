@@ -271,6 +271,8 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
     * Thêm: gõ tên, dòng "Sẽ lưu là:..." cho xem trước; trùng tên thì báo.
     * Nhập từ file mẫu: điền mau-don-vi.xlsx (cột STT | Đơn vị), lưu thành .csv
       rồi bấm "Nhập từ file mẫu (CSV)…". Tên trùng được bỏ qua.
+      Các file Excel mẫu và thư mục Script-mau nằm trong bộ quản trị
+      (thư mục SecureInstaller-BoQuanTri, giao riêng cho quản trị viên).
     * Xuất danh sách (CSV); ô "Tìm đơn vị" để lọc.
     * Cột "Số máy": số máy của đơn vị trong Dữ liệu tổng (máy chờ duyệt chưa tính).
     * "Xóa" phải xác nhận. Máy và dữ liệu cũ của đơn vị đó không bị xóa.
