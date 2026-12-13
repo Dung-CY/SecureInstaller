@@ -222,8 +222,10 @@ public sealed class UninstallService(IRepositorySource repo, InstallMarker marke
             outcome = new InstallOutcome(InstallStatus.Failed, null, ErrorText.ForUser(ex));
             detail = ex.ToString();
         }
-        var parts = new List<string> { $"{row.DisplayName} {row.DisplayVersion}".Trim() };
+        // the message first, as in every install entry
+        var parts = new List<string>();
         if (!string.IsNullOrEmpty(outcome.Message)) parts.Add(outcome.Message);
+        parts.Add($"{row.DisplayName} {row.DisplayVersion}".Trim());
         if (detail != null) parts.Add(detail);
         if (!string.IsNullOrEmpty(outcome.Detail)) parts.Add(outcome.Detail);
         try

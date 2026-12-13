@@ -94,9 +94,11 @@ public static class DriverReports
         // every problem is marked, also the ones after the first new one
         if (left.Count(p => state.TryAdd($"{ProblemAction}|{before.Id}|{p.Kind}|{p.Code}", today)) == 0) return null;
         var (openKey, dev) = ($"{OpenPrefix}{before.Device.Kind}|{before.Device.Key}|{before.Id}", before.Device);
-        var old = Open(state.GetValueOrDefault(openKey))?.At ?? new();
+        var last = Open(state.GetValueOrDefault(openKey));
+        var old = last?.At ?? new();
         state[openKey] = JsonSerializer.Serialize(new OpenReport(before.Id, dev.Key, dev.Kind, dev.Name, dev.HardwareIds,
-            old.Where(at => at >= (now - Window).ToUnixTimeMilliseconds()).Append(now.ToUnixTimeMilliseconds()).ToList()));
+            old.Where(at => at >= (now - Window).ToUnixTimeMilliseconds()).Append(now.ToUnixTimeMilliseconds()).ToList(),
+            last?.Print == true || left.Any(p => p.Kind == ProblemKind.PrintError)));
         Save(state, stateFile);
 
         var problem = string.Join("; ", left.Select(p => p.Short));
@@ -108,8 +110,9 @@ public static class DriverReports
 
     const string OpenPrefix = "open|";
 
-    /// <summary>Kept in the state file until the device works: what this PC reported of it (At: the times, Unix ms).</summary>
-    sealed record OpenReport(string Id, string Key, DeviceKind Kind, string Name, List<string> HardwareIds, List<long> At);
+    /// <summary>Kept in the state file until the device works: what this PC reported of it (At: the times, Unix ms). Print: a print
+    /// error was among it; Windows forgets those after a day, so reading no problem does not prove it fixed.</summary>
+    sealed record OpenReport(string Id, string Key, DeviceKind Kind, string Name, List<string> HardwareIds, List<long> At, bool Print = false);
 
     static OpenReport? Open(string? json)
     {
@@ -119,8 +122,8 @@ public static class DriverReports
 
     /// <summary>The log entry for devices this PC reported and now reads as healthy, whatever fixed them; null when there is none. The same
     /// fault may then be reported again the same day. A device moved to another USB port can get a new id: it is then known by its model, when
-    /// the old id is gone and no device of that model is broken.</summary>
-    public static LogEntry? ToFixedLog(IReadOnlyList<DeviceState> states, string user, string host, DateTimeOffset now, string stateFile)
+    /// the old id is gone and no device of that model is broken. repaired: the id of a device a repair just fixed.</summary>
+    public static LogEntry? ToFixedLog(IReadOnlyList<DeviceState> states, string user, string host, DateTimeOffset now, string stateFile, string? repaired = null)
     {
         static bool Is(DeviceState s, OpenReport o) => s.Id.Equals(o.Id, StringComparison.OrdinalIgnoreCase) || s.DeviceIds.Contains(o.Id, StringComparer.OrdinalIgnoreCase);
         var state = ReportedOn(now.ToString("yyyy-MM-dd"), stateFile);
@@ -130,7 +133,7 @@ public static class DriverReports
             if (Open(json) is not { } o) { state.Remove(key); continue; }
             var same = states.Where(s => Is(s, o)).ToList();
             if (same.Count == 0) same = states.Where(s => s.Device.Kind == o.Kind && s.Device.HardwareIds.Intersect(o.HardwareIds, StringComparer.OrdinalIgnoreCase).Any()).ToList();
-            if (same.Count == 0 || same.Any(s => !s.Healthy)) continue;
+            if (same.Count == 0 || same.Any(s => !s.Healthy) || o.Print && !same.Any(s => s.Id.Equals(repaired, StringComparison.OrdinalIgnoreCase))) continue;
             marks.Add(new(o.Key.ToUpperInvariant(), o.Kind, new() { [host] = o.At }, o.Name));
             state.Remove(key);
             foreach (var k in state.Keys.Where(k => k.StartsWith($"{ProblemAction}|{o.Id}|")).ToList()) state.Remove(k);

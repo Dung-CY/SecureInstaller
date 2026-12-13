@@ -13,7 +13,7 @@ public static class CrashLog
     internal static ErrorQueue? Errors { get; set; }
 
     /// <summary>The log on this PC and the admin's error list.</summary>
-    internal static void Report(Exception ex, string kind = "app") { Append(ex); Errors?.Add(ex, kind); }
+    internal static void Report(Exception ex, string kind = "app", bool dying = false) { Append(ex); Errors?.Add(ex, kind, dying); }
 
     /// <summary>Best effort; never throws.</summary>
     public static void Append(Exception ex, string? path = null)

@@ -123,7 +123,7 @@ public class AdminErrorsTests : IDisposable
 
         var sent = new List<AppError>();
         q = new ErrorQueue(path);   // the next start
-        q.Attach((_, e) => { lock (sent) sent.Add(e); });
+        q.Attach(w => { lock (sent) sent.Add(w.Error); });
         await q.Last;
         Assert.Equal("màn hình Đăng nhập", Assert.Single(sent).Screen);
         Assert.False(File.Exists(path));
@@ -132,6 +132,10 @@ public class AdminErrorsTests : IDisposable
         Assert.Equal(4, sent.Count);   // three per fault and run
         q.Attach(null); await q.Last;
         q.Add(Thrown(new IOException("y"))); await q.Last;
+        Assert.Single(File.ReadAllLines(path));
+        q.Attach(w => { lock (sent) sent.Add(w.Error); }); await q.Last;
+        q.Add(Thrown(new FormatException("z")), dying: true); await q.Last;   // only written: the next start sends it
+        Assert.Equal(5, sent.Count);
         Assert.Single(File.ReadAllLines(path));
     }
 

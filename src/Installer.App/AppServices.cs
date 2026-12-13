@@ -395,7 +395,7 @@ public sealed class AppServices
         var (beat, release, client, repo) = (Interlocked.Exchange(ref _beat, null), Interlocked.Exchange(ref _release, null), Interlocked.Exchange(ref _client, null), Repo);
         Repo = null;
         CrashLog.Errors?.Attach(null);
-        Ending = Task.WhenAll(Ending, End(beat, release, client, repo));
+        Ending = Task.WhenAll(Ending, CrashLog.Errors?.Last ?? Task.CompletedTask, End(beat, release, client, repo));
     }
 
     /// <summary>The slow part of <see cref="EndSession"/>; a server's logout does not wait for a heartbeat still on its way (up to 30 s).</summary>
@@ -459,7 +459,7 @@ public sealed class AppServices
         if (CrashLog.Errors is { } errors)
         {
             errors.Screen = () => ErrorQueue.ScreenName(Main.Current);
-            errors.Attach((at, e) => session.Repo.WriteLog(Installer.Core.Errors.ErrorReports.ToLog(e, at, session.Username, Environment.MachineName)));
+            errors.Attach(w => session.Repo.WriteLog(Installer.Core.Errors.ErrorReports.ToLog(w.Error, w.At, session.Username, Environment.MachineName) with { AppVersion = w.App, Windows = w.Windows }));
         }
 
         var gen = _gen;
@@ -672,12 +672,12 @@ public sealed class AppServices
     }
 
     /// <summary>A device this PC had reported works again: its row at the admin's goes. Never throws.</summary>
-    private Task ReportFixed(ClientSession session, ScanReport report, IReadOnlyList<DeviceState> states) => Task.Run(() =>
+    private Task ReportFixed(ClientSession session, ScanReport report, IReadOnlyList<DeviceState> states, string? repaired = null) => Task.Run(() =>
     {
         try
         {
             lock (_reporting)
-                if (DriverReports.ToFixedLog(states, session.Username, report.Hardware.Hostname, DateTimeOffset.Now, Tools.ReportFile) is { } e)
+                if (DriverReports.ToFixedLog(states, session.Username, report.Hardware.Hostname, DateTimeOffset.Now, Tools.ReportFile, repaired) is { } e)
                     session.Repo.WriteLog(e with { BiosSerial = report.Hardware.BiosSerial });
         }
         catch (Exception) { }
@@ -732,11 +732,13 @@ public sealed class AppServices
             _ = ReportFixed(session, report, states);
             return ReportDrivers(session, report, plugged ? null : states.Select(s => s.Device).ToList());
         };
-        page.Repair = (state, ask, progress, ct) =>
+        page.Repair = async (state, ask, progress, ct) =>
         {
             var driver = DriverMatcher.Best(state.Device, session.Catalog.Drivers);
             var pkg = driver is null ? null : session.Catalog.Packages.FirstOrDefault(p => p.Id == driver.PackageId);
-            return repair.RepairAsync(state, pkg is null ? null : new(drivers, pkg, driver!, session.Username, report.Hardware, unit), ask, progress, ct);
+            var result = await repair.RepairAsync(state, pkg is null ? null : new(drivers, pkg, driver!, session.Username, report.Hardware, unit), ask, progress, ct);
+            if (result is { Fixed: true, After: { } after }) _ = ReportFixed(session, report, new[] { after }, after.Id);
+            return result;
         };
         page.Send = (state, result) => SendProblem(session, report, state, result);
         page.Export = async (ids, target, progress, ct) =>

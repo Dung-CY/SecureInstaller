@@ -62,7 +62,12 @@ public partial class AdminViewModel
         try
         {
             var (catalog, from) = (_backend.Catalog, _backend.IsServer ? _backend.Username : null);
-            var rows = await Task.Run(() => ErrorReports.Group(log, catalog, DateTimeOffset.Now, from));
+            var rows = await Task.Run(() =>
+            {
+                List<string>? server = null;
+                if (_backend.IsServer) try { server = _backend.ReadServerConfig().Addresses; } catch (Exception) { }
+                return ErrorReports.Group(log, catalog, DateTimeOffset.Now, from, server);
+            });
             if (!ReferenceEquals(log, _allLogs)) return;   // loaded again meanwhile
             var ticked = (_allErrors ?? new()).Where(r => r.IsChecked).Select(r => r.Row.Key).ToHashSet();
             _allErrors = rows.Select(r => new ErrorRowViewModel(r) { IsChecked = ticked.Contains(r.Key) }).ToList();

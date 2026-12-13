@@ -266,6 +266,16 @@ public class DriverReportsTests : IDisposable
     }
 
     [Fact]
+    public void A_print_error_windows_forgot_after_a_day_is_not_fixed_by_silence()
+    {
+        var file = Path.Combine(_tmp, "print.json");
+        var broken = Dev("A", 0) with { Problems = new[] { new DeviceProblem(ProblemKind.PrintError, DeviceKind.Printer, 5) } };
+        Assert.NotNull(DriverReports.ToProblemLog(broken, Nothing, "u", "PC1", "UBND", Now, file));
+        Assert.Null(DriverReports.ToFixedLog(new[] { Dev("A", 0) }, "u", "PC1", Now.AddDays(2), file));
+        Assert.NotNull(DriverReports.ToFixedLog(new[] { Dev("A", 0) }, "u", "PC1", Now.AddDays(2), file, "A"));   // a repair fixed it
+    }
+
+    [Fact]
     public void A_mark_covers_only_the_marked_row()
     {
         var a = Problem("PC1", Now); var b = Problem("PC2", Now, "đang tạm dừng", null); var other = Problem("PC1", Now, d: Missing() with { ErrorCode = 43 });

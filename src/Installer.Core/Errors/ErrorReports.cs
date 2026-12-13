@@ -35,6 +35,7 @@ public static class ErrorReports
     static readonly Lazy<string?> App = new(() => Environment.ProcessPath is { } p && ClientInstall.FileVersion(p) is { } v ? ClientInstall.StripCommit(v) : null);
     /// <summary>The version of the running program, null when its file has none.</summary>
     public static string? AppVersion => App.Value;
+    public static string WindowsVersion => Win.Value;
     static readonly Lazy<string> Win = new(() =>
     {
         var build = Environment.OSVersion.Version.Build;
@@ -93,7 +94,11 @@ public static class ErrorReports
     {
         if (!IsError(e)) return null;
         var detail = e.Detail ?? "";
-        var message = detail.Split("; ")[0];
+        // no server is not a fault, as in From
+        if (e.Action != AppAction && new[] { Strings.ServerUnreachable, Strings.ServerBusy, Strings.SessionLost }.Any(detail.Contains)) return null;
+        var parts = detail.Split("; ");
+        // entries of before 3.3.2 name the removed version first
+        var message = parts[e.Action == "uninstall" && parts.Length > 1 && e.PackageVersion is { Length: > 0 } ver && parts[0].EndsWith(" " + ver) ? 1 : 0].Split(MsiInstaller.LogNote)[0];
         var name = e.PackageId is { } id ? names.GetValueOrDefault(id) ?? id : "phần mềm";
         switch (e.Action)
         {
@@ -127,11 +132,12 @@ public static class ErrorReports
     static string Lower(string s) => s.Length > 1 && !char.IsUpper(s[1]) ? char.ToLower(s[0]) + s[1..] : s;
 
     /// <summary>The errors of the last 90 days, the ones to look at first. <paramref name="marksFrom"/>: on a server any account can write a
-    /// log entry, so only this account's marks count.</summary>
-    public static List<ErrorRow> Group(IReadOnlyList<LogEntry> log, Catalog catalog, DateTimeOffset now, string? marksFrom = null)
+    /// log entry, so only this account's marks count. <paramref name="hide"/>: names to mask that the log does not know (the server).</summary>
+    public static List<ErrorRow> Group(IReadOnlyList<LogEntry> log, Catalog catalog, DateTimeOffset now, string? marksFrom = null,
+        IEnumerable<string>? hide = null)
     {
         var names = catalog.Packages.GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.Last().Name);
-        var redact = new Redact(log, catalog);
+        var redact = new Redact(log, catalog, hide);
         var marks = log.Where(e => e.Action == FixedAction && (marksFrom is null || string.Equals(e.Username, marksFrom, StringComparison.OrdinalIgnoreCase)))
             .OrderBy(e => e.Ts).SelectMany(e => Marks(e.Detail)).GroupBy(m => m.Key).ToDictionary(g => g.Key, g => g.Last());
         return log.Where(e => e.Ts >= now - Window).Select(e => Read(e, names)).OfType<Fault>().GroupBy(f => f.Key).Select(g =>
@@ -170,7 +176,7 @@ public static class ErrorReports
 
     public static LogEntry FixedLog(IEnumerable<ErrorRow> rows, string? version, string user, string host, DateTimeOffset now) =>
         new(now, user, host, null, FixedAction, null, version, "ok", null,
-            JsonSerializer.Serialize(rows.Select(r => new Mark(r.Key, version, r.Last.ToUnixTimeMilliseconds(), r.Title))));
+            JsonSerializer.Serialize(rows.Select(r => new Mark(r.Key, version, Math.Min(r.Last.ToUnixTimeMilliseconds(), now.ToUnixTimeMilliseconds()), r.Title))));
 
     /// <summary>The Detail of either action for the log screen.</summary>
     public static string? DetailText(LogEntry e) => e.Action switch

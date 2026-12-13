@@ -21,7 +21,7 @@ public partial class App : Application
         };
         AppDomain.CurrentDomain.UnhandledException += (_, a) =>
         {
-            if (a.ExceptionObject is Exception ex) ReportCrash(ex, show: false);
+            if (a.ExceptionObject is Exception ex) CrashLog.Report(ex, dying: a.IsTerminating);
         };
         TaskScheduler.UnobservedTaskException += (_, a) =>
         {

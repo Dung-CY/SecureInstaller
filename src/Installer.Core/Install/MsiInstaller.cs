@@ -48,6 +48,7 @@ internal sealed class MsiProgressParser
 
 public sealed class MsiInstaller : IInstallerRunner
 {
+    internal const string LogNote = ". Log chi tiết: ";
     // The external UI handler is process-global: serialize all MSI installs.
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static readonly Regex ActionName = new(@"Action \d+:\d+:\d+:\s*([^.]+)\.", RegexOptions.Compiled);
@@ -97,7 +98,7 @@ public sealed class MsiInstaller : IInstallerRunner
             try { File.Delete(log); } catch (Exception) { }
             return outcome;
         }
-        return File.Exists(log) ? outcome with { Message = outcome.Message + ". Log chi tiết: " + log, Excerpt = MsiLogExcerpt.Read(log) } : outcome;
+        return File.Exists(log) ? outcome with { Message = outcome.Message + LogNote + log, Excerpt = MsiLogExcerpt.Read(log) } : outcome;
     }
 
     private static readonly Regex Token = new(@"(?:""[^""]*""|[^\s""])+", RegexOptions.Compiled);

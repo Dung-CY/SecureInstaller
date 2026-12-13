@@ -62,6 +62,26 @@ public class ErrorReportsTests : IDisposable
     }
 
     [Fact]
+    public void Removing_an_old_version_is_named_by_its_failure_and_no_server_is_no_fault()
+    {
+        var old = Rows(E("uninstall", "libreoffice", "24.2", "Failed", 1, "LibreOffice 24.2; Gỡ chưa xong", at: Now));
+        var now = Rows(E("uninstall", "libreoffice", "24.2", "Failed", 1, "Gỡ chưa xong; LibreOffice 24.2", at: Now));
+        Assert.Equal(now[0].Key, old[0].Key);
+        Assert.DoesNotContain("24.2: libreOffice", old[0].Title);
+        Assert.Empty(Rows(E("install", "libreoffice", "25.8", "Failed", null, Strings.ServerUnreachable + "; chi tiết")));
+        var msi = Rows(E("install", "libreoffice", "25.8", "Failed", 1625, @"Cài đặt thất bại (mã 1625). Log chi tiết: C:\ProgramData\a.log"))[0];
+        Assert.DoesNotContain("a.log", msi.Title + msi.Sub);
+    }
+
+    [Fact]
+    public void A_wrong_clock_does_not_hide_later_reports_behind_a_mark()
+    {
+        LogEntry Fail(int minutes) => E("install", "libreoffice", "25.8", "Failed", 1603, "x", at: Now.AddMinutes(minutes));
+        var mark = ErrorReports.FixedLog(Rows(Fail(60 * 24 * 30)), null, "admin", "PC-ADMIN", Now);
+        Assert.Equal("Vẫn còn lỗi", Rows(Fail(5), mark)[0].State);
+    }
+
+    [Fact]
     public void Expected_stops_are_not_errors()
     {
         static Exception T(Exception ex) { try { throw ex; } catch (Exception e) { return e; } }
@@ -118,6 +138,16 @@ public class ErrorReportsTests : IDisposable
     [InlineData("Action 13:02:11: InstallFiles. [13:02:11:456]: x", "Action 13:02:11: InstallFiles. [13:02:11:456]: x")]
     [InlineData(@"HKU\S-1-5-21-1-2-3-1001\Software", @"HKU\<đã che>\Software")]
     [InlineData("a.b@phutho.vn", "<đã che>")]
+    [InlineData("No such host is known. (may-chu.noibo:8443)", "No such host is known. (<đã che>:8443)")]
+    [InlineData("No such host is known. (srv01:8443)", "No such host is known. (<đã che>:8443)")]
+    [InlineData("gọi may-chu.noibo:8443 lỗi 1603", "gọi <đã che>:8443 lỗi 1603")]
+    [InlineData("logs/0f0e-20261213-PTH-TT-01.log.enc", "logs/0f0e-20261213-<đã che>.log.enc")]
+    [InlineData("LamThao_2.xlsx, SN12345_a.log", "<đã che>_2.xlsx, <đã che>_a.log")]
+    [InlineData(@"mở \\?\UNC\srv01\chung\x", @"mở \\<đã che>\x")]
+    [InlineData(@"\\srv\Phong Ke toan\a.txt", @"\\<đã che>\a.txt")]
+    [InlineData(@"""C:\\Users\\Nguyen Van A\\x""", @"""C:\\Users\\<đã che>\\x""")]
+    [InlineData("MAC 001A2B3C4D5E", "MAC <đã che>")]
+    [InlineData("PIDKEY=AAAA-BBBB X=1", "PIDKEY=<đã che> X=1")]
     [InlineData("Property(S): LogonUser = Van A", "Property(S): LogonUser = <đã che>")]
     [InlineData(@"USB\VID_04A9&PID_2676\ABC123 lỗi", @"USB\VID_04A9&PID_2676\<đã che> lỗi")]
     [InlineData("{90160000-008C-0000-1000-0000000FF1CE} at Installer.App.MainWindow.Show()", "{90160000-008C-0000-1000-0000000FF1CE} at Installer.App.MainWindow.Show()")]

@@ -13,16 +13,18 @@ public sealed class ErrorQueue(string path)
 
     public static string DefaultPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SecureInstaller", "loi-cho-gui.jsonl");
 
-    sealed record Waiting(DateTimeOffset At, AppError Error);
+    /// <summary>The versions are those of the program that failed: an update may run before the entry goes.</summary>
+    public sealed record Waiting(DateTimeOffset At, AppError Error, string? App = null, string? Windows = null);
 
     readonly object _gate = new();
     readonly Dictionary<string, int> _told = new();
-    Action<DateTimeOffset, AppError>? _send;
+    Action<Waiting>? _send;
 
     /// <summary>What the user sees ("màn hình Danh sách máy"); set by the app.</summary>
     public Func<string?>? Screen { get; set; }
 
-    public void Add(Exception ex, string kind = "app")
+    /// <param name="dying">The process ends with this error: only write the file, the next start sends it.</param>
+    public void Add(Exception ex, string kind = "app", bool dying = false)
     {
         try
         {
@@ -35,9 +37,9 @@ public sealed class ErrorQueue(string path)
                 if ((_told[key] = _told.GetValueOrDefault(key) + 1) > PerFault) return;
                 if (_send is null && Read().Count >= MaxWaiting) return;
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.AppendAllText(path, JsonSerializer.Serialize(new Waiting(DateTimeOffset.Now, e)) + Environment.NewLine);
+                File.AppendAllText(path, JsonSerializer.Serialize(new Waiting(DateTimeOffset.Now, e, ErrorReports.AppVersion, ErrorReports.WindowsVersion)) + Environment.NewLine);
             }
-            Flush();
+            if (!dying) Flush();
         }
         catch (Exception) { }
     }
@@ -49,30 +51,32 @@ public sealed class ErrorQueue(string path)
     }
 
     /// <summary>A session is open: what waits goes now, later errors at once. Null = the session ended.</summary>
-    public void Attach(Action<DateTimeOffset, AppError>? send)
+    public void Attach(Action<Waiting>? send)
     {
         lock (_gate) _send = send;
         Flush();
     }
 
-    void Flush() => Last = Task.Run(() =>
+    void Flush() { lock (_gate) if (_send is not null) Last = Last.ContinueWith(_ => Send(), TaskScheduler.Default); }
+
+    void Send()
     {
         try
         {
             List<Waiting> all;
-            Action<DateTimeOffset, AppError>? send;
+            Action<Waiting>? send;
             lock (_gate)
             {
                 if ((send = _send) is null || !File.Exists(path)) return;
                 all = Read();
                 File.Delete(path);   // first: an entry that cannot be written must not come back for ever
             }
-            foreach (var w in all) send(w.At, w.Error);   // outside the lock: a slow share must not hold up Add on the UI thread
+            foreach (var w in all) send(w);   // outside the lock: a slow share must not hold up Add on the UI thread
         }
         catch (Exception) { }
-    });
+    }
 
-    /// <summary>The last hand-over (tests await it).</summary>
+    /// <summary>The last hand-over; never faults.</summary>
     internal Task Last { get; private set; } = Task.CompletedTask;
 
     List<Waiting> Read()
