@@ -138,6 +138,7 @@ public class AdminDriversTests : IDisposable
         Store(Info("drv-aaa", "Canon CanoScan LiDE 300", "Image", scanApp: "ijscan"));
         var vm = Make();
         await vm.InitialLoad;
+        vm.DriverFilter = "scanner";
 
         Assert.Equal(new[] { "7zip", "ijscan" }, vm.Packages.Select(p => p.Id).OrderBy(i => i));
         Assert.DoesNotContain(vm.PickRows, r => r.PackageId == "drv-aaa");                     // bundles never offer a driver
@@ -149,6 +150,31 @@ public class AdminDriversTests : IDisposable
         row.ScanApp = row.ScanApps[0];                                                         // "(không có)"
         await Until(() => _b.Calls.Contains("SetScanApp drv-aaa -"));
         Assert.Null(Assert.Single(_b.Catalog.Drivers!).ScanAppId);
+    }
+
+    [Fact]
+    public async Task Printers_and_scanners_are_two_lists_and_a_multifunction_driver_is_in_both()
+    {
+        Store(Info("drv-a", "LBP2900"), Info("drv-b", "LiDE 300", "Image"), Info("drv-c", "MFC-L2700") with { Multi = true });
+        var inf = Inf();
+        _b.OnAddDriver = _ => Info("drv-d", "LiDE 400", "Image");
+        var folder = Directory.CreateDirectory(Path.Combine(_tmp, "xuat")).FullName;
+        var vm = Make(pick: () => inf);
+        vm.PickDriverListFolder = () => folder;
+        await vm.InitialLoad;
+        Assert.Equal(("Máy in (2)", "Máy scan (2)", false), (vm.PrinterDriversLabel, vm.ScannerDriversLabel, vm.ShowsScanners));
+        Assert.Equal(new[] { "LBP2900", "MFC-L2700" }, vm.Drivers.Select(d => d.Name));
+        vm.SetDriverFilterCommand.Execute("scanner");
+        Assert.Equal(new[] { (1, "LiDE 300", "Máy scan"), (2, "MFC-L2700", "Đa năng") }, vm.Drivers.Select(d => (d.Stt, d.Name, d.KindText)));
+
+        vm.SetDriverFilterCommand.Execute("printer");
+        await vm.AddDriverCommand.ExecuteAsync(null);
+        Assert.True(vm.ShowsScanners);                              // the list the new driver went to
+        Assert.Contains(vm.Drivers, d => d.Name == "LiDE 400");
+
+        await vm.ExportVaultDriversCommand.ExecuteAsync(null);
+        Assert.StartsWith("kiem-tra-driver-", Path.GetFileName(Assert.Single(Directory.GetFiles(folder))));
+        Assert.Contains("máy Cập nhật", vm.Status);
     }
 
     [Fact]
@@ -167,7 +193,7 @@ public class AdminDriversTests : IDisposable
     }
 
     [Fact]
-    public async Task Scan_app_choice_is_saved_once_logged_and_warns_when_units_cannot_see_it()
+    public async Task Scan_app_choice_is_saved_once_and_logged()
     {
         _b.Catalog = _b.Catalog with { Packages = new()
         {
@@ -178,6 +204,7 @@ public class AdminDriversTests : IDisposable
         Store(Info("drv-aaa", "LiDE 300", "Image"));
         var vm = Make();
         await vm.InitialLoad;
+        vm.DriverFilter = "scanner";
         var row = Assert.Single(vm.Drivers);
         async Task Pick(string? id, int logged)
         {
@@ -193,7 +220,7 @@ public class AdminDriversTests : IDisposable
         foreach (var (id, name, n) in new[] { ("hidden", "Hidden", 2), ("centre", "Centre", 3) })
         {
             await Pick(id, n);
-            Assert.Equal($"Đã đặt phần mềm scan cho LiDE 300: {name}. {AdminViewModel.ScanAppNotForUnits}", vm.Status);
+            Assert.Equal($"Đã đặt phần mềm scan cho LiDE 300: {name}", vm.Status);
         }
         await Pick(null, 4);
         Assert.Equal("Đã đặt phần mềm scan cho LiDE 300: (không có)", vm.Status);
@@ -212,6 +239,7 @@ public class AdminDriversTests : IDisposable
         _b.Catalog = _b.Catalog with { Packages = _b.Catalog.Packages.Append(FakeServerAdmin.Package("ijscan", "IJ Scan")).ToList() };
         var vm = Make();
         await vm.InitialLoad;
+        vm.DriverFilter = "scanner";
         vm.IsBusy = true;
         vm.Drivers[0].ScanApp = vm.Drivers[0].ScanApps[1];
         Assert.DoesNotContain(_b.Calls, c => c.StartsWith("SetScanApp"));

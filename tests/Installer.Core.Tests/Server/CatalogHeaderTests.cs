@@ -17,7 +17,10 @@ public class CatalogHeaderTests
         Assert.True(PackageVisibility.Visible(p, AccountRole.Unit));
         Assert.False(PackageVisibility.Visible(p, AccountRole.Guest));
         Assert.False(PackageVisibility.Visible(p with { Hidden = true }, AccountRole.Centre));
-        Assert.True(PackageVisibility.Visible(p with { Hidden = true }, AccountRole.Admin)); }
+        Assert.True(PackageVisibility.Visible(p with { Hidden = true }, AccountRole.Admin));
+        // linked to a scanner driver: every account may fetch it with the driver
+        var c = Catalog.Empty() with { Drivers = new() { new("drv-1", "S", "Image", null, null, new(), new(), "00", "MS", ScanAppId: "a") } };
+        Assert.True(PackageVisibility.Visible(p with { Hidden = true }, AccountRole.Guest, c)); }
 
     [Fact] public void A_signed_view_opens_for_its_role_and_never_carries_keys()
     {   var (priv, pub) = CatalogSigner.NewKeyPair();

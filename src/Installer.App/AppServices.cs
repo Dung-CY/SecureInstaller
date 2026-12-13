@@ -1005,7 +1005,7 @@ public sealed class AppServices
             Main.NavigateTo, PickFile, PickFiles, pickSaveAs: PickSaveAs,
             masterDir: _root, deferLoad: s.Vault is null) {
                 ShowDialog = Views.DialogWindow.Show, PickUpdateFiles = PickUpdateFiles, PickInstallerFile = PickInstallerFile, PickDriverSource = PickDriverSource,
-                PickDriverListFolder = () => PickFolder("Chọn thư mục lưu danh sách thiếu driver"),
+                PickDriverListFolder = () => PickFolder("Chọn thư mục lưu danh sách driver"),
                 Log = (action, pkg, detail) => Task.Run(() => s.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, s.Username, report.Hardware.Hostname,
                     report.Hardware.BiosSerial, action, pkg.Id, pkg.Version, "ok", null, detail))),
             });

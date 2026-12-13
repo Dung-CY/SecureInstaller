@@ -15,9 +15,9 @@ public sealed class KasperskyScriptTests : IDisposable
         File.ReadAllText(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(me)!, "..", "..", "..", "samples", "Script-mau", "7-cai-kaspersky.ps1")));
 
     /// <param name="old">"version code" on the machine, or null; same order as the kit: agent, KES, endpoint agent.</param>
-    async Task<(InstallOutcome Outcome, string[] Runs)> Run(string?[] old, string[] kit, int exit = 0)
+    async Task<(InstallOutcome Outcome, string[] Runs)> Run(string?[] old, string[] kit, int exit = 0, string? mid = null)
     {
-        foreach (var f in new[] { "networkagent.msi", @"kes\kes_win.msi", @"kea\endpointagent.msi" })
+        foreach (var f in new[] { "networkagent.msi", @"kes\kes_win.msi", @"kea\endpointagent.msi" }.Concat(mid is null ? [] : [@"kes-trung-gian\kes_win.msi"]))
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(_dir, f))!);
             File.WriteAllText(Path.Combine(_dir, f), "");
@@ -25,7 +25,7 @@ public sealed class KasperskyScriptTests : IDisposable
         static string Val(string? s) => s is null ? "$null" : $"@{{ Ban = [version]'{s.Split(' ')[0]}'; Ma = '{s.Split(' ')[1]}' }}";
         var fakes = $$"""
             function Get-DaCai($mau) { if ($mau -like '*Network*') { {{Val(old[0])}} } elseif ($mau -like '*Security*') { {{Val(old[1])}} } else { {{Val(old[2])}} } }
-            function Get-BoCai($file) { if ($file -like '*networkagent*') { {{Val(kit[0])}} } elseif ($file -like '*kes_win*') { {{Val(kit[1])}} } else { {{Val(kit[2])}} } }
+            function Get-BoCai($file) { if ($file -like '*networkagent*') { {{Val(kit[0])}} } elseif ($file -like '*trung-gian*') { {{Val(mid)}} } elseif ($file -like '*kes_win*') { {{Val(kit[1])}} } else { {{Val(kit[2])}} } }
             function Invoke-Msi($thamSo) { Add-Content (Join-Path $PSScriptRoot 'runs.txt') $thamSo; if ($thamSo -match '/l\*v "([^"]+)"') { Set-Content $matches[1] 'dau log', 'Error 1920. Service failed to start', 'Action ended: Return value 3.', 'cuoi log' -Encoding Unicode }; {{exit}} }
             """;
         var src = Source().Replace("$env:ProgramData", "$PSScriptRoot");
@@ -75,7 +75,20 @@ public sealed class KasperskyScriptTests : IDisposable
         var (o, runs) = await Run(new string?[] { null, "11.6.0.394 {K}", null }, Kit);
         Assert.Equal(InstallStatus.Failed, o.Status);
         Assert.Empty(runs);
-        Assert.Contains("KES 11.6.0.394 tren may qua cu", o.Message);
+        Assert.Contains("KES 11.6.0.394 khong nang cap thang len 12.9.0.384", o.Message);
+    }
+
+    [Theory]
+    [InlineData("12.12.0.522", null, InstallStatus.Success, "kes\\kes_win.msi")]
+    [InlineData("14.1.0.423", null, InstallStatus.Success, "kes\\kes_win.msi")]
+    [InlineData("14.2.0.536", null, InstallStatus.Failed, null)]                                     // Kaspersky: 14.2 takes 12.3 and newer
+    [InlineData("14.2.0.536", "14.1.0.423 {MID}", InstallStatus.RebootRequired, "kes-trung-gian\\kes_win.msi")]
+    [InlineData("14.2.0.536", "12.0.0.465 {MID}", InstallStatus.Failed, null)]                       // older than what is installed
+    public async Task KES_12_1_goes_straight_up_or_through_the_step_in_between(string kes, string? mid, InstallStatus status, string? ran)
+    {
+        var (o, runs) = await Run(new string?[] { Kit[0], "12.1.0.506 {K}", null }, new[] { Kit[0], kes + " {NEW}", Kit[2] }, mid: mid);
+        Assert.Equal(status, o.Status);
+        if (ran is null) Assert.Empty(runs); else Assert.Contains(ran, Assert.Single(runs));
     }
 
     [Fact]

@@ -40,7 +40,10 @@ kiem-tra-shortcut.ps1   (KHÔNG gắn vào gói — chạy tay để tìm lỗi)
 7-cai-kaspersky.ps1   (dùng làm FILE CÀI của gói, không phải ô script)
    Cài mới hoặc NÂNG CẤP Network Agent + KES + Endpoint Agent: chưa có thì cài, cũ hơn thì
    nâng cấp đè lên, bằng hoặc mới hơn thì bỏ qua. KES từ 12.1 đã có sẵn Endpoint Agent nên
-   phần này tự bỏ qua. KES cũ hơn 11.10 thì dừng và báo phải gỡ trước. Không tự gỡ gì cả.
+   phần này tự bỏ qua. KES quá cũ thì dừng và báo lý do. Không tự gỡ gì cả.
+   KES 14.2 KHÔNG nâng cấp thẳng được từ 12.1/12.2 (14.0, 14.1 và 12.x thì được): thêm thư mục
+   "kes-trung-gian" chứa bộ cài KES 12.12 hoặc 14.1; máy cũ lên bản này trước, khởi động lại
+   rồi cài gói lần nữa.
    Tạo gói: File cài = file này (sửa dòng $server). "Thêm thư mục" kes và kea,
    "File đi kèm" = networkagent.msi — giữ cấu trúc như thư mục bộ cài gốc.
    Phiên bản của gói = phiên bản KES; thời gian chờ từ 3600 giây. Bộ cài phải cùng ngôn ngữ

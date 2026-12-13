@@ -74,8 +74,10 @@ public sealed partial class WatchRow(WatchItem item) : ObservableObject, ITickRo
 public enum DriverRowState { Waiting, Searching, Found, NotFound, Error }
 
 /// <summary>One device of the opened thieu-driver-*.json and what the catalog search gave.</summary>
-public sealed partial class DriverRow(DriverWantRow want, int stt) : ObservableObject
+public sealed partial class DriverRow(DriverWantRow want, int stt, string? group = null) : ObservableObject
 {
+    /// <summary>"Máy in" / "Máy scan" over the first row of each kind.</summary>
+    public string? Group { get; } = group;
     public DriverWantRow Want { get; } = want;
     public int Stt { get; } = stt;
     public string HardwareId => Want.HardwareIds.FirstOrDefault() ?? Want.Key;
@@ -330,9 +332,11 @@ public sealed partial class MainViewModel : ObservableObject
         try { list = JsonSerializer.Deserialize<DriverWantList>(await File.ReadAllTextAsync(file), Json.Options); }
         catch (JsonException) { list = null; }
         var devices = list?.Devices?.Where(d => d is { Key: not null, Name: not null, HardwareIds: not null, CompatibleIds: not null }).ToList();
-        if (devices is not { Count: > 0 }) { Status = $"Lỗi: {Path.GetFileName(file)} không phải danh sách thiếu driver đọc được."; return; }
+        if (devices is not { Count: > 0 }) { Status = $"Lỗi: {Path.GetFileName(file)} không phải danh sách driver đọc được."; return; }
         Drivers.Clear();
-        foreach (var (d, n) in devices.Select((d, n) => (d, n))) Drivers.Add(new DriverRow(d, n + 1));
+        foreach (var kind in devices.GroupBy(d => d.Kind).OrderBy(g => g.Key != DeviceKind.Printer))
+            foreach (var (d, n) in kind.Select((d, n) => (d, n)))
+                Drivers.Add(new DriverRow(d, n + 1, n > 0 ? null : $"{(d.Kind == DeviceKind.Scanner ? "Máy scan" : "Máy in")} ({kind.Count()})"));
         DriverFile = Path.GetFileName(file);
         Status = null;
         _driverCts = new CancellationTokenSource();

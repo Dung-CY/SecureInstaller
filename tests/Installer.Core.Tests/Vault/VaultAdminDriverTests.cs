@@ -41,7 +41,7 @@ public class VaultAdminDriverTests : IDisposable
     }
 
     [Fact]
-    public void A_scanner_driver_starts_with_NAPS2_and_a_printer_driver_with_none()
+    public void Scanner_drivers_get_NAPS2_by_themselves_until_the_admin_picks()
     {
         var root = Path.Combine(_tmp, "Kho Dự án");
         VaultStore.Create(root, "admin", "pw-1");
@@ -58,7 +58,11 @@ public class VaultAdminDriverTests : IDisposable
         session.Catalog.Packages.Add(session.Catalog.Packages[0] with { Id = "naps2", Name = "NAPS2 (quét tài liệu)" });
         Assert.Null(a.AddDriver(DriverFixture.Printer(_tmp), DriverFixture.MsCat).ScanAppId);
         Assert.Equal("naps2", a.AddDriver(Scanner("b"), DriverFixture.MsCat).ScanAppId);
-        Assert.Null(Reopen(root).Drivers!.Single(d => d.PackageId == early.PackageId).ScanAppId);   // never changed afterwards
+        string? App() => Reopen(root).Drivers!.Single(d => d.PackageId == early.PackageId).ScanAppId;
+        Assert.Equal("naps2", App());                              // NAPS2 came into the vault after this driver
+        a.SetScanApp(early.PackageId, null);
+        a.UpdateUnits(new() { "UBND" });                           // any later save
+        Assert.Null(App());                                        // the admin's own choice stays
     }
 
     [Fact]

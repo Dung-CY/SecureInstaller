@@ -6,6 +6,7 @@
              xmlns:scan="clr-namespace:Installer.Core.Scanning;assembly=Installer.Core"
              xmlns:conv="clr-namespace:Installer.App.Converters">
     <UserControl.Resources>
+        <conv:ActiveIf x:Key="ActiveIf"/>
         <!-- eleven tabs on one line beside the open side panel -->
         <Style x:Key="AdminTab" TargetType="TabItem" BasedOn="{StaticResource ReportTab}"><Setter Property="Padding" Value="10,8"/></Style>
         <!-- Shown while logs are decrypted on the worker thread -->
@@ -1189,18 +1190,28 @@
                 <ContentControl Style="{StaticResource Raised}" Padding="20,18" VerticalAlignment="Top">
                     <DockPanel>
                         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
-                            <Button Content="Thêm driver…" Command="{Binding AddDriverCommand}" Width="150" Padding="0,9" Margin="0,0,12,0"
-                                    ToolTip="Thư mục driver (chọn tệp .inf trong đó), hoặc tệp .zip / .cab"/>
-                            <Button Content="Xóa" Command="{Binding RemoveDriversCommand}" Style="{StaticResource SecondaryButton}" Width="150" Padding="0,9"
-                                    ToolTip="Xóa các driver đã tích khỏi kho (có hỏi lại)"/>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="Kiểm tra bản mới…" Command="{Binding ExportVaultDriversCommand}" Style="{StaticResource SecondaryButton}" Width="170" Padding="0,9"
+                                        ToolTip="Xuất danh sách driver của kho ra tệp kiem-tra-driver-….json. Mở tệp đó trên máy Cập nhật (có Internet) để tìm và tải bản mới hơn."
+                                        ToolTipService.ShowOnDisabled="True"/>
+                                <Button Content="Xóa" Command="{Binding RemoveDriversCommand}" Style="{StaticResource SecondaryButton}" Width="170" Padding="0,9" Margin="12,0,0,0"
+                                        ToolTip="Xóa các driver đã tích khỏi kho (có hỏi lại)"/>
+                                <Button Content="Thêm driver…" Command="{Binding AddDriverCommand}" Width="170" Padding="0,9" Margin="12,0,0,0"
+                                        ToolTip="Chỉ nhận driver có chữ ký WHQL của Microsoft: thư mục driver (chọn tệp .inf trong đó), hoặc tệp .zip / .cab. Tự xếp vào Máy in hoặc Máy scan."/>
+                            </StackPanel>
+                            <!-- printers and scanners are two lists; a multifunction driver is in both -->
+                            <Border Background="{StaticResource SubtleBrush}" CornerRadius="12" Padding="4" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="{Binding PrinterDriversLabel}" Command="{Binding SetDriverFilterCommand}" CommandParameter="printer" Style="{StaticResource SegTab}" Tag="{Binding DriverFilter, Converter={StaticResource ActiveIf}, ConverterParameter=printer}"/>
+                                    <Button Content="{Binding ScannerDriversLabel}" Command="{Binding SetDriverFilterCommand}" CommandParameter="scanner" Style="{StaticResource SegTab}" Tag="{Binding DriverFilter, Converter={StaticResource ActiveIf}, ConverterParameter=scanner}"/>
+                                </StackPanel>
+                            </Border>
                             <TextBlock Text="Đang tải số máy đã cài…" Style="{StaticResource LoadingHint}"/>
-                            <TextBlock Text="Chỉ nhận driver có chữ ký WHQL của Microsoft · thư mục, .inf, .zip, .cab" Style="{StaticResource Muted}" FontSize="12.5"
-                                       HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="12,0,0,0"/>
                         </DockPanel>
                         <Grid DockPanel.Dock="Top" Margin="14,0,14,6">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="44"/><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="110"/>
-                                <ColumnDefinition Width="110"/><ColumnDefinition Width="120"/><ColumnDefinition Width="70"/><ColumnDefinition Width="120"/><ColumnDefinition Width="200"/>
+                                <ColumnDefinition Width="110"/><ColumnDefinition Width="120"/><ColumnDefinition Width="70"/><ColumnDefinition Width="120"/><ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="STT" Style="{StaticResource ColumnHeader}"/>
                             <CheckBox Grid.Column="1" Style="{StaticResource RowCheck}" HorizontalAlignment="Left" IsThreeState="True" IsChecked="{Binding DriverTicks.AllChecked}"
@@ -1211,9 +1222,9 @@
                             <TextBlock Grid.Column="5" Text="Phiên bản" Style="{StaticResource ColumnHeader}"/>
                             <TextBlock Grid.Column="6" Text="Số mã" Style="{StaticResource ColumnHeader}" HorizontalAlignment="Right" Margin="0,0,12,0"/>
                             <TextBlock Grid.Column="7" Text="Số máy đã cài" Style="{StaticResource ColumnHeader}" HorizontalAlignment="Right" Margin="0,0,16,0"/>
-                            <TextBlock Grid.Column="8" Text="Phần mềm scan" Style="{StaticResource ColumnHeader}"/>
+                            <TextBlock Grid.Column="8" Text="Phần mềm scan" Width="200" Style="{StaticResource ColumnHeader}" Visibility="{Binding ShowsScanners, Converter={StaticResource BoolToVisibility}}"/>
                         </Grid>
-                        <TextBlock DockPanel.Dock="Top" Text="Kho chưa có driver nào." Style="{StaticResource Muted}" FontSize="14" Margin="14,10"
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding DriversEmptyText}" Style="{StaticResource Muted}" FontSize="14" Margin="14,10"
                                    ctl:Reveal.IsOpen="{Binding DriverTicks.Rows.Count, Converter={StaticResource ZeroToTrue}}"/>
                         <ListBox ItemsSource="{Binding Drivers}" ItemContainerStyle="{StaticResource TickRow}" Style="{StaticResource SoftList}"
                                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Danh sách driver">
@@ -1222,7 +1233,7 @@
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="44"/><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="110"/>
-                                            <ColumnDefinition Width="110"/><ColumnDefinition Width="120"/><ColumnDefinition Width="70"/><ColumnDefinition Width="120"/><ColumnDefinition Width="200"/>
+                                            <ColumnDefinition Width="110"/><ColumnDefinition Width="120"/><ColumnDefinition Width="70"/><ColumnDefinition Width="120"/><ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="{Binding Stt}" FontSize="13" FontWeight="Medium" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
                                         <CheckBox Grid.Column="1" Style="{StaticResource RowCheck}" HorizontalAlignment="Left" VerticalAlignment="Center"
@@ -1238,7 +1249,8 @@
                                                        AutomationProperties.Name="{Binding Name, StringFormat='Máy đã cài {0}'}"><Run Text="{Binding Installed, Mode=OneWay}"/></Hyperlink>
                                         </TextBlock>
                                         <!-- a pick is published at once, so the closed box never changes it: the wheel scrolls the list, keys open the box -->
-                                        <Grid Grid.Column="8" IsEnabled="{Binding DataContext.IsBusy, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource Not}}">
+                                        <Grid Grid.Column="8" Width="200" Visibility="{Binding DataContext.ShowsScanners, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource BoolToVisibility}}"
+                                              IsEnabled="{Binding DataContext.IsBusy, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource Not}}">
                                             <ComboBox Style="{StaticResource AppComboBox}" VerticalAlignment="Center" ItemsSource="{Binding ScanApps}" DisplayMemberPath="Label"
                                                       SelectedItem="{Binding ScanApp}" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="{Binding Name, StringFormat='Phần mềm scan cho {0}'}"
                                                       PreviewMouseWheel="ScanApp_PreviewMouseWheel" PreviewKeyDown="ScanApp_PreviewKeyDown" PreviewTextInput="ScanApp_PreviewTextInput"/>

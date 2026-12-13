@@ -412,11 +412,13 @@ Dòng **Hướng dẫn cài chung** ở đầu trang (bấm để mở) có 6 b�
    - `Chưa có driver`: thiết bị đang không dùng được, làm trước.
    - `Kho chưa có driver`: thiết bị đang chạy tốt, nên lấy driver về kho để dành cho máy khác.
 2. Tích các dòng `Chưa có driver`, `Kho chưa có driver` cần lấy, bấm **Xuất danh sách cho máy Cập nhật…** (dòng lỗi không được xuất), lưu tệp `thieu-driver-....json`.
-3. Chép tệp sang máy có Internet, mở `SecureInstaller.CapNhat.exe`, bấm **Mở danh sách thiếu driver…**. Chương trình tự tìm trên Microsoft Update Catalog và tải. Mỗi dòng báo `Đã tải`, `Không tìm thấy` hoặc `Lỗi: ...`.
+3. Chép tệp sang máy có Internet, mở `SecureInstaller.CapNhat.exe`, bấm **Mở danh sách driver…**. Chương trình tự tìm trên Microsoft Update Catalog và tải. Mỗi dòng báo `Đã tải`, `Không tìm thấy` hoặc `Lỗi: ...`.
 4. Bấm **Xuất ra thư mục…**. Driver nằm chung tệp zip `CapNhat-....zip` với phần mềm.
 5. Chép zip về máy quản trị, Quản trị › Phần mềm › **Nhập gói cập nhật…**. Driver dùng được ngay, không phải bật "Hiện". Dòng tương ứng trong "Thiết bị cần xử lý" tự ẩn.
 
 Một dòng cũng tự ẩn khi 90 ngày không còn máy nào báo.
+
+**Tìm bản mới cho driver kho đã có:** Quản trị › **Driver** › **Kiểm tra bản mới…**, lưu tệp `kiem-tra-driver-....json`, rồi làm tiếp từ bước 3. Chỉ bản mới hơn bản trong kho được tải; còn lại báo `Kho đã có bản mới nhất`.
 
 ### 10.3. Khi báo `Không tìm thấy`: thêm driver bằng tay
 
@@ -439,8 +441,8 @@ Microsoft Update Catalog không có driver của mọi máy; nhiều máy in ph�
 ### 10.4. Quản lý driver trong kho
 
 - Quản trị › **Driver** liệt kê đời máy, loại, hãng, phiên bản và số máy đã cài (bấm vào số để xem các máy). Tên hiển thị là đời máy đầu tiên ghi trong driver, nên có thể khác tên thiết bị đã báo thiếu.
-- Cột **Phần mềm scan**: chọn một phần mềm có sẵn trong kho để cài kèm sau driver máy scan. Bấm mở danh sách rồi chọn; chọn xong là lưu ngay. Phần mềm đó phải được bật **Hiện** và cho **Cán bộ đơn vị** thấy (Quản trị › Phần mềm; máy dùng tài khoản khách thì bật cả **Khách**): tài khoản không thấy phần mềm thì máy trạm chỉ cài driver, và dòng "Cài driver" trong Nhật ký ghi `Không cài kèm phần mềm scan ...`.
-- Driver máy scan thêm vào kho được chọn sẵn **NAPS2** nếu kho đã có phần mềm tên bắt đầu bằng `NAPS2` (mục 10.5). Chỉ đổi sang phần mềm của hãng cho máy scan tài liệu chuyên nghiệp, hoặc khi đơn vị cần dùng nút bấm trên máy.
+- Cột **Phần mềm scan**: chọn một phần mềm có sẵn trong kho để cài kèm sau driver máy scan. Bấm mở danh sách rồi chọn; chọn xong là lưu ngay. Phần mềm đã gắn thì mọi tài khoản cài được cùng driver, kể cả khi đang ẩn.
+- Tab **Driver** tách **Máy in** và **Máy scan**; driver máy đa năng có ở cả hai. Mọi driver máy scan tự gắn **NAPS2** khi kho có phần mềm tên bắt đầu bằng `NAPS2` (mục 10.5), thêm cái nào trước cũng được. Phần mềm đã gắn thì máy đơn vị cài được ngay, không cần bật Hiện. Chỉ đổi sang phần mềm của hãng cho máy scan tài liệu chuyên nghiệp, hoặc khi đơn vị cần dùng nút bấm trên máy.
 - Phần mềm scan đi kèm được trong "Tải về…" khi là bộ cài MSI hoặc EXE không có script trước/sau khi cài. Phần mềm khác vẫn cài bình thường qua SecureInstaller, nhưng bảng kết quả tải về ghi `Chưa kèm phần mềm scan`.
 - **Xóa** bỏ driver khỏi kho. Máy đã cài vẫn giữ driver.
 - Tổng quan có tổng số driver và tổng số máy đã được cài. Quản trị › Nhật ký ghi mọi lần thêm, xóa, cài driver, đổi phần mềm scan, thiết bị có lỗi, đánh dấu đã xử lý và tải driver ra ngoài.
@@ -453,7 +455,7 @@ NAPS2 là phần mềm scan mã nguồn mở, miễn phí, dùng cho máy scan c
 2. Đặt MSI vào `naps2\installer`, cạnh `manifest.json`; thêm vào kho thư mục: `SecureInstaller.Packager add-package <kho> naps2 --user <quản trị>`.
 3. Cạnh `SecureInstaller.exe` của kho thư mục, tạo `DuLieu\naps2` gồm `appsettings.xml` và `components\tesseract4\fast`, `components\tesseract4\best` (giải nén hai tệp zip vào `components\tesseract4`).
 4. Bật **Hiện** và cho **Cán bộ đơn vị** thấy. Đưa lên máy chủ bằng `push-server`: lệnh này chuyển cả thư mục con trong `DuLieu`. Nút "+ Chọn file…" trong Quản trị chỉ chép tệp, không chép được thư mục con.
-5. Thêm NAPS2 **trước** khi thêm driver máy scan. Driver đã có trong kho thì chọn NAPS2 ở cột **Phần mềm scan**.
+5. Driver máy scan trong kho tự gắn NAPS2, trừ driver mà quản trị đã tự chọn ở cột **Phần mềm scan**.
 
 Giữ nguyên `appsettings.xml` đi kèm: riêng `NoScannerSharing` chỉ ẩn nút chia sẻ, phím Ctrl+G vẫn mở được, nên tệp mẫu bỏ cả phím này và khóa phần phím tắt.
 

@@ -355,6 +355,15 @@ public class MainViewModelTests
     }
 
     [Fact]
+    public async Task Printers_come_first_then_scanners_each_numbered_under_its_own_heading()
+    {
+        var (vm, _, dir) = Make(Exe(Fixtures.Sha(Signed)));
+        vm.FetchDriver = (_, _) => Task.FromResult(new Installer.Updater.Drivers.DriverFetchResult("Không tìm thấy", null, null));
+        await vm.OpenDriversAsync(WantFile(dir, Want("S", "S") with { Kind = Installer.Core.Drivers.DeviceKind.Scanner }, Want("P1", "P1"), Want("P2", "P2")));
+        Assert.Equal([(1, "P1", "Máy in (2)"), (2, "P2", null), (1, "S", "Máy scan (1)")], vm.Drivers.Select(r => (r.Stt, r.Want.Name, r.Group)));
+    }
+
+    [Fact]
     public async Task Cancel_stops_the_remaining_driver_rows()
     {
         var (vm, _, dir) = Make(Exe(Fixtures.Sha(Signed)));

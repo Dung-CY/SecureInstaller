@@ -282,7 +282,7 @@ public partial class AdminViewModel : ObservableObject
         nameof(NewPackageCommand), nameof(EditPackageCommand),
         nameof(RemovePackageCommand), nameof(AddUserCommand), nameof(RemoveUserCommand),
         nameof(ResetPasswordCommand), nameof(SaveSettingsCommand), nameof(SaveBundleCommand), nameof(RemoveBundleCommand),
-        nameof(OpenScanCommand), nameof(ToggleVisibleCommand), nameof(SaveUserCommand), nameof(CreateUnitAccountsCommand), nameof(UnlockSessionCommand), nameof(AddUnitCommand), nameof(ImportUnitsCommand),
+        nameof(OpenScanCommand), nameof(ToggleVisibleCommand), nameof(SaveUserCommand), nameof(CreateUnitAccountsCommand), nameof(UnlockSessionCommand), nameof(ExportVaultDriversCommand), nameof(AddUnitCommand), nameof(ImportUnitsCommand),
         nameof(NewBundleCommand), nameof(FillIconsCommand), nameof(OpenAddToBundleCommand), nameof(EditRowCommand), nameof(AddToBundleCommand),
         nameof(DropFromBundleCommand), nameof(MoveRowUpCommand), nameof(MoveRowDownCommand), nameof(RemoveTickedCommand), nameof(HideTickedCommand),
         nameof(ShowTickedCommand), nameof(ToggleForUnitCommand), nameof(ToggleForGuestCommand), nameof(ShowTickedToUnitCommand),

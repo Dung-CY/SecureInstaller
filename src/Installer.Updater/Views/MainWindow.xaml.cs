@@ -40,7 +40,7 @@ public partial class MainWindow : Window
             }),
             PickDriverList = () => Dim.While(() =>
             {
-                var dlg = new Microsoft.Win32.OpenFileDialog { Title = "Mở danh sách thiếu driver", Filter = "Danh sách thiếu driver (thieu-driver-*.json)|thieu-driver-*.json|Tệp JSON (*.json)|*.json" };
+                var dlg = new Microsoft.Win32.OpenFileDialog { Title = "Mở danh sách driver", Filter = "Danh sách driver (*-driver-*.json)|*-driver-*.json|Tệp JSON (*.json)|*.json" };
                 return dlg.ShowDialog(this) == true ? dlg.FileName : null;
             }),
             Confirm = msg => AskBox.Ask(msg),

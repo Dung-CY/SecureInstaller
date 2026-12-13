@@ -28,7 +28,7 @@ public sealed partial class AdminDriverRow : ObservableObject, ITickRow
     public bool CanEdit { get; }
     public DriverInfo Info { get; }
     public string Name => Info.Name;
-    public string KindText => Info.Class == "Image" ? "Máy scan" : "Máy in";
+    public string KindText => Info.Multi ? "Đa năng" : Info.Class == "Image" ? "Máy scan" : "Máy in";
     public string Provider => Info.Provider ?? "—";
     public string Version => InfFile.SplitDriverVer(Info.DriverVer).Version?.ToString() ?? "—";
     public int IdCount => Info.HardwareIds.Count;
@@ -45,8 +45,6 @@ public sealed partial class AdminDriverRow : ObservableObject, ITickRow
 public partial class AdminViewModel
 {
     public const string NoScanApp = "(không có)";
-    /// <summary>Added to the status when the linked app is hidden or not shown to Cán bộ đơn vị: their clients cannot queue it.</summary>
-    public const string ScanAppNotForUnits = "Cán bộ đơn vị chưa thấy phần mềm này nên máy của đơn vị sẽ không tự cài: vào tab Phần mềm, bật Hiện và Cán bộ đơn vị cho phần mềm này.";
 
     /// <summary>Picker for a driver (.inf / .zip / .cab; an .inf stands for its folder); the app sets it.</summary>
     public Func<string?>? PickDriverSource { get; set; }
@@ -54,6 +52,17 @@ public partial class AdminViewModel
     private TickSet<AdminDriverRow>? _driverTicks;
     public TickSet<AdminDriverRow> DriverTicks => _driverTicks ??= new(() => RemoveDriversCommand.NotifyCanExecuteChanged());
     public List<AdminDriverRow> Drivers => DriverTicks.Rows;
+
+    /// <summary>Printers and scanners are two lists: "printer" | "scanner". A multifunction driver is in both.</summary>
+    [ObservableProperty] private string _driverFilter = "printer";
+    partial void OnDriverFilterChanged(string value) { RefreshDrivers(); OnPropertyChanged(nameof(ShowsScanners)); }
+    [RelayCommand] private void SetDriverFilter(string filter) => DriverFilter = filter;
+    public bool ShowsScanners => DriverFilter == "scanner";
+    private List<DriverInfo> _allDrivers = new();
+    private static bool InList(DriverInfo d, string filter) => filter == "scanner" ? DriverIds.Scans(d) : d.Class != "Image";
+    public string PrinterDriversLabel => $"Máy in ({_allDrivers.Count(d => InList(d, "printer"))})";
+    public string ScannerDriversLabel => $"Máy scan ({_allDrivers.Count(d => InList(d, "scanner"))})";
+    public string DriversEmptyText => ShowsScanners ? "Kho chưa có driver máy scan nào." : "Kho chưa có driver máy in nào.";
     private Dictionary<string, List<(string Host, string? Unit)>> _driverMachines = new();
 
     /// <summary>Rebuilt from the catalog with the packages, and again once the logs (install counts) have loaded.</summary>
@@ -66,9 +75,11 @@ public partial class AdminViewModel
         var apps = new[] { new ScanAppOption(null, NoScanApp) }.Concat(c.Packages.Where(p => !DriverIds.IsDriver(c, p.Id))
             .GroupBy(p => p.Id, StringComparer.OrdinalIgnoreCase).Select(g => new ScanAppOption(g.Key, g.First().Name))
             .OrderBy(a => a.Label, StringComparer.CurrentCultureIgnoreCase)).ToList();
-        DriverTicks.Show((c.Drivers ?? new()).OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)
+        _allDrivers = c.Drivers ?? new();
+        DriverTicks.Show(_allDrivers.Where(d => InList(d, DriverFilter)).OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)
             .Select(d => new AdminDriverRow(d, _driverMachines.GetValueOrDefault(d.PackageId)?.Count ?? 0, apps, ScanAppPicked, !IsReadOnly)));
-        OnPropertyChanged(nameof(Drivers));
+        foreach (var n in new[] { nameof(Drivers), nameof(PrinterDriversLabel), nameof(ScannerDriversLabel), nameof(DriversEmptyText) }) OnPropertyChanged(n);
+        ExportVaultDriversCommand.NotifyCanExecuteChanged();
     }
 
     private PackageEntry? DriverEntry(string packageId) => _backend.Catalog.Packages.FirstOrDefault(p => p.Id == packageId);
@@ -84,8 +95,6 @@ public partial class AdminViewModel
         var c = _backend.Catalog;
         if (string.Equals(c.Drivers?.FirstOrDefault(d => d.PackageId == row.Info.PackageId)?.ScanAppId, app.Id, StringComparison.OrdinalIgnoreCase)) return;
         var ok = $"Đã đặt phần mềm scan cho {row.Name}: {app.Label}";
-        // a folder vault has no unit accounts and its clients find hidden packages too
-        if (IsServer && app.Id is { } id && !c.Packages.Any(p => p.Id == id && PackageVisibility.Visible(p, AccountRole.Unit))) ok += ". " + ScanAppNotForUnits;
         if (!await Run(() => Admin.SetScanApp(row.Info.PackageId, app.Id), ok)) RefreshDrivers();   // refused: the combo goes back to what the vault holds
         else if (DriverEntry(row.Info.PackageId) is { } e) Log?.Invoke("driver-scan-app", e, $"Phần mềm scan cho driver {row.Name}: {app.Label}");
     }
@@ -99,9 +108,24 @@ public partial class AdminViewModel
         if (await Run(() => { using var ws = _workspaceFactory(); added = Admin.AddDriver(DriverSource.Prepare(picked, Path.Combine(ws.Path, "driver"))); }))
         {
             Status = $"Đã thêm driver {added!.Name}.";
+            if (!InList(added, DriverFilter)) DriverFilter = ShowsScanners ? "printer" : "scanner";   // show the list it went to
             LogDriverAdd(added);
         }
         RefreshPackages();
+    }
+
+    private bool CanExportVaultDrivers() => !IsBusy && _allDrivers.Count > 0;
+
+    /// <summary>"Kiểm tra bản mới…": the vault's drivers and their versions to kiem-tra-driver-yyyyMMdd-HHmm.json, for the Cập nhật app.</summary>
+    [RelayCommand(CanExecute = nameof(CanExportVaultDrivers))]
+    private async Task ExportVaultDrivers()
+    {
+        if ((PickDriverListFolder ?? _pickFolder)() is not { Length: > 0 } folder) return;
+        var now = DateTimeOffset.Now;
+        var rows = DriverReports.VaultRows(_backend.Catalog, now);
+        string? path = null;
+        if (await Run(() => path = DriverReports.Export(rows, folder, now, DriverReports.VaultList)))
+            Status = $"Đã xuất {rows.Count} driver vào {System.IO.Path.GetFileName(path)}. Mở tệp này trên máy Cập nhật.";
     }
 
     private bool CanRemoveDrivers() => CanMutate() && DriverTicks.TickedCount > 0;

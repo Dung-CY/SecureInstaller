@@ -291,10 +291,12 @@ public static class DriverReports
                 ? new DriverWantRow(dev.Key, dev.Kind, d.Name, false, d.HardwareIds, new(), 0, new(), now, null, d.Provider, d.DriverVer ?? "") : null)
             .OfType<DriverWantRow>().OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
 
-    /// <summary>Writes the rows to folder\thieu-driver-yyyyMMdd-HHmm.json; returns its path.</summary>
-    public static string Export(IEnumerable<DriverWantRow> rows, string folder, DateTimeOffset now)
+    public const string MissingList = "thieu-driver", VaultList = "kiem-tra-driver";
+
+    /// <summary>Writes the rows to folder\thieu-driver-yyyyMMdd-HHmm.json (or kiem-tra-driver-…); returns its path.</summary>
+    public static string Export(IEnumerable<DriverWantRow> rows, string folder, DateTimeOffset now, string name = MissingList)
     {
-        var path = Path.Combine(folder, $"thieu-driver-{now:yyyyMMdd-HHmm}.json");
+        var path = Path.Combine(folder, $"{name}-{now:yyyyMMdd-HHmm}.json");
         File.WriteAllText(path, JsonSerializer.Serialize(new DriverWantList(1, now, rows.ToList()), Json.Options));
         return path;
     }

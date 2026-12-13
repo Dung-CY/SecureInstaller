@@ -52,7 +52,7 @@ public sealed class VaultAdmin
             DisableBitLocker = disableBitLocker ?? c.DisableBitLocker,
             DisableIpv6 = disableIpv6 ?? c.DisableIpv6,
             Units = units ?? c.Units,
-            Drivers = drivers ?? c.Drivers,
+            Drivers = Installer.Core.Drivers.DriverIds.LinkScanApps(drivers ?? c.Drivers, packages),
             SecureBoot = secureBootSet ? secureBoot : c.SecureBoot
         };
         _s.Store.WriteCatalog(next, _s.VaultKey, _s.SigningPrivateKey!);
@@ -278,8 +278,6 @@ public sealed class VaultAdmin
         var d = Drivers.DriverCheck.Check(folder, cat);
         if (DriverList.Any(x => Same(x.CatSha256, d.CatSha256)) || _s.Catalog.Packages.Any(p => Same(p.Id, d.PackageId)))
             throw new Errors.UserMessageException(Strings.DriverExists);
-        // NAPS2 is the usual scan app (user, 2026-12-13); a vendor's own is the admin's pick in the Driver tab.
-        if (Drivers.DriverIds.Scans(d)) d = d with { ScanAppId = _s.Catalog.Packages.FirstOrDefault(p => p.Name.StartsWith("NAPS2", StringComparison.OrdinalIgnoreCase))?.Id };
         var mainInf = Directory.EnumerateFiles(folder, "*.inf").OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
             .First(f => Drivers.InfFile.Parse(File.ReadAllText(f)).Class is { } c && Same(c, d.Class));
         var src = Path.Combine(Path.GetTempPath(), "SI_drv_" + Guid.NewGuid().ToString("N"));
@@ -304,7 +302,7 @@ public sealed class VaultAdmin
         finally { try { Directory.Delete(src, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
         try { Commit(_s.Catalog.Packages.Append(entry).ToList(), drivers: DriverList.Append(d).ToList()); }
         catch (Exception ex) when (ex is not CatalogCommitPendingException) { DeleteFiles(entry); throw; }
-        return d;
+        return DriverList.First(x => Same(x.PackageId, d.PackageId));
     }
 
     public void RemoveDriver(string packageId)
@@ -319,7 +317,7 @@ public sealed class VaultAdmin
     public void SetScanApp(string packageId, string? appId)
     {
         if (!DriverList.Any(x => Same(x.PackageId, packageId))) throw new Errors.UserMessageException("Không tìm thấy driver");
-        Commit(_s.Catalog.Packages, drivers: DriverList.Select(x => Same(x.PackageId, packageId) ? x with { ScanAppId = appId } : x).ToList());
+        Commit(_s.Catalog.Packages, drivers: DriverList.Select(x => Same(x.PackageId, packageId) ? x with { ScanAppId = appId, ScanAppPicked = true } : x).ToList());
     }
 
     /// <summary>Replaces the official unit list (already normalised and de-duplicated by the caller).</summary>
