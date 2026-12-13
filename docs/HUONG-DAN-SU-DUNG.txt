@@ -24,8 +24,11 @@ Yêu cầu máy đích: Windows 10/11 64-bit. Không cần cài .NET.
 2. ĐĂNG NHẬP
 ------------------------------------------------------------------------
 - Mỗi tài khoản chỉ mở được trên MỘT MÁY cùng lúc. Nếu tài khoản đang mở ở máy
-  khác, màn đăng nhập báo tên máy đó. Đóng phần mềm ở máy kia là đăng nhập được
-  ngay; nếu máy kia bị treo/mất điện, chờ tối đa 3 phút (hoặc nhờ admin "Gỡ khóa").
+  khác, màn đăng nhập báo tên máy đó. Đăng xuất hoặc đóng phần mềm ở máy kia là
+  đăng nhập được ngay; nếu máy kia bị treo/mất điện, chờ tối đa 3 phút (hoặc nhờ admin "Gỡ khóa").
+- Bấm "Đăng nhập" xong hiện thẻ "Đang vào hệ thống…" với từng bước đang làm.
+- ĐĂNG XUẤT: nút "Đăng xuất" dưới "Đổi mật khẩu" ở cuối thanh bên. Nút bị khóa khi
+  đang cài phần mềm, đang lưu hoặc đang sửa lỗi máy in; rê chuột vào để xem lý do.
 - Nút "Vào chế độ khách" chỉ hiện khi admin bật chế độ khách (xem mục 8).
 - ĐỔI MẬT KHẨU CỦA CHÍNH MÌNH: mọi tài khoản (trừ khách) bấm "Đổi mật khẩu" ngay
   dưới tên tài khoản ở cuối thanh bên, nhập mật khẩu hiện tại và mật khẩu mới
@@ -126,6 +129,18 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
 
 7. MÀN HÌNH CHÍNH
 ------------------------------------------------------------------------
+- THANH BÊN mở sẵn. Bấm "‹" cạnh tên chương trình để thu gọn, "›" để mở ra; lần
+  sau mở phần mềm vẫn giữ như đã chọn.
+- MÁY IN, MÁY SCAN (mục ở thanh bên, mọi tài khoản đều thấy; chỉ thiết bị cắm USB):
+    * Thiết bị đang kết nối: "Cài ngay" khi chưa có driver, "Sửa lỗi" khi có lỗi,
+      "Kiểm tra" khi đang dùng tốt. Phần mềm tự nhận ra lỗi, không cần nhập mã.
+      Tự sửa được: dịch vụ in bị tắt, máy in ngoại tuyến / tạm dừng, lệnh in bị kẹt
+      (hỏi trước khi xóa), thiết bị bị treo, lỗi driver. Không sửa được thì gửi lỗi
+      cho quản trị. Hết giấy, kẹt giấy, lỏng cáp thì phải xử lý tại máy in.
+    * Driver máy in, máy scan: lọc theo loại, tìm theo đời máy, tích rồi "Tải về…"
+      ra USB để cài cho máy khác: mở thư mục mang tên máy, bấm đúp CAI-DRIVER.
+      Chỉ dùng USB sạch, vì tệp này chạy với quyền quản trị.
+    * Hướng dẫn cài chung: dòng trên cùng, bấm vào để mở 6 bước.
 - Bộ lọc: Toàn bộ / Chưa cài / Cần cập nhật / Đã cài (có số lượng). Chưa cài
   và cần cập nhật xếp lên đầu.
 - Nút "Cài đặt" mờ khi máy đã có bản bằng hoặc mới hơn.
@@ -175,6 +190,8 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
       không cần mật khẩu. Tắt sẽ gỡ khóa khách khỏi kho (bản sao chép trong lúc
       đang bật vẫn mở được). Chỉ bật khi thư mục nằm trên share nội bộ có giới hạn
       quyền truy cập. Nhật ký ghi người dùng là "Khách".
+- Thiết bị cần xử lý: máy in, máy scan mà các máy báo lỗi hoặc thiếu driver. Sửa
+  xong thì tích dòng lỗi rồi "Đánh dấu đã xử lý"; có máy báo lại thì dòng hiện lại.
 - Lịch sử quét: xuất CSV (chia cột) hoặc "Xuất theo mẫu" (file .txt dùng dấu |):
     Người dùng | Đơn vị | Hãng máy | Số seri máy | MAC card vật lý | Seri ổ cứng
 - DANH SÁCH MÁY và DUYỆT MÁY: hai nút riêng ở MÀN HÌNH CHÍNH (không còn trong Quản trị),

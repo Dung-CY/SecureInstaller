@@ -175,7 +175,7 @@ Máy trạm (app WPF) ×5000 ────────────┼────
   - mở lại từ đó. Bản cài trên máy **không có kho**.
 - **Mỗi lần mở:** hỏi máy chủ phiên bản app mới nhất.
   - Nếu mới hơn thì tải, kiểm chữ ký admin, rồi một chương trình nhỏ chạy từ thư mục tạm chờ app thoát, thay file và mở lại.
-  - Xong mới cho đăng nhập.
+  - Xong mới gửi mật khẩu lên máy chủ. Từ kế hoạch 3c (2026-12-12) màn hình đăng nhập hiện ngay, việc kiểm tra chạy ngầm và phải xong sau khi bấm "Đăng nhập".
 - **Admin đưa bản app mới lên** từ Quản trị. Bản app được ký như một gói.
 - **Gỡ SecureInstaller khỏi máy:** có cách gỡ sạch (xóa thư mục, lối tắt, dữ liệu tạm). Việc này không xóa các phần mềm đã cài.
 

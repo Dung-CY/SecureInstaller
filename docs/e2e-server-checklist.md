@@ -31,8 +31,8 @@ Mỗi mục tick sau khi đạt; ghi lại lỗi và `crash.log` (`%LOCALAPPDATA
    - Kết quả mong đợi: hai gói đầu bị từ chối với `Gói có dữ liệu của kho (vault). ...` và `Gói thiếu tệp wpfgfx_cor3.dll ...`, không có gì lên máy chủ; phần mềm 90 MB lên đủ và cài được trên máy trạm.
 
 6. **Phát hành bản mới, máy trạm tự cập nhật**
-   - [ ] Làm: đóng gói `-Version 3.3.1`, nén zip (hướng dẫn mục 6), "Đưa lên máy chủ" từ máy quản trị; mở SecureInstaller trên máy trạm bản 3.3.0.
-   - Kết quả mong đợi: máy quản trị chạy kiểm tra gói rồi gửi lên; máy trạm hiện `Đang cập nhật SecureInstaller lên bản 3.3.1…`, tải, thay tệp, mở lại; Thuộc tính của `C:\Program Files\SecureInstaller\SecureInstaller.exe` là 3.3.1. Đưa lên lại một bản 3.3.1 hoặc thấp hơn: `Bản ... không mới hơn bản đang có trên máy chủ (...).`
+   - [ ] Làm: đóng gói `-Version 3.3.1`, nén zip (hướng dẫn mục 6), "Đưa lên máy chủ" từ máy quản trị; mở SecureInstaller trên máy trạm bản 3.3.0, đăng nhập.
+   - Kết quả mong đợi: máy quản trị chạy kiểm tra gói rồi gửi lên; máy trạm hiện ngay màn hình đăng nhập, bấm Đăng nhập xong mới hiện `Đang cập nhật SecureInstaller lên bản 3.3.1…`, tải, thay tệp, mở lại; Thuộc tính của `C:\Program Files\SecureInstaller\SecureInstaller.exe` là 3.3.1. Đưa lên lại một bản 3.3.1 hoặc thấp hơn: `Bản ... không mới hơn bản đang có trên máy chủ (...).`
 
 7. **Tắt ngang lúc đang thay tệp, rồi khởi động lại**
    - [ ] Làm: phát hành 3.3.2; trên máy trạm, trong lúc đang thay tệp, tắt cứng máy ảo (Stop trên Proxmox); bật lại, mở SecureInstaller.
@@ -61,12 +61,30 @@ Mỗi mục tick sau khi đạt; ghi lại lỗi và `crash.log` (`%LOCALAPPDATA
 13. **Cài driver máy in USB thật (kho đã có driver)**
     - [ ] Chuẩn bị: một máy in USB Windows không tự nhận (ví dụ Canon LBP 2900, nối thẳng vào máy trạm hoặc chuyển USB vào máy ảo), máy trạm ngắt Internet để Windows Update không tự cài driver; driver 64-bit của hãng đã giải nén, thêm bằng Quản trị › Driver › Thêm driver….
     - [ ] Làm: cắm máy in, đăng nhập bằng Cán bộ đơn vị, bấm **Cài ngay** ở nhóm "Máy in, máy scan"; in trang thử. Làm lại một lần trên máy mà tài khoản UAC khác tài khoản Windows đang đăng nhập.
-    - Kết quả mong đợi: Windows không bật hộp hỏi nào; dòng trong hàng chờ báo thành công và thiết bị biến khỏi nhóm; máy in mới là máy in mặc định của **người đang đăng nhập Windows** (cả sau khi đăng xuất, đăng nhập lại); trang thử in ra; Quản trị › Driver tăng "Số máy đã cài", Nhật ký có "Cài driver". Ghi lại mã phần cứng thật của máy in trong Device Manager (có đủ cả `USBPRINT\...` và mã không tiền tố hay không).
+    - Kết quả mong đợi: Windows không bật hộp hỏi nào; dòng trong hàng chờ báo thành công và thiết bị biến khỏi nhóm ở màn hình chính, ở trang "Máy in, máy scan" chuyển thành `Đang dùng tốt`; máy in mới là máy in mặc định của **người đang đăng nhập Windows** (cả sau khi đăng xuất, đăng nhập lại); trang thử in ra; Quản trị › Driver tăng "Số máy đã cài", Nhật ký có "Cài driver". Ghi lại mã phần cứng thật của máy in trong Device Manager (có đủ cả `USBPRINT\...` và mã không tiền tố hay không).
 
 14. **Thiết bị kho chưa có driver: báo, xuất, tải, nhập**
     - [ ] Làm: cắm một máy in hoặc máy scan mà kho chưa có driver và Microsoft Update Catalog có (ví dụ Canon LiDE 110/120); đăng nhập máy trạm; làm đủ vòng ở hướng dẫn mục 10.2; mở lại máy trạm và bấm Cài ngay. Thử thêm một máy không có trên Catalog (ví dụ LBP 2900).
-    - Kết quả mong đợi: máy trạm hiện `đã báo quản trị`; Quản trị › Thiết bị chưa có driver có đúng một dòng với đúng số máy, đơn vị; ứng dụng Cập nhật báo `Đã tải` (LBP 2900: `Không tìm thấy`); nhập zip xong dòng đó tự ẩn; máy trạm cài được; máy scan quét được bằng ứng dụng Scan của Windows.
+    - Kết quả mong đợi: máy trạm hiện `đã báo quản trị`; Quản trị › Thiết bị cần xử lý có đúng một dòng `Chưa có driver` với đúng số máy, đơn vị; ứng dụng Cập nhật báo `Đã tải` (LBP 2900: `Không tìm thấy`); nhập zip xong dòng đó tự ẩn; máy trạm cài được; máy scan quét được bằng ứng dụng Scan của Windows.
 
 15. **Driver cài lỗi và driver bị từ chối**
     - [ ] Làm: rút cáp máy in ngay sau khi bấm Cài ngay; bấm Thêm driver… rồi gõ tay đường dẫn một tệp `.exe` vào ô tên tệp (hộp chọn chỉ hiện `.inf`, `.zip`, `.cab`); thử Thêm driver… với một driver chỉ do hãng tự ký, và với một driver WHQL đã thêm một dòng chú thích vào tệp `.inf`.
     - Kết quả mong đợi: dòng trong hàng chờ báo lỗi, máy in mặc định giữ nguyên, hộp "Cách khắc phục" mở; cả ba lần thêm bị từ chối với đúng thông báo ở hướng dẫn mục 10.3 (`Không nhận tệp .exe...`, `Driver chưa được Microsoft kiểm định...`, `Tệp .inf đã bị sửa...`) và không có gì vào kho.
+
+16. **Đăng nhập, đăng xuất, thanh bên (không cần phần cứng)**
+    - [ ] Làm: mở chương trình khi máy chủ chạy, rồi khi máy chủ tắt; đăng nhập sai rồi đúng mật khẩu; đóng cửa sổ khi đang ở bước "Chuẩn bị thông tin máy"; đăng xuất rồi đăng nhập ngay bằng tài khoản khác; thử đăng xuất khi đang cài phần mềm và khi đang lưu Sổ sửa chữa; thu gọn thanh bên, thoát, mở lại.
+    - Kết quả mong đợi: màn hình đăng nhập hiện ngay; thẻ "Đang vào hệ thống…" tích từng bước; sai mật khẩu thì giữ tên đăng nhập; đang bận thì nút Đăng xuất bị khóa kèm lý do; tài khoản vừa đăng xuất mở được ngay ở máy khác; thanh bên giữ trạng thái đã chọn.
+
+17. **Cài xong rồi rời màn hình bằng thanh bên**
+    - [ ] Làm: cài một phần mềm, đợi "Hoàn tất", không bấm "Quay lại" mà bấm một mục ở thanh bên; rồi về "Cài phần mềm".
+    - Kết quả mong đợi: mọi nút Cài, Gỡ, Quét lại, Quản trị dùng được bình thường.
+
+18. **Tự sửa lỗi máy in (máy in USB thật; giả lập USB trong máy ảo chỉ thay được một phần)**
+    - [ ] Làm: lần lượt tắt dịch vụ Print Spooler; đặt máy in "Use Printer Offline"; tạm dừng máy in; in khi máy in tắt để lệnh in kẹt; tắt thiết bị trong Device Manager. Sau mỗi lần bấm **Quét lại thiết bị** rồi **Sửa lỗi**. Với lệnh in kẹt, thử cả "Không" và "Có".
+    - [ ] Làm: rút giấy rồi in; cắm hai máy in cùng đời; in bằng một máy in khác trong lúc sửa.
+    - Kết quả mong đợi: mỗi lỗi được nhận ra đúng tên và sửa được; trả lời "Không" thì không lệnh in nào bị xóa; hết giấy thì báo `Cần bạn làm tiếp.` và không gửi quản trị; máy in đang in không bị ngắt; lỗi không sửa được xuất hiện ở Quản trị › Thiết bị cần xử lý, "Đánh dấu đã xử lý" làm ẩn dòng.
+    - Ghi lại: HardwareID của máy in USB và của hàng in (`SWD\PRINTENUM\...`), `ContainerID` của hai mục, mã trong sự kiện 372 của `Microsoft-Windows-PrintService/Admin`, `StatusMask` của lệnh in sau khi xóa; thiết bị được bật lại có còn bật sau khi khởi động lại máy không; cài đè driver có sinh thêm hàng in "(Copy 1)" không.
+
+19. **Mang driver sang máy khác bằng USB**
+    - [ ] Làm: tải hai driver ra USB FAT32 và USB exFAT; sang một máy Windows 10 và một máy Windows 11 không có SecureInstaller, bấm đúp CAI-DRIVER khi máy in đã cắm, rồi khi chưa cắm. Thử USB gần đầy, USB khóa ghi, rút USB giữa chừng, bấm Hủy. Tắt mạng tới máy chủ giữa lúc tải.
+    - Kết quả mong đợi: có máy in thì báo `XONG` và in được; chưa có thì báo `DA THEM DRIVER, nhung chua co thiet bi nao nhan...`; mọi trường hợp lỗi có thông báo rõ và không để lại thư mục trông như đã tải xong.

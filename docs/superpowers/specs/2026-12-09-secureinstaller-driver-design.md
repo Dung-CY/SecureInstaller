@@ -17,6 +17,8 @@ Thiết bị nào chưa có driver trong kho thì máy trạm tự báo về má
 
 ## 2. Mục tiêu, không làm, không được xảy ra
 
+> **Bổ sung 2026-12-12 (kế hoạch 3c, `docs/superpowers/plans/2026-12-12-secureinstaller-driver-3c.md`):** có trang "Máy in, máy scan", tự sửa lỗi thường gặp, "Tải về…" driver cho máy khác. Tab "Thiết bị chưa có driver" đổi tên thành "Thiết bị cần xử lý" và có thêm các dòng lỗi. Chỗ nào dưới đây khác kế hoạch 3c thì theo kế hoạch 3c.
+
 **Mục tiêu**
 - Nhận diện máy in và máy scan **cắm USB** bằng mã phần cứng: VID/PID, compatible ID và mã IEEE 1284 của máy in. Không cần quản trị gán tay: chương trình tự ghép mã của thiết bị với danh sách mã ghi trong file `.inf` của driver.
 - Driver dạng gói `.inf` gồm `.inf`, `.cat` (có chữ ký) và các file mà `.inf` trỏ tới. Cài ngầm bằng `pnputil`.

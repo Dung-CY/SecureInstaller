@@ -193,7 +193,7 @@ Quản lý trong **Quản trị › Người dùng** (đăng nhập bằng tài 
 
 ## 6. Phát hành bản SecureInstaller mới
 
-Máy trạm tự cập nhật khi **mở chương trình, trước khi đăng nhập**. Máy chủ phải được cập nhật chương trình **trước** (mục 2.1), rồi mới phát hành bản mới hơn cho máy trạm.
+Máy trạm hỏi bản mới ngay khi mở chương trình, trong lúc màn hình đăng nhập đã hiện. Có bản mới thì sau khi người dùng bấm **Đăng nhập**, chương trình cập nhật, tự mở lại và người dùng đăng nhập lần nữa; mật khẩu chưa được gửi đi trước bước này. Máy chủ phải được cập nhật chương trình **trước** (mục 2.1), rồi mới phát hành bản mới hơn cho máy trạm.
 
 1. **Tăng số phiên bản mỗi lần phát hành** (mặc định `3.3.0`; tối đa 4 phần, chỉ số và dấu chấm). Phiên bản **chỉ đi lên**: bản đã phát hành không rút lại được, chỉ thay bằng một bản cao hơn.
 2. Đóng gói vào một thư mục **mới, không có kho**:
@@ -339,7 +339,7 @@ Số phiên bản tối thiểu được nhớ **theo khóa ký**: một máy ch
 ### 9.4. Máy làm việc khi mất kết nối máy chủ (nhật ký ngoại tuyến)
 
 - Nhật ký chưa gửi được lưu trong `%ProgramData%\SecureInstaller\client-state.dat` (mã hóa DPAPI), tối đa **5000** mục cho mỗi máy chủ; chỉ 10 lần quét mới nhất còn giữ nội dung báo cáo.
-- Chúng được gửi ở **lần đăng nhập sau của cùng tài khoản** (mục của khách do lần vào chế độ khách sau gửi). Tài khoản không bao giờ đăng nhập lại trên máy đó thì nhật ký của nó chờ cho tới khi bị đẩy ra bởi mức 5000.
+- Đang đăng nhập mà có mạng lại thì chúng tự được gửi. Đã thoát chương trình thì chúng được gửi ở **lần đăng nhập sau của cùng tài khoản** (mục của khách do lần vào chế độ khách sau gửi). Tài khoản không bao giờ đăng nhập lại trên máy đó thì nhật ký của nó chờ cho tới khi bị đẩy ra bởi mức 5000.
 - Xóa `client-state.dat` làm mất các nhật ký chưa gửi và số phiên bản đã nhớ.
 
 ### 9.5. Thông báo kết nối thường gặp ở máy trạm
@@ -359,27 +359,61 @@ Khi nhập gói cập nhật (Quản trị › Phần mềm › **Nhập gói c�
 
 ## 10. Driver máy in, máy scan (cắm USB)
 
-Máy trạm tự nhận ra máy in, máy scan cắm USB chưa có driver. Kho có driver phù hợp thì người dùng bấm **Cài ngay**; kho chưa có thì máy trạm tự báo về máy chủ. Máy in mạng, máy in chia sẻ không thuộc phần này. Thiết bị Windows đã tự nhận thì chương trình không đụng tới.
+Máy trạm tự nhận ra máy in, máy scan cắm USB chưa có driver hoặc đang lỗi; người dùng không phải nhập mã lỗi. Kho có driver phù hợp thì người dùng bấm **Cài ngay**; kho chưa có thì máy trạm tự báo về máy chủ. Máy in mạng, máy in chia sẻ không thuộc phần này. Thiết bị đang chạy tốt thì chương trình không thay đổi gì.
 
 ### 10.1. Người dùng cài driver
 
 1. Cắm máy in hoặc máy scan, bật nguồn, mở SecureInstaller và đăng nhập.
-2. Màn hình chính hiện nhóm **Máy in, máy scan**:
-   - `<tên máy> chưa có driver` kèm nút **Cài ngay**: bấm một lần, driver đi qua hàng chờ như phần mềm.
-   - `đã báo quản trị`: kho chưa có driver, chờ quản trị làm mục 10.2.
+2. Mở mục **Máy in, máy scan** ở thanh bên (mọi tài khoản đều thấy, kể cả khách; số cạnh mục là số thiết bị cần xử lý). Thiết bị cần xử lý cũng hiện thành một nhóm trên màn hình cài phần mềm. Mỗi thiết bị có một tình trạng:
+   - `Chưa có driver`, nút **Cài ngay**: bấm một lần, driver đi qua hàng chờ như phần mềm.
+   - `Có lỗi: ...`, nút **Sửa lỗi**: xem mục 10.1a.
+   - `Kho chưa có driver, đã báo quản trị`: chờ quản trị làm mục 10.2.
+   - `Đang dùng tốt` hoặc `Chưa kiểm tra được hết`, nút **Kiểm tra**.
+   Vừa cắm thêm thiết bị thì bấm **Quét lại thiết bị**.
 3. Cài xong, máy in vừa cài thành máy in mặc định. Máy scan có gắn phần mềm scan (mục 10.4) thì phần mềm đó được cài tiếp.
 
-Báo `Đã cài driver nhưng thiết bị vẫn chưa nhận...` thì rút cáp USB, cắm lại rồi bấm Cài ngay lần nữa.
+Cài không được thì chương trình tự sửa rồi thử lại một lần. Vẫn báo `Đã cài driver nhưng thiết bị vẫn chưa nhận...` thì rút cáp USB, cắm lại rồi bấm Cài ngay lần nữa.
+
+### 10.1a. Tự sửa lỗi thường gặp
+
+Bấm **Sửa lỗi** hoặc **Kiểm tra**, chương trình đọc tình trạng từ Windows rồi chỉ sửa những lỗi nó thấy:
+
+| Lỗi | Chương trình làm |
+|---|---|
+| Dịch vụ in (Print Spooler) hoặc dịch vụ quét bị dừng hoặc bị tắt | Bật lại |
+| Máy in đang dùng ngoại tuyến hoặc tạm dừng | Đưa về bình thường |
+| Lệnh in bị kẹt (cả lệnh in quá 30 phút chưa xong) | Hỏi người dùng, đồng ý mới xóa; tài liệu bị xóa phải in lại từ đầu |
+| Thiết bị bị tắt hoặc bị treo (mã 10, 22, 43...) | Bật lại hoặc khởi động lại thiết bị |
+| Lỗi driver khi in (các mã 0x...) | Khởi động lại dịch vụ in, cài lại driver từ kho |
+
+Kết quả là một trong ba:
+- `Đã sửa xong.`: chỉ báo khi đọc lại không còn lỗi. Nên bấm **In thử**.
+- `Cần bạn làm tiếp.`: việc phần mềm không làm thay được (thêm giấy, cắm lại cáp, giải phóng ổ đĩa). Không gửi cho quản trị.
+- `Chưa tự sửa được. Đã gửi lỗi cho quản trị.`: xem ở Quản trị › **Thiết bị cần xử lý** (mục 10.2).
+
+Chương trình không cài đè driver cũ hơn lên driver mới hơn đang chạy, và không cài đè khi có hai thiết bị cùng đời đang cắm. Đang có tài liệu in dở thì không khởi động lại dịch vụ in. Hỏng phần cứng, kẹt giấy, hết mực thì phải xử lý tại máy in.
+
+### 10.1b. Mang driver sang máy không có SecureInstaller
+
+1. Mục **Máy in, máy scan**, thẻ **Driver máy in, máy scan**: lọc máy in hoặc máy scan, tìm theo đời máy, tích driver cần lấy, bấm **Tải về…** rồi chọn USB.
+2. USB có thư mục `Driver may in`, mỗi đời máy một thư mục, kèm `HUONG-DAN-CAI-DRIVER.txt`.
+3. Ở máy kia, vào thư mục mang tên máy, bấm đúp tệp **CAI-DRIVER**, bấm Yes, đợi báo `XONG`, rồi rút cáp USB của máy in cắm lại. Báo `DA THEM DRIVER, nhung chua co thiet bi nao nhan` thì kiểm tra nguồn, cáp và đúng đời máy chưa.
+4. CAI-DRIVER bị phần mềm diệt virus chặn: mở Device Manager, bấm chuột phải thiết bị → Update driver → Browse my computer for drivers → chọn thư mục driver đó.
+
+**Giữ USB sạch:** `CAI-DRIVER.cmd` chạy với quyền quản trị. USB từng cắm vào máy nhiễm virus thì tệp này có thể bị sửa; khi nghi ngờ, xóa thư mục `Driver may in` rồi tải lại. Windows vẫn kiểm tra chữ ký Microsoft của driver.
+
+Dòng **Hướng dẫn cài chung** ở đầu trang (bấm để mở) có 6 bước cho người dùng, lưu ra tệp được.
 
 ### 10.2. Lấy driver còn thiếu về kho
 
-1. Quản trị › **Thiết bị chưa có driver**: mỗi dòng là một đời máy, kèm số máy và đơn vị.
+1. Quản trị › **Thiết bị cần xử lý**: mỗi dòng là một đời máy và một trạng thái, kèm số máy và đơn vị. Lọc theo đơn vị hoặc trạng thái ở đầu tab.
+   - `Cài lỗi (mã ...)` / `Có lỗi: ...`: máy trạm đã tự sửa mà không được; cột **Đã thử tự sửa** ghi các bước đã làm. Xử lý xong thì tích dòng, bấm **Đánh dấu đã xử lý**: dòng ẩn đi và hiện lại khi có báo cáo mới. Mỗi máy chỉ báo một lỗi một lần trong ngày, nên máy vẫn lỗi có thể đến hôm sau mới báo lại.
    - `Chưa có driver`: thiết bị đang không dùng được, làm trước.
    - `Kho chưa có driver`: thiết bị đang chạy tốt, nên lấy driver về kho để dành cho máy khác.
-2. Tích các dòng cần lấy, bấm **Xuất danh sách cho máy Cập nhật…**, lưu tệp `thieu-driver-....json`.
+2. Tích các dòng `Chưa có driver`, `Kho chưa có driver` cần lấy, bấm **Xuất danh sách cho máy Cập nhật…** (dòng lỗi không được xuất), lưu tệp `thieu-driver-....json`.
 3. Chép tệp sang máy có Internet, mở `SecureInstaller.CapNhat.exe`, bấm **Mở danh sách thiếu driver…**. Chương trình tự tìm trên Microsoft Update Catalog và tải. Mỗi dòng báo `Đã tải`, `Không tìm thấy` hoặc `Lỗi: ...`.
 4. Bấm **Xuất ra thư mục…**. Driver nằm chung tệp zip `CapNhat-....zip` với phần mềm.
-5. Chép zip về máy quản trị, Quản trị › Phần mềm › **Nhập gói cập nhật…**. Driver dùng được ngay, không phải bật "Hiện". Dòng tương ứng trong "Thiết bị chưa có driver" tự ẩn.
+5. Chép zip về máy quản trị, Quản trị › Phần mềm › **Nhập gói cập nhật…**. Driver dùng được ngay, không phải bật "Hiện". Dòng tương ứng trong "Thiết bị cần xử lý" tự ẩn.
 
 Một dòng cũng tự ẩn khi 90 ngày không còn máy nào báo.
 
@@ -406,7 +440,7 @@ Microsoft Update Catalog không có driver của mọi máy; nhiều máy in ph�
 - Quản trị › **Driver** liệt kê đời máy, loại, hãng, phiên bản và số máy đã cài (bấm vào số để xem các máy). Tên hiển thị là đời máy đầu tiên ghi trong driver, nên có thể khác tên thiết bị đã báo thiếu.
 - Cột **Phần mềm scan**: chọn một phần mềm có sẵn trong kho để cài kèm sau driver máy scan. Bấm mở danh sách rồi chọn; chọn xong là lưu ngay. Phần mềm đó phải được bật **Hiện** và cho **Cán bộ đơn vị** thấy (Quản trị › Phần mềm; máy dùng tài khoản khách thì bật cả **Khách**): tài khoản không thấy phần mềm thì máy trạm chỉ cài driver, và dòng "Cài driver" trong Nhật ký ghi `Không cài kèm phần mềm scan ...`.
 - **Xóa** bỏ driver khỏi kho. Máy đã cài vẫn giữ driver.
-- Tổng quan có tổng số driver và tổng số máy đã được cài. Quản trị › Nhật ký ghi mọi lần thêm, xóa, cài driver và đổi phần mềm scan.
+- Tổng quan có tổng số driver và tổng số máy đã được cài. Quản trị › Nhật ký ghi mọi lần thêm, xóa, cài driver, đổi phần mềm scan, thiết bị có lỗi, đánh dấu đã xử lý và tải driver ra ngoài.
 
 ## 11. Bảng tra nhanh
 
@@ -425,7 +459,9 @@ Microsoft Update Catalog không có driver của mọi máy; nhiều máy in ph�
 | Phát hành bản mới | Quản trị › Máy chủ › Chọn file… › Đưa lên máy chủ |
 | Đổi địa chỉ máy chủ | Quản trị › Máy chủ › Địa chỉ máy chủ › Lưu danh sách |
 | Tài khoản, chế độ khách, gỡ khóa | Quản trị › Người dùng |
-| Lấy driver còn thiếu | Quản trị › Thiết bị chưa có driver › Xuất danh sách cho máy Cập nhật… (mục 10.2) |
+| Thiết bị máy trạm báo lỗi | Quản trị › Thiết bị cần xử lý (mục 10.2) |
+| Mang driver sang máy khác | Máy in, máy scan › Driver máy in, máy scan › Tải về… (mục 10.1b) |
+| Lấy driver còn thiếu | Quản trị › Thiết bị cần xử lý › Xuất danh sách cho máy Cập nhật… (mục 10.2) |
 | Thêm driver tải tay | Quản trị › Driver › Thêm driver… (mục 10.3) |
 | Trạng thái dịch vụ | `Get-Service SecureInstallerServer` |
 | Thông cổng từ máy trạm | `Test-NetConnection may-chu.local -Port 8443` |
