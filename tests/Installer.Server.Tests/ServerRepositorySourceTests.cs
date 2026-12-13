@@ -106,6 +106,43 @@ public class ServerRepositorySourceTests : IDisposable
         Assert.Equal("<x/>", File.ReadAllText(Path.Combine(dir!, "sub", "LamThao.xml")));
     }
 
+    /// <summary>Every address of the package fails a few times before it answers.</summary>
+    sealed class Outages(int times) : DelegatingHandler
+    {
+        public readonly Dictionary<string, int> Seen = new();
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+        {
+            var path = r.RequestUri!.AbsolutePath;
+            if (!path.StartsWith("/api/packages/")) return base.SendAsync(r, ct);
+            lock (Seen) Seen[path] = Seen.GetValueOrDefault(path) + 1;
+            return Seen[path] <= (path.EndsWith("/blob") ? 1 : times) ? throw new HttpRequestException("down") : base.SendAsync(r, ct);
+        }
+    }
+
+    [Fact]
+    public async Task An_install_whose_network_fails_at_every_step_waits_and_finishes()
+    {
+        var net = new Outages(10);
+        using var bob = Online(net);
+        var waits = new List<bool>();
+        var src = new ServerRepositorySource(bob, _cat, _dl, State(_keyA)) { RetryEvery = TimeSpan.FromMilliseconds(1), Waiting = waits.Add };
+        var svc = new InstallService(src, new InstallerRunnerFactory(_ => new Runner()), () => TempWorkspace.Create(Path.Combine(_base, "ws"))) { Unit = () => "LamThao" };
+        var o = await svc.InstallAsync(_pkg, "bob", new HardwareInfo("H", null, null, "B", new(), new(), new(), new()), new Progress<InstallProgress>(), default);
+        Assert.Equal((InstallStatus.Success, 4), (o.Status, net.Seen.Count));   // blob, key, list of data files, data file
+        Assert.Equal("<x/>", File.ReadAllText(Path.Combine(Target, "sub", "LamThao.xml")));
+        Assert.Equal(4, waits.Count(w => w));
+        Assert.False(waits[^1]);
+    }
+
+    [Fact]
+    public async Task Waiting_for_the_network_ends_when_the_user_cancels()
+    {
+        using var down = Down();
+        using var cts = new CancellationTokenSource(200);
+        var src = new ServerRepositorySource(down, _cat, _dl, State(_keyA)) { RetryEvery = TimeSpan.FromMilliseconds(10) };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => src.GetPackageKeyAsync(_pkg, cts.Token));
+    }
+
     // ---- Offline log queue ----
 
     string StateDir => Path.Combine(_base, "state", "Dự án 1");

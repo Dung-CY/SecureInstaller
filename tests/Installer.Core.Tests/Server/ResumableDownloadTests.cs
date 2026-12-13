@@ -217,4 +217,45 @@ public class ResumableDownloadTests : IDisposable
         await ResumableDownload.FetchAsync(new HttpClient(h), "http://x/blob", _dir, Sha, 0, null, default, Fast, waiting: events.Add);
         Assert.DoesNotContain(true, events);
     }
+
+    [Fact]
+    public async Task Until_online_a_long_outage_ends_in_a_resumed_download()
+    {
+        var n = 0;
+        var h = new Handler(r => ++n == 1 ? new(HttpStatusCode.OK) { Content = new StreamContent(new DropStream(_data, 40_000)) }
+            : n < 40 ? throw new HttpRequestException("down") : Rest(r, _data));
+        var path = await ResumableDownload.FetchAsync(new HttpClient(h), "http://x/blob", _dir, Sha, _data.Length, null, default, Fast, untilOnline: true);
+        Assert.Equal(40_000, h.Ranges[^1]!.Ranges.First().From);
+        Assert.Equal(_data, File.ReadAllBytes(path));
+    }
+
+    [Fact]
+    public async Task A_line_that_drops_often_goes_on_as_long_as_bytes_arrive()
+    {
+        var h = new Handler(r => (int)(r.Headers.Range?.Ranges.First().From ?? 0) is var from && from == 0
+            ? new(HttpStatusCode.OK) { Content = new ByteArrayContent(_data[..7_000]) }
+            : new(HttpStatusCode.PartialContent) { Content = new ByteArrayContent(_data[from..Math.Min(from + 7_000, _data.Length)]) });
+        var path = await ResumableDownload.FetchAsync(new HttpClient(h), "http://x/blob", _dir, Sha, _data.Length, null, default, Fast);
+        Assert.Equal(15, h.Ranges.Count);
+        Assert.Equal(_data, File.ReadAllBytes(path));
+    }
+
+    [Fact]
+    public async Task Until_online_still_ends_when_the_servers_file_is_shorter_than_the_catalog_says()
+    {
+        var h = new Handler(r => r.Headers.Range is null
+            ? new(HttpStatusCode.OK) { Content = new ByteArrayContent(_data[..50_000]) } : new(HttpStatusCode.RequestedRangeNotSatisfiable));
+        await Assert.ThrowsAsync<PackageCorruptException>(() =>
+            ResumableDownload.FetchAsync(new HttpClient(h), "http://x/blob", _dir, Sha, _data.Length, null, default, Fast, untilOnline: true));
+    }
+
+    [Fact]
+    public async Task Until_online_a_local_file_error_is_not_waited_for()
+    {
+        Directory.CreateDirectory(_dir);
+        using var held = new FileStream(Path.Combine(_dir, Sha + ".part"), FileMode.Create, FileAccess.Write, FileShare.Read);
+        var h = new Handler(_ => new(HttpStatusCode.OK) { Content = new ByteArrayContent(_data) });
+        await Assert.ThrowsAsync<IOException>(() =>
+            ResumableDownload.FetchAsync(new HttpClient(h), "http://x/blob", _dir, Sha, _data.Length, null, default, Fast, untilOnline: true));
+    }
 }

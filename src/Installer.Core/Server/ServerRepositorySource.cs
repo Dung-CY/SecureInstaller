@@ -17,7 +17,7 @@ public sealed class ServerRepositorySource(ServerClient client, Catalog catalog,
     public async Task<Stream> OpenPackageBlobAsync(PackageEntry pkg, CancellationToken ct)
     {
         var url = $"api/packages/{Uri.EscapeDataString(pkg.Id)}/{Uri.EscapeDataString(pkg.Version)}/blob";
-        var file = await ResumableDownload.FetchAsync(client.Http, url, downloadDir, pkg.Sha256, pkg.BlobSize, null, ct, waiting: Waiting).ConfigureAwait(false);
+        var file = await ResumableDownload.FetchAsync(client.Http, url, downloadDir, pkg.Sha256, pkg.BlobSize, null, ct, waiting: Waiting, untilOnline: true).ConfigureAwait(false);
         return new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
     }
 
@@ -33,11 +33,30 @@ public sealed class ServerRepositorySource(ServerClient client, Catalog catalog,
 
     public Task<byte[]> GetDocsKeyAsync(PackageEntry pkg, CancellationToken ct) => Key("d", pkg, client.GetDocsKeyAsync, ct);
 
+    internal TimeSpan RetryEvery { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>The short calls of an install (its key, its data files): asked again until the server answers or the user cancels, so a
+    /// network lost after the download does not fail the install.</summary>
+    async Task<T> Online<T>(Func<Task<T>> call, CancellationToken ct)
+    {
+        var waiting = false;
+        void Tell(bool on) { if (waiting == on) return; waiting = on; try { Waiting?.Invoke(on); } catch { } }
+        try
+        {
+            while (true)
+            {
+                try { return await call().ConfigureAwait(false); }
+                catch (ServerUnreachableException) { Tell(true); await Task.Delay(RetryEvery, ct).ConfigureAwait(false); }
+            }
+        }
+        finally { Tell(false); }
+    }
+
     async Task<byte[]> Key(string kind, PackageEntry pkg, Func<string, string, CancellationToken, Task<string>> fetch, CancellationToken ct)
     {
         var id = $"{kind}|{pkg.Id}|{pkg.Version}";
         lock (_keys) if (_keys.TryGetValue(id, out var k)) return k;
-        var key = Convert.FromBase64String(await fetch(pkg.Id, pkg.Version, ct).ConfigureAwait(false));
+        var key = Convert.FromBase64String(await Online(() => fetch(pkg.Id, pkg.Version, ct), ct).ConfigureAwait(false));
         lock (_keys) _keys[id] = key;
         return key;
     }
@@ -220,13 +239,17 @@ public sealed class ServerRepositorySource(ServerClient client, Catalog catalog,
         try
         {
             var root = Path.GetFullPath(dir) + Path.DirectorySeparatorChar;
-            foreach (var rel in await client.GetDataFilesAsync(pkg.Id, unit, ct).ConfigureAwait(false))
+            foreach (var rel in await Online(() => client.GetDataFilesAsync(pkg.Id, unit, ct), ct).ConfigureAwait(false))
             {
                 var full = Path.GetFullPath(Path.Combine(root, rel));
                 if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new IOException("Đường dẫn dữ liệu không hợp lệ: " + rel);
                 Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-                await using var f = new FileStream(full, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true);
-                await client.DownloadDataFileAsync(pkg.Id, rel, unit, f, ct).ConfigureAwait(false);
+                await Online(async () =>
+                {
+                    await using var f = new FileStream(full, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true);
+                    await client.DownloadDataFileAsync(pkg.Id, rel, unit, f, ct).ConfigureAwait(false);
+                    return true;
+                }, ct).ConfigureAwait(false);
             }
             return dir;
         }

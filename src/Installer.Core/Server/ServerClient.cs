@@ -126,7 +126,7 @@ public sealed class ServerClient : IDisposable
         Download($"{Pkg(id, version)}/docs/{Uri.EscapeDataString(name)}", to, ct);
 
     public async Task<string[]> GetDataFilesAsync(string id, string? unit, CancellationToken ct = default) =>
-        (await Get<string[]>($"api/packages/{Uri.EscapeDataString(id)}/data/files?unit={Uri.EscapeDataString(unit ?? "")}", ct).ConfigureAwait(false))!;
+        (await Bounded(t => Get<string[]>($"api/packages/{Uri.EscapeDataString(id)}/data/files?unit={Uri.EscapeDataString(unit ?? "")}", t), ct).ConfigureAwait(false))!;
 
     public Task DownloadDataFileAsync(string id, string path, string? unit, Stream to, CancellationToken ct = default) =>
         Download($"api/packages/{Uri.EscapeDataString(id)}/data/file?path={Uri.EscapeDataString(path)}&unit={Uri.EscapeDataString(unit ?? "")}", to, ct);
@@ -318,7 +318,7 @@ public sealed class ServerClient : IDisposable
     static string Pkg(string id, string version) => $"api/packages/{Uri.EscapeDataString(id)}/{Uri.EscapeDataString(version)}";
 
     sealed record KeyReply(string KeyB64);
-    async Task<string> Key(string path, CancellationToken ct) => (await Get<KeyReply>(path, ct).ConfigureAwait(false))!.KeyB64;
+    async Task<string> Key(string path, CancellationToken ct) => (await Bounded(t => Get<KeyReply>(path, t), ct).ConfigureAwait(false))!.KeyB64;
 
     async Task<T?> Get<T>(string path, CancellationToken ct)
     {
@@ -327,11 +327,29 @@ public sealed class ServerClient : IDisposable
         return await r.Content.ReadFromJsonAsync<T>(ct).ConfigureAwait(false);
     }
 
+    /// <summary>A body that breaks off or stays silent for 30 s is "server unreachable" too, never a wait without end.</summary>
     async Task Download(string path, Stream to, CancellationToken ct)
     {
-        using var r = await Send(() => Http.GetAsync(path, HttpCompletionOption.ResponseHeadersRead, ct)).ConfigureAwait(false);
-        await Check(r, ct).ConfigureAwait(false);
-        await r.Content.CopyToAsync(to, ct).ConfigureAwait(false);
+        using var timer = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var silence = TimeSpan.FromSeconds(30);
+        try
+        {
+            timer.CancelAfter(silence);
+            using var r = await Send(() => Http.GetAsync(path, HttpCompletionOption.ResponseHeadersRead, timer.Token)).ConfigureAwait(false);
+            await Check(r, timer.Token).ConfigureAwait(false);
+            await using var body = await r.Content.ReadAsStreamAsync(timer.Token).ConfigureAwait(false);
+            var buf = new byte[81920];
+            while (true)
+            {
+                int n;
+                try { n = await body.ReadAsync(buf, timer.Token).ConfigureAwait(false); }
+                catch (IOException) { throw new ServerUnreachableException(Strings.ServerUnreachable); }
+                if (n == 0) return;
+                timer.CancelAfter(silence);
+                await to.WriteAsync(buf.AsMemory(0, n), ct).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new ServerUnreachableException(Strings.ServerUnreachable); }
     }
 
     async Task Ok(Func<Task<HttpResponseMessage>> call, CancellationToken ct = default) { using var r = await Send(call).ConfigureAwait(false); await Check(r, ct).ConfigureAwait(false); }
