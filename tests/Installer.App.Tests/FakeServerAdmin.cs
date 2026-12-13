@@ -75,8 +75,8 @@ internal sealed class FakeServerAdmin : IAdminBackend
     }
     public void SetScanApp(string packageId, string? appId)
     {
-        Calls.Add($"SetScanApp {packageId} {appId ?? "-"}");
         _catalog = _catalog with { Drivers = (_catalog.Drivers ?? new()).Select(d => d.PackageId == packageId ? d with { ScanAppId = appId } : d).ToList() };
+        Calls.Add($"SetScanApp {packageId} {appId ?? "-"}");   // last: tests wait for it
     }
     /// <summary>The hidden Zip package VaultAdmin.AddDriver stores beside a driver.</summary>
     public static PackageEntry DriverPackage(Installer.Core.Drivers.DriverInfo d) => Package(d.PackageId, d.Name, "1.0", InstallerType.Zip) with { Hidden = true };
