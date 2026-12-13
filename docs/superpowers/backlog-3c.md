@@ -20,6 +20,9 @@ Carried from the SDD ledger (2026-12-12 to 2026-12-13). Plan: `plans/2026-12-12-
 - **Right-click .inf → Install is not used in the guide**: Microsoft documents it for `[DefaultInstall]`, which signed device drivers must not have.
 
 ## Deferred
+- A later successful install does not close the admin row of an earlier failure: it stays until "Đánh dấu đã xử lý" or 90 days. Since failed "Cài ngay" is reported too, such rows will be more common; let a later `driver-install` of the same machine and device close it if admins complain.
+- A waiting log entry of an account that never logs in on that PC again keeps "Lỗi sẽ được gửi…" showing for that action, even when one's own entry went.
+- The report of a driver the device does not take (`DriverNotTaken`) has no wiring test; it shares the branch of `DriverInstallFailed`, which has one.
 - The same fault on the same day after "Đánh dấu đã xử lý" is not reported again until the next day (once-a-day rule).
 - From the package editor, "Máy in, máy scan" and "Cài phần mềm" open with the catalog from before the edit.
 - A failed `AppendScanBook` is never resent: that line is missing until the next rescan of the machine.

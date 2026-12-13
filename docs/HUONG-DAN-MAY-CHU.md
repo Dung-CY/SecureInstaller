@@ -372,7 +372,7 @@ Máy trạm tự nhận ra máy in, máy scan cắm USB chưa có driver hoặc 
    Vừa cắm thêm thiết bị thì bấm **Quét lại thiết bị**.
 3. Cài xong, máy in vừa cài thành máy in mặc định. Máy scan có gắn phần mềm scan (mục 10.4) thì phần mềm đó được cài tiếp.
 
-Cài không được thì chương trình tự sửa rồi thử lại một lần. Vẫn báo `Đã cài driver nhưng thiết bị vẫn chưa nhận...` thì rút cáp USB, cắm lại rồi bấm Cài ngay lần nữa.
+Cài không được thì chương trình tự sửa rồi thử lại một lần. Vẫn báo `Đã cài driver nhưng thiết bị vẫn chưa nhận...` thì rút cáp USB, cắm lại rồi bấm Cài ngay lần nữa. Lỗi này cũng được gửi vào Quản trị › **Thiết bị cần xử lý** (`Cài lỗi (mã 28)`); lần sau cài được thì dòng đó vẫn còn đến khi quản trị bấm **Đánh dấu đã xử lý**.
 
 ### 10.1a. Tự sửa lỗi thường gặp
 
@@ -386,10 +386,11 @@ Bấm **Sửa lỗi** hoặc **Kiểm tra**, chương trình đọc tình trạn
 | Thiết bị bị tắt hoặc bị treo (mã 10, 22, 43...) | Bật lại hoặc khởi động lại thiết bị |
 | Lỗi driver khi in (các mã 0x...) | Khởi động lại dịch vụ in, cài lại driver từ kho |
 
-Kết quả là một trong ba:
+Kết quả là một trong bốn:
 - `Đã sửa xong.`: chỉ báo khi đọc lại không còn lỗi. Nên bấm **In thử**.
 - `Cần bạn làm tiếp.`: việc phần mềm không làm thay được (thêm giấy, cắm lại cáp, giải phóng ổ đĩa). Không gửi cho quản trị.
-- `Chưa tự sửa được. Đã gửi lỗi cho quản trị.`: xem ở Quản trị › **Thiết bị cần xử lý** (mục 10.2).
+- `Chưa tự sửa được. Đã gửi lỗi cho quản trị.`: xem ở Quản trị › **Thiết bị cần xử lý** (mục 10.2). Mất kết nối thì câu sau là `Lỗi sẽ được gửi cho quản trị khi có kết nối lại.`; lỗi đã gửi trong ngày thì không gửi lại.
+- `Chưa kiểm tra được hết.`: Windows chưa trả lời đủ. Bấm **Thử lại**, vẫn vậy thì khởi động lại máy.
 
 Chương trình không cài đè driver cũ hơn lên driver mới hơn đang chạy, và không cài đè khi có hai thiết bị cùng đời đang cắm. Đang có tài liệu in dở thì không khởi động lại dịch vụ in. Hỏng phần cứng, kẹt giấy, hết mực thì phải xử lý tại máy in.
 
