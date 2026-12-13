@@ -83,6 +83,9 @@ public sealed class InfFile
         return (d, v);
     }
 
+    /// <summary>DriverVer a is newer than b: date first, then version, as Windows ranks them.</summary>
+    public static bool Newer(string? a, string? b) => Comparer<(DateTime?, Version?)>.Default.Compare(SplitDriverVer(a), SplitDriverVer(b)) > 0;
+
     static Dictionary<string, List<string>> ReadSections(string text)
     {
         var sections = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);

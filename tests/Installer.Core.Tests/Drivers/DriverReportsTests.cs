@@ -408,4 +408,17 @@ public class DriverReportsTests : IDisposable
             return Log.Skip(q.Skip).Take(q.Take).ToList();
         }
     }
+
+    [Fact]
+    public void Vault_rows_list_each_driver_once_with_the_version_held_and_skip_the_superseded()
+    {
+        DriverInfo D(string id, string cls, string ver, params string[] ids) => new(id, id, cls, "HP", ver, ids.ToList(), new(), "00", "MS");
+        var rows = DriverReports.VaultRows(Catalog.Empty() with { Drivers = new()
+        {
+            D("old", "Printer", "01/01/2020,1.0", @"USB\VID_1"), D("new", "Printer", "01/01/2024,1.0", @"USB\VID_1", @"USB\VID_2"),
+            D("scan", "Image", "01/01/2021,2.0", @"USB\Class_06", @"USB\VID_3"), D("any", "Printer", "01/01/2021,2.0", @"USB\Class_07"),
+        } }, DateTimeOffset.Now);
+        Assert.Equal(new[] { ("new", @"USB\VID_1", DeviceKind.Printer, "01/01/2024,1.0"), ("scan", @"USB\VID_3", DeviceKind.Scanner, "01/01/2021,2.0") },
+            rows.Select(r => (r.Name, r.Key, r.Kind, r.Have!)));
+    }
 }

@@ -8,7 +8,7 @@ using Installer.Updater.Watch;
 
 namespace Installer.Updater.Drivers;
 
-/// <summary>State: "Đã tải" | "Không tìm thấy" | "Lỗi: …". Folder and Info only when "Đã tải": the expanded, checked driver.</summary>
+/// <summary>State: "Đã tải" | "Không tìm thấy" | "Kho đã có bản mới nhất" | "Lỗi: …". Folder and Info only when "Đã tải": the expanded, checked driver.</summary>
 public sealed record DriverFetchResult(string State, string? Folder, DriverInfo? Info);
 
 /// <summary>Finds one missing driver in the Microsoft Update Catalog, downloads its .cab into downloadDir\driver\, and keeps it only when
@@ -16,16 +16,17 @@ public sealed record DriverFetchResult(string State, string? Folder, DriverInfo?
 /// Nothing downloaded is ever run (the .cab is unpacked by Windows' expand.exe).</summary>
 public sealed class DriverFetch(HttpClient http, string downloadDir, Func<string, SignerInfo?>? cabSignature = null, Func<string, CatSignature>? cat = null)
 {
-    public const string Found = "Đã tải", NotFound = "Không tìm thấy";
+    public const string Found = "Đã tải", NotFound = "Không tìm thấy", UpToDate = "Kho đã có bản mới nhất";
     const string Folder = "driver";
     const int MaxDownloads = 6;
+    const int VaultIds = 3;   // a universal driver lists hundreds of models: its first ones are enough to find its successor
     static readonly Regex X86Only = new(@"\bx86\b", RegexOptions.IgnoreCase);
 
     readonly Func<string, SignerInfo?> _cabSignature = cabSignature ?? Authenticode.Read;
 
     /// <summary>Hardware IDs in the device's order (most specific first), then compatible IDs, never USB\Class_* ones. The usable hits of
     /// each ID are tried best first until one passes every check (x86 and x64 .cab files are separate hits that look the same).
-    /// None passed = the first error. Never throws except on cancellation.</summary>
+    /// None passed = the first error. A row with Have (a vault driver) wants only a newer one. Never throws except on cancellation.</summary>
     public async Task<DriverFetchResult> FetchAsync(DriverWantRow row, CancellationToken ct)
     {
         string? error = null;
@@ -33,7 +34,8 @@ public sealed class DriverFetch(HttpClient http, string downloadDir, Func<string
         var downloads = 0;
         try
         {
-            foreach (var id in row.HardwareIds.Concat(row.CompatibleIds).Where(i => !DriverMatcher.IsClassId(i)).Distinct(StringComparer.OrdinalIgnoreCase))
+            foreach (var id in row.HardwareIds.Concat(row.CompatibleIds).Where(i => !DriverMatcher.IsClassId(i)).Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(row.Have is null ? int.MaxValue : VaultIds))
             {
                 var html = await http.GetStringAsync(UpdateCatalog.SearchUri(id), ct).ConfigureAwait(false);
                 var rows = UpdateCatalog.ParseSearch(html);
@@ -48,7 +50,12 @@ public sealed class DriverFetch(HttpClient http, string downloadDir, Func<string
                     try
                     {
                         var (files, info) = await Take(row, hit, ct).ConfigureAwait(false);
-                        if (info.HardwareIds.Contains(id, StringComparer.OrdinalIgnoreCase)) return new DriverFetchResult(Found, files, info);
+                        if (info.HardwareIds.Contains(id, StringComparer.OrdinalIgnoreCase))
+                        {
+                            if (row.Have is null || InfFile.Newer(info.DriverVer, row.Have)) return new DriverFetchResult(Found, files, info);
+                            TryDelete(files);
+                            return new DriverFetchResult(UpToDate, null, null);   // hits come newest first
+                        }
                         TryDelete(files);   // not marked failed: the device's next ID may be the one it lists
                         error ??= $"driver tải về không có mã phần cứng {id}";
                     }

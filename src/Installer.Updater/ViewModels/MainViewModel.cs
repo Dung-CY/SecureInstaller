@@ -85,7 +85,7 @@ public sealed partial class DriverRow(DriverWantRow want, int stt) : ObservableO
     public DriverRowState State => Searching ? DriverRowState.Searching
         : Result is null ? DriverRowState.Waiting
         : Result.Info is not null ? DriverRowState.Found
-        : Result.State == DriverFetch.NotFound ? DriverRowState.NotFound
+        : Result.State is DriverFetch.NotFound or DriverFetch.UpToDate ? DriverRowState.NotFound
         : DriverRowState.Error;
 
     public string Text => State switch { DriverRowState.Searching => "Đang tìm…", DriverRowState.Waiting => "—", _ => Result!.State };

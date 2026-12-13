@@ -127,6 +127,28 @@ public class DriverFetchTests
         Assert.Equal([CabB.Replace("http:", "https:")], Downloads(h));
     }
 
+    [Theory]
+    [InlineData("04/30/2024,9.0", DriverFetch.Found)]          // the date counts before the version, as in Windows
+    [InlineData("05/01/2024,6.2.1.0", DriverFetch.UpToDate)]
+    [InlineData("01/01/2025,1.0", DriverFetch.UpToDate)]
+    [InlineData("", DriverFetch.Found)]
+    public async Task A_vault_driver_is_replaced_only_by_a_newer_one(string have, string state)
+    {
+        var (f, _, dir) = Make(new() { [Hw] = CatalogPages.Search(CatalogPages.Row(A, "HP - Printer", "Windows 10 and later drivers", "5/1/2024", "6.2.1.0")) }, Cab(Good));
+        var r = await f.FetchAsync(Want() with { Have = have }, default);
+        Assert.Equal(state, r.State);
+        Assert.Equal(state == DriverFetch.Found, Directory.EnumerateFiles(dir, "hp.inf", SearchOption.AllDirectories).Any());
+    }
+
+    [Fact]
+    public async Task A_vault_driver_of_many_models_is_searched_by_its_first_three()
+    {
+        var (f, h, _) = Make(new(), Cab(Good));
+        var r = await f.FetchAsync(Want() with { Have = "01/01/2020,1.0", HardwareIds = Enumerable.Range(0, 9).Select(i => $@"USB\VID_03F0&PID_000{i}").ToList(), CompatibleIds = [] }, default);
+        Assert.Equal(DriverFetch.NotFound, r.State);
+        Assert.Equal(3, Searched(h).Count);
+    }
+
     [Fact]
     public async Task Fetch_falls_back_to_compatible_id()
     {

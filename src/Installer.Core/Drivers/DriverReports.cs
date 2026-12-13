@@ -7,9 +7,10 @@ using Installer.Core.Vault;
 
 namespace Installer.Core.Drivers;
 
-/// <summary>One "no vault driver" row of Quản trị › "Thiết bị cần xử lý". Missing: "Chưa có driver" (device unusable) vs "Kho chưa có driver" (works, vault lacks it).</summary>
+/// <summary>One "no vault driver" row of Quản trị › "Thiết bị cần xử lý". Missing: "Chưa có driver" (device unusable) vs "Kho chưa có driver" (works, vault lacks it).
+/// Have: the DriverVer the vault holds, on the rows of <see cref="DriverReports.VaultRows"/> only: wanted is a newer one.</summary>
 public record DriverWantRow(string Key, DeviceKind Kind, string Name, bool Missing, List<string> HardwareIds, List<string> CompatibleIds,
-    int Machines, List<string> Units, DateTimeOffset LastSeen, string? RunningVersion, string? RunningProvider);
+    int Machines, List<string> Units, DateTimeOffset LastSeen, string? RunningVersion, string? RunningProvider, string? Have = null);
 
 /// <summary>Body of thieu-driver-yyyyMMdd-HHmm.json, read by the Cập nhật app.</summary>
 public record DriverWantList(int Format, DateTimeOffset Created, List<DriverWantRow> Devices);
@@ -281,6 +282,14 @@ public static class DriverReports
     public static LogEntry DoneLog(IEnumerable<DeviceProblemRow> rows, string user, string host, DateTimeOffset now) =>
         new(now, user, host, null, ProblemDoneAction, null, null, "ok", null,
             JsonSerializer.Serialize(rows.Select(r => new Mark(r.Device.Key.ToUpperInvariant(), r.Device.Kind, r.Reports, r.Device.Name))));
+
+    /// <summary>The vault's own drivers as a list for the Cập nhật app to look for newer ones; a driver the vault already has a newer one for is left out.</summary>
+    public static List<DriverWantRow> VaultRows(Catalog c, DateTimeOffset now) =>
+        (c.Drivers ?? new()).Select(d => new UsbDevice("", d.HardwareIds.FirstOrDefault(i => !DriverMatcher.IsClassId(i)) ?? "",
+                d.Class == "Image" ? DeviceKind.Scanner : DeviceKind.Printer, d.Name, d.HardwareIds, new(), 0) is var dev
+                && dev.Key.Length > 0 && DriverMatcher.Best(dev with { HardwareIds = new() { dev.Key } }, c.Drivers) == d
+                ? new DriverWantRow(dev.Key, dev.Kind, d.Name, false, d.HardwareIds, new(), 0, new(), now, null, d.Provider, d.DriverVer ?? "") : null)
+            .OfType<DriverWantRow>().OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
 
     /// <summary>Writes the rows to folder\thieu-driver-yyyyMMdd-HHmm.json; returns its path.</summary>
     public static string Export(IEnumerable<DriverWantRow> rows, string folder, DateTimeOffset now)

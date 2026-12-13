@@ -21,3 +21,9 @@
 
 ## Open
 - The editor's "+ Chọn file…" copies files only, not subfolders: NAPS2's `components` gets to the server through `push-server`.
+
+## Kaspersky package and newer drivers for the vault (2026-12-13)
+
+- `samples/Script-mau/7-cai-kaspersky.ps1` replaces the .cmd: reads what is installed, installs / upgrades in place / skips; KES older than 11.10 stops before anything is touched; the Endpoint Agent is left out beside KES 12.1 and newer (incompatible); a same-product-code MSI gets `REINSTALL=ALL REINSTALLMODE=vomus` (without it: error 1638). Never uninstalls anything. Not run with real Kaspersky installers: tests use fakes for the registry and msiexec.
+- `ScriptRunner`: exit 3010/1641 = restart needed (was a failure); the last `LOI: …` line of a failed script is shown to the user.
+- Newer drivers: `DriverReports.VaultRows` lists the vault's drivers with the version held (`DriverWantRow.Have`); the Cập nhật app keeps only a newer one ("Kho đã có bản mới nhất" otherwise). Checked live against the Microsoft Update Catalog (LiDE 110, P1505n). The screens wait for the user's approval (branch `wip/driver-moi`, pictures mau-11 to mau-13).
