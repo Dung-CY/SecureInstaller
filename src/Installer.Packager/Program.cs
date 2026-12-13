@@ -200,7 +200,7 @@ public static class Program
                 if (File.Exists(outPw)) throw new IOException(string.Format(PasswordsFileExists, outPw));
                 var old = OpenSession(p, pos[0]);
                 var (client, serverPw) = SignIn(server, old);
-                using (client)
+                try
                 {
                     // the passwords file is written before anything is uploaded: a failed write stops the push
                     var rep = Installer.Core.Server.VaultPush.RunAsync(old, client, new Progress<string>(Console.WriteLine), default,
@@ -209,6 +209,7 @@ public static class Program
                     Console.WriteLine($"Đã ghi mật khẩu tạm của {rep.Accounts.Count} tài khoản vào {outPw} — mỗi người đổi mật khẩu ở lần đăng nhập đầu. Phát xong thì xóa tệp này.");
                     Console.WriteLine("Tiếp theo: chạy push-data với cùng kho cũ để chuyển Dữ liệu tổng, danh sách chờ duyệt, Sổ sửa chữa, sổ máy quét và nhật ký.");
                 }
+                finally { SignOut(client); }
                 return 0;
             }
             case "push-data":
@@ -217,13 +218,14 @@ public static class Program
                 var server = ServerArgs(p);
                 var old = OpenSession(p, pos[0]);
                 var (client, _) = SignIn(server, old);
-                using (client)
+                try
                 {
                     var r = Installer.Core.Server.DataPush.RunAsync(old, pos[0], client, p.Options.ContainsKey("continue"),
                         new LineProgress(), default).GetAwaiter().GetResult();
                     Console.WriteLine(string.Format(Installer.Core.Strings.ImportDone, r.Master, r.MasterBackup, r.Pending, r.Ignored, r.Removed, r.Repairs, r.ScanBook, r.Logs));
                     if (r.SkippedRows > 0) Console.WriteLine($"Bỏ qua {r.SkippedRows} dòng không đọc được hoặc máy chủ không nhận (xem các dòng \"Bỏ qua\" ở trên).");
                 }
+                finally { SignOut(client); }
                 return 0;
             }
             case "fingerprint":
@@ -267,6 +269,14 @@ public static class Program
         try { client.LoginAsync(t.User, pw, Environment.MachineName, Environment.MachineName).GetAwaiter().GetResult(); }
         catch { client.Dispose(); throw; }
         return (client, pw);
+    }
+
+    /// <summary>Frees the account at once: an open session would keep the admin out of SecureInstaller for 3 more minutes.</summary>
+    private static void SignOut(Installer.Core.Server.ServerClient client)
+    {
+        using var ct = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        try { client.LogoutAsync(ct.Token).GetAwaiter().GetResult(); } catch (Exception) { }   // the server frees it by itself later
+        finally { client.Dispose(); }
     }
 
     /// <summary>Prints each progress line at once, in order (Progress&lt;T&gt; would post them to the thread pool).</summary>
