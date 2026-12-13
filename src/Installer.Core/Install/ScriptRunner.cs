@@ -76,9 +76,10 @@ public sealed class ScriptRunner : IInstallerRunner
             await Task.WhenAny(readers, Task.Delay(TimeSpan.FromSeconds(5))).ConfigureAwait(false); // a background child may hold the pipes open
             var code = proc.ExitCode;
             var outText = Tail();
-            return code == 0
-                ? new InstallOutcome(InstallStatus.Success, 0, "Cài đặt thành công", outText)
-                : new InstallOutcome(InstallStatus.Failed, code, $"Lỗi cài đặt (mã {code})", outText);
+            if (code is 0 or 3010 or 1641) return ExitCodeMapper.Map(code) with { Detail = outText };
+            // a script tells the user why it stopped with a last line "LOI: …"
+            var reason = outText.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.StartsWith("LOI: ", StringComparison.Ordinal))?[5..];
+            return new InstallOutcome(InstallStatus.Failed, code, $"Lỗi cài đặt (mã {code})" + (reason is null ? "" : ": " + reason), outText);
         }
     }
 

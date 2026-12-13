@@ -37,11 +37,16 @@ kiem-tra-shortcut.ps1   (KHÔNG gắn vào gói — chạy tay để tìm lỗi)
    Thư mục cài = C:\Program Files\UniKey. Ô "Script sau khi cài" = file 5,
    ô "Script gỡ" = file 6. UniKey tự chạy quyền quản trị mỗi khi đăng nhập.
 
-7-cai-kaspersky.cmd   (dùng làm FILE CÀI của gói, không phải ô script)
-   Cài Network Agent + KES + Endpoint Agent đúng như lệnh msiexec chạy tay.
-   Tạo gói: File cài = file này (sửa dòng SERVER=...). "Thêm thư mục" kes và kea,
+7-cai-kaspersky.ps1   (dùng làm FILE CÀI của gói, không phải ô script)
+   Cài mới hoặc NÂNG CẤP Network Agent + KES + Endpoint Agent: chưa có thì cài, cũ hơn thì
+   nâng cấp đè lên, bằng hoặc mới hơn thì bỏ qua. KES từ 12.1 đã có sẵn Endpoint Agent nên
+   phần này tự bỏ qua. KES cũ hơn 11.10 thì dừng và báo phải gỡ trước. Không tự gỡ gì cả.
+   Tạo gói: File cài = file này (sửa dòng $server). "Thêm thư mục" kes và kea,
    "File đi kèm" = networkagent.msi — giữ cấu trúc như thư mục bộ cài gốc.
-   Bước nào lỗi thì dừng và báo mã: 1603 = lỗi cài, 1638 = máy đã có bản khác (gỡ trước).
+   Phiên bản của gói = phiên bản KES; thời gian chờ từ 3600 giây. Bộ cài phải cùng ngôn ngữ
+   với bản đang có trên máy. Cài xong nên khởi động lại máy.
+   Lỗi thì lý do hiện ngay ở dòng phần mềm, log đầy đủ ở
+   %ProgramData%\SecureInstaller\logs\msi\kaspersky-*.log.
 
 8-mo-exe-trong-khi-cai.ps1   (ô "Script trước khi cài")
    Mở một file .exe đi kèm và để nó chạy SONG SONG trong lúc bộ cài chạy (chỉ thêm
