@@ -209,6 +209,7 @@ public class DevicesWiringTests : IDisposable
     [Theory]
     [InlineData("Máy in, máy scan")]
     [InlineData("Báo cáo quét")]
+    [InlineData("Tổng quan")]
     [InlineData("Cài phần mềm")]
     [InlineData("Quay lại / Esc")]
     [InlineData("thẻ nhỏ, mở lại")]
@@ -218,6 +219,7 @@ public class DevicesWiringTests : IDisposable
     {
         var (app, v) = (App(), Unlock());
         var s = Session(v);
+        if (route == "Tổng quan") s = s with { Data = new FileMachineData(v, _root, Path.Combine(_root, "logs"), Path.Combine(_tmp, "fallback")) };
         app.ShowPackages(s, Report);
         var (main, list) = (app.Main, app.Main.Home!);
         var hold = new TaskCompletionSource<InstallOutcome>();
@@ -234,6 +236,7 @@ public class DevicesWiringTests : IDisposable
         {
             case "Máy in, máy scan": main.OpenDevicesCommand.Execute(null); Assert.Same(main.Devices, main.Current); break;
             case "Báo cáo quét": list.ViewScanCommand.Execute(null); Assert.IsType<ScanReportViewModel>(main.Current); break;
+            case "Tổng quan": list.OpenDashboardCommand.Execute(null); await Until(() => main.Current is DashboardViewModel); break;
             case "Cài phần mềm": main.GoHomeCommand.Execute(null); Assert.Same(list, main.Current); break;
             case "Quay lại / Esc": q.BackCommand.Execute(null); Assert.Same(list, main.Current); break;
             case "thẻ nhỏ, mở lại": main.OpenQueueCommand.Execute(null); Assert.Same(q, main.Current); list.ViewScanCommand.Execute(null); break;

@@ -877,6 +877,7 @@ public sealed class AppServices
             return (m, r);
         });
         if (!ReferenceEquals(Main.Current, from)) return;   // the user went elsewhere meanwhile
+        Main.CloseFinishedQueue();   // first: the figures below count what it installed
         var d = new DashboardViewModel(master, repairs, DateTime.Today, list.Rows.Count, list.CountNotInstalled, list.CountOlder)
         {
             OpenMachinesCommand = list.OpenMachinesCommand, OpenApprovalCommand = list.OpenApprovalCommand, OpenRepairCommand = list.OpenRepairCommand,

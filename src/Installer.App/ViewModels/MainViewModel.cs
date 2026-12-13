@@ -157,11 +157,15 @@ public partial class MainViewModel : ObservableObject
             BackgroundQueue = q;
             q.IsMinimized = true;
         }
-        else if (Current is QueueInstallViewModel { IsDone: true } done && !ReferenceEquals(vm, done) && Home?.IsInstalling == true)
-        {
-            done.IsMinimized = true;   // its "Quay lại" then only unlocks the list: the user goes to vm
-            done.BackCommand.Execute(null);
-        }
+        else if (!ReferenceEquals(vm, Current)) CloseFinishedQueue();
         Current = vm;
+    }
+
+    /// <summary>Unlocks and refreshes the list behind a finished queue on screen, without going anywhere.</summary>
+    internal void CloseFinishedQueue()
+    {
+        if (Current is not QueueInstallViewModel { IsDone: true } done || Home?.IsInstalling != true) return;
+        done.IsMinimized = true;   // its "Quay lại" then does not navigate
+        done.BackCommand.Execute(null);
     }
 }
