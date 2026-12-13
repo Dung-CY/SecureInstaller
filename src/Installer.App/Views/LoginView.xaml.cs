@@ -13,12 +13,15 @@ public partial class LoginView : UserControl
         DataContextChanged += (_, e) =>
         {
             if (e.NewValue is LoginViewModel vm)
+            {
+                PwBox.Password = vm.Password;
                 vm.PropertyChanged += (_, a) =>
                 {
-                    if (a.PropertyName == nameof(LoginViewModel.Password) && vm.Password.Length == 0 && PwBox.Password.Length != 0)
-                        PwBox.Clear();
+                    if (a.PropertyName == nameof(LoginViewModel.Password) && PwBox.Password != vm.Password)
+                        PwBox.Password = vm.Password;
                     if (a.PropertyName == nameof(LoginViewModel.IsBusy)) Dispatcher.BeginInvoke(FocusField, DispatcherPriority.Input);   // once the form or the card shows
                 };
+            }
         };
         Loaded += (_, _) => FocusField();
     }

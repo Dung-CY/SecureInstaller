@@ -1009,6 +1009,11 @@ public sealed class AppServices
                 Log = (action, pkg, detail) => Task.Run(() => s.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, s.Username, report.Hardware.Hostname,
                     report.Hardware.BiosSerial, action, pkg.Id, pkg.Version, "ok", null, detail))),
             });
+        var gen = _gen;
+        vm.PropertyChanged += (_, e) =>   // "Kho phiên bản" of the side panel follows every save
+        {
+            if (e.PropertyName is nameof(AdminViewModel.IsBusy) or nameof(AdminViewModel.Status) && !vm.IsBusy && vm.IsLoaded && gen == _gen) Main.SetVault(backend.Catalog, s.Vault?.Store.IsReadOnly == true);
+        };
     }
 
     /// <summary>Quản trị over the server, else over the folder vault (null when neither: a server account that is not admin).</summary>
@@ -1067,12 +1072,10 @@ public sealed class AppServices
         return Views.Dim.While(() => dlg.ShowDialog()) == true ? dlg.FileName : null;
     }
 
-    private static bool ConfirmYesNo(string msg) =>
-        Views.Dim.While(() => MessageBox.Show(msg, "Xác nhận", MessageBoxButton.YesNo, MessageBoxImage.Question)) == MessageBoxResult.Yes;
+    private static bool ConfirmYesNo(string msg) => Views.AskBox.Ask(msg);
 
     /// <summary>For what cannot be undone: Enter means No.</summary>
-    private static bool ConfirmDelete(string msg) =>
-        Views.Dim.While(() => MessageBox.Show(msg, "Xác nhận", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)) == MessageBoxResult.Yes;
+    private static bool ConfirmDelete(string msg) => Views.AskBox.Ask(msg, careful: true);
 
     /// <summary>
     /// The report under the name the machine will have after the pending rename (done on the setup screen, effective

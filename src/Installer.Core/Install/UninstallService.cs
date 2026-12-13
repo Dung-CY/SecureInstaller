@@ -194,7 +194,7 @@ public sealed class UninstallService(IRepositorySource repo, InstallMarker marke
             .ConfigureAwait(false);
         if (keyExists == null || o.Status == InstallStatus.Timeout) return o;
         return await WaitGoneAsync(row, installed, TimeSpan.FromSeconds(Math.Min(timeout.TotalSeconds, 120)), ct).ConfigureAwait(false)
-            ? new InstallOutcome(InstallStatus.Success, o.ExitCode, Strings.Uninstalled, o.Detail)
+            ? new InstallOutcome(InstallStatus.Success, o.ExitCode, Strings.Uninstalled)   // BCU's English console text helps only with a failure
             : new InstallOutcome(InstallStatus.Failed, o.ExitCode, Strings.UninstallIncomplete, o.Detail);
     }
 

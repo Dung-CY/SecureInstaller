@@ -95,8 +95,10 @@ public class QueueInstallViewModelTests
         main.OpenQueueCommand.Execute(null);                            // Mở lại
         Assert.Equal((false, (object)vm, (QueueInstallViewModel?)null), (vm.IsMinimized, main.Current!, main.BackgroundQueue));
         vm.MinimizeCommand.Execute(null);
+        Assert.True(vm.MinimizeHintVisible);
         gate.SetResult(Out(InstallStatus.Success));
         await vm.Completion;
+        Assert.False(vm.MinimizeHintVisible);
         Assert.Null(main.CloseBlockedMessage);
         main.CloseQueueCommand.Execute(null);                           // Đóng on the finished card
         Assert.Null(main.BackgroundQueue);

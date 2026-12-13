@@ -29,7 +29,11 @@
         </Grid.RowDefinitions>
 
         <!-- Header: title + vault line on the left, the open tab's main action on the right (the side menu navigates) -->
-        <Grid Grid.Row="0" Margin="0,0,0,14">
+        <Grid Grid.Row="0" Margin="0,0,0,6">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto" MinHeight="24"/>
+            </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
@@ -42,11 +46,14 @@
                         Visibility="{Binding IsReadOnly, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="{Binding ReadOnlyBanner}" Style="{StaticResource ErrorText}"/>
                 </Border>
-                <TextBlock Text="{Binding BusyMessage}" Style="{StaticResource Muted}" Margin="0,6,0,0"
+            </StackPanel>
+            <!-- its line is always there, so a message does not move the page under the mouse -->
+            <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,4,0,0">
+                <TextBlock Text="{Binding BusyMessage}" Style="{StaticResource Muted}" FontSize="13"
                            Visibility="{Binding BusyMessage, Converter={StaticResource NullToCollapsed}}"/>
-                <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,6,0,0"
+                <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" FontSize="13"
                            Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"/>
-                <TextBlock Text="{Binding Status}" Foreground="{StaticResource SuccessBrush}" FontSize="13" Margin="0,6,0,0" TextWrapping="Wrap"
+                <TextBlock Text="{Binding Status}" Foreground="{StaticResource SuccessBrush}" FontSize="13" TextWrapping="Wrap"
                            Visibility="{Binding Status, Converter={StaticResource NullToCollapsed}}"/>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">

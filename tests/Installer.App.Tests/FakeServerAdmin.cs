@@ -57,7 +57,7 @@ internal sealed class FakeServerAdmin : IAdminBackend
     public void UpdateUnits(List<string> units)
     {
         if (UnitPassword) foreach (var u in units.Except(Catalog.Units ?? new())) Accounts.Add(new(UnitList.AccountName(u), AccountRole.Unit, u, true, null));
-        Catalog = Catalog with { Units = units };
+        Catalog = Catalog with { Units = units, Version = Catalog.Version + 1 };
     }
     public void UpdateSettings(KeywordScanConfig keywordScan, List<CrackSignature> signatures, bool disableBitLocker, SecureBootPolicy secureBoot, bool disableIpv6) =>
         throw new NotSupportedException();

@@ -825,6 +825,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
     [InlineData("uninstall", "tv", "15.8", "RebootRequired", 3010, "Gỡ", "tv 15.8", "Cần khởi động lại", "warn")]
     [InlineData("scan", null, null, "ok", null, "Quét", "—", "✓ Thành công", "ok")]
     [InlineData("rename", null, null, "ok", null, "Đổi tên máy", "—", "✓ Thành công", "ok")]
+    [InlineData("key", "chrome", "157.0", "ok", null, "Lấy khóa gói", "chrome 157.0", "✓ Thành công", "ok")]
     [InlineData("install", "x", "1", "Timeout", null, "Cài", "x 1", "✕ Quá thời gian", "bad")]
     public void A_log_line_reads_in_Vietnamese_with_its_result_kind(string action, string? id, string? ver, string status, int? code,
         string actionText, string package, string statusText, string kind)

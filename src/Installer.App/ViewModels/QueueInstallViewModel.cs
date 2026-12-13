@@ -122,6 +122,7 @@ public partial class QueueInstallViewModel : ObservableObject
     [ObservableProperty] private bool _isMinimized;
     public bool CanAddMore => PickMore != null;
     public bool CanMinimizeQueue => OnMinimize != null;
+    public bool MinimizeHintVisible => CanMinimizeQueue && !IsDone;
     /// <summary>Set by the main list: shows a modal dialog (the fix-help box pauses the queue until closed).</summary>
     public Func<object, bool>? ShowDialog { get; set; }
 
@@ -176,7 +177,7 @@ public partial class QueueInstallViewModel : ObservableObject
     /// <summary>The screen title: "Đang cài phần mềm 2/5", then "Cài đặt: Hoàn tất".</summary>
     public string TitleLine => IsDone ? $"{Title}: {Step}" : $"{RunningText} phần mềm {Math.Min(_index + 1, Items.Count)}/{Items.Count}";
     partial void OnHeaderChanged(string value) { OnPropertyChanged(nameof(MiniText)); OnPropertyChanged(nameof(TitleLine)); }
-    partial void OnIsDoneChanged(bool value) { OnPropertyChanged(nameof(MiniText)); OnPropertyChanged(nameof(TitleLine)); AddMoreCommand.NotifyCanExecuteChanged(); MinimizeCommand.NotifyCanExecuteChanged(); }
+    partial void OnIsDoneChanged(bool value) { OnPropertyChanged(nameof(MiniText)); OnPropertyChanged(nameof(TitleLine)); OnPropertyChanged(nameof(MinimizeHintVisible)); AddMoreCommand.NotifyCanExecuteChanged(); MinimizeCommand.NotifyCanExecuteChanged(); }
     partial void OnCurrentItemChanged(QueueItem? value) => OnPropertyChanged(nameof(MiniText));
 
     private async Task RunAsync(Func<PackageEntry, IProgress<InstallProgress>, CancellationToken, Task<InstallOutcome>> run,

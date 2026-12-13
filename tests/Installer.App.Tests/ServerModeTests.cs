@@ -61,14 +61,15 @@ public class ServerModeTests : IDisposable
         await vm.LoginCommand.ExecuteAsync(null);
         Assert.Equal(0, signedIn);
         Assert.Equal(Strings.ServerUnreachable, vm.Error);
+        Assert.Equal("pw", vm.Password);                          // only the connection failed: not to be typed again
 
         await vm.RetryCommand.ExecuteAsync(null);
         Assert.Null(vm.Error);
         Assert.False(vm.CanRetry);
-        vm.Password = "pw";
         await vm.LoginCommand.ExecuteAsync(null);
         Assert.Equal(1, signedIn);
         Assert.NotNull(entered);
+        Assert.Equal("", vm.Password);
     }
 
     [Fact]
@@ -147,6 +148,10 @@ public class ServerModeTests : IDisposable
         await admin.InitialLoad;
         Assert.True(admin.IsServer);
         Assert.Equal("sadmin", Assert.Single(admin.Users).Username);
+        admin.NewUnit = "Viet Tri";                              // a save shows at once on the side panel
+        await admin.AddUnitCommand.ExecuteAsync(null);
+        Assert.Null(admin.Error);
+        Assert.Contains("phiên bản 1", app.Main.VaultInfo);
 
         // the install list is not theirs: coming back lands on Tổng quan again
         admin.BackCommand.Execute(null);

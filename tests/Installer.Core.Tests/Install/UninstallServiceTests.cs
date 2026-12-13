@@ -404,6 +404,17 @@ public class UninstallServiceTests : IDisposable
             workspaceFactory: Ws, bcuConsole: _bcu), repo);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task The_console_text_of_BCU_is_logged_only_for_a_failure(bool keyStays, bool logged)
+    {
+        var runner = new FakeRunner { Outcome = new(InstallStatus.Success, 0, "OK", "Bulk Crap Uninstaller console output") };
+        var (svc, repo) = MkRemove(runner, _ => keyStays);
+        await svc.RemoveEntryAsync(Pkg(InstallerType.Exe), new("App", "0.9", "K", true, false), "u", Hw, NoProgress, default);
+        Assert.Equal(logged, Assert.Single(repo.Logs).Detail!.Contains("Bulk Crap"));
+    }
+
     [Fact]
     public async Task RemoveEntry_fails_when_the_key_stays_and_logs_the_rows_version()
     {

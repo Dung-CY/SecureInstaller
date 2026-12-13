@@ -104,7 +104,8 @@
             </StackPanel>
             <StackPanel>
                 <TextBlock Text="{Binding TitleLine}" FontSize="24" FontWeight="Bold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
-                <TextBlock Style="{StaticResource Muted}" FontSize="13.5" Text="Có thể thu nhỏ để làm việc khác; việc cài vẫn tiếp tục."/>
+                <TextBlock Style="{StaticResource Muted}" FontSize="13.5" Text="Có thể thu nhỏ để làm việc khác; việc cài vẫn tiếp tục."
+                           Visibility="{Binding MinimizeHintVisible, Converter={StaticResource BoolToVisibility}}"/>
             </StackPanel>
         </DockPanel>
 

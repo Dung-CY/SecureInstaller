@@ -27,4 +27,4 @@ Found and fixed during the run:
 - A scan made while the server was unreachable reached the log but never the machine list: its scan-book line now travels in the log queue (`ScanBookEntry.LogAction`) and the server puts it into the book. Needs the new server program.
 - Packager kept the admin account busy for 3 minutes after push-server / push-data.
 
-Seen, not changed (to propose): the status line pushes the admin page down; the finished queue still says "Có thể thu nhỏ…"; "Kho phiên bản" of the side panel is not refreshed after admin edits; Yes/No buttons are English; "key" is shown raw in Nhật ký; the password box is cleared when only the connection failed; the uninstall detail ends with BCU console text.
+Seen there, all seven fixed on 2026-12-13 after the user agreed (`AskBox` replaces the Windows Yes/No box): the status line pushes the admin page down; the finished queue still says "Có thể thu nhỏ…"; "Kho phiên bản" of the side panel is not refreshed after admin edits; Yes/No buttons are English; "key" is shown raw in Nhật ký; the password box is cleared when only the connection failed; the uninstall detail ends with BCU console text.

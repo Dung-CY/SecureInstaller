@@ -115,11 +115,12 @@ public partial class LoginViewModel : ObservableObject
     private bool CanLogin() => !IsBusy;
 
     [RelayCommand(CanExecute = nameof(CanLogin))]
-    private Task LoginAsync()
+    private async Task LoginAsync()
     {
         var (user, pw) = (Username, Password);
         Password = "";
-        return EnterAsync(accountOk => _signIn!(user, pw, accountOk), store => store.Unlock(user, pw, _time.GetUtcNow()));
+        await EnterAsync(accountOk => _signIn!(user, pw, accountOk), store => store.Unlock(user, pw, _time.GetUtcNow()));
+        if (CanRetry) Password = pw;   // only the connection failed: nothing to type again
     }
 
     [RelayCommand(CanExecute = nameof(CanLogin))]
