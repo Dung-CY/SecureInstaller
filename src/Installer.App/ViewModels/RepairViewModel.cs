@@ -402,7 +402,7 @@ public partial class RepairViewModel : ObservableObject
             await Task.Run(() =>
             {
                 if (added.Count > 0)
-                    _data.AddPending(added.Select(m => new PendingEntry(DateTimeOffset.Now, "Sổ sửa chữa", m)));
+                    _data.AddPending(added.Select(m => new PendingEntry(Clock.Now, "Sổ sửa chữa", m)));
                 foreach (var rec in records) _data.UpsertRepair(rec);
             });
             _queued = added.Count;

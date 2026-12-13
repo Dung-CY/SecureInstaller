@@ -69,7 +69,14 @@ public partial class MainViewModel : ObservableObject
         _ => null,
     };
 
-    private void CloseBlockedChanged() { OnPropertyChanged(nameof(CloseBlockedMessage)); LogoutCommand.NotifyCanExecuteChanged(); }
+    private void CloseBlockedChanged() { OnPropertyChanged(nameof(CloseBlockedMessage)); LogoutCommand.NotifyCanExecuteChanged(); LoginCommand.NotifyCanExecuteChanged(); }
+
+    /// <summary>Set by the app: the sign-in box over a guest's screen.</summary>
+    public Action? OpenLogin { get; set; }
+
+    /// <summary>"Đăng nhập" of a guest; blocked like "Đăng xuất", which it includes.</summary>
+    [CommunityToolkit.Mvvm.Input.RelayCommand(CanExecute = nameof(CanLogout))]
+    private void Login() { if (CanLogout()) OpenLogin?.Invoke(); }
 
     /// <summary>Set by the app: ends the session and shows the login screen.</summary>
     public Action? EndSession { get; set; }

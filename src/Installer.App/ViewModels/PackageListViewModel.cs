@@ -140,19 +140,20 @@ public partial class PackageListViewModel : ObservableObject
 
     // ---------- Side panel and header ----------
     public string? Username { get; }
+    public bool IsGuest => Username is null;
     public string AccountName => Username ?? "Khách";
     public string AccountInitial => AccountName[..1].ToUpperInvariant();
     /// <summary>Server mode: the account's role name, set by the app; folder mode leaves it null.</summary>
     public string? ServerRoleText { get; set; }
-    public string RoleText => Username is null ? "Chế độ khách" : ServerRoleText ?? (CanOpenAdmin ? "Quản trị" : "Tài khoản thường");
+    public string RoleText => Username is null ? "Chưa đăng nhập" : ServerRoleText ?? (CanOpenAdmin ? "Quản trị" : "Tài khoản thường");
     public string HostName => _scan.Hardware.Hostname;
     /// <summary>The name after a rename that waits for a restart, shown under the host name; set by the app.</summary>
     public string? PendingName { get; set; }
     public string UnitText => _scan.Unit is { Length: > 0 } u ? u : "Chưa chọn đơn vị";
     public string MachineDetail => MachineSystemCompare.Maker(_scan.Hardware.Manufacturer, _scan.Hardware.Model) is { } m ? $"{UnitText}, {m}" : UnitText;
-    public string Greeting => (Username is null ? "Xin chào" : $"Chào {Username}") + (CountNotInstalled + CountOlder > 0
-        ? $", máy này còn thiếu {CountNotInstalled} phần mềm" + (CountOlder > 0 ? $" và {CountOlder} cần cập nhật" : "")
-        : ", máy này đã có đủ phần mềm");
+    public string Greeting => (Username is null ? "Máy" : $"Chào {Username}, máy") + (CountNotInstalled + CountOlder > 0
+        ? $" này còn thiếu {CountNotInstalled} phần mềm" + (CountOlder > 0 ? $" và {CountOlder} cần cập nhật" : "")
+        : " này đã có đủ phần mềm");
     // ---------- "Cập nhật tất cả": every allowed package that has a newer version in the vault ----------
     private IEnumerable<PackageRowViewModel> Updatable => Rows.Where(r => r.Allowed && r.Status == VersionStatus.Older);
     public bool HasUpdates => Updatable.Any();

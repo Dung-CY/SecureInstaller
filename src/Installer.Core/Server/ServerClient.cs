@@ -357,7 +357,7 @@ public sealed class ServerClient : IDisposable
     /// <summary>A connection failure is "server unreachable" whatever the call.</summary>
     static async Task<HttpResponseMessage> Send(Func<Task<HttpResponseMessage>> call)
     {
-        try { return await call().ConfigureAwait(false); }
+        try { var r = await call().ConfigureAwait(false); Platform.Clock.Learn(r.Headers.Date); return r; }
         catch (HttpRequestException) { throw new ServerUnreachableException(Strings.ServerUnreachable); }
     }
 

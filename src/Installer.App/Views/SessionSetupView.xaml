@@ -98,12 +98,16 @@
 
                 <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,14,0,0"
                            Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"/>
-                <Button Command="{Binding ContinueCommand}" IsDefault="True" Margin="0,20,0,0" HorizontalAlignment="Right" Padding="22,11">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE72A;" FontFamily="Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center" Margin="0,0,9,0"/>
-                        <TextBlock Text="Tiếp tục"/>
-                    </StackPanel>
-                </Button>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                    <Button Content="Đăng nhập" Command="{Binding OpenSignInCommand}" Style="{StaticResource SecondaryButton}" Width="140" Padding="0,11" Margin="0,0,10,0"
+                            Visibility="{Binding CanSignIn, Converter={StaticResource BoolToVisibility}}"/>
+                    <Button Command="{Binding ContinueCommand}" IsDefault="True" Width="140" Padding="0,11">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE72A;" FontFamily="Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center" Margin="0,0,9,0"/>
+                            <TextBlock Text="Tiếp tục"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
             </StackPanel>
         </ContentControl>
     </ScrollViewer>

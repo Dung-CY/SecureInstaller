@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+﻿using Installer.Core.Platform;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Installer.Core.Errors;
@@ -98,7 +99,7 @@ public sealed partial class RemovedMachinesViewModel : DialogViewModel
     public RemovedMachinesViewModel(IMachineData data, bool isAdmin, Func<string, string?> pickSaveAs, Func<string, bool> confirm, bool deferLoad = false)
     {
         _data = data; IsAdmin = isAdmin; _pickSaveAs = pickSaveAs; _confirm = confirm;
-        _to = DateTime.Today; _from = DateTime.Today.AddMonths(-3);
+        _to = Clock.Today; _from = Clock.Today.AddMonths(-3);
         if (!deferLoad) Reload();
     }
 
@@ -279,7 +280,7 @@ public sealed partial class TransferToRepairViewModel : DialogViewModel
         Error = null;
         var picked = Picked;
         if (ReceivedDate is not { } date) { Error = "Chọn ngày nhận"; return; }
-        if (date.Date > DateTime.Today) { Error = "Ngày nhận không được sau hôm nay"; return; }
+        if (date.Date > Clock.Today) { Error = "Ngày nhận không được sau hôm nay"; return; }
         if (picked.FirstOrDefault(r => string.IsNullOrWhiteSpace(r.Reason)) is { } miss)
         { Error = $"Nhập lý do sửa chữa cho máy {miss.Hostname ?? miss.Ids}"; return; }
         static string? Opt(string s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();

@@ -80,7 +80,7 @@ public sealed class DriverExport(IRepositorySource repo, Func<TempWorkspace> wor
             if (r.State == DriverExportState.Cancelled) continue;   // nothing left the vault
             try
             {
-                repo.WriteLog(new LogEntry(DateTimeOffset.Now, user, hw.Hostname, hw.BiosSerial, Action, ids[i], found?.Package.Version,
+                repo.WriteLog(new LogEntry(Clock.Now, user, hw.Hostname, hw.BiosSerial, Action, ids[i], found?.Package.Version,
                     r.State == DriverExportState.Done ? "Success" : "Failed", null, r.Message));
             }
             catch (Exception) { }

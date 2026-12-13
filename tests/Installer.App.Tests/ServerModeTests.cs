@@ -243,7 +243,7 @@ public class ServerModeTests : IDisposable
         Assert.False(new ChangePasswordViewModel("a", (_, _) => null, () => { }).IsForced);
 
         foreach (var (role, text) in new[] { (AccountRole.Centre, "Cán bộ trung tâm"), (AccountRole.Unit, "Cán bộ đơn vị"),
-                                             (AccountRole.Guest, "Chế độ khách"), (AccountRole.Admin, "Quản trị") })
+                                             (AccountRole.Guest, "Chưa đăng nhập"), (AccountRole.Admin, "Quản trị") })
         {
             app.ShowPackages(Session(role, unit: role == AccountRole.Unit ? "LamThao" : null), Report());
             Assert.Equal(text, app.Main.Home!.RoleText);

@@ -1,3 +1,4 @@
+using Installer.Core.Platform;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -74,7 +75,7 @@ public partial class AdminViewModel
         IsLoadingMissingDrivers = true;
         try
         {
-            var now = DateTimeOffset.Now;
+            var now = Clock.Now;
             var rows = await Task.Run(() =>
             {
                 var log = DriverReports.ReadAll(_backend, now);
@@ -115,7 +116,7 @@ public partial class AdminViewModel
     {
         var rows = TickedProblems;
         var marked = MissingDriverTicks.Ticked.Where(r => r.Problem is not null).Select(r => r.Id).ToHashSet();
-        if (!await Run(() => _backend.WriteLog(DriverReports.DoneLog(rows, _backend.Username, Environment.MachineName, DateTimeOffset.Now))))
+        if (!await Run(() => _backend.WriteLog(DriverReports.DoneLog(rows, _backend.Username, Environment.MachineName, Clock.Now))))
         {
             Error = $"Chưa đánh dấu được: {Error}";
             return;
@@ -134,7 +135,7 @@ public partial class AdminViewModel
         if ((PickDriverListFolder ?? _pickFolder)() is not { Length: > 0 } folder) return;
         var rows = DriverReports.OnePerDevice(MissingDriverTicks.Ticked.Where(r => r.Problem is null).Select(r => r.Row));
         string? path = null;
-        if (await Run(() => path = DriverReports.Export(rows, folder, DateTimeOffset.Now)))
+        if (await Run(() => path = DriverReports.Export(rows, folder, Clock.Now)))
             Status = $"Đã xuất {rows.Count} thiết bị vào {Path.GetFileName(path)}";
     }
 }

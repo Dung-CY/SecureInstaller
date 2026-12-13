@@ -1,3 +1,4 @@
+using Installer.Core.Platform;
 using Installer.Core.Scanning;
 
 namespace Installer.Core.Server;
@@ -24,7 +25,7 @@ public sealed class ServerMachineData(ServerClient client, byte[] signingPublicS
     public void SaveMaster(IEnumerable<SystemMachine> machines)
     {
         if (signingPrivateKey is null) throw new UnauthorizedAccessException();
-        var (json, sig) = MasterSigner.Sign(machines, DateTimeOffset.Now, signingPrivateKey);
+        var (json, sig) = MasterSigner.Sign(machines, Clock.Now, signingPrivateKey);
         Run(client.PutMasterAsync(new(json, sig)));
     }
 
@@ -54,7 +55,7 @@ public sealed class ServerMachineData(ServerClient client, byte[] signingPublicS
 
     public void AppendRemoved(IEnumerable<SystemMachine> removed)
     {
-        var at = DateTimeOffset.Now;
+        var at = Clock.Now;
         InChunks(removed.Select(m => new RemovedDto(at, m)), client.AppendRemovedAsync);
     }
 

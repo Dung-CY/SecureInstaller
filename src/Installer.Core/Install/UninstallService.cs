@@ -230,7 +230,7 @@ public sealed class UninstallService(IRepositorySource repo, InstallMarker marke
         if (!string.IsNullOrEmpty(outcome.Detail)) parts.Add(outcome.Detail);
         try
         {
-            repo.WriteLog(new LogEntry(DateTimeOffset.Now, username, hw.Hostname, hw.BiosSerial, "uninstall",
+            repo.WriteLog(new LogEntry(Clock.Now, username, hw.Hostname, hw.BiosSerial, "uninstall",
                 pkg.Id, row.DisplayVersion ?? pkg.Version, outcome.Status.ToString(), outcome.ExitCode, string.Join("; ", parts)));
         }
         catch { }
@@ -322,7 +322,7 @@ public sealed class UninstallService(IRepositorySource repo, InstallMarker marke
         if (markerError != null) parts.Add(markerError);
         try
         {
-            repo.WriteLog(new LogEntry(DateTimeOffset.Now, username, hw.Hostname, hw.BiosSerial, "uninstall",
+            repo.WriteLog(new LogEntry(Clock.Now, username, hw.Hostname, hw.BiosSerial, "uninstall",
                 pkg.Id, pkg.Version, outcome.Status.ToString(), outcome.ExitCode,
                 parts.Count > 0 ? string.Join("; ", parts) : null));
         }

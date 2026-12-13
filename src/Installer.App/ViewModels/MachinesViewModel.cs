@@ -1,4 +1,5 @@
-﻿using System.Collections.ObjectModel;
+﻿using Installer.Core.Platform;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -45,7 +46,7 @@ public sealed partial class MachinesViewModel : ObservableObject
     {
         _data = data; _username = username; IsAdmin = isAdmin; _units = units; _updateUnits = updateUnits;
         _pickFile = pickFile; _pickSaveAs = pickSaveAs; _confirm = confirm; _onBack = onBack;
-        _showDialog = showDialog ?? (_ => false); _today = today ?? (() => DateTime.Today);
+        _showDialog = showDialog ?? (_ => false); _today = today ?? (() => Clock.Today);
         // local files: Dữ liệu tổng at once (its count shows before the list loads); a server's comes with LoadCommand, off the UI thread
         if (!deferMasterRead)
             try { ApplyMaster(FetchMaster()); } catch (Exception ex) { Error = ErrorText.ForUser(ex); }
@@ -360,7 +361,7 @@ public sealed partial class MachinesViewModel : ObservableObject
                 if (i >= 0) dup.Add(new DuplicateRow(im, $"{master[i].Unit ?? "—"} · {master[i].Hostname ?? "—"}"));
                 else fresh.Add(im);
             }
-            if (fresh.Count > 0) await Task.Run(() => _data.AddPending(fresh.Select(h => new PendingEntry(DateTimeOffset.Now, "Nhập file", h))));
+            if (fresh.Count > 0) await Task.Run(() => _data.AddPending(fresh.Select(h => new PendingEntry(Clock.Now, "Nhập file", h))));
             await RebuildAsync();
             Status = $"Đọc {read.Count + blank} dòng: {fresh.Count} máy mới vào Chờ duyệt (Duyệt máy)"
                 + (dup.Count > 0 ? $"; {dup.Count} máy đã có trong Dữ liệu tổng nên không nhập" : "")
@@ -533,7 +534,7 @@ public sealed partial class MachinesViewModel : ObservableObject
             {
                 await Task.Run(() =>
                 {
-                    _data.AppendIgnored(scanIds, DateTimeOffset.Now);
+                    _data.AppendIgnored(scanIds, Clock.Now);
                     _data.RemovePending(queuedIds);
                 });
             }
@@ -625,8 +626,8 @@ public sealed partial class MachinesViewModel : ObservableObject
                 await Task.Run(() =>
                 {
                     // the corrected entry is written first: a failure afterwards leaves a duplicate, never a lost machine
-                    _data.AddPending(new[] { new PendingEntry(DateTimeOffset.Now, source, m, Edited: true) });
-                    if (fromScan) _data.AppendIgnored(new[] { oldIds }, DateTimeOffset.Now);
+                    _data.AddPending(new[] { new PendingEntry(Clock.Now, source, m, Edited: true) });
+                    if (fromScan) _data.AppendIgnored(new[] { oldIds }, Clock.Now);
                     // a compatible old entry was replaced by AddPending itself (removing it again would drop the new one too)
                     else if (!MachineSystemCompare.Compatible(oldIds, m.Ids)) _data.RemovePending(new[] { oldIds });
                 });

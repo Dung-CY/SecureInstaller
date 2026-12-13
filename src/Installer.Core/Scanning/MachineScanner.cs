@@ -1,3 +1,4 @@
+using Installer.Core.Platform;
 using Installer.Core.Licensing;
 using Installer.Core.Model;
 
@@ -69,7 +70,7 @@ public sealed class MachineScanner
             catch (Exception ex) when (ex is not OperationCanceledException) { }
         }
 
-        return new ScanReport(DateTimeOffset.Now, hardware, network, win, office, keywords, usbHistory, evidence);
+        return new ScanReport(Clock.Now, hardware, network, win, office, keywords, usbHistory, evidence);
     }
 
     private static LicenseInfo SafeLicense(string product, Func<LicenseInfo> scan)

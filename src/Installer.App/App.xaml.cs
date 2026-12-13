@@ -36,8 +36,12 @@ public partial class App : Application
             () => ShowWindow(shell),
             connect =>
             {
-                if (_services is { } open) ShowWindow(open.Main);   // back from an update card: the same login screen, the name kept
-                else ShowLogin(() => new AppServices(AppContext.BaseDirectory, connect, updateFirst: startup!.FinishCheckAsync));
+                if (_services is { } open)   // back from an update card: the same login screen, the name kept
+                {
+                    ShowWindow(open.Main);
+                    _ = (open.Main.Current as LoginViewModel)?.AutoAsync();
+                }
+                else ShowLogin(() => new AppServices(AppContext.BaseDirectory, connect, updateFirst: startup!.FinishCheckAsync, guestFirst: true));
             });
         if (startup is null) { ShowLogin(() => new AppServices()); return; }
         // Server mode: the install and a staged update come first, behind a card in the same window.

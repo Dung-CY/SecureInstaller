@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+﻿using Installer.Core.Platform;
+using System.Globalization;
 using System.Text;
 
 namespace Installer.Core.Scanning;
@@ -85,7 +86,7 @@ public static class MasterStore
         var sb = new StringBuilder();
         // Hãng goes last so rows appended to a file made before it existed still line up with the old header.
         if (!File.Exists(path)) sb.Append("Thời gian,Đơn vị,Tên máy,Thông tin máy tính,Hãng\r\n");
-        var now = DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+        var now = Clock.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
         foreach (var m in list)
             sb.Append(string.Join(",", new[] { Csv.Esc(now), Csv.Esc(m.Unit), Csv.Esc(m.Hostname), Csv.Esc(m.Ids), Csv.Esc(m.Maker) })).Append("\r\n");
         try { Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!); File.AppendAllText(path, sb.ToString(), Csv.Bom); } catch { }
@@ -112,7 +113,7 @@ public static class MasterStore
             if (master.FirstOrDefault(m => MachineSystemCompare.Compatible(m.Ids, me.Ids)) is not { } row) return false;
             var (proposed, change) = MachineSystemCompare.Merge(row, me);
             if (change is null) return false;
-            addPending(new[] { new PendingEntry(DateTimeOffset.Now, "Đăng nhập", proposed) });
+            addPending(new[] { new PendingEntry(Clock.Now, "Đăng nhập", proposed) });
             return true;
         }
         catch (Exception) { return false; }

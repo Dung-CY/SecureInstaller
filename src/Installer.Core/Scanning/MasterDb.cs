@@ -1,3 +1,4 @@
+using Installer.Core.Platform;
 using System.Text.Json;
 using Installer.Core.Crypto;
 using Installer.Core.Model;
@@ -51,7 +52,7 @@ public sealed class MasterDb(string vaultDir, byte[] vaultKey, byte[] signingPub
             File.Copy(Enc, Bak, overwrite: true);
             File.Copy(Sig(Enc), Sig(Bak), overwrite: true);
         }
-        var cipher = PackageCrypto.EncryptBytes(JsonSerializer.SerializeToUtf8Bytes(new Payload(DateTimeOffset.Now, machines.ToList()), Json.Options), vaultKey);
+        var cipher = PackageCrypto.EncryptBytes(JsonSerializer.SerializeToUtf8Bytes(new Payload(Clock.Now, machines.ToList()), Json.Options), vaultKey);
         WriteAtomic(Enc, cipher);
         WriteAtomic(Sig(Enc), CatalogSigner.Sign(cipher, key));
     }

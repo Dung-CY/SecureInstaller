@@ -1,3 +1,4 @@
+using Installer.Core.Platform;
 using System.Globalization;
 using System.Text.Json;
 using Installer.Core.Logging;
@@ -44,7 +45,7 @@ public static class DriverReports
     public static IEnumerable<LogEntry> ToLog(IEnumerable<UsbDevice> devices, Catalog c, string user, string host, string? unit,
         DateTimeOffset now, string stateFile)
     {
-        var today = now.ToString("yyyy-MM-dd"); // the date in now's own offset: callers pass DateTimeOffset.Now, the machine's local day
+        var today = now.ToString("yyyy-MM-dd"); // the date in now's own offset: callers pass Clock.Now, the machine's local day
         var state = ReportedOn(today, stateFile);
 
         var entries = new List<LogEntry>();

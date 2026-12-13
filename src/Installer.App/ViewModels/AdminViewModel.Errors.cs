@@ -1,3 +1,4 @@
+using Installer.Core.Platform;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Installer.Core.Errors;
@@ -66,7 +67,7 @@ public partial class AdminViewModel
             {
                 List<string>? server = null;
                 if (_backend.IsServer) try { server = _backend.ReadServerConfig().Addresses; } catch (Exception) { }
-                return ErrorReports.Group(log, catalog, DateTimeOffset.Now, from, server);
+                return ErrorReports.Group(log, catalog, Clock.Now, from, server);
             });
             if (!ReferenceEquals(log, _allLogs)) return;   // loaded again meanwhile
             var ticked = (_allErrors ?? new()).Where(r => r.IsChecked).Select(r => r.Row.Key).ToHashSet();
@@ -92,7 +93,7 @@ public partial class AdminViewModel
     [RelayCommand(CanExecute = nameof(CanUseErrors))]
     private void PackErrors()
     {
-        var vm = new SupportPackViewModel(TickedErrors, () => _pickSaveAs($"loi-gui-ho-tro-{DateTime.Now:yyyyMMdd-HHmm}.zip"));
+        var vm = new SupportPackViewModel(TickedErrors, () => _pickSaveAs($"loi-gui-ho-tro-{Clock.Now:yyyyMMdd-HHmm}.zip"));
         if (ShowDialog?.Invoke(vm) == true) { Error = null; Status = $"Đã lưu {vm.SavedPath}"; }
     }
 
@@ -104,7 +105,7 @@ public partial class AdminViewModel
         if (_backend.IsServer) await Run(() => server = _backend.ReadAppRelease()?.Version);   // only offers a choice: without it the others stay
         var vm = new MarkFixedViewModel(rows, server, ErrorReports.AppVersion);
         if (ShowDialog?.Invoke(vm) != true) return;
-        var mark = ErrorReports.FixedLog(rows, vm.Version, _backend.Username, Environment.MachineName, DateTimeOffset.Now);
+        var mark = ErrorReports.FixedLog(rows, vm.Version, _backend.Username, Environment.MachineName, Clock.Now);
         if (!await Run(() => _backend.WriteLog(mark))) { Error = $"Chưa đánh dấu được: {Error}"; return; }
         Status = $"Đã đánh dấu {rows.Count} lỗi";
         foreach (var r in _allErrors ?? new()) r.IsChecked = false;

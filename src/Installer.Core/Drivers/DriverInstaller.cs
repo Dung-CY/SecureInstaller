@@ -133,7 +133,7 @@ public sealed class DriverInstaller(IRepositorySource repo, IDriverPlatform plat
             .Where(s => !string.IsNullOrEmpty(s)));
         try
         {
-            repo.WriteLog(new LogEntry(DateTimeOffset.Now, user, hw.Hostname, hw.BiosSerial, DriverReports.InstallAction,
+            repo.WriteLog(new LogEntry(Clock.Now, user, hw.Hostname, hw.BiosSerial, DriverReports.InstallAction,
                 pkg.Id, pkg.Version, outcome.Status.ToString(), outcome.ExitCode, DriverReports.Detail(device, unit, note.Length > 0 ? note : null)));
         }
         catch { }

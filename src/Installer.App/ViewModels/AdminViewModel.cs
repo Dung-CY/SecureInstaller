@@ -1,4 +1,5 @@
-﻿using System.Collections.ObjectModel;
+﻿using Installer.Core.Platform;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Text.RegularExpressions;
@@ -844,7 +845,7 @@ public partial class AdminViewModel : ObservableObject
             var since = s.Since.ToLocalTime();
             // own session: folder "PC (máy này) · từ 08:12", server "PC · từ 08:12 (bạn)" (shot 190)
             return new AdminUserRow(u.Username, role, me && !server ? s.Machine + " (máy này)" : s.Machine,
-                since.ToString(since.Date == DateTime.Today ? "HH:mm" : "dd/MM HH:mm") + (me && server ? " (bạn)" : ""), canUnlock: !me)
+                since.ToString(since.Date == Clock.Today ? "HH:mm" : "dd/MM HH:mm") + (me && server ? " (bạn)" : ""), canUnlock: !me)
                 { Role = u.Role, Unit = u.Unit, MustChange = u.MustChange, UnitMissing = missing };
         }));
         SelectedUser = null;

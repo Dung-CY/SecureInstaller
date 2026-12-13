@@ -1,3 +1,4 @@
+using Installer.Core.Platform;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using Installer.Core.Crypto;
@@ -102,7 +103,7 @@ public sealed class InstallService
         detail = parts.Count > 0 ? string.Join("; ", parts) : null;
         try
         {
-            _repo.WriteLog(new LogEntry(DateTimeOffset.Now, username, hw.Hostname, hw.BiosSerial, "install",
+            _repo.WriteLog(new LogEntry(Clock.Now, username, hw.Hostname, hw.BiosSerial, "install",
                 pkg.Id, pkg.Version, outcome.Status.ToString(), outcome.ExitCode, detail, Excerpt: outcome.Excerpt));
         }
         catch { }

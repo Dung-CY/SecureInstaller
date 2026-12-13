@@ -1,3 +1,4 @@
+using Installer.Core.Platform;
 using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -121,7 +122,7 @@ public partial class AdminViewModel
     private async Task ExportVaultDrivers()
     {
         if ((PickDriverListFolder ?? _pickFolder)() is not { Length: > 0 } folder) return;
-        var now = DateTimeOffset.Now;
+        var now = Clock.Now;
         var rows = DriverReports.VaultRows(_backend.Catalog, now);
         string? path = null;
         if (await Run(() => path = DriverReports.Export(rows, folder, now, DriverReports.VaultList)))

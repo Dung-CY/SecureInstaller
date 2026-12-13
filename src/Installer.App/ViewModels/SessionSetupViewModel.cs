@@ -55,6 +55,11 @@ public sealed partial class SessionSetupViewModel : ObservableObject
         return "BitLocker: " + (parts.Count > 0 ? string.Join("; ", parts) + "." : "không có ổ nào bật BitLocker.");
     }
 
+    /// <summary>A guest's first run on a machine: a way to the sign-in box from here (null = signed in already).</summary>
+    public Action? SignIn { get; init; }
+    public bool CanSignIn => SignIn != null;
+    [RelayCommand] private void OpenSignIn() => SignIn?.Invoke();
+
     public string CurrentName { get; }
     public string? PendingName { get; }
     public bool DomainJoined { get; }

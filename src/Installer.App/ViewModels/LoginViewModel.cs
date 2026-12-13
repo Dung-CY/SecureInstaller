@@ -18,12 +18,23 @@ public partial class LoginViewModel : ObservableObject
     /// <param name="admit">Runs after a correct password (off the UI thread); returns a message to refuse the login
     /// (e.g. the account is open on another machine), or null to let it through.</param>
     public LoginViewModel(Func<VaultStore> openVault, Func<VaultSession, Task> onSuccess, TimeProvider time,
-        Func<VaultSession, string?>? admit = null, string? message = null)
+        Func<VaultSession, string?>? admit = null, string? message = null, bool guestFirst = false, VaultSession? signedIn = null)
     {
-        Error = message;
+        Error = _message = message;
         _openVault = openVault; _onSuccess = onSuccess; _time = time; _admit = admit;
         Connecting = OpenVaultAsync();
+        if (signedIn != null) _auto = () => EnterAsync(null!, _ => signedIn);
+        else if (guestFirst) _auto = () => EnterAsync(null!, store => store.UnlockGuest());
+        _ = AutoAsync();
     }
+
+    // ---------- Entering without a press: the guest mode the program opens in, or an account checked in the sign-in box ----------
+    private Func<Task>? _auto;
+    private readonly string? _message;
+
+    /// <summary>Goes in by itself while the card shows. Guest mode off: the form shows and says nothing. Server unreachable, or an update card in
+    /// between: tried again after "Thử lại" or when this screen is back.</summary>
+    internal Task AutoAsync() => _auto is { } go && !IsBusy ? go() : Task.CompletedTask;
 
     /// <summary>Off the UI thread: a share that answers slowly must not hold up the login screen.</summary>
     private async Task OpenVaultAsync()
@@ -47,11 +58,14 @@ public partial class LoginViewModel : ObservableObject
     /// <param name="message">Why the login screen is back (e.g. the session was lost).</param>
     /// <param name="connectError">Checks the connection (off the UI thread): the message to show, or null when connected.</param>
     public LoginViewModel(Func<string, string, Action, ClientSession> signIn, Func<Action, ClientSession>? guest, Func<ClientSession, Task> onSuccess,
-        Func<string?> connectError, Func<Task<bool>>? updateFirst = null, string? message = null)
+        Func<string?> connectError, Func<Task<bool>>? updateFirst = null, string? message = null, bool guestFirst = false, Func<Action, ClientSession>? signedIn = null)
     {
         _signIn = signIn; _guest = guest; _onServer = onSuccess; (_connectError, _updateFirst) = (connectError, updateFirst);
-        Error = message;   // before the check starts: what the check finds comes after it
+        Error = _message = message;   // before the check starts: what the check finds comes after it
         Connecting = RetryAsync();
+        if (signedIn != null) _auto = () => { _auto = null; return EnterAsync(signedIn, null!); };   // once: its sign-in is used up
+        else if (guestFirst) _auto = () => EnterAsync(guest!, null!);
+        _ = AutoAsync();
     }
 
     /// <summary>Started by the constructor: the first connection check, or the opening of the folder vault.</summary>
@@ -60,9 +74,12 @@ public partial class LoginViewModel : ObservableObject
     /// <summary>Shows "Thử lại" while the server cannot be reached.</summary>
     [ObservableProperty] private bool _canRetry;
 
-    /// <summary>"Thử lại": checks the connection again; true when connected.</summary>
+    /// <summary>"Thử lại": checks the connection again and goes on to the guest mode it was opening.</summary>
     [RelayCommand]
-    private Task<bool> RetryAsync() => _checking is { IsCompleted: false } running ? running : _checking = CheckConnectionAsync();
+    private async Task RetryAsync() { if (await ConnectAsync()) await AutoAsync(); }
+
+    /// <summary>True when connected.</summary>
+    private Task<bool> ConnectAsync() => _checking is { IsCompleted: false } running ? running : _checking = CheckConnectionAsync();
 
     /// <summary>The running check, shared: a login pressed before the server answered must not connect a second time.</summary>
     private Task<bool>? _checking;
@@ -117,6 +134,7 @@ public partial class LoginViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanLogin))]
     private async Task LoginAsync()
     {
+        _auto = null;
         var (user, pw) = (Username, Password);
         Password = "";
         await EnterAsync(accountOk => _signIn!(user, pw, accountOk), store => store.Unlock(user, pw, _time.GetUtcNow()));
@@ -126,6 +144,7 @@ public partial class LoginViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanLogin))]
     private Task GuestLoginAsync()
     {
+        _auto = null;
         Password = "";   // a typed one is not needed, and an update card would rebuild the form without it
         return EnterAsync(accountOk => _guest!(accountOk), store => store.UnlockGuest());
     }
@@ -142,7 +161,7 @@ public partial class LoginViewModel : ObservableObject
             if (_signIn is not null)
             {
                 // server unreachable: a clear error and a stop, never stale data
-                if (!await RetryAsync()) return;
+                if (!await ConnectAsync()) return;
                 // nothing secret leaves this PC before the update check has ended
                 if (_updateFirst is not null && !await _updateFirst()) return;
                 card.ShowSteps(ServerSteps, 1);
@@ -164,7 +183,8 @@ public partial class LoginViewModel : ObservableObject
             card.ShowSteps(FolderSteps, 1);
             await _onSuccess!(session);
         }
-        catch (Exception ex) { Error = Describe(ex); CanRetry |= ex is ServerUnreachableException; }
+        catch (GuestDisabledException) when (_auto != null) { _auto = null; Error = _message; }
+        catch (Exception ex) { Error = Describe(ex); CanRetry |= ex is ServerUnreachableException; if (!CanRetry) _auto = null; }
         finally { IsBusy = false; }
     }
 }

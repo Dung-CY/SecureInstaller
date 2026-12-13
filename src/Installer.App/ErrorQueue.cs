@@ -1,3 +1,4 @@
+using Installer.Core.Platform;
 using System.IO;
 using System.Text.Json;
 using Installer.Core.Errors;
@@ -37,7 +38,7 @@ public sealed class ErrorQueue(string path)
                 if ((_told[key] = _told.GetValueOrDefault(key) + 1) > PerFault) return;
                 if (_send is null && Read().Count >= MaxWaiting) return;
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.AppendAllText(path, JsonSerializer.Serialize(new Waiting(DateTimeOffset.Now, e, ErrorReports.AppVersion, ErrorReports.WindowsVersion)) + Environment.NewLine);
+                File.AppendAllText(path, JsonSerializer.Serialize(new Waiting(Clock.Now, e, ErrorReports.AppVersion, ErrorReports.WindowsVersion)) + Environment.NewLine);
             }
             if (!dying) Flush();
         }

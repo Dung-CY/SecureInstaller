@@ -41,12 +41,17 @@ public sealed class AppServices
     /// <summary>Bound on every non-download server call (ServerClient itself has no overall timeout).</summary>
     internal static readonly TimeSpan ServerCallTimeout = TimeSpan.FromSeconds(30);
 
-    public AppServices() : this(AppContext.BaseDirectory) { }
+    public AppServices() : this(AppContext.BaseDirectory, guestFirst: true) { }
 
-    internal AppServices(string root, Func<ServerConfig, ServerClient>? connect = null, string? stateDir = null, Func<Task<bool>>? updateFirst = null)
+    /// <summary>The program opens in guest mode, and "Đăng xuất" goes back to it, while the admin allows guests.</summary>
+    private readonly bool _guestFirst;
+
+    internal AppServices(string root, Func<ServerConfig, ServerClient>? connect = null, string? stateDir = null, Func<Task<bool>>? updateFirst = null, bool guestFirst = false)
     {
         _root = root;
+        _guestFirst = guestFirst;
         Main.EndSession = Logout;
+        Main.OpenLogin = OpenLogin;
         (_stateDir, _updateFirst) = (stateDir, updateFirst);
         _connect = connect ?? ServerClient.Connect;
         _serverMode = File.Exists(Path.Combine(root, ServerConfig.FileName));
@@ -54,16 +59,51 @@ public sealed class AppServices
         ShowLogin();
     }
 
-    private void ShowLogin(string? message = null)
+    /// <param name="message">Why the form is back; with one the form stays, else the program goes on as a guest.</param>
+    private void ShowLogin(string? message = null, VaultSession? unlocked = null, (ServerClient Client, Func<ClientSession> Open)? signedIn = null)
     {
         ClearSession();
+        var guest = _guestFirst && message is null && unlocked is null && signedIn is null;
         if (!_serverMode)
         {
-            Main.NavigateTo(new LoginViewModel(() => VaultStore.Open(_root), v => EnterAsync(() => OpenFolder(v)), TimeProvider.System, Admit, message));
+            Main.NavigateTo(new LoginViewModel(() => VaultStore.Open(_root), v => EnterAsync(() => OpenFolder(v)), TimeProvider.System, Admit, message, guest, unlocked));
             return;
         }
         // the guest button always shows: only the server knows its guest switch, and it refuses a guest while that is off
-        Main.NavigateTo(new LoginViewModel(SignIn, GuestSignIn, OnServerLoggedIn, ConnectError, _updateFirst, message));
+        if (signedIn is { } s) _client = s.Client;
+        Main.NavigateTo(new LoginViewModel(SignIn, GuestSignIn, OnServerLoggedIn, ConnectError, _updateFirst, message, guest,
+            signedIn is { } i ? accountOk => Admitting(() => { accountOk(); return i.Open(); }) : null));
+    }
+
+    internal Func<object, bool> ShowDialog { get; set; } = Views.DialogWindow.Show;
+
+    /// <summary>"Đăng nhập" over the guest's screen. The password is checked on a connection of its own, so a wrong one leaves the guest where it is.</summary>
+    internal void OpenLogin()
+    {
+        var gen = _gen;
+        var box = new SignInViewModel(_serverMode ? CheckOnServer : CheckInFolder);
+        if (ShowDialog(box) && box.Accepted is { } ok && gen == _gen) ok.Enter();
+        else box.Abandon();
+    }
+
+    private SignInViewModel.SignedIn CheckInFolder(string user, string password)
+    {
+        var session = VaultStore.Open(_root).Unlock(user, password, DateTimeOffset.UtcNow);
+        return new(() => { EndSession(); ShowLogin(unlocked: session); }, () => { });
+    }
+
+    private SignInViewModel.SignedIn CheckOnServer(string user, string password)
+    {
+        if (_cfg is null) throw new ServerUnreachableException(Strings.ServerConfigBroken);
+        var client = _connect(_cfg);
+        try
+        {
+            var (host, id) = Machine();
+            var r = Bounded(ct => client.LoginAsync(user, password, host, id, ct), ServerCallTimeout);
+            return new(() => { EndSession(); ShowLogin(signedIn: (client, () => OpenServer(user, password, r))); },
+                () => _ = End(null, null, client, null));
+        }
+        catch { client.Dispose(); throw; }
     }
 
     /// <summary>Nothing of the old session stays behind the login screen.</summary>
@@ -292,10 +332,11 @@ public sealed class AppServices
     /// <summary>The server ended the session (UI thread): stop any install queue, drop its corner card, back to login.</summary>
     internal void LoseSession()
     {
+        var guest = Main.Home is { IsGuest: true };
         foreach (var q in new[] { Main.BackgroundQueue, Main.Current as QueueInstallViewModel })
             if (q is { IsDone: false } && q.CancelCommand.CanExecute(null)) q.CancelCommand.Execute(null);
         Main.Current = null;   // else NavigateTo would minimise a running queue into the corner card again
-        ShowLogin(Strings.SessionLost);
+        ShowLogin(guest && _guestFirst ? null : Strings.SessionLost);   // a guest has nothing to sign in again: it just goes on
     }
 
     /// <summary>For closures kept by screens: runs <paramref name="go"/> only while the session that built it is the live one.</summary>
@@ -498,7 +539,7 @@ public sealed class AppServices
             name =>
             {
                 ComputerName.Rename(name);
-                Task.Run(() => session.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, session.Username, sys.Hostname, serial, "rename", null, null, "ok", null,
+                Task.Run(() => session.Repo.WriteLog(new LogEntry(Clock.Now, session.Username, sys.Hostname, serial, "rename", null, null, "ok", null,
                     $"Đổi tên máy {sys.Hostname} → {name} (có hiệu lực sau khi khởi động lại)")));
             },
             info =>
@@ -513,7 +554,7 @@ public sealed class AppServices
             },
             bitLocker is { } b ? () => b : null,
             ipv6 is { } i ? () => i : null,
-            session.Catalog.Units, session.IsAdmin, NameCheckFor(session, cached), session.LockedUnit));
+            session.Catalog.Units, session.IsAdmin, NameCheckFor(session, cached), session.LockedUnit) { SignIn = session.IsGuest ? () => Main.LoginCommand.Execute(null) : null });
     }
 
     /// <summary>On a server only Cán bộ trung tâm and the admin read Dữ liệu tổng; Unit and Guest sessions get no check (no server call).</summary>
@@ -624,7 +665,7 @@ public sealed class AppServices
         if (device is null)
         {
             var none = new InstallOutcome(InstallStatus.Failed, null, Strings.DriverNoDevice);
-            _ = Task.Run(() => session.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, session.Username, report.Hardware.Hostname, report.Hardware.BiosSerial,
+            _ = Task.Run(() => session.Repo.WriteLog(new LogEntry(Clock.Now, session.Username, report.Hardware.Hostname, report.Hardware.BiosSerial,
                 DriverReports.InstallAction, pkg.Id, pkg.Version, none.Status.ToString(), null, none.Message)));
             return none;
         }
@@ -663,7 +704,7 @@ public sealed class AppServices
             {
                 found ??= UsbDevices.Scan(Tools.Wmi);
                 lock (_reporting)   // the login and the page report at the same time: one of them reads the other's state file, and its entries must be written by then
-                    foreach (var e in DriverReports.ToLog(found, session.Catalog, session.Username, r.Hardware.Hostname, unit, DateTimeOffset.Now, Tools.ReportFile))
+                    foreach (var e in DriverReports.ToLog(found, session.Catalog, session.Username, r.Hardware.Hostname, unit, Clock.Now, Tools.ReportFile))
                         session.Repo.WriteLog(e with { BiosSerial = r.Hardware.BiosSerial });
                 return await Delivered(session, DriverReports.MissingAction);
             }
@@ -677,7 +718,7 @@ public sealed class AppServices
         try
         {
             lock (_reporting)
-                if (DriverReports.ToFixedLog(states, session.Username, report.Hardware.Hostname, DateTimeOffset.Now, Tools.ReportFile, repaired) is { } e)
+                if (DriverReports.ToFixedLog(states, session.Username, report.Hardware.Hostname, Clock.Now, Tools.ReportFile, repaired) is { } e)
                     session.Repo.WriteLog(e with { BiosSerial = report.Hardware.BiosSerial });
         }
         catch (Exception) { }
@@ -700,7 +741,7 @@ public sealed class AppServices
             {
                 lock (_reporting)
                 {
-                    if (DriverReports.ToProblemLog(state, result, session.Username, report.Hardware.Hostname, unit, DateTimeOffset.Now, Tools.ReportFile) is not { } e) return null;
+                    if (DriverReports.ToProblemLog(state, result, session.Username, report.Hardware.Hostname, unit, Clock.Now, Tools.ReportFile) is not { } e) return null;
                     session.Repo.WriteLog(e with { BiosSerial = report.Hardware.BiosSerial });
                 }
                 return await Delivered(session, DriverReports.ProblemAction);
@@ -799,7 +840,7 @@ public sealed class AppServices
         var runner = new UpgradeRunner(rule => rule == null ? Array.Empty<InstalledApp>() : apps.Find(rule),
             (pkg, progress, ct) => installService.InstallAsync(pkg, session.Username, report.Hardware, progress, ct),
             (pkg, row, progress, ct) => uninstallService.RemoveEntryAsync(pkg, row, session.Username, report.Hardware, progress, ct),
-            (pkg, text) => session.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, session.Username, report.Hardware.Hostname,
+            (pkg, text) => session.Repo.WriteLog(new LogEntry(Clock.Now, session.Username, report.Hardware.Hostname,
                 report.Hardware.BiosSerial, "update-check", pkg.Id, pkg.Version, "note", null, text)));
         var repair = new DeviceRepair(Tools.Repair, Tools.Health);
         var drivers = new DriverInstaller(session.Repo, Tools.Driver, Tools.Workspace, repair);
@@ -904,7 +945,7 @@ public sealed class AppServices
         });
         if (!ReferenceEquals(Main.Current, from)) return;   // the user went elsewhere meanwhile
         Main.CloseFinishedQueue();   // first: the figures below count what it installed
-        var d = new DashboardViewModel(master, repairs, DateTime.Today, list.Rows.Count, list.CountNotInstalled, list.CountOlder)
+        var d = new DashboardViewModel(master, repairs, Clock.Today, list.Rows.Count, list.CountNotInstalled, list.CountOlder)
         {
             OpenMachinesCommand = list.OpenMachinesCommand, OpenApprovalCommand = list.OpenApprovalCommand, OpenRepairCommand = list.OpenRepairCommand,
             OpenInstallCommand = list.CanInstall ? Main.GoHomeCommand : list.OpenAdminCommand, OpenAdminCommand = list.OpenAdminCommand,
@@ -985,7 +1026,7 @@ public sealed class AppServices
     {
         var hw = Named(report).Hardware;
         var me = new SystemMachine(_info?.Unit ?? report.Unit, hw.Hostname, MachineSystemCompare.PositionalIds(hw), MachineSystemCompare.Maker(hw.Manufacturer, hw.Model));
-        var vm = new RepairViewModel(s.Data!, s.Username, me, () => DateTime.Today, PickSaveAs, ConfirmYesNo, () => ShowPackages(s, report),
+        var vm = new RepairViewModel(s.Data!, s.Username, me, () => Clock.Today, PickSaveAs, ConfirmYesNo, () => ShowPackages(s, report),
             s.Catalog.Units, deferLoad: true);
         var gen = _gen;
         vm.Reloaded = () => { if (gen == _gen) ShowRepairs(vm.Ongoing); };
@@ -1006,7 +1047,7 @@ public sealed class AppServices
             masterDir: _root, deferLoad: s.Vault is null) {
                 ShowDialog = Views.DialogWindow.Show, PickUpdateFiles = PickUpdateFiles, PickInstallerFile = PickInstallerFile, PickDriverSource = PickDriverSource,
                 PickDriverListFolder = () => PickFolder("Chọn thư mục lưu danh sách driver"),
-                Log = (action, pkg, detail) => Task.Run(() => s.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, s.Username, report.Hardware.Hostname,
+                Log = (action, pkg, detail) => Task.Run(() => s.Repo.WriteLog(new LogEntry(Clock.Now, s.Username, report.Hardware.Hostname,
                     report.Hardware.BiosSerial, action, pkg.Id, pkg.Version, "ok", null, detail))),
             });
         var gen = _gen;
@@ -1091,7 +1132,7 @@ public sealed class AppServices
         r = Named(r);
         // The short line the machine screens read (sổ máy quét); the full report goes to the log below.
         // A book that cannot be written (server unreachable) never fails or holds up the scan: the line goes with the queued logs.
-        var entry = ScanBookEntry.From(DateTimeOffset.Now, session.Username, r);
+        var entry = ScanBookEntry.From(Clock.Now, session.Username, r);
         var book = Task.Run(() =>
         {
             try { session.Data?.AppendScanBook(entry); }
@@ -1101,7 +1142,7 @@ public sealed class AppServices
                     ScanBookEntry.LogAction, null, null, "failed", null, System.Text.Json.JsonSerializer.Serialize(entry, Installer.Core.Model.Json.Options)));
             }
         });
-        var full = Task.Run(() => session.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, session.Username, r.Hardware.Hostname, r.Hardware.BiosSerial,
+        var full = Task.Run(() => session.Repo.WriteLog(new LogEntry(Clock.Now, session.Username, r.Hardware.Hostname, r.Hardware.BiosSerial,
             "scan", null, null, "ok", null,
             $"Windows: {DisplayText.Of(r.Windows.Verdict)}; Office: {DisplayText.Of(r.Office.Verdict)}; File từ khóa: {r.Keywords.MatchedFiles.Count}",
             System.Text.Json.JsonSerializer.Serialize(r, Installer.Core.Model.Json.Options))));   // a server write is a file save: off the UI thread

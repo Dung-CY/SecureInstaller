@@ -139,8 +139,22 @@
             <StackPanel DockPanel.Dock="Bottom" Margin="0,14,0,0" Width="224" HorizontalAlignment="Left">
                 <DockPanel Margin="0,0,0,8">
                     <Border Width="34" Height="34" CornerRadius="17" Background="{StaticResource AccentSoftBrush}" Margin="7,0,0,0" ToolTip="{Binding Home.AccountName}">
-                        <TextBlock Text="{Binding Home.AccountInitial}" FontSize="14" FontWeight="Bold" Foreground="{StaticResource AccentBrush}"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <TextBlock Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                    <Setter Property="Text" Value="{Binding Home.AccountInitial}"/>
+                                    <Setter Property="FontSize" Value="14"/>
+                                    <Setter Property="FontWeight" Value="Bold"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Home.IsGuest}" Value="True">
+                                            <Setter Property="Text" Value="&#xE77B;"/>
+                                            <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+                                            <Setter Property="FontWeight" Value="Normal"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                     </Border>
                     <StackPanel Margin="10,0,0,0" VerticalAlignment="Center" Opacity="{Binding Expansion, RelativeSource={RelativeSource AncestorType=UserControl}}">
                         <TextBlock Text="{Binding Home.AccountName}" FontSize="14" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
@@ -151,12 +165,30 @@
                         Visibility="{Binding Home.CanChangePassword, Converter={StaticResource BoolToVisibility}}">
                     <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8D7;" Style="{StaticResource SideGlyph}" Foreground="{StaticResource AccentBrush}"/><TextBlock Text="Đổi mật khẩu" Style="{StaticResource SideLabel}" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/></StackPanel>
                 </Button>
+                <!-- a guest signs in from here (mockup 14a): the whole button when open, an icon on the rail -->
+                <Button Command="{Binding LoginCommand}" AutomationProperties.Name="Đăng nhập" Padding="0,9" Margin="0,12,0,0" ToolTipService.ShowOnDisabled="True"
+                        Visibility="{Binding Home.IsGuest, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                            <Setter Property="ToolTip" Value="Đăng nhập"/>
+                            <Style.Triggers>
+                                <Trigger Property="IsEnabled" Value="False"><Setter Property="ToolTip" Value="{Binding CloseBlockedMessage}"/></Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                    <Grid>
+                        <TextBlock Text="Đăng nhập" TextWrapping="NoWrap" HorizontalAlignment="Center" Foreground="White" FontWeight="SemiBold" Opacity="{Binding Expansion, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                        <Path Data="M6,1.5 H13.5 V13.5 H6 M1,7.5 H9.5 M6.5,4.5 L9.5,7.5 L6.5,10.5" Width="15" Height="15" HorizontalAlignment="Center" VerticalAlignment="Center" Stroke="White" StrokeThickness="1.4"
+                              Opacity="{Binding Collapse, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                    </Grid>
+                </Button>
                 <Button Command="{Binding LogoutCommand}" AutomationProperties.Name="Đăng xuất" Padding="14,6" Margin="0" ToolTipService.ShowOnDisabled="True">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource SideItem}">
                             <Style.Triggers>
                                 <!-- blocked by a running queue or a busy Quản trị: the tooltip says why -->
                                 <Trigger Property="IsEnabled" Value="False"><Setter Property="ToolTip" Value="{Binding CloseBlockedMessage}"/></Trigger>
+                                <DataTrigger Binding="{Binding Home.IsGuest}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </Button.Style>
