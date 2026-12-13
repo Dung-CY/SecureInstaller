@@ -9,7 +9,8 @@ param(
     [string]$DataDir = 'D:\SecureInstallerData',
     [int]$Port = 8443,
     [string]$Admin = 'admin',
-    [ValidatePattern('^[\w.\-]+$')] [string]$Address = $env:COMPUTERNAME,
+    # Nhiều địa chỉ (tên miền, IP) cách nhau dấu phẩy: máy trạm thử từ trái sang.
+    [ValidatePattern('^[\w.\-]+(\s*,\s*[\w.\-]+)*$')] [string]$Address = $env:COMPUTERNAME,
     # Tạo chứng chỉ mới (mặc định giữ chứng chỉ đang dùng; máy khách phải nhận lại mã ghim mới).
     [switch]$NewCert
 )
@@ -23,6 +24,7 @@ if (-not (New-Object Security.Principal.WindowsPrincipal($id)).IsInRole([Securit
     exit 1
 }
 
+$addresses = @($Address -split '\s*,\s*')
 $dir = $PSScriptRoot
 $exe = Join-Path $dir 'Installer.Server.exe'
 if (-not (Test-Path -LiteralPath $exe)) { throw "Không thấy Installer.Server.exe trong $dir." }
@@ -49,7 +51,7 @@ if ((Test-Path -LiteralPath $settingsPath) -and -not $NewCert) {
 $thumb = if ($existing) { $existing.CertThumbprint } else { $null }
 if ($thumb -and -not (Test-Path "Cert:\LocalMachine\My\$thumb")) { $thumb = $null }
 if (-not $thumb) {
-    $cert = New-SelfSignedCertificate -DnsName $Address -CertStoreLocation Cert:\LocalMachine\My `
+    $cert = New-SelfSignedCertificate -DnsName $addresses -CertStoreLocation Cert:\LocalMachine\My `
         -KeyExportPolicy NonExportable -NotAfter (Get-Date).AddYears(10)
     $thumb = $cert.Thumbprint
 }
@@ -97,7 +99,7 @@ $pin = ([string]($pinOut | Select-Object -First 1)).Trim()
 Write-Host "Mã ghim chứng chỉ: $pin"
 
 # 8. server.json cho máy khách (VaultId và khóa công khai được điền sau lần đẩy kho đầu tiên).
-$cfg = [ordered]@{ addresses = @($Address); port = $Port; pin_sha256_b64 = $pin; vault_id = [guid]::Empty.ToString(); signing_public_key_b64 = '' }
+$cfg = [ordered]@{ addresses = $addresses; port = $Port; pin_sha256_b64 = $pin; vault_id = [guid]::Empty.ToString(); signing_public_key_b64 = '' }
 [IO.File]::WriteAllText($serverJson, ($cfg | ConvertTo-Json), (New-Object Text.UTF8Encoding($false)))
 Write-Host "Đã ghi $serverJson. Sau khi đẩy kho lên, chạy: Installer.Server.exe client-config --out `"$serverJson`""
 Write-Host 'Xong.'

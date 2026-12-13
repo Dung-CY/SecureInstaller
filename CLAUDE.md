@@ -43,6 +43,8 @@ SecureInstaller.Packager push-data <root> --server <addr> [--port 8443] --pin <b
 Installer.Server.exe client-config --out server.json      # on the server after push-server; copy beside SecureInstaller.exe
 ```
 
+Click-to-run helpers (`build/tien-ich`, copied by `build/chep-tien-ich.ps1` with a `.cmd` each): `MAY-CHU.cmd` (server: install/update, check, server.json, backup) + `CAI-PROXY.sh` (nginx `stream` passthrough; the pin forbids a proxy that ends TLS) in the server package; `DUA-KHO-LEN.cmd` (push-server + push-data) in `SecureInstaller-BoQuanTri`; `KIEM-TRA-MANG.cmd` in both. `install-server.ps1 -Address` takes several addresses, comma separated.
+
 Workstation MSI: `build/build-msi.ps1 -Source <Out>\SecureInstaller -Out <dir> -Version 1.0` (WiX 5.0.2, cached) → `SecureInstaller-goc.msi` + `Dong-goi.cmd`, which puts the `server.json` beside it into `SecureInstaller-may-tram.msi` with Windows' own tools. `REINSTALLMODE=amus` in `build/may-tram.wxs` must stay: the program updates itself, and without it an MSI older than the installed files removes the program.
 
 Updater (Internet PC, portable): `powershell -ExecutionPolicy Bypass -File build/build-capnhat.ps1 -Out <dir>` → `SecureInstaller.CapNhat.exe` (winget index / vendor links / picked files → `CapNhat-yyyyMMdd-HHmm.zip`).

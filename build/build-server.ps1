@@ -23,4 +23,5 @@ Write-Host "Đang đóng gói máy chủ vào $outFull ..."
 & $dotnet publish (Join-Path $repo 'src\Installer.Server') -c $Configuration -r win-x64 --self-contained -o $outFull
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish thất bại.' }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'install-server.ps1') -Destination $outFull -Force
-Write-Host "Xong. Chép thư mục này sang máy chủ rồi chạy install-server.ps1 bằng quyền quản trị."
+& (Join-Path $PSScriptRoot 'chep-tien-ich.ps1') -Out $outFull -Names 'May-chu', 'Kiem-tra-mang', 'CAI-PROXY.sh'
+Write-Host "Xong. Chép thư mục này sang máy chủ rồi bấm đúp MAY-CHU.cmd."

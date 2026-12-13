@@ -101,6 +101,8 @@ foreach ($f in Get-ChildItem (Join-Path $repo 'samples\Script-mau') -File) {
 }
 if ((Test-Path -LiteralPath $oldScriptDir) -and -not (Get-ChildItem -LiteralPath $oldScriptDir -Force)) { Remove-Item -LiteralPath $oldScriptDir -Force }
 
+& (Join-Path $PSScriptRoot 'chep-tien-ich.ps1') -Out $adminDir -Names 'Dua-kho-len', 'Kiem-tra-mang'
+
 $packager = Join-Path $toolsDir 'SecureInstaller.Packager.exe'
 if (-not (Test-Path -LiteralPath $packager)) { throw "Không thấy $packager sau khi publish." }
 foreach ($dll in 'D3DCompiler_47_cor3.dll', 'PenImc_cor3.dll', 'PresentationNative_cor3.dll', 'vcruntime140_cor3.dll', 'wpfgfx_cor3.dll') {

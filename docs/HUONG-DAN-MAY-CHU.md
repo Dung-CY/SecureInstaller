@@ -17,6 +17,25 @@ Mọi lệnh PowerShell dưới đây giữ nguyên dấu ngoặc kép quanh đ�
 
 ---
 
+## 0. Làm nhanh bằng các tệp bấm chạy
+
+Không cần gõ lệnh: các mục sau chỉ để tra khi cần hiểu kỹ hoặc khi có lỗi.
+
+| Tệp (bấm đúp) | Nằm ở | Chạy trên | Làm gì |
+|---|---|---|---|
+| `MAY-CHU.cmd` | thư mục máy chủ đã đóng gói | máy chủ | Bảng chọn: 1 cài hoặc cập nhật, 2 kiểm tra máy chủ và mạng, 3 tạo `server.json`, 4 sao lưu. Tự xin quyền quản trị |
+| `DUA-KHO-LEN.cmd` | `SecureInstaller-BoQuanTri` | máy quản trị | Đưa kho cũ lên máy chủ (mục 3.1 và 3.2 trong một lần) |
+| `KIEM-TRA-MANG.cmd` | cả hai thư mục trên | máy bất kỳ | Kiểm tra tên miền, mất gói, cổng, chứng chỉ, tốc độ tải; có cách xử lý cho từng lỗi. Chỉ đọc |
+| `CAI-PROXY.sh` | thư mục máy chủ đã đóng gói | máy proxy nginx (Linux) | Chuyển tiếp cổng 8443 tới máy chủ (mục 2.2) |
+
+Thứ tự khi cài mới:
+1. Chép thư mục máy chủ sang máy chủ, bấm `MAY-CHU.cmd`, chọn **1**. Nhấn Enter để lấy giá trị gợi ý; nhập mật khẩu quản trị hai lần.
+2. Chép `C:\SecureInstallerServer\server.json` vào `SecureInstaller-BoQuanTri` trên máy quản trị, bấm `DUA-KHO-LEN.cmd`.
+3. Trên máy chủ, `MAY-CHU.cmd` › **3**. Tệp `server.json` lúc này mới dùng được cho máy trạm (mục 4).
+4. Trên một máy trạm, để `server.json` cạnh `KIEM-TRA-MANG.cmd` và `Kiem-tra-mang.ps1` rồi bấm chạy.
+
+Cập nhật máy chủ: chép thư mục bản mới vào **chỗ khác** (ví dụ `C:\Temp\si-server-moi`), bấm `MAY-CHU.cmd` trong đó, chọn **1**. Dữ liệu, chứng chỉ và địa chỉ được giữ nguyên.
+
 ## 1. Chuẩn bị máy chủ
 
 1. Tạo máy ảo Windows Server trên Proxmox: 4 vCPU, 8 GB RAM, một ổ hệ thống và **một ổ dữ liệu riêng** (dùng cho `D:\SecureInstallerData`).
@@ -109,6 +128,24 @@ Trên máy chủ, PowerShell **Run as administrator** (bản mới đã chép sa
 
 4. So dòng `Mã ghim chứng chỉ: ...` in ra với mã ở bước 1: **phải giống hệt**. Khác thì chứng chỉ đã đổi — làm tiếp mục 7.2.
 5. Chạy lại `client-config` (bước 3.3).
+
+### 2.2. Máy chủ đứng sau proxy (nginx), và vì sao vẫn dùng HTTPS
+
+**Vẫn dùng HTTPS; bỏ HTTPS không nhanh hơn.** Đo trên máy ảo: tải gói cập nhật qua HTTPS đạt khoảng 300 MB/giây, trong khi mạng LAN 1 Gbps chỉ chở được khoảng 120 MB/giây. Mật khẩu đăng nhập, khóa mở gói phần mềm và thông tin máy đi qua đường này, nên máy trạm chỉ nói chuyện HTTPS và không có tùy chọn tắt.
+
+**Proxy phải chuyển tiếp nguyên kết nối** (khối `stream`), không dùng trang kiểu `proxy_pass http://...` trong `sites-available`. Máy trạm chỉ nhận đúng chứng chỉ của máy chủ; proxy tự mở HTTPS bằng chứng chỉ khác thì máy trạm báo `Máy chủ không đúng chứng thư đã cấu hình — không kết nối.`
+
+1. Chép `CAI-PROXY.sh` sang máy proxy, chạy bằng root (thay bằng IP của máy chủ SecureInstaller):
+
+   ```bash
+   bash CAI-PROXY.sh 192.168.1.10
+   ```
+
+   Script thêm tệp `/etc/nginx/secureinstaller-stream.conf` và một dòng ở cuối `nginx.conf`. Các trang đang chạy không đổi; cấu hình sai thì tự trả lại như cũ. Gỡ: `bash CAI-PROXY.sh --go`.
+2. Khi cài máy chủ, nhập địa chỉ gồm **tên miền trước, IP của máy chủ sau**, ví dụ `may-chu.local, 192.168.1.10`. Proxy hỏng thì máy trạm tự gọi thẳng IP. Máy chủ đã cài rồi thì thêm ở **Quản trị › Máy chủ** (mục 7.1).
+3. Kiểm tra từ một máy trạm bằng `KIEM-TRA-MANG.cmd`.
+
+Máy trạm nào gọi thẳng được IP của máy chủ thì không cần đi qua proxy: thêm một chặng là thêm một chỗ có thể hỏng.
 
 ## 3. Đưa kho lên máy chủ
 
@@ -300,6 +337,8 @@ Start-Service SecureInstallerServer
 ```
 
 Cất bản sao lưu ở nơi chỉ quản trị đọc được.
+
+Bản do `MAY-CHU.cmd` › **4** tạo có thư mục dữ liệu nằm trong `du-lieu`: khi khôi phục, dùng `...\SecureInstaller-<ngày giờ>\du-lieu` làm thư mục nguồn ở mục 8.2.
 
 ### 8.2. Khôi phục
 
