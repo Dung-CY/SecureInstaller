@@ -222,7 +222,7 @@ Máy trạm hỏi bản mới ngay khi mở chương trình, trong lúc màn hì
    - `Bản ... không mới hơn bản đang có trên máy chủ (...).`
    - `Gói cập nhật lớn hơn mức máy chủ cho phép.` (tối đa 1 GiB)
    - Gửi lên bị dừng nếu 60 giây không có tiến triển (mạng chập chờn): bấm gửi lại.
-8. Ở máy trạm: lần mở chương trình kế tiếp hiện `Đang cập nhật SecureInstaller lên bản ...…`, tải về (không bỏ qua được), thay từng tệp rồi mở lại. Nếu lỗi: `Không cập nhật được SecureInstaller: .... Hãy thử lại hoặc báo quản trị.` với hai nút **Thử lại** / **Dùng bản hiện tại**.
+8. Ở máy trạm: lần mở chương trình kế tiếp, sau khi bấm **Đăng nhập**, hiện `Đang cập nhật SecureInstaller lên bản ...…`, tải về (không bỏ qua được), thay từng tệp rồi mở lại. Nếu lỗi: `Không cập nhật được SecureInstaller: .... Hãy thử lại hoặc báo quản trị.` với hai nút **Thử lại** / **Dùng bản hiện tại**.
 
 Lưu ý:
 - Lỡ phát hành một số phiên bản quá cao là **vĩnh viễn**: các bản sau phải cao hơn số đó (cách gỡ duy nhất: xóa `%ProgramData%\SecureInstaller\client-state.dat` trên mọi máy).
