@@ -140,6 +140,7 @@ public class ErrorReportsTests : IDisposable
     [InlineData("a.b@phutho.vn", "<đã che>")]
     [InlineData("No such host is known. (may-chu.noibo:8443)", "No such host is known. (<đã che>:8443)")]
     [InlineData("No such host is known. (srv01:8443)", "No such host is known. (<đã che>:8443)")]
+    [InlineData("MSI (s) (58:04) [13:56:26:573]: x", "MSI (s) (58:04) [13:56:26:573]: x")]
     [InlineData("gọi may-chu.noibo:8443 lỗi 1603", "gọi <đã che>:8443 lỗi 1603")]
     [InlineData("logs/0f0e-20261213-PTH-TT-01.log.enc", "logs/0f0e-20261213-<đã che>.log.enc")]
     [InlineData("LamThao_2.xlsx, SN12345_a.log", "<đã che>_2.xlsx, <đã che>_a.log")]

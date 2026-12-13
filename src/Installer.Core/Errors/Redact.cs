@@ -24,8 +24,8 @@ public sealed class Redact
         (new(@"((?:\\{1,2}|/)(?:Users|Documents and Settings)(?:\\{1,2}|/))[^\\/:*?""<>|\r\n]+", O), "$1" + Mask),
         // server and share; a share name with spaces only where a "\" ends it
         (new(@"(?<![\\\w:])\\\\(?:\?\\UNC\\)?(?![?.]\\)[^\\\s""'<>|]+\\(?:[^\\\r\n:""'<>|]+(?=\\)|[^\\\s""'<>|]+)", O), @"\\" + Mask),
-        // "No such host is known. (may-chu.noibo:8443)"
-        (new(@"(?<=\()[^()\s:/\\]+(?=:\d{1,5}\))|(?<![\w.\\/\-])[\w\-]+(?:\.[\w\-]+)*\.[a-z][\w\-]*(?=:\d{2,5}\b)", O), Mask),
+        // "No such host is known. (may-chu.noibo:8443)"; an MSI log has "(58:04)" on every line
+        (new(@"(?<=\()[^()\s:/\\]{3,}(?=:\d{1,5}\))|(?<![\w.\\/\-])[\w\-]+(?:\.[\w\-]+)*\.[a-z][\w\-]*(?=:\d{2,5}\b)", O), Mask),
         (new(@"(\b[a-z][a-z0-9+.\-]*://)[^/\s""'<>]+", O), "$1" + Mask),
         (new(@"[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+", O), Mask),
         (new(@"S-1-5-21(?:-\d+)+", O), Mask),
