@@ -15,3 +15,16 @@ Plan: `plans/2026-12-13-secureinstaller-loi-3d.md`. Written inline on 2026-12-13
 ## Deferred
 - A fault of a PC nobody logs in to again stays on that PC.
 - An error while a log entry is written is kept in the crash log only (no loop).
+
+## VM run (2026-12-13)
+Items 1–12, 16, 17, 20 of `docs/e2e-server-checklist.md` passed; 13–15, 18, 19 need real USB hardware. The gate of `backlog-server-2d.md` (elevated update on a VM) is passed, power cut included.
+
+Found and fixed during the run:
+- `install-server.ps1` took "name ip" as one address.
+- Tab contents were not exposed to screen readers (UI Automation).
+- After the forced password change the login waited for "Quay lại"; it goes on by itself.
+- Times and process ids of an MSI log were masked as addresses.
+- A scan made while the server was unreachable reached the log but never the machine list: its scan-book line now travels in the log queue (`ScanBookEntry.LogAction`) and the server puts it into the book. Needs the new server program.
+- Packager kept the admin account busy for 3 minutes after push-server / push-data.
+
+Seen, not changed (to propose): the status line pushes the admin page down; the finished queue still says "Có thể thu nhỏ…"; "Kho phiên bản" of the side panel is not refreshed after admin edits; Yes/No buttons are English; "key" is shown raw in Nhật ký; the password box is cleared when only the connection failed; the uninstall detail ends with BCU console text.
