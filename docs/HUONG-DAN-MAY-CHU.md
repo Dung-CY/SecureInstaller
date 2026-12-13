@@ -396,7 +396,7 @@ Chương trình không cài đè driver cũ hơn lên driver mới hơn đang ch
 
 ### 10.1b. Mang driver sang máy không có SecureInstaller
 
-1. Mục **Máy in, máy scan**, thẻ **Driver máy in, máy scan**: lọc máy in hoặc máy scan, tìm theo đời máy, tích driver cần lấy, bấm **Tải về…** rồi chọn USB.
+1. Mục **Máy in, máy scan**, thẻ **Driver máy in, máy scan**: lọc máy in hoặc máy scan, tìm theo đời máy, tích driver cần lấy, bấm **Tải về…** rồi chọn USB. Với máy scan, giữ dấu tích **Kèm phần mềm scan** để `CAI-DRIVER` cài luôn phần mềm scan quản trị đã chọn cho driver đó (mục 10.4); bỏ tích nếu USB ít chỗ.
 2. USB có thư mục `Driver may in`, mỗi đời máy một thư mục, kèm `HUONG-DAN-CAI-DRIVER.txt`.
 3. Ở máy kia, vào thư mục mang tên máy, bấm đúp tệp **CAI-DRIVER**, bấm Yes, đợi báo `XONG`, rồi rút cáp USB của máy in cắm lại. Báo `DA THEM DRIVER, nhung chua co thiet bi nao nhan` thì kiểm tra nguồn, cáp và đúng đời máy chưa.
 4. CAI-DRIVER bị phần mềm diệt virus chặn: mở Device Manager, bấm chuột phải thiết bị → Update driver → Browse my computer for drivers → chọn thư mục driver đó.
@@ -440,8 +440,22 @@ Microsoft Update Catalog không có driver của mọi máy; nhiều máy in ph�
 
 - Quản trị › **Driver** liệt kê đời máy, loại, hãng, phiên bản và số máy đã cài (bấm vào số để xem các máy). Tên hiển thị là đời máy đầu tiên ghi trong driver, nên có thể khác tên thiết bị đã báo thiếu.
 - Cột **Phần mềm scan**: chọn một phần mềm có sẵn trong kho để cài kèm sau driver máy scan. Bấm mở danh sách rồi chọn; chọn xong là lưu ngay. Phần mềm đó phải được bật **Hiện** và cho **Cán bộ đơn vị** thấy (Quản trị › Phần mềm; máy dùng tài khoản khách thì bật cả **Khách**): tài khoản không thấy phần mềm thì máy trạm chỉ cài driver, và dòng "Cài driver" trong Nhật ký ghi `Không cài kèm phần mềm scan ...`.
+- Driver máy scan thêm vào kho được chọn sẵn **NAPS2** nếu kho đã có phần mềm tên bắt đầu bằng `NAPS2` (mục 10.5). Chỉ đổi sang phần mềm của hãng cho máy scan tài liệu chuyên nghiệp, hoặc khi đơn vị cần dùng nút bấm trên máy.
+- Phần mềm scan đi kèm được trong "Tải về…" khi là bộ cài MSI hoặc EXE không có script trước/sau khi cài. Phần mềm khác vẫn cài bình thường qua SecureInstaller, nhưng bảng kết quả tải về ghi `Chưa kèm phần mềm scan`.
 - **Xóa** bỏ driver khỏi kho. Máy đã cài vẫn giữ driver.
 - Tổng quan có tổng số driver và tổng số máy đã được cài. Quản trị › Nhật ký ghi mọi lần thêm, xóa, cài driver, đổi phần mềm scan, thiết bị có lỗi, đánh dấu đã xử lý và tải driver ra ngoài.
+
+### 10.5. Đưa NAPS2 vào kho
+
+NAPS2 là phần mềm scan mã nguồn mở, miễn phí, dùng cho máy scan có driver WIA hoặc TWAIN. Cần Windows 10 bản 2004 trở lên hoặc Windows 11. Gói mẫu ở `samples/naps2`: `manifest.json` và `appsettings.xml` (tiếng Việt, OCR chọn sẵn tiếng Việt, quét 300 dpi, tắt chia sẻ máy scan qua mạng, không nhắc cập nhật và quyên góp).
+
+1. Tải `naps2-8.6.1-win-x64.msi` từ trang phát hành của NAPS2 (`github.com/cyanfish/naps2`), và `vie.traineddata.zip`, `eng.traineddata.zip` từ `github.com/cyanfish/naps2-components` (bản `tesseract-4.0.0b4`).
+2. Đặt MSI vào `naps2\installer`, cạnh `manifest.json`; thêm vào kho thư mục: `SecureInstaller.Packager add-package <kho> naps2 --user <quản trị>`.
+3. Cạnh `SecureInstaller.exe` của kho thư mục, tạo `DuLieu\naps2` gồm `appsettings.xml` và `components\tesseract4\fast`, `components\tesseract4\best` (giải nén hai tệp zip vào `components\tesseract4`).
+4. Bật **Hiện** và cho **Cán bộ đơn vị** thấy. Đưa lên máy chủ bằng `push-server`: lệnh này chuyển cả thư mục con trong `DuLieu`. Nút "+ Chọn file…" trong Quản trị chỉ chép tệp, không chép được thư mục con.
+5. Thêm NAPS2 **trước** khi thêm driver máy scan. Driver đã có trong kho thì chọn NAPS2 ở cột **Phần mềm scan**.
+
+Giữ nguyên `appsettings.xml` đi kèm: riêng `NoScannerSharing` chỉ ẩn nút chia sẻ, phím Ctrl+G vẫn mở được, nên tệp mẫu bỏ cả phím này và khóa phần phím tắt.
 
 ## 11. Lỗi của các máy và gói gửi hỗ trợ
 

@@ -1,0 +1,20 @@
+{
+  "id": "naps2",
+  "name": "NAPS2",
+  "version": "8.6.1",
+  "installer_type": "msi",
+  "installer_file": "naps2-8.6.1-win-x64.msi",
+  "silent_args": "",
+  "timeout_sec": 900,
+  "detect": {
+    "display_name_regex": "^NAPS2"
+  },
+  "data": {
+    "target_dir": "%ProgramFiles%\\NAPS2",
+    "files": [
+      "*"
+    ]
+  },
+  "update_source": "winget:Cyanfish.NAPS2",
+  "installer_kind": "msi"
+}

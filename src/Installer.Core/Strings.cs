@@ -198,6 +198,10 @@ public static class Strings
     public const string DriverExportStep = "Đang tải {0}/{1}: {2}";
     public const string DriverExportDone = "Đã lưu vào {0}";
     public const string DriverExportCancelled = "Đã hủy";
+    public const string DriverExportNoApp = "Chưa kèm phần mềm scan: {0}";
+    public const string DriverExportAppNone = "Quản trị chưa chọn phần mềm scan cho máy này.";
+    public const string DriverExportAppHard = "{0} cần SecureInstaller để cài, không chạy từ USB được.";
+    public const string DriverExportAppNoData = "Thiếu file dữ liệu của {0}.";
     public const string DriverExportNotDriver = "Không phải driver máy in, máy scan trong kho: không tải ra ngoài được.";
     public const string DriverExportGone = "Không thấy thư mục đích. Nếu là USB, hãy cắm lại rồi tải lại.";
     public const string DriverExportFull = "Thư mục đích không đủ chỗ trống. Hãy xóa bớt tệp hoặc dùng USB khác.";

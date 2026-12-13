@@ -13,4 +13,8 @@ public static class DriverIds
     public const string Prefix = "drv-";
     public static string For(string catSha256) => Prefix + catSha256[..12].ToLowerInvariant();
     public static bool IsDriver(Catalog c, string packageId) => c.Drivers?.Any(d => d.PackageId == packageId) == true;
+    public static bool Scans(DriverInfo d) => d.Class == "Image" || d.Multi;
+    /// <summary>The newest version of a package, hidden or not: an app imported through Cập nhật starts hidden.</summary>
+    public static PackageEntry? Newest(Catalog c, string packageId) => c.Packages.Where(p => p.Id == packageId)
+        .OrderByDescending(p => p.Version, Comparer<string>.Create((a, b) => Versioning.VersionComparer.Compare(a, b) ?? string.CompareOrdinal(a, b))).FirstOrDefault();
 }

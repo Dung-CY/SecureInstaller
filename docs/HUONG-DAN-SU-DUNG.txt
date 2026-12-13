@@ -139,6 +139,7 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
       cho quản trị. Hết giấy, kẹt giấy, lỏng cáp thì phải xử lý tại máy in.
     * Driver máy in, máy scan: lọc theo loại, tìm theo đời máy, tích rồi "Tải về…"
       ra USB để cài cho máy khác: mở thư mục mang tên máy, bấm đúp CAI-DRIVER.
+      Máy scan: giữ dấu tích "Kèm phần mềm scan" để cài luôn phần mềm scan.
       Chỉ dùng USB sạch, vì tệp này chạy với quyền quản trị.
     * Hướng dẫn cài chung: dòng trên cùng, bấm vào để mở 6 bước.
 - Bộ lọc: Toàn bộ / Chưa cài / Cần cập nhật / Đã cài (có số lượng). Chưa cài

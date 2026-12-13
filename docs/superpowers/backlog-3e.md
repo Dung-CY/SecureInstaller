@@ -11,6 +11,13 @@
 - One machine = BIOS serial, else the PC name, as in the driver figures; cloned boards sharing a serial count as one.
 - "Máy đang cần cập nhật" knows only what was installed through the program in the last 12 months.
 - A unit account already logged in when its unit is deleted works until it logs out.
+- Scan software (user, 2026-12-13): NAPS2 is the default; a vendor's own only for professional document scanners or when a unit needs the buttons on the device. A scanner driver added to a vault holding a package named "NAPS2…" starts linked to it; drivers already there are never changed.
+- "Tải về…" has "Kèm phần mềm scan" (on): the linked app and its DuLieu files go to `phan-mem-scan` inside the driver's folder and `CAI-DRIVER.cmd` installs them after the driver. Only an MSI/EXE without scripts or post-actions, with arguments and a target cmd.exe takes as they are; otherwise the driver goes alone and the result says why.
+
+## NAPS2 check (VM SI-CL1, 2026-12-13, NAPS2 8.6.1 MSI)
+- The exported folder installed the Canon driver and NAPS2 with one run of CAI-DRIVER.cmd; the interface is Vietnamese (a few words stay English); OCR read a Vietnamese line with every accent right.
+- `NoScannerSharing` hides only the button: Ctrl+G still opened the sharing window. `samples/naps2/appsettings.xml` drops that key and locks the shortcuts; Ctrl+G then does nothing.
+- Not checked: a real scanner, and removing NAPS2 through the program.
 
 ## Open
-- Vendor scan software together with "Tải về…" (asked, the user first wanted the list of vendor software).
+- The editor's "+ Chọn file…" copies files only, not subfolders: NAPS2's `components` gets to the server through `push-server`.

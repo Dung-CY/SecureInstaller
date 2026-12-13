@@ -278,6 +278,8 @@ public sealed class VaultAdmin
         var d = Drivers.DriverCheck.Check(folder, cat);
         if (DriverList.Any(x => Same(x.CatSha256, d.CatSha256)) || _s.Catalog.Packages.Any(p => Same(p.Id, d.PackageId)))
             throw new Errors.UserMessageException(Strings.DriverExists);
+        // NAPS2 is the usual scan app (user, 2026-12-13); a vendor's own is the admin's pick in the Driver tab.
+        if (Drivers.DriverIds.Scans(d)) d = d with { ScanAppId = _s.Catalog.Packages.FirstOrDefault(p => p.Name.StartsWith("NAPS2", StringComparison.OrdinalIgnoreCase))?.Id };
         var mainInf = Directory.EnumerateFiles(folder, "*.inf").OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
             .First(f => Drivers.InfFile.Parse(File.ReadAllText(f)).Class is { } c && Same(c, d.Class));
         var src = Path.Combine(Path.GetTempPath(), "SI_drv_" + Guid.NewGuid().ToString("N"));

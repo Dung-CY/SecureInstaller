@@ -515,4 +515,130 @@ public class DriverExportTests : IDisposable
         Assert.Equal(2, o.Split("GOT ").Length - 1);
         Assert.Contains("XONG", o);
     }
+
+    // ---- the scan app beside a scanner driver ----
+
+    string DataRoot => Path.Combine(_root, DataCopier.FolderName);
+    string Target => Path.Combine(_tmp, "dich den");
+
+    DriverExport WithApp(string? unit = null) => new(_repo, () =>
+    {
+        var ws = TempWorkspace.Create(Path.Combine(Path.GetTempPath(), "SItest_ws", "work"));
+        _ws.Add(ws);
+        return ws;
+    }, []) { FreeBytes = p => p.StartsWith(_usb) ? _free : null, WithScanApp = true, DataRoot = DataRoot, Unit = unit };
+
+    void AddNaps2(string version = "8.6.1", Func<Dictionary<string, object>, Dictionary<string, object>>? change = null)
+    {
+        var src = Path.Combine(_tmp, "goi " + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(src, "installer"));
+        File.WriteAllText(Path.Combine(src, "installer", $"naps2-{version}.msi"), "msi " + version);
+        var m = new Dictionary<string, object>
+        {
+            ["id"] = "naps2", ["name"] = "NAPS2", ["version"] = version, ["installer_type"] = "msi", ["installer_file"] = $"naps2-{version}.msi",
+            ["silent_args"] = "ALLUSERS=1", ["hidden"] = true, ["data"] = new { target_dir = Target, files = new[] { "*" } },
+        };
+        File.WriteAllText(Path.Combine(src, "manifest.json"), System.Text.Json.JsonSerializer.Serialize(change?.Invoke(m) ?? m));
+        _session.Catalog.Packages.Add(PackageBuilder.Build(src, _session.Store.Root));
+    }
+
+    void AddData()
+    {
+        Directory.CreateDirectory(Path.Combine(DataRoot, "naps2", "components", "fast"));
+        File.WriteAllText(Path.Combine(DataRoot, "naps2", "appsettings.xml"), "khoa");
+        File.WriteAllText(Path.Combine(DataRoot, "naps2", "components", "fast", "vie.traineddata"), "vie");
+    }
+
+    DriverInfo AddScanner()
+    {
+        var dir = DriverFixture.Folder(_tmp, new() { ["hp.inf"] = DriverFixture.PrinterInf("Image").Replace("HP LaserJet 1020", "Canon DR-C225") }, "hpdrv.dll");
+        File.WriteAllText(Path.Combine(dir, "hp.cat"), "cat scan");
+        return new VaultAdmin(_session).AddDriver(dir, DriverFixture.MsCat);
+    }
+
+    [Fact]
+    public async Task The_scan_app_goes_along_and_is_installed_after_the_driver()
+    {
+        AddNaps2("8.5.0"); AddNaps2("8.10.0"); AddData();
+        var r = await One(AddScanner().PackageId, x: WithApp());
+        Assert.Equal((DriverExportState.Done, null), (r.State, r.Note));
+        Assert.EndsWith(", kèm NAPS2", r.Message);
+        Assert.All(_ws, w => Assert.True(w.Deleted));
+        var app = Path.Combine(r.Folder!, DriverExport.AppDir);
+        Assert.Equal(["naps2-8.10.0.msi"], Directory.GetFiles(Path.Combine(app, "installer")).Select(Path.GetFileName));   // the newest only
+
+        var script = File.ReadAllText(Path.Combine(r.Folder!, DriverExport.InstallerName));
+        Assert.All(script, ch => Assert.True(ch < 128));
+        Assert.DoesNotContain("\n", script.Replace("\r\n", ""));
+        foreach (var (pnputil, msi, says, not, copied) in new[]
+        {
+            (0, 0, "DA CAI phan mem scan", "CHUA", true), (259, 3010, "CAN KHOI DONG LAI MAY truoc", "CHUA CAI", true),
+            (0, 1603, "CHUA CAI DUOC phan mem scan (ma 1603)", "DA CAI", false), (5, 0, "CHUA CAI DUOC driver (ma 5)", "MSI ", false),
+        })
+        {
+            try { Directory.Delete(Target, true); } catch (DirectoryNotFoundException) { }
+            File.WriteAllText(Path.Combine(_tmp, "pnp.cmd"), $"@exit /b {pnputil}");
+            File.WriteAllText(Path.Combine(_tmp, "msi.cmd"), $"@echo MSI %*\r\n@exit /b {msi}");
+            var cmd = Path.Combine(r.Folder!, DriverExport.InstallerName);
+            var stubbed = script.Replace(@"""%SystemRoot%\System32\pnputil.exe""", $"call \"{Path.Combine(_tmp, "pnp.cmd")}\"")
+                .Replace(@"""%SystemRoot%\System32\msiexec.exe""", $"call \"{Path.Combine(_tmp, "msi.cmd")}\"");
+            Assert.DoesNotContain("pnputil.exe", stubbed);
+            Assert.DoesNotContain("msiexec.exe", stubbed);
+            File.WriteAllText(cmd, stubbed);
+            var (_, o) = Cmd($"/d /s /c \"\"{cmd}\" admin\"");
+            Assert.Contains(says, o);
+            Assert.DoesNotContain(not, o);
+            if (pnputil != 5) Assert.Contains(@"phan-mem-scan\installer\naps2-8.10.0.msi"" /qn /norestart ALLUSERS=1", o);
+            Assert.Equal(copied, File.Exists(Path.Combine(Target, "appsettings.xml")) && File.Exists(Path.Combine(Target, "components", "fast", "vie.traineddata")));
+        }
+
+        // Asked without it the next time: the old copy of the app goes, and the script no longer looks for it.
+        Assert.Equal(r.Folder, (await One(_session.Catalog.Drivers![0].PackageId)).Folder);
+        Assert.False(Directory.Exists(app));
+        Assert.DoesNotContain(DriverExport.AppDir, File.ReadAllText(Path.Combine(r.Folder!, DriverExport.InstallerName)));
+    }
+
+    [Fact]
+    public async Task A_scan_app_that_cannot_go_along_never_stops_the_driver()
+    {
+        async Task Alone(string id, string why)
+        {
+            var r = await One(id, x: WithApp());
+            Assert.Equal((DriverExportState.Done, "Chưa kèm phần mềm scan: " + why), (r.State, r.Note));
+            Assert.False(Directory.Exists(Path.Combine(r.Folder!, DriverExport.AppDir)));
+            Assert.DoesNotContain(DriverExport.AppDir, File.ReadAllText(Path.Combine(r.Folder!, DriverExport.InstallerName)));
+            Assert.All(_ws, w => Assert.True(w.Deleted));
+        }
+        var none = AddScanner();                                    // no NAPS2 in the vault yet
+        await Alone(none.PackageId, Strings.DriverExportAppNone);
+        new VaultAdmin(_session).RemoveDriver(none.PackageId);
+
+        AddNaps2();
+        var d = AddScanner();
+        Assert.Equal(DriverExportState.Done, (await One(d.PackageId, x: WithApp())).State);   // DuLieu\naps2 is not there
+        Assert.StartsWith("Chưa kèm phần mềm scan: ", _repo.Logs[^1].Detail!.Split(". ", 2)[1]);
+        AddData();
+        _free = 128 * 1024 * 8;                                     // the driver fits, the app's five files do not
+        var small = await One(d.PackageId, x: WithApp());
+        Assert.Contains("không đủ chỗ trống", small.Note);
+        _free = null;
+
+        foreach (var bad in new (string Key, object Value)[] { ("silent_args", "X=%TEMP%"), ("data", new { target_dir = @"%ProgramFiles%\..\x", files = new[] { "*" } }),
+            ("post_actions", new[] { new { type = "copy", src = "a", dst = @"C:\a" } }) })
+        {
+            _session.Catalog.Packages.RemoveAll(p => p.Id == "naps2");
+            AddNaps2(change: m => { m[bad.Key] = bad.Value; return m; });
+            await Alone(d.PackageId, "NAPS2 cần SecureInstaller để cài, không chạy từ USB được.");
+        }
+    }
+
+    [Fact]
+    public async Task A_printer_driver_asks_for_no_scan_app()
+    {
+        AddNaps2(); AddData();
+        var (d, src) = Add();
+        var r = await One(d.PackageId, x: WithApp());
+        Assert.Null(r.Note);
+        Assert.Equal(Content(src), Content(r.Folder!));
+    }
 }

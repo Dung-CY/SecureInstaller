@@ -741,7 +741,7 @@ public sealed class AppServices
             return result;
         };
         page.Send = (state, result) => SendProblem(session, report, state, result);
-        page.Export = async (ids, target, progress, ct) =>
+        page.Export = async (ids, target, withScanApp, progress, ct) =>
         {
             var gen = _gen;
             var results = await Task.Run(() =>
@@ -750,6 +750,7 @@ public sealed class AppServices
                 // the admin changed the catalog since the login
                 if (repo is ServerRepositorySource r && !ReferenceEquals(r.Catalog, session.Catalog)) { var fresh = NewServerRepo(session.Catalog); fresh.Waiting = page.SetWaiting; repo = fresh; }
                 return new DriverExport(repo, Tools.Workspace, new[] { AppContext.BaseDirectory, _root, Path.Combine(_root, "vault") })
+                    { WithScanApp = withScanApp, DataRoot = Path.Combine(_root, DataCopier.FolderName), Unit = unit }
                     .ExportAsync(ids, target, session.Username, report.Hardware, progress, ct);
             });
             if (!_serverMode || results.All(r => r.State != DriverExportState.Failed) || !await Task.Run(SessionGone)) return results;
@@ -807,10 +808,7 @@ public sealed class AppServices
             pkg => apps.FindForPackage(pkg),
             (pkg, progress, ct) => DriverIds.IsDriver(session.Catalog, pkg.Id)
                 ? InstallDriverAsync(session, report, drivers, pkg, progress, ct,
-                    // the catalog, not list.Rows: an app imported through Cập nhật starts hidden
-                    appId => session.Catalog.Packages.Where(p => p.Id == appId)
-                        .OrderByDescending(p => p.Version, Comparer<string>.Create((a, b) => VersionComparer.Compare(a, b) ?? string.CompareOrdinal(a, b)))
-                        .FirstOrDefault() is { } app && apps.FindForPackage(app).Count == 0 ? app : null,
+                    appId => DriverIds.Newest(session.Catalog, appId) is { } app && apps.FindForPackage(app).Count == 0 ? app : null,
                     app => list.Current?.Append(app))
                 : runner.RunAsync(pkg, session.Catalog.Packages, progress, ct),
             (pkg, doc, ct) => installService.ExtractDocAsync(pkg, doc, ct),

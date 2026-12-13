@@ -17,7 +17,7 @@ public static class DriverGuide
     {
         "Cắm cáp USB và **bật nguồn** máy in hoặc máy scan. Đợi khoảng 1 phút xem Windows có tự nhận không.",
         "Máy có SecureInstaller: mở mục **Máy in, máy scan**, bấm **Cài ngay**.",
-        "Máy không có SecureInstaller: trên máy có SecureInstaller, mở mục **Máy in, máy scan**, tích driver, bấm **Tải về…**, lưu vào USB.",
+        "Máy không có SecureInstaller: trên máy có SecureInstaller, mở mục **Máy in, máy scan**, tích driver (máy scan thì giữ dấu tích **Kèm phần mềm scan**), bấm **Tải về…**, lưu vào USB.",
         // Not "right-click the .inf → Install": Microsoft documents that menu for [DefaultInstall] sections, which signed device drivers must not have.
         "Sang máy kia, mở thư mục **Driver may in**, vào thư mục mang tên máy, **bấm đúp tệp CAI-DRIVER**, bấm Yes, đợi báo XONG.",
         "**Rút cáp USB rồi cắm lại.** Windows tự nhận thiết bị.",

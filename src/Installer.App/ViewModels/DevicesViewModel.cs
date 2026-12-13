@@ -30,8 +30,8 @@ public sealed partial class DevicesViewModel : ObservableObject
     public Action<string>? Print { get; set; }
     /// <summary>"Cài ngay": the install queue.</summary>
     public Action<PackageEntry>? Install { get; set; }
-    /// <summary>Package ids, target folder; null = the session was lost and the login screen already says so.</summary>
-    public Func<IReadOnlyList<string>, string, IProgress<InstallProgress>, CancellationToken, Task<List<DriverExportResult>?>>? Export { get; set; }
+    /// <summary>Package ids, target folder, with the scan software; null = the session was lost and the login screen already says so.</summary>
+    public Func<IReadOnlyList<string>, string, bool, IProgress<InstallProgress>, CancellationToken, Task<List<DriverExportResult>?>>? Export { get; set; }
     public Func<string?>? PickFolder { get; set; }
     public Func<string, string?>? PickSaveAs { get; set; }
     /// <summary>Deletes print jobs: its default answer is No.</summary>
@@ -53,7 +53,7 @@ public sealed partial class DevicesViewModel : ObservableObject
         _catalog = catalog;
         var ticked = _all.Where(d => d.IsChecked).Select(d => d.PackageId).ToHashSet();
         _all = (catalog.Drivers ?? new()).Select(d => (Driver: d, Package: PackageOf(d)))
-            .Where(x => x.Package != null).Select(x => new DriverRowViewModel(x.Driver, x.Package!) { IsChecked = ticked.Contains(x.Driver.PackageId) })
+            .Where(x => x.Package != null).Select(x => new DriverRowViewModel(x.Driver, x.Package!, DriverIds.Scans(x.Driver) && x.Driver.ScanAppId is { } app ? DriverIds.Newest(catalog, app) : null) { IsChecked = ticked.Contains(x.Driver.PackageId) })
             .OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         ShowDrivers();
         if (_read) ShowStates();
@@ -280,7 +280,15 @@ public sealed partial class DevicesViewModel : ObservableObject
 
     private int Ticked => _all.Count(d => d.IsChecked);
     public string DownloadLabel => Ticked is > 0 and var n ? $"Tải về… ({n})" : "Tải về…";
-    private void TicksChanged() { OnPropertyChanged(nameof(DownloadLabel)); DownloadCommand.NotifyCanExecuteChanged(); }
+    /// <summary>The linked scan software goes into the folder of each scanner driver.</summary>
+    [ObservableProperty] private bool _withScanApp = true;
+    public bool CanAddScanApp => _all.Any(d => d.IsChecked && d.ScanApp != null);
+    public string ScanAppLabel => "Kèm phần mềm scan" + (CanAddScanApp ? $" ({string.Join(", ", _all.Where(d => d.IsChecked && d.ScanApp != null).Select(d => d.ScanApp!.Name).Distinct())})" : "");
+    private void TicksChanged()
+    {
+        foreach (var n in new[] { nameof(DownloadLabel), nameof(CanAddScanApp), nameof(ScanAppLabel) }) OnPropertyChanged(n);
+        DownloadCommand.NotifyCanExecuteChanged();
+    }
 
     private bool CanDownload() => CanAct && Ticked > 0;
     [RelayCommand(CanExecute = nameof(CanDownload))]
@@ -288,7 +296,8 @@ public sealed partial class DevicesViewModel : ObservableObject
     {
         if (Export is not { } export || PickFolder?.Invoke() is not { } folder || !CanDownload()) return;   // a queue may have opened meanwhile
         var ids = _all.Where(d => d.IsChecked).Select(d => d.PackageId).ToList();
-        var results = await RunAsync("Đang tải driver về", "Đang tải driver. Vui lòng đợi hoặc bấm Hủy trước khi thoát.", (progress, ct) => export(ids, folder, progress, ct));
+        var withApp = WithScanApp && CanAddScanApp;
+        var results = await RunAsync("Đang tải driver về", "Đang tải driver. Vui lòng đợi hoặc bấm Hủy trước khi thoát.", (progress, ct) => export(ids, folder, withApp, progress, ct));
         if (_ended || results is null) return;
         if (results.All(r => r.State == DriverExportState.Cancelled)) Say("Đã dừng tải driver.");
         else Show(RepairResultViewModel.ForExport(results, OpenFolder));
@@ -306,15 +315,16 @@ public sealed partial class DevicesViewModel : ObservableObject
 }
 
 /// <summary>One driver of the vault on "Máy in, máy scan".</summary>
-public sealed partial class DriverRowViewModel(DriverInfo driver, PackageEntry package) : ObservableObject, ITickRow
+public sealed partial class DriverRowViewModel(DriverInfo driver, PackageEntry package, PackageEntry? scanApp = null) : ObservableObject, ITickRow
 {
     [ObservableProperty] private int _stt;
     [ObservableProperty] private bool _isChecked;
     public string PackageId => driver.PackageId;
+    public PackageEntry? ScanApp => scanApp;
     public string Name => driver.Name;
     // a driver stored before Multi existed tells its printer part by its USBPRINT ids
     public bool Prints => driver.Class == "Printer" || driver.Multi || driver.HardwareIds.Any(i => i.StartsWith(@"USBPRINT\", StringComparison.OrdinalIgnoreCase));
-    public bool Scans => driver.Class == "Image" || driver.Multi;
+    public bool Scans => DriverIds.Scans(driver);
     public string KindText => !Scans ? "Máy in" : Prints ? "Máy in, scan" : "Máy scan";
     public string Provider => driver.Provider ?? "—";
     public string Version => InfFile.SplitDriverVer(driver.DriverVer).Version?.ToString() ?? "—";

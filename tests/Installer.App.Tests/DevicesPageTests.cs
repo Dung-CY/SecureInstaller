@@ -331,7 +331,7 @@ public class DevicesPageTests
         var hold = new TaskCompletionSource<List<DriverExportResult>?>();
         vm.PickFolder = () => @"E:\";
         vm.OpenFolder = opened.Add;
-        vm.Export = (i, t, p, _) => { (ids, to) = (i, t); p.Report(new(40, "Đang tải 1/2")); return hold.Task; };
+        vm.Export = (i, t, _, p, _) => { (ids, to) = (i, t); p.Report(new(40, "Đang tải 1/2")); return hold.Task; };
         var run = vm.DownloadCommand.ExecuteAsync(null);
         await Until(() => vm.JobStep == "Đang tải 1/2");
         Assert.Equal((40, false), (vm.JobPercent, vm.IsJobIndeterminate));
@@ -348,11 +348,35 @@ public class DevicesPageTests
     }
 
     [Fact]
+    public async Task The_scan_software_goes_along_only_for_a_ticked_scanner_that_has_one()
+    {
+        var vm = new Fakes().Vm;
+        var cat = Cat;
+        cat.Packages.Add(Pkg("naps2", "NAPS2"));
+        vm.Use(cat with { Drivers = cat.Drivers!.Select(d => d.PackageId == "drv-2" ? d with { ScanAppId = "naps2" } : d).ToList() });
+        var asked = new List<bool>();
+        vm.PickFolder = () => @"E:\";
+        vm.Export = (_, _, app, _, _) => { asked.Add(app); return Task.FromResult<List<DriverExportResult>?>(null); };
+        vm.Drivers.Rows.Single(d => d.PackageId == "drv-1").IsChecked = true;
+        Assert.Equal((false, "Kèm phần mềm scan"), (vm.CanAddScanApp, vm.ScanAppLabel));
+        await vm.DownloadCommand.ExecuteAsync(null);
+        vm.Drivers.Rows.Single(d => d.PackageId == "drv-2").IsChecked = true;
+        Assert.Equal((true, "Kèm phần mềm scan (NAPS2)"), (vm.CanAddScanApp, vm.ScanAppLabel));
+        await vm.DownloadCommand.ExecuteAsync(null);
+        vm.WithScanApp = false;
+        await vm.DownloadCommand.ExecuteAsync(null);
+        Assert.Equal(new[] { false, true, false }, asked);
+
+        var dlg = RepairResultViewModel.ForExport(new[] { new DriverExportResult("drv-2", "Epson", DriverExportState.Done, "ok", @"E:\Driver may in\Epson", "Chưa kèm phần mềm scan: x") }, null);
+        Assert.Equal(("warn", "Chưa kèm phần mềm scan: x", "warn"), (dlg.Rows[0].Tone, dlg.Rows[0].Sub, dlg.NoteTone));
+    }
+
+    [Fact]
     public async Task A_download_stops_quietly_when_nothing_is_picked_the_queue_started_or_the_session_is_gone()
     {
         var f = new Fakes();
         var exports = 0;
-        f.Vm.Export = (_, _, _, _) => { exports++; return Task.FromResult<List<DriverExportResult>?>(null); };
+        f.Vm.Export = (_, _, _, _, _) => { exports++; return Task.FromResult<List<DriverExportResult>?>(null); };
         f.Vm.Drivers.Rows[0].IsChecked = true;
         f.Vm.PickFolder = () => null;
         await f.Vm.DownloadCommand.ExecuteAsync(null);
@@ -363,7 +387,7 @@ public class DevicesPageTests
         f.Vm.PickFolder = () => @"E:\";
         await f.Vm.DownloadCommand.ExecuteAsync(null);                 // null: the session was lost, the login screen says so
         Assert.Equal((1, 0, false), (exports, f.Dialogs.Count, f.Vm.IsBusy));
-        f.Vm.Export = (ids, _, _, _) => Task.FromResult<List<DriverExportResult>?>(ids.Select(i => new DriverExportResult(i, i, DriverExportState.Cancelled, "")).ToList());
+        f.Vm.Export = (ids, _, _, _, _) => Task.FromResult<List<DriverExportResult>?>(ids.Select(i => new DriverExportResult(i, i, DriverExportState.Cancelled, "")).ToList());
         await f.Vm.DownloadCommand.ExecuteAsync(null);
         Assert.Equal((0, "Đã dừng tải driver."), (f.Dialogs.Count, f.Vm.Status));
     }

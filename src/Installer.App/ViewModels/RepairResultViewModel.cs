@@ -74,12 +74,12 @@ public sealed partial class RepairResultViewModel : DialogViewModel
         var folder = Path.GetDirectoryName(results.FirstOrDefault(r => r.Folder != null)?.Folder);
         return new("Tải driver về", folder is null ? "Kết quả tải" : "Lưu trong " + folder, results.Select(r => r.State switch
         {
-            DriverExportState.Done => new ResultRow(r.Name, "Đã tải", "ok"),
+            DriverExportState.Done => new ResultRow(r.Name, "Đã tải", r.Note is null ? "ok" : "warn", r.Note),
             DriverExportState.Cancelled => new(r.Name, "Đã hủy", "muted"),
             _ => new(r.Name, "Chưa tải được", "danger", r.Message),
         }).ToList())
         {
-            NoteTone = done == results.Count ? "ok" : "warn",
+            NoteTone = done == results.Count && results.All(r => r.Note is null) ? "ok" : "warn",
             NoteHead = done == 0 ? "Chưa tải được driver nào." : done == results.Count ? $"Đã tải xong {done} driver." : $"Tải được {done}/{results.Count} driver.",
             NoteBody = done == 0 ? null : "Sang máy kia, mở thư mục mang tên máy rồi bấm đúp tệp CAI-DRIVER.",
             PrimaryText = folder is null ? null : "Mở thư mục",
