@@ -65,6 +65,22 @@ public class VaultAdminDriverTests : IDisposable
         Assert.Null(App());                                        // the admin's own choice stays
     }
 
+    [Theory]
+    [InlineData("VID_04F9&PID_0001", "Brother DCP-L2540DW", "bro")]
+    [InlineData("VID_04B8&PID_0001", "EPSON DS-530", "eps")]
+    [InlineData("VID_04B8&PID_0002", "EPSON Perfection V39", "naps2")]   // ScanSmart does not take it
+    [InlineData("VID_04A9&PID_1909", "CanoScan LiDE 110", "naps2")]
+    public void A_vendors_scan_app_goes_before_NAPS2_where_it_takes_the_scanner(string usb, string model, string app)
+    {
+        static PackageEntry App(string id, string name) => new(id, name, "1.0", InstallerType.Exe, "a.exe", "", null, 60, new DetectRule(null, "^A$"), new(), new(), new(), "b.enc", "00", "AA==");
+        var d = new Installer.Core.Drivers.DriverInfo("drv-1", model, "Image", null, null, new() { @"USB\" + usb }, new() { model }, "00", "MS");
+        var both = new[] { App("naps2", "NAPS2 (quét tài liệu)"), App("bro", "Brother iPrint&Scan"), App("eps", "Epson ScanSmart") };
+        string? Linked(Installer.Core.Drivers.DriverInfo x, params PackageEntry[] p) => Installer.Core.Drivers.DriverIds.LinkScanApps(new() { x }, p)!.Single().ScanAppId;
+        Assert.Equal(app, Linked(d, both));
+        Assert.Equal("naps2", Linked(d, both[0]));                                                  // the vendor's app is not in the vault
+        Assert.Equal("mine", Linked(d with { ScanAppId = "mine", ScanAppPicked = true }, both));
+    }
+
     [Fact]
     public void AddDriver_twice_says_exists()
     {
