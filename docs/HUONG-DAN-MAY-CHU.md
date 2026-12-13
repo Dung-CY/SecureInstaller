@@ -372,7 +372,7 @@ Máy trạm tự nhận ra máy in, máy scan cắm USB chưa có driver hoặc 
    Vừa cắm thêm thiết bị thì bấm **Quét lại thiết bị**.
 3. Cài xong, máy in vừa cài thành máy in mặc định. Máy scan có gắn phần mềm scan (mục 10.4) thì phần mềm đó được cài tiếp.
 
-Cài không được thì chương trình tự sửa rồi thử lại một lần. Vẫn báo `Đã cài driver nhưng thiết bị vẫn chưa nhận...` thì rút cáp USB, cắm lại rồi bấm Cài ngay lần nữa. Lỗi này cũng được gửi vào Quản trị › **Thiết bị cần xử lý** (`Cài lỗi (mã 28)`); lần sau cài được thì dòng đó vẫn còn đến khi quản trị bấm **Đánh dấu đã xử lý**.
+Cài không được thì chương trình tự sửa rồi thử lại một lần. Vẫn báo `Đã cài driver nhưng thiết bị vẫn chưa nhận...` thì rút cáp USB, cắm lại rồi bấm Cài ngay lần nữa. Lỗi này cũng được gửi vào Quản trị › **Thiết bị cần xử lý** (`Cài lỗi (mã 28)`); khi máy đó dùng được thiết bị, chương trình tự báo và dòng đó tự ẩn.
 
 ### 10.1a. Tự sửa lỗi thường gặp
 

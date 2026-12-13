@@ -82,7 +82,7 @@ Mỗi mục tick sau khi đạt; ghi lại lỗi và `crash.log` (`%LOCALAPPDATA
 18. **Tự sửa lỗi máy in (máy in USB thật; giả lập USB trong máy ảo chỉ thay được một phần)**
     - [ ] Làm: lần lượt tắt dịch vụ Print Spooler; đặt máy in "Use Printer Offline"; tạm dừng máy in; in khi máy in tắt để lệnh in kẹt; tắt thiết bị trong Device Manager. Sau mỗi lần bấm **Quét lại thiết bị** rồi **Sửa lỗi**. Với lệnh in kẹt, thử cả "Không" và "Có".
     - [ ] Làm: rút giấy rồi in; cắm hai máy in cùng đời; in bằng một máy in khác trong lúc sửa.
-    - Kết quả mong đợi: mỗi lỗi được nhận ra đúng tên và sửa được; trả lời "Không" thì không lệnh in nào bị xóa; hết giấy thì báo `Cần bạn làm tiếp.` và không gửi quản trị; máy in đang in không bị ngắt; lỗi không sửa được xuất hiện ở Quản trị › Thiết bị cần xử lý, "Đánh dấu đã xử lý" làm ẩn dòng.
+    - Kết quả mong đợi: mỗi lỗi được nhận ra đúng tên và sửa được; trả lời "Không" thì không lệnh in nào bị xóa; hết giấy thì báo `Cần bạn làm tiếp.` và không gửi quản trị; máy in đang in không bị ngắt; lỗi không sửa được xuất hiện ở Quản trị › Thiết bị cần xử lý, "Đánh dấu đã xử lý" làm ẩn dòng; máy sửa hoặc cài được sau đó thì dòng tự ẩn (cả khi cắm sang cổng USB khác).
     - Ghi lại: HardwareID của máy in USB và của hàng in (`SWD\PRINTENUM\...`), `ContainerID` của hai mục, mã trong sự kiện 372 của `Microsoft-Windows-PrintService/Admin`, `StatusMask` của lệnh in sau khi xóa; thiết bị được bật lại có còn bật sau khi khởi động lại máy không; cài đè driver có sinh thêm hàng in "(Copy 1)" không.
 
 19. **Mang driver sang máy khác bằng USB**
