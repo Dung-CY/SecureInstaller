@@ -112,7 +112,8 @@ public class DriverExportTests : IDisposable
         Assert.True(File.Exists(Path.Combine(Base, DriverGuide.FileName)));
         Assert.Equal(["HP LaserJet 1020"], Folders());
         Assert.Equal(100, seen[^1].Percent);
-        Assert.Equal("Đang tải 1/1: HP LaserJet 1020", seen[0].Step);
+        Assert.Equal((null, "Đang tải 1/1: HP LaserJet 1020"), (seen[0].Percent, seen[0].Step));   // the fetch has no percent: a moving bar
+        Assert.All(seen.Skip(1), s => Assert.NotNull(s.Percent));
         Assert.Equal(seen.Select(s => s.Percent).Order(), seen.Select(s => s.Percent));
         Assert.True(Assert.Single(_ws).Deleted);
         var log = Assert.Single(_repo.Logs);

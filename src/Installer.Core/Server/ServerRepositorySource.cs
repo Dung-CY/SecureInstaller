@@ -55,7 +55,7 @@ public sealed class ServerRepositorySource(ServerClient client, Catalog catalog,
     bool _again, _allRefusedLogged;
     // The last save failed: the next flush saves again. Entries sent before that save reach the server twice; it deduplicates by id.
     bool _saveFailed;
-    // Actions of this account the last flush left unsent; null = no flush got that far.
+    // Actions the last flush left unsent, other accounts' entries of this PC too; null = no flush got that far.
     volatile HashSet<string>? _unsent;
     /// <summary>Actions of entries the server refused and the queue dropped; DeliveredAsync tells each once.</summary>
     readonly HashSet<string> _dropped = new();
@@ -173,7 +173,7 @@ public sealed class ServerRepositorySource(ServerClient client, Catalog catalog,
         }
         state.UnsentLogs.RemoveAll(u => sent.Contains(u.Id));
         if (sent.Count > 0 || _saveFailed) SaveState();
-        _unsent = queue.Where(u => !sent.Contains(u.Id)).Select(u => u.Entry.Action).ToHashSet();
+        _unsent = state.UnsentLogs.Select(u => u.Entry.Action).ToHashSet();
     }
 
     async Task SendBatch(List<LogUpload> batch, HashSet<string> accepted, List<LogUpload> refused)

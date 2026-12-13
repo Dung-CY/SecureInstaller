@@ -4,7 +4,8 @@
              xmlns:ctl="clr-namespace:Installer.App.Controls"
              xmlns:conv="clr-namespace:Installer.App.Converters"
              xmlns:core="clr-namespace:Installer.Core.Drivers;assembly=Installer.Core"
-             xmlns:v="clr-namespace:Installer.App.Views">
+             xmlns:v="clr-namespace:Installer.App.Views"
+             xmlns:vm="clr-namespace:Installer.App.ViewModels">
     <!-- "Máy in, máy scan" (mockups 12-12: mau-3 v3, mau-3b v3): guide, connected devices, drivers of the vault -->
     <UserControl.Resources>
         <conv:ActiveIf x:Key="ActiveIf"/>
@@ -58,11 +59,20 @@
         </Style>
     </UserControl.Resources>
 
-    <ScrollViewer Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-        <StackPanel Margin="26,22,26,20">
+    <DockPanel>
+        <!-- above the scroller: the progress and "Hủy" of a job stay in sight -->
+        <StackPanel DockPanel.Dock="Top" Margin="26,22,26,0">
             <DockPanel>
-                <Button DockPanel.Dock="Right" Command="{Binding RescanCommand}" Style="{StaticResource SoftButton}" FontSize="14" Padding="16,8" VerticalAlignment="Center"
+                <Button DockPanel.Dock="Right" Command="{Binding RescanCommand}" FontSize="14" Padding="16,8" VerticalAlignment="Center" ToolTipService.ShowOnDisabled="True"
                         AutomationProperties.Name="Quét lại thiết bị" Visibility="{Binding ShowDevices, Converter={StaticResource BoolToVisibility}}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource SoftButton}">
+                            <Style.Triggers>
+                                <!-- an open queue does not stop a rescan, a job does -->
+                                <DataTrigger Binding="{Binding IsBusy}" Value="True"><Setter Property="ToolTip" Value="{x:Static vm:DevicesViewModel.JobReason}"/></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="13" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}"/>
                         <TextBlock Text="Quét lại thiết bị" Foreground="{StaticResource AccentBrush}"/>
@@ -71,7 +81,9 @@
                 <ctl:Heading Style="{StaticResource ScreenHeading}" Text="Máy in, máy scan" Subtitle="Cài driver, sửa lỗi thường gặp và tải driver cho máy khác."/>
             </DockPanel>
             <v:JobStrip Margin="0,14,0,0"/>
-
+        </StackPanel>
+        <ScrollViewer Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+        <StackPanel Margin="26,4,26,20">
             <Expander x:Name="Guide" Template="{StaticResource GuideCard}" Focusable="False" AutomationProperties.Name="{x:Static core:DriverGuide.Title}">
                 <StackPanel>
                     <!-- the steps, with their bold parts, come from DriverGuide in code -->
@@ -119,7 +131,7 @@
                         </Border>
                         <TextBox Grid.Column="3" Style="{StaticResource SearchBox}" Tag="Tìm theo đời máy…" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Margin="10,0,0,0"
                                  VerticalAlignment="Center" AutomationProperties.Name="Tìm theo đời máy"/>
-                        <Button Grid.Column="4" Content="{Binding DownloadLabel}" Command="{Binding DownloadCommand}" MinWidth="110" Padding="14,9" Margin="10,0,0,0" VerticalAlignment="Center"
+                        <Button Grid.Column="4" Content="{Binding DownloadLabel}" Command="{Binding DownloadCommand}" ToolTip="{Binding LockReason}" ToolTipService.ShowOnDisabled="True" MinWidth="110" Padding="14,9" Margin="10,0,0,0" VerticalAlignment="Center"
                                 FocusVisualStyle="{StaticResource KeyboardRing}"/>
                     </Grid>
                     <TextBlock Text="{Binding DriversNote}" Style="{StaticResource Muted}" FontSize="14" TextWrapping="Wrap"
@@ -165,5 +177,6 @@
                 </StackPanel>
             </ContentControl>
         </StackPanel>
-    </ScrollViewer>
+        </ScrollViewer>
+    </DockPanel>
 </UserControl>

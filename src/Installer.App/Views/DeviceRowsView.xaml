@@ -37,9 +37,13 @@
                             <Border Grid.Column="3" Style="{StaticResource TonePill}" Margin="0,0,12,0">
                                 <TextBlock Text="{Binding StateText}" Style="{StaticResource ToneText}"/>
                             </Border>
-                            <Button Grid.Column="4" Content="{Binding ActionText}" Command="{Binding ActCommand}" Padding="0,8" VerticalAlignment="Center" FocusVisualStyle="{StaticResource KeyboardRing}"
+                            <Button Grid.Column="4" Content="{Binding ActionText}" Command="{Binding ActCommand}"
+                                    ToolTip="{Binding DataContext.LockReason, RelativeSource={RelativeSource AncestorType=UserControl}}" ToolTipService.ShowOnDisabled="True"
+                                    Padding="0,8" VerticalAlignment="Center" FocusVisualStyle="{StaticResource KeyboardRing}"
                                     AutomationProperties.HelpText="{Binding Title}" Visibility="{Binding IsPrimary, Converter={StaticResource BoolToVisibility}}"/>
-                            <Button Grid.Column="4" Content="{Binding ActionText}" Command="{Binding ActCommand}" Padding="0,7" VerticalAlignment="Center" FontSize="14"
+                            <Button Grid.Column="4" Content="{Binding ActionText}" Command="{Binding ActCommand}"
+                                    ToolTip="{Binding DataContext.LockReason, RelativeSource={RelativeSource AncestorType=UserControl}}" ToolTipService.ShowOnDisabled="True"
+                                    Padding="0,7" VerticalAlignment="Center" FontSize="14"
                                     AutomationProperties.HelpText="{Binding Title}">
                                 <Button.Style>
                                     <Style TargetType="Button" BasedOn="{StaticResource SoftButton}">

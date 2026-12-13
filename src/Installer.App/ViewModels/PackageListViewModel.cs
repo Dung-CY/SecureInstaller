@@ -247,6 +247,12 @@ public partial class PackageListViewModel : ObservableObject
     /// <summary>One thing at a time changes this PC: an install queue, or a job of <see cref="DevicesPage"/>.</summary>
     public bool IsLocked => IsInstalling || DevicesPage?.IsBusy == true;
 
+    /// <summary>Why the buttons are grey (tooltip); null when nothing runs.</summary>
+    public string? LockReason => IsInstalling ? DevicesViewModel.QueueReason : IsLocked ? DevicesViewModel.JobReason : null;
+
+    /// <summary>The folded side panel shows only icons: its tooltips begin with the item's name.</summary>
+    public string AdminTip => LockReason is { } why ? "Quản trị: " + why : "Quản trị kho: phần mềm, tài khoản, đơn vị, nhật ký";
+
     partial void OnIsInstallingChanged(bool value)
     {
         DevicesPage?.LockChanged();
@@ -260,6 +266,8 @@ public partial class PackageListViewModel : ObservableObject
         RescanCommand.NotifyCanExecuteChanged();
         OpenAdminCommand.NotifyCanExecuteChanged();
         UpdateAllCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(LockReason));
+        OnPropertyChanged(nameof(AdminTip));
         foreach (var r in Rows) r.NotifyInstallingChanged();
         foreach (var c in BundleCards) c.Refresh();
     }

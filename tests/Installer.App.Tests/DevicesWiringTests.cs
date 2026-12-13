@@ -153,6 +153,115 @@ public class DevicesWiringTests : IDisposable
         Assert.Same(page, app.Main.Current);                           // where it was started
     }
 
+    /// <summary>A driver in the vault for a device without one, and the page opened on it.</summary>
+    async Task<(AppServices, DevicesViewModel, VaultSession)> NeedsDriver()
+    {
+        var device = _pc.Device(DeviceWorld.Parent);
+        device["HardwareID"] = new[] { @"USB\VID_03F0&PID_2B17" };
+        _pc.Devices.RemoveAll(d => (string)d["DeviceID"]! == DeviceWorld.Child);
+        device["ConfigManagerErrorCode"] = 28u;
+        _repair.CodeAfterRestart = 28;
+        var v = Unlock();
+        new VaultAdmin(v).AddDriver(DriverFixture.Printer(_tmp), DriverFixture.MsCat);
+        var app = App();
+        app.ShowPackages(Session(v), Report);
+        var page = app.Main.Devices!;
+        await Until(() => page.Devices is [{ ActionText: "Cài ngay" }]);
+        app.Main.Home!.ShowDialog = _ => true;
+        app.Main.OpenDevicesCommand.Execute(null);
+        return (app, page, v);
+    }
+
+    [Fact]
+    public async Task A_driver_that_cannot_be_installed_reaches_the_admin_once_a_day_and_the_row_says_so()
+    {
+        var (app, page, v) = await NeedsDriver();
+        var said = new List<string?>();
+        for (var i = 0; i < 2; i++)
+        {
+            await Until(() => !page.IsReading);
+            await page.Devices[0].ActCommand.ExecuteAsync(null);
+            var q = Assert.IsType<QueueInstallViewModel>(app.Main.Current);
+            await q.Completion;
+            said.Add(q.Items[0].Message);
+            q.BackCommand.Execute(null);
+        }
+        Assert.Equal(new[] { Strings.DriverInstallFailed + " Đã gửi lỗi cho quản trị.", Strings.DriverInstallFailed }, said);
+        Assert.Single(Logs(v), x => x.Action == DriverReports.ProblemAction);
+        var row = Assert.Single(DriverReports.Problems(Logs(v), DateTimeOffset.Now));
+        Assert.Equal("Cài lỗi (mã 28)", row.State);
+        Assert.Equal(new[] { "LamThao" }, row.Device.Units);
+    }
+
+    [Fact]
+    public async Task A_cancelled_driver_install_tells_the_admin_nothing()
+    {
+        var (app, page, v) = await NeedsDriver();
+        _driver.Exit = () => { app.Main.Home!.Current!.CancelCommand.Execute(null); return 1; };
+        await page.Devices[0].ActCommand.ExecuteAsync(null);
+        var q = Assert.IsType<QueueInstallViewModel>(app.Main.Current);
+        await q.Completion;
+        Assert.Equal(QueueItem.Cancelled, q.Items[0].Status);
+        Assert.DoesNotContain(Logs(v), x => x.Action == DriverReports.ProblemAction);
+    }
+
+    /// <summary>However a finished queue's screen is left, the app is free again: installs, Quản trị, a new queue.</summary>
+    [Theory]
+    [InlineData("Máy in, máy scan")]
+    [InlineData("Báo cáo quét")]
+    [InlineData("Cài phần mềm")]
+    [InlineData("Quay lại / Esc")]
+    [InlineData("thẻ nhỏ, mở lại")]
+    [InlineData("thẻ nhỏ, Đóng")]
+    [InlineData("mất phiên")]
+    public async Task Leaving_a_finished_queue_by_any_route_unlocks_the_app(string route)
+    {
+        var (app, v) = (App(), Unlock());
+        var s = Session(v);
+        app.ShowPackages(s, Report);
+        var (main, list) = (app.Main, app.Main.Home!);
+        var hold = new TaskCompletionSource<InstallOutcome>();
+        var helped = 0;
+        list.ShowDialog = _ => { helped++; return true; };             // the failed item's help box, closed
+        list.CreateQueueVm = (t, items, _, back, running) => new QueueInstallViewModel(t, items, (_, _, _) => hold.Task, back, running);
+        list.InstallDriver(DevicesPageTests.Pkg("drv-1", "Canon"), list);
+        var q = list.Current!;
+        if (route.StartsWith("thẻ")) q.MinimizeCommand.Execute(null);
+        hold.SetResult(new(InstallStatus.Failed, 1, "x"));
+        await q.Completion;
+        Assert.Equal(1, helped);
+        switch (route)
+        {
+            case "Máy in, máy scan": main.OpenDevicesCommand.Execute(null); Assert.Same(main.Devices, main.Current); break;
+            case "Báo cáo quét": list.ViewScanCommand.Execute(null); Assert.IsType<ScanReportViewModel>(main.Current); break;
+            case "Cài phần mềm": main.GoHomeCommand.Execute(null); Assert.Same(list, main.Current); break;
+            case "Quay lại / Esc": q.BackCommand.Execute(null); Assert.Same(list, main.Current); break;
+            case "thẻ nhỏ, mở lại": main.OpenQueueCommand.Execute(null); Assert.Same(q, main.Current); list.ViewScanCommand.Execute(null); break;
+            case "thẻ nhỏ, Đóng": main.CloseQueueCommand.Execute(null); break;
+            default: app.LoseSession(); Assert.Null(main.Home); app.ShowPackages(s, Report); list = main.Home!; break;
+        }
+        Assert.False(list.IsInstalling);
+        Assert.Null(main.BackgroundQueue);
+        Assert.True(list.OpenAdminCommand.CanExecute(null));
+        app.ShowPackages(s, Report);                                   // a later return builds the list anew
+        if (route != "mất phiên") Assert.NotSame(list, main.Home);
+        main.Home!.CreateQueueVm = (t, items, _, back, running) => new QueueInstallViewModel(t, items, (_, _, _) => hold.Task, back, running);
+        main.Home.ShowDialog = _ => true;
+        main.Home.InstallDriver(DevicesPageTests.Pkg("drv-1", "Canon"), main.Home);
+        Assert.NotSame(q, Assert.IsType<QueueInstallViewModel>(main.Current));   // a second queue
+        await app.Ending;
+    }
+
+    /// <summary>ShellExecute would start "Driver may in.exe" beside the folder; Windows' own explorer.exe by full path only opens folders named to it.</summary>
+    [Fact]
+    public void Open_folder_starts_only_windows_explorer()
+    {
+        var p = AppServices.ExplorerFor(_tmp);
+        Assert.Equal((Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), false), (p.FileName, p.UseShellExecute));
+        Assert.Equal($"\"{_tmp}\"", p.Arguments);
+        Assert.Throws<Installer.Core.Errors.UserMessageException>(() => AppServices.ExplorerFor(Path.Combine(_tmp, "không có")));
+    }
+
     [Fact]
     public async Task Coming_back_while_a_queue_is_open_keeps_the_list_it_belongs_to()
     {
@@ -242,6 +351,35 @@ public class DevicesWiringTests : IDisposable
         File.WriteAllText(Path.Combine(root, ServerConfig.FileName),
             """{"addresses":["127.0.0.1"],"port":1,"pin_sha256_b64":"AA==","vault_id":"5f0c1d2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f","signing_public_key_b64":"AA=="}""");
         return root;
+    }
+
+    /// <summary>Only the heartbeat and the log calls answer.</summary>
+    sealed class Back : System.Net.Http.HttpMessageHandler
+    {
+        public int Logs;
+        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage r, CancellationToken ct)
+        {
+            if (r.RequestUri!.AbsolutePath == "/api/logs") Interlocked.Increment(ref Logs);
+            return Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            { Content = r.RequestUri.AbsolutePath == "/api/login/guest" ? System.Net.Http.Json.JsonContent.Create(new LoginResponse("t", AccountRole.Guest, null, false)) : new System.Net.Http.StringContent("") });
+        }
+    }
+
+    [Fact]
+    public async Task Waiting_logs_go_with_the_next_good_heartbeat()
+    {
+        var net = new Back();
+        ServerClient New() => new(new System.Net.Http.HttpClient(net) { BaseAddress = new Uri("https://may-chu/") });
+        var app = new AppServices(ServerRoot(), _ => New(), Path.Combine(_tmp, "state"));
+        await Assert.IsType<LoginViewModel>(app.Main.Current).Connecting;
+        Assert.ThrowsAny<Exception>(() => app.GuestSignIn(() => { }));   // connected, then the catalog is missing
+        var state = ClientState.Load(new byte[32], Path.Combine(_tmp, "wait"), _ => true);
+        Assert.True(state.AppendLog(new("1", new LogEntry(DateTimeOffset.Now, Strings.GuestName, "PC1", null, "install", null, null, "ok", null, null))));
+        using var c = New();
+        app.Repo = new ServerRepositorySource(c, Catalog.Empty(), _tmp, state);
+        Assert.Equal(0, net.Logs);
+        app.Beat(() => { });
+        await Until(() => net.Logs == 1);
     }
 
     [Theory]

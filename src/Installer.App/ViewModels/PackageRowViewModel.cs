@@ -58,8 +58,8 @@ public partial class PackageRowViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(UninstallToolTip)), NotifyCanExecuteChangedFor(nameof(UninstallCommand))]
     private bool _canUninstall;
 
-    /// <summary>Shown on the (disabled) Gỡ button when the package is installed but cannot be removed automatically.</summary>
-    public string? UninstallToolTip => CanUninstall ? null : Strings.NoUninstall;
+    /// <summary>Why the Gỡ button is grey: the package cannot be removed automatically, or something is running.</summary>
+    public string? UninstallToolTip => CanUninstall ? _owner.LockReason : Strings.NoUninstall;
 
     internal string? InstalledVersionRaw { get; private set; }
     internal IReadOnlyList<InstalledApp> Matches { get; private set; } = Array.Empty<InstalledApp>();
@@ -129,6 +129,7 @@ public partial class PackageRowViewModel : ObservableObject
     {
         InstallCommand.NotifyCanExecuteChanged();
         UninstallCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(UninstallToolTip));
     }
 
     private bool CanInstall() => Allowed && NeedsInstall && !_owner.IsLocked;

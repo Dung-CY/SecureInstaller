@@ -433,13 +433,17 @@ public class ServerRepositorySourceTests : IDisposable
         off.WriteLog(Entry("n0") with { Username = Installer.Core.Strings.GuestName });   // a client that never logged in is the guest
         Assert.False(await off.DeliveredAsync("install"));
         Assert.True(await off.DeliveredAsync("scan"));       // nothing of that action waits
+        off.WriteLog(Entry("n2") with { Username = "ai khác", Action = "driver-missing" });
+        Assert.False(await off.DeliveredAsync("driver-missing"));   // another account's entry waits for its own login
 
         using var up = Online(new LogTap { RefuseBad = true });
         var src = new ServerRepositorySource(up, _cat, _dl, State(_keyA));
         src.WriteLog(Entry("bad") with { Action = "driver-problem" });
         src.WriteLog(Entry("n1"));
         Assert.False(await src.DeliveredAsync("driver-problem"));   // refused: the admin never sees it
-        Assert.True(await src.DeliveredAsync("install"));
-        Assert.Equal(1, ServerRows());
+        Assert.False(await src.DeliveredAsync("install"));          // the guest's entry of this PC still waits
+        src.WriteLog(Entry("n3") with { Action = "driver-export" });
+        Assert.True(await src.DeliveredAsync("driver-export"));
+        Assert.Equal(2, ServerRows());
     }
 }

@@ -70,6 +70,30 @@ public class DevicesPageTests
         public async Task<DevicesViewModel> Load(params DeviceState[] found) { Found = found.ToList(); await Vm.RefreshAsync(); return Vm; }
     }
 
+    /// <summary>The grey buttons say why, here and on the main list.</summary>
+    [Fact]
+    public async Task Locked_buttons_have_a_reason()
+    {
+        var f = new Fakes { Hold = new() };
+        await f.Load(Broken);
+        Assert.Null(f.Vm.LockReason);
+        var said = new List<string?>();
+        f.Vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(f.Vm.LockReason)) said.Add(f.Vm.LockReason); };
+        var home = PackageListViewModelTests.AdminHome();
+        home.DevicesPage = f.Vm;
+        var run = f.Vm.Devices[0].ActCommand.ExecuteAsync(null);
+        Assert.Equal(DevicesViewModel.JobReason, said.Last());
+        Assert.Equal(DevicesViewModel.JobReason, home.LockReason);
+        Assert.Equal("Quản trị: " + DevicesViewModel.JobReason, home.AdminTip);
+        f.Hold.SetResult(f.Result);
+        await run;
+        Assert.Null(said.Last());
+        f.Locked = true; f.Vm.LockChanged();
+        Assert.Equal(DevicesViewModel.QueueReason, said.Last());
+        home.InstallDriver(Pkg("drv-1", "Canon"), home);
+        Assert.Equal(DevicesViewModel.QueueReason, home.LockReason);
+    }
+
     static async Task Until(Func<bool> ok) { for (var i = 0; i < 250 && !ok(); i++) await Task.Delay(20); Assert.True(ok()); }
 
     [Fact]

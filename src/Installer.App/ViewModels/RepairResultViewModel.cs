@@ -61,7 +61,7 @@ public sealed partial class RepairResultViewModel : DialogViewModel
         if (known.Count == 0)
             return Box("warn", "Chưa kiểm tra được hết.", r.Steps.Any(s => s.Outcome == Strings.RepairDeviceGone)
                 ? "Cắm lại cáp USB, bật nguồn thiết bị rồi bấm Thử lại." : "Hãy bấm Thử lại. Nếu vẫn vậy, khởi động lại máy rồi kiểm tra lại.", "Thử lại", Again);
-        return Box("warn", "Chưa tự sửa được." + sent switch { true => " Đã gửi lỗi cho quản trị.", false => " Lỗi sẽ được gửi cho quản trị khi có kết nối lại.", null => "" },
+        return Box("warn", "Chưa tự sửa được." + sent switch { true => " " + Strings.ProblemSent, false => " " + Strings.ProblemWaits, null => "" },
             r.Steps.Any(s => s.Outcome == Strings.RepairDriverReboot) ? "Hãy khởi động lại máy rồi bấm Thử lại."
                 : (sent is null ? "Thử thêm: " : "Trong lúc chờ: ") + $"rút cáp USB, tắt {(printer ? "máy in" : "máy scan")} 10 giây, bật lại rồi cắm sang cổng USB khác."
                 + (known.Any(p => p.Kind == ProblemKind.PrintError) ? " Sau đó in thử một trang." : ""), "Thử lại", Again);

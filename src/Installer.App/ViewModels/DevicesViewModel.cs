@@ -137,12 +137,18 @@ public sealed partial class DevicesViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanRescan))]
     private Task Rescan() { Say(null); return RefreshAsync(true); }
 
+    internal const string QueueReason = "Đang cài hoặc gỡ phần mềm. Hãy đợi xong rồi đóng hàng đợi.";
+    public const string JobReason = "Đang sửa lỗi hoặc tải driver. Hãy đợi xong hoặc bấm Hủy.";
+    /// <summary>Why the buttons are grey (tooltip); null when nothing runs.</summary>
+    public string? LockReason => IsBusy ? JobReason : Locked() ? QueueReason : null;
+
     /// <summary>The install queue opened or closed, or a job began or ended.</summary>
     public void LockChanged()
     {
         foreach (var d in Devices) d.ActCommand.NotifyCanExecuteChanged();
         RescanCommand.NotifyCanExecuteChanged();
         DownloadCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(LockReason));
     }
 
     internal bool CanAct => !IsBusy && !_ended && !Locked();

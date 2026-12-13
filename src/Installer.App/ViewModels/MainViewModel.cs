@@ -148,13 +148,19 @@ public partial class MainViewModel : ObservableObject
         _ => _leftSaving.Prepend(Current).Select(SavingText).FirstOrDefault(t => t != null)
     };
 
-    /// <summary>Leaving a running queue's screen by any route keeps it running behind the corner card.</summary>
+    /// <summary>Leaving a running queue's screen by any route keeps it running behind the corner card; leaving a finished one closes it,
+    /// else its list stays locked.</summary>
     public void NavigateTo(object vm)
     {
         if (Current is QueueInstallViewModel { IsDone: false, CanMinimizeQueue: true } q && !ReferenceEquals(vm, q) && !ReferenceEquals(BackgroundQueue, q))
         {
             BackgroundQueue = q;
             q.IsMinimized = true;
+        }
+        else if (Current is QueueInstallViewModel { IsDone: true } done && !ReferenceEquals(vm, done) && Home?.IsInstalling == true)
+        {
+            done.IsMinimized = true;   // its "Quay lại" then only unlocks the list: the user goes to vm
+            done.BackCommand.Execute(null);
         }
         Current = vm;
     }

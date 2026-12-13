@@ -84,7 +84,8 @@ public sealed class DriverExport(IRepositorySource repo, Func<TempWorkspace> wor
     sealed class Steps(IProgress<InstallProgress> to, int index, int count, string name)
     {
         public void Report(double part) =>
-            to.Report(new InstallProgress((int)((index + part) * 100 / count), string.Format(Strings.DriverExportStep, index + 1, count, name)));
+            // the only driver being fetched: no percent to show yet, the bar just moves
+            to.Report(new InstallProgress(count == 1 && part == 0 ? null : (int)((index + part) * 100 / count), string.Format(Strings.DriverExportStep, index + 1, count, name)));
     }
 
     (DriverInfo Driver, Model.PackageEntry Package)? Find(string id) =>

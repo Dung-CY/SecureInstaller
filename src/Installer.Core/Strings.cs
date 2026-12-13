@@ -164,6 +164,8 @@ public static class Strings
     public const string RepairSpoolerDone = "Đã khởi động lại";
     public const string RepairSpoolerBusy = "Chưa làm: đang có tài liệu in dở";
     public const string RepairSpoolerUnknown = "Chưa làm: không xem được các lệnh in đang chờ";
+    public const string ProblemSent = "Đã gửi lỗi cho quản trị.";
+    public const string ProblemWaits = "Lỗi sẽ được gửi cho quản trị khi có kết nối lại.";
     public const string RepairDriver = "Cài lại driver từ kho";
     public const string RepairDriverDone = "Đã cài lại";
     public const string RepairDriverReboot = "Đã cài lại, cần khởi động lại máy";

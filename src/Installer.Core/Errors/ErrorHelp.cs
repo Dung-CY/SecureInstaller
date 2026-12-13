@@ -16,6 +16,7 @@ public sealed record ErrorHelp(string Label, string Explain, IReadOnlyList<strin
         var again = $"Khi hàng đợi chạy xong, {act} lại {name}.";
         var restart = $"Vẫn lỗi: khởi động lại máy rồi {act} ngay sau khi mở máy.";
         var detail = o.Detail ?? "";
+        var told = o.Note is null ? o.Message : o.Message + " " + o.Note;
 
         if (detail.Contains("being used by another process", StringComparison.OrdinalIgnoreCase))
         {
@@ -53,9 +54,9 @@ public sealed record ErrorHelp(string Label, string Explain, IReadOnlyList<strin
                 new[] { "Kiểm tra phần mềm diệt virus có đang chặn không.", again, restart }),
             Strings.PackageCorrupt or Strings.VaultTampered => new("Gói bị hỏng", o.Message,
                 new[] { "Chép lại thư mục SecureInstaller (USB có thể bị lỗi) rồi thử lại.", "Vẫn lỗi: báo quản trị đóng gói lại." }),
-            Strings.DriverNotTaken => new("Thiết bị chưa nhận driver", o.Message,
+            Strings.DriverNotTaken => new("Thiết bị chưa nhận driver", told,
                 new[] { "Rút cáp USB của thiết bị, đợi vài giây rồi cắm lại.", "Bấm Cài ngay lần nữa.", restart }),
-            Strings.DriverInstallFailed => new("Không cài được driver", o.Message,
+            Strings.DriverInstallFailed => new("Không cài được driver", told,
                 new[] { "Rút cáp USB của thiết bị, đợi vài giây rồi cắm lại, bấm Cài ngay lần nữa.", "Vẫn lỗi: khởi động lại máy rồi bấm Cài ngay ở lần mở đầu tiên.",
                         "Vẫn lỗi: bấm “Chép chi tiết lỗi” (có mã lỗi của Windows) và gửi cho quản trị để đổi driver khác." }),
             Strings.IoError => new("Lỗi đọc/ghi", o.Message,

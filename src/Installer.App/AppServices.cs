@@ -189,7 +189,7 @@ public sealed class AppServices
     private Installer.Core.Model.Catalog ServerCatalog() =>
         CatalogCheck()(Call((c, ct) => c.GetCatalogAsync(ct)));
 
-    private ServerRepositorySource? _repo;
+    internal ServerRepositorySource? Repo;
 
     private ServerRepositorySource NewServerRepo(Installer.Core.Model.Catalog catalog) =>
         new(_client!, catalog, DownloadDir, State()) { Log = m => LogError(new IOException(m)) };
@@ -270,7 +270,7 @@ public sealed class AppServices
     }
 
     /// <summary>Server heartbeat (timer thread). A lost lock or token sends the user back to the login screen.</summary>
-    private void Beat(Action lost)
+    internal void Beat(Action lost)
     {
         if (SessionGone()) System.Windows.Application.Current?.Dispatcher.BeginInvoke(lost);   // LoseSession stops the heartbeat
     }
@@ -279,7 +279,12 @@ public sealed class AppServices
     private bool SessionGone()
     {
         if (_client is null) return false;
-        try { Call((c, ct) => c.HeartbeatAsync(ct)); return false; }
+        try
+        {
+            Call((c, ct) => c.HeartbeatAsync(ct));
+            _ = Repo?.FlushAsync();   // the server answers again: what waited goes now
+            return false;
+        }
         catch (SessionExpiredException) { return true; }
         catch (Exception) { return false; }
     }
@@ -387,8 +392,8 @@ public sealed class AppServices
     /// <summary>Takes the session's heartbeat, lock and server client away at once and ends them in the background, bounded on a slow server.</summary>
     private void EndSession()
     {
-        var (beat, release, client, repo) = (Interlocked.Exchange(ref _beat, null), Interlocked.Exchange(ref _release, null), Interlocked.Exchange(ref _client, null), _repo);
-        _repo = null;
+        var (beat, release, client, repo) = (Interlocked.Exchange(ref _beat, null), Interlocked.Exchange(ref _release, null), Interlocked.Exchange(ref _client, null), Repo);
+        Repo = null;
         Ending = Task.WhenAll(Ending, End(beat, release, client, repo));
     }
 
@@ -448,8 +453,8 @@ public sealed class AppServices
         if (session.MustChangePassword) { ForceChange(session); return; }
         // an Admin account whose login could not unwrap the signing key (none pushed yet) only sees this notice
         if (_serverMode && WaitsForKey(session)) { Main.NavigateTo(new NoticeViewModel(Strings.ServerAdminLater, Logout)); return; }
-        _repo = session.Repo as ServerRepositorySource;
-        _ = _repo?.FlushAsync();   // logs written offline go now, off the UI thread
+        Repo = session.Repo as ServerRepositorySource;
+        _ = Repo?.FlushAsync();   // logs written offline go now, off the UI thread
 
         var gen = _gen;
         var since = Main.PreparingSince = Environment.TickCount64;
@@ -618,6 +623,14 @@ public sealed class AppServices
             return none;
         }
         var outcome = await drivers.InstallAsync(pkg, drv, device, session.Username, report.Hardware, _info?.Unit ?? report.Unit, progress, ct);
+        if (outcome.Message is Strings.DriverNotTaken or Strings.DriverInstallFailed && !ct.IsCancellationRequested)
+        {
+            progress.Report(new InstallProgress(null, "Đang ghi lỗi cho quản trị…"));
+            var noDriver = new[] { new DeviceProblem(ProblemKind.NoDriver, device.Kind) };
+            var sent = await SendProblem(session, report, new(device.DeviceId, device, new[] { device.DeviceId }, null, noDriver, false),
+                new(new[] { new RepairStep(Strings.RepairDriver, outcome.Message, false) }, false, null, Found: noDriver));
+            return outcome with { Note = sent switch { true => Strings.ProblemSent, false => Strings.ProblemWaits, null => null } };
+        }
         if (outcome.Status is InstallStatus.Success or InstallStatus.RebootRequired && drv.ScanAppId is { } appId && scanApp(appId) is { } app)
             enqueue(app);
         return outcome;
@@ -659,6 +672,25 @@ public sealed class AppServices
         catch (Exception) { return false; }
     }
 
+    /// <summary>An unfixed device for "Thiết bị cần xử lý", once a day per fault; never throws. True = the admin has it, false = it waits on this PC, null = nothing new.</summary>
+    private async Task<bool?> SendProblem(ClientSession session, ScanReport report, DeviceState state, RepairResult result)
+    {
+        var unit = _info?.Unit ?? report.Unit;
+        try
+        {
+            return await Task.Run<bool?>(async () =>
+            {
+                lock (_reporting)
+                {
+                    if (DriverReports.ToProblemLog(state, result, session.Username, report.Hardware.Hostname, unit, DateTimeOffset.Now, Tools.ReportFile) is not { } e) return null;
+                    session.Repo.WriteLog(e with { BiosSerial = report.Hardware.BiosSerial });
+                }
+                return await Delivered(session, DriverReports.ProblemAction);
+            });
+        }
+        catch (Exception) { return null; }
+    }
+
     /// <summary>Every device entry the page has read this session; null before its first read.</summary>
     private HashSet<string>? _seenDevices;
 
@@ -670,7 +702,7 @@ public sealed class AppServices
         page.BusyChanged = list.LockChanged;
         page.Install = pkg => list.InstallDriver(pkg, Main.Current is DevicesViewModel ? page : list);
         (page.PickFolder, page.PickSaveAs, page.Confirm, page.ShowDialog) = (() => PickFolder("Chọn USB hoặc thư mục để lưu driver"), PickSaveAs, ConfirmDelete, Views.DialogWindow.Show);
-        page.OpenFolder = path => Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        page.OpenFolder = path => Process.Start(ExplorerFor(path));
         page.Print = Tools.TestPage.Print;
         page.Read = serverAdmin ? null : Tools.Health.Read;
         page.Report = states =>
@@ -687,15 +719,7 @@ public sealed class AppServices
             var pkg = driver is null ? null : session.Catalog.Packages.FirstOrDefault(p => p.Id == driver.PackageId);
             return repair.RepairAsync(state, pkg is null ? null : new(drivers, pkg, driver!, session.Username, report.Hardware, unit), ask, progress, ct);
         };
-        page.Send = (state, result) => Task.Run<bool?>(async () =>
-        {
-            lock (_reporting)
-            {
-                if (DriverReports.ToProblemLog(state, result, session.Username, report.Hardware.Hostname, unit, DateTimeOffset.Now, Tools.ReportFile) is not { } e) return null;
-                session.Repo.WriteLog(e with { BiosSerial = report.Hardware.BiosSerial });
-            }
-            return await Delivered(session, DriverReports.ProblemAction);
-        });
+        page.Send = (state, result) => SendProblem(session, report, state, result);
         page.Export = async (ids, target, progress, ct) =>
         {
             var gen = _gen;
@@ -715,6 +739,11 @@ public sealed class AppServices
         _ = page.RefreshAsync();
         return page;
     }
+
+    /// <summary>"Mở thư mục". Windows' own Explorer by full path with the folder as its argument: ShellExecute on the folder's name could start "Driver may in.exe" lying beside it.</summary>
+    internal static ProcessStartInfo ExplorerFor(string folder) => Directory.Exists(folder)
+        ? new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"\"{folder}\"") { UseShellExecute = false }
+        : throw new Installer.Core.Errors.UserMessageException(Strings.DriverExportGone);   // Explorer would open Documents instead
 
     private void Restart()
     {

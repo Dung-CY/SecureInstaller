@@ -206,7 +206,7 @@
             </Border>
             <!-- One click updates every package that has a newer version (UniGetUI style) -->
             <Button DockPanel.Dock="Right" Command="{Binding UpdateAllCommand}" Padding="16,9" Margin="0,0,12,0"
-                    ToolTip="Cập nhật lần lượt mọi phần mềm đang có bản mới hơn trong kho">
+                    ToolTip="{Binding LockReason, TargetNullValue='Cập nhật lần lượt mọi phần mềm đang có bản mới hơn trong kho'}" ToolTipService.ShowOnDisabled="True">
                 <Button.Style>
                     <Style TargetType="Button" BasedOn="{StaticResource SoftButton}">
                         <Setter Property="Visibility" Value="Collapsed"/>
@@ -385,7 +385,7 @@
                                 </Button>
                                 <!-- One action per row: install / update, or uninstall when the machine already has it -->
                                 <Button Grid.Column="6" Content="{Binding InstallText}" Command="{Binding InstallCommand}" Style="{StaticResource SoftButton}" Padding="10,7"
-                                        ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="{Binding Name, StringFormat='Cài đặt {0}'}"
+                                        ToolTip="{Binding DataContext.LockReason, RelativeSource={RelativeSource AncestorType=UserControl}}" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="{Binding Name, StringFormat='Cài đặt {0}'}"
                                         Visibility="{Binding NeedsInstall, Converter={StaticResource BoolToVisibility}}"/>
                                 <Button Grid.Column="6" Content="Gỡ" Command="{Binding UninstallCommand}" Padding="10,7"
                                         ToolTip="{Binding UninstallToolTip}" ToolTipService.ShowOnDisabled="True"
@@ -419,6 +419,7 @@
                             <StackPanel>
                                 <DockPanel>
                                     <Button DockPanel.Dock="Right" Command="{Binding InstallCommand}" VerticalAlignment="Top" Padding="16,9"
+                                            ToolTip="{Binding DataContext.LockReason, RelativeSource={RelativeSource AncestorType=UserControl}}" ToolTipService.ShowOnDisabled="True"
                                             AutomationProperties.Name="{Binding Name, StringFormat='Cài đặt bộ {0}'}">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0"/>
@@ -496,13 +497,13 @@
                     </Style.Triggers>
                 </Style>
             </DockPanel.Style>
-            <Button DockPanel.Dock="Right" Command="{Binding InstallSelectedCommand}" Padding="20,11" AutomationProperties.Name="Cài các phần mềm đã chọn">
+            <Button DockPanel.Dock="Right" Command="{Binding InstallSelectedCommand}" ToolTip="{Binding LockReason}" ToolTipService.ShowOnDisabled="True" Padding="20,11" AutomationProperties.Name="Cài các phần mềm đã chọn">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" Margin="0,0,9,0"/>
                     <TextBlock Text="{Binding InstallSelectedLabel}" FontSize="14"/>
                 </StackPanel>
             </Button>
-            <Button DockPanel.Dock="Right" Content="Bỏ chọn" Command="{Binding ClearSelectionCommand}" Style="{StaticResource SecondaryButton}" Padding="14,10" Margin="0,0,10,0"
+            <Button DockPanel.Dock="Right" Content="Bỏ chọn" Command="{Binding ClearSelectionCommand}" ToolTip="{Binding LockReason}" ToolTipService.ShowOnDisabled="True" Style="{StaticResource SecondaryButton}" Padding="14,10" Margin="0,0,10,0"
                     Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisibility}}"/>
             <TextBlock VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
                        Text="{Binding SelectedSummary, StringFormat='Đã chọn: {0}'}"/>

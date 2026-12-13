@@ -11,7 +11,11 @@ public record InstallProgress(int? Percent, string Step);
 public record InstallRequest(InstallerType Type, string InstallerPath, string SilentArgs, string? TargetDir, TimeSpan Timeout,
     Func<bool>? Installed = null);
 
-public record InstallOutcome(InstallStatus Status, int? ExitCode, string Message, string? Detail = null);
+public record InstallOutcome(InstallStatus Status, int? ExitCode, string Message, string? Detail = null)
+{
+    /// <summary>Said to the user after Message.</summary>
+    public string? Note { get; init; }
+}
 
 public interface IInstallerRunner
 {
