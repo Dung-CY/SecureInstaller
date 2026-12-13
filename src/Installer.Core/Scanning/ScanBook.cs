@@ -10,6 +10,10 @@ namespace Installer.Core.Scanning;
 public sealed record ScanBookEntry(DateTimeOffset Ts, string User, string? Unit, string Host, string? Manufacturer, string? Model,
     string? Serial, List<string> Macs, List<string> Disks)
 {
+    /// <summary>Log action of a line the server could not take at once: it travels in the offline log queue (Detail = this entry as JSON),
+    /// and the server puts it into the book instead of the log.</summary>
+    public const string LogAction = "scanbook";
+
     public static ScanBookEntry From(DateTimeOffset ts, string user, ScanReport r) =>
         new(ts, user, r.Unit, r.Hardware.Hostname, r.Hardware.Manufacturer, r.Hardware.Model, r.Hardware.BiosSerial,
             ScanHistory.PhysicalMacs(r.Hardware).ToList(), ScanHistory.DiskSerials(r.Hardware).ToList());

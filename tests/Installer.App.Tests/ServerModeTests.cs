@@ -990,7 +990,7 @@ public class ServerModeTests : IDisposable
             data.FailScanBook = true;
             await app.LogScan(s, Report());
             Assert.Single(data.Book);
-            Assert.Contains(repo.Logged, e => e.Action == "scanbook" && e.Status == "failed");
+            Assert.Contains(repo.Logged, e => e.Action == "scanbook" && e.Status == "failed" && e.Detail!.StartsWith("{"));   // the line itself, for the server
             Assert.Equal(2, repo.Logged.Count(e => e.Action == "scan"));
         }
     }

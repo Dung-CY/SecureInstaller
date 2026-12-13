@@ -1082,15 +1082,15 @@ public sealed class AppServices
     {
         r = Named(r);
         // The short line the machine screens read (sổ máy quét); the full report goes to the log below.
-        // A book that cannot be written (server unreachable) never fails or holds up the scan.
+        // A book that cannot be written (server unreachable) never fails or holds up the scan: the line goes with the queued logs.
         var entry = ScanBookEntry.From(DateTimeOffset.Now, session.Username, r);
         var book = Task.Run(() =>
         {
             try { session.Data?.AppendScanBook(entry); }
-            catch (Exception ex)
+            catch (Exception)
             {
-                session.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, session.Username, r.Hardware.Hostname, r.Hardware.BiosSerial,
-                    "scanbook", null, null, "failed", null, Installer.Core.Errors.ErrorText.ForUser(ex)));
+                session.Repo.WriteLog(new LogEntry(entry.Ts, session.Username, r.Hardware.Hostname, r.Hardware.BiosSerial,
+                    ScanBookEntry.LogAction, null, null, "failed", null, System.Text.Json.JsonSerializer.Serialize(entry, Installer.Core.Model.Json.Options)));
             }
         });
         var full = Task.Run(() => session.Repo.WriteLog(new LogEntry(DateTimeOffset.Now, session.Username, r.Hardware.Hostname, r.Hardware.BiosSerial,

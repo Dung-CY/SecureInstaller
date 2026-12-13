@@ -179,6 +179,29 @@ public class ServerRepositorySourceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_scan_made_offline_reaches_the_scan_book_once_and_not_the_log()
+    {
+        var line = new Installer.Core.Scanning.ScanBookEntry(DateTimeOffset.Parse("2026-12-13T14:12:00+07:00"), "bob", "LamThao", "PC", "Dell", "X", "S1", new() { "AA" }, new());
+        LogEntry Queued(string detail) => new(line.Ts, "bob", "PC", "S1", Installer.Core.Scanning.ScanBookEntry.LogAction, null, null, "failed", null, detail);
+        var json = System.Text.Json.JsonSerializer.Serialize(line, Installer.Core.Model.Json.Options);
+        using var down = Down();
+        var off = new ServerRepositorySource(down, _cat, _dl, State(_keyA));
+        off.WriteLog(Queued(json)); off.WriteLog(Queued(json)); off.WriteLog(Queued("not json"));
+        await off.FlushAsync();
+
+        using var up = Online(new LogTap());
+        await new ServerRepositorySource(up, _cat, _dl, State(_keyA)).FlushAsync();
+        Assert.Empty(State(_keyA).UnsentLogs);
+        Assert.Equal(1, ServerRows());   // only the unreadable one
+        using var db = _f.Services.GetRequiredService<Installer.Server.Data.ServerDb>().Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) || MIN(json) FROM scanbook";
+        var book = (string)cmd.ExecuteScalar()!;
+        Assert.StartsWith("1{", book);
+        Assert.Contains("\"S1\"", book);
+    }
+
+    [Fact]
     public async Task Queue_is_capped_at_5000_dropping_the_oldest()
     {
         using var down = Down();

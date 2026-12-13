@@ -1,8 +1,11 @@
 using System.Text.Json;
+using Installer.Core.Logging;
 using Installer.Core.Model;
+using Installer.Core.Scanning;
 using Installer.Core.Server;
 using Installer.Server.Auth;
 using Installer.Server.Data;
+using Installer.Server.Machines;
 
 namespace Installer.Server.Logging;
 
@@ -17,6 +20,14 @@ public static class LogEndpoints
             batch.Any(u => string.IsNullOrEmpty(u.Id)) ? Results.BadRequest() : Insert(db, batch, ctx.CurrentSession().Username));
     }
 
+    /// <summary>The scan-book line of a scan made while the server was unreachable; null for every other entry.</summary>
+    static ScanBookEntry? QueuedScan(LogEntry e)
+    {
+        if (e.Action != ScanBookEntry.LogAction || e.Detail is null) return null;
+        try { return JsonSerializer.Deserialize<ScanBookEntry>(e.Detail, Json.Options); }
+        catch (JsonException) { return null; }
+    }
+
     /// <summary>INSERT OR IGNORE by id; <paramref name="user"/> null keeps each entry's own user name (admin import).</summary>
     internal static IResult Insert(ServerDb db, LogUpload[] batch, string? user)
     {
@@ -29,6 +40,12 @@ public static class LogEndpoints
         foreach (var u in batch)
         {
             var entry = user is null ? u.Entry : u.Entry with { Username = user };
+            if (user is not null && QueuedScan(entry) is { } scan && MachineEndpoints.ScanJson(scan, user) is { } line)
+            {
+                MachineEndpoints.InsertScanOnce(c, tx, scan, line, user);
+                accepted++;
+                continue;
+            }
             cmd.Parameters.Clear();
             cmd.Parameters.AddWithValue("$i", u.Id);
             // UTC: clients send their own offsets, and the log reader filters and sorts ts as text.
