@@ -84,6 +84,7 @@ public class DriverInstallerTests : IDisposable
         {
             ["hp.inf"] = DriverFixture.PrinterInf(),
             ["z-usb.inf"] = DriverFixture.PrinterInf(cls: "USB", cat: "usb.cat", file: "usbdrv.dll"),
+            ["a-x86.inf"] = DriverFixture.PrinterInf(deco: "NTx86", cat: "x86.cat"),   // left out of the package
         }, "hp.cat", "hpdrv.dll", "usb.cat", "usbdrv.dll");
         Directory.CreateDirectory(Path.Combine(dir, "sub"));
         File.WriteAllText(Path.Combine(dir, "sub", "deep.inf"), "[Version]");

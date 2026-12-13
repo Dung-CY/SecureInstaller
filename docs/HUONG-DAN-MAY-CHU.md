@@ -142,7 +142,7 @@ Trên máy chủ, PowerShell **Run as administrator** (bản mới đã chép sa
    ```
 
    Script thêm tệp `/etc/nginx/secureinstaller-stream.conf` và một dòng ở cuối `nginx.conf`. Các trang đang chạy không đổi; cấu hình sai thì tự trả lại như cũ. Gỡ: `bash CAI-PROXY.sh --go`.
-2. Khi cài máy chủ, nhập địa chỉ gồm **tên miền trước, IP của máy chủ sau**, ví dụ `may-chu.local, 192.168.1.10`. Proxy hỏng thì máy trạm tự gọi thẳng IP. Máy chủ đã cài rồi thì thêm ở **Quản trị › Máy chủ** (mục 7.1).
+2. Khi cài máy chủ, nhập cả hai địa chỉ, cách nhau dấu phẩy; máy trạm thử lần lượt từ trái sang. Máy trạm gọi thẳng được máy chủ: **IP trước, tên miền sau** (`192.168.1.10, may-chu.local`). Máy trạm chỉ ra được proxy: **tên miền trước, IP sau**. Máy chủ đã cài rồi thì thêm ở **Quản trị › Máy chủ** (mục 7.1).
 3. Kiểm tra từ một máy trạm bằng `KIEM-TRA-MANG.cmd`.
 
 Máy trạm nào gọi thẳng được IP của máy chủ thì không cần đi qua proxy: thêm một chặng là thêm một chỗ có thể hỏng.

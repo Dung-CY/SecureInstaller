@@ -278,8 +278,10 @@ public sealed class VaultAdmin
         var d = Drivers.DriverCheck.Check(folder, cat);
         if (DriverList.Any(x => Same(x.CatSha256, d.CatSha256)) || _s.Catalog.Packages.Any(p => Same(p.Id, d.PackageId)))
             throw new Errors.UserMessageException(Strings.DriverExists);
-        var mainInf = Directory.EnumerateFiles(folder, "*.inf").OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
-            .First(f => Drivers.InfFile.Parse(File.ReadAllText(f)).Class is { } c && Same(c, d.Class));
+        var infs = Drivers.DriverCheck.X64Infs(folder);
+        var mainInf = infs.First(i => i.Inf.Class is { } c && Same(c, d.Class)).Path;
+        // An x86-only INF was not checked and pnputil refuses it on 64-bit Windows: it stays out of the package.
+        var skip = Directory.EnumerateFiles(folder, "*.inf").Except(infs.Select(i => i.Path)).ToHashSet();
         var src = Path.Combine(Path.GetTempPath(), "SI_drv_" + Guid.NewGuid().ToString("N"));
         PackageEntry entry;
         try
@@ -287,6 +289,7 @@ public sealed class VaultAdmin
             var inst = Path.Combine(src, "installer");
             foreach (var f in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
             {
+                if (skip.Contains(f)) continue;
                 var to = Path.Combine(inst, Path.GetRelativePath(folder, f));
                 Directory.CreateDirectory(Path.GetDirectoryName(to)!);
                 File.Copy(f, to);

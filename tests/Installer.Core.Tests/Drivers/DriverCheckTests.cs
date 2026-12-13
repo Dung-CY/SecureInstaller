@@ -112,6 +112,14 @@ public class DriverCheckTests : IDisposable
     public void Refuses_inf_without_amd64() =>
         Assert.Equal(Strings.DriverNoX64, Refused(Folder(_tmp, new() { ["hp.inf"] = PrinterInf(deco: "NTx86") }, "hp.cat", "hpdrv.dll")));
 
+    [Fact]
+    public void An_x86_inf_beside_the_x64_one_is_left_out()   // HP LaserJet Pro M404: hpmoc12a4_x64.inf + hpmoc12a4_x86.inf in one folder
+    {
+        var dir = Folder(_tmp, new() { ["hp_a86.inf"] = PrinterInf(deco: "NTx86", cat: "x86.cat"), ["hp_x64.inf"] = PrinterInf() }, "hp.cat", "hpdrv.dll");
+        Assert.Equal("Printer", DriverCheck.Check(dir, MsCat).Class);
+        Assert.Equal(new[] { "hp_x64.inf" }, DriverCheck.X64Infs(dir).Select(i => Path.GetFileName(i.Path)));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

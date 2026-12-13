@@ -77,11 +77,17 @@ public static class DriverCheck
     internal static bool IsDeviceClass(string? c) =>
         "Printer".Equals(c, StringComparison.OrdinalIgnoreCase) || "Image".Equals(c, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>The folder's own INFs that hold a 64-bit part, by name. HP puts an x86-only twin beside each x64 INF: those are no driver for
+    /// this PC, so they are neither checked nor stored.</summary>
+    internal static List<(string Path, InfFile Inf)> X64Infs(string folder) =>
+        Directory.EnumerateFiles(folder, "*.inf").OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+            .Select(f => (Path: f, Inf: InfFile.Parse(File.ReadAllText(f)))).Where(i => i.Inf.HasAmd64 && i.Inf.Amd64Models.Count > 0).ToList();
+
     public static DriverInfo Check(string folder, Func<string, CatSignature>? cat = null)
     {
         cat ??= ReadCat;
-        var infs = Directory.EnumerateFiles(folder, "*.inf").OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
-            .Select(f => (Path: f, Inf: InfFile.Parse(File.ReadAllText(f)))).ToList();
+        var infs = X64Infs(folder);
+        if (infs.Count == 0 && Directory.EnumerateFiles(folder, "*.inf").Any()) throw new UserMessageException(Strings.DriverNoX64);
         var main = infs.FirstOrDefault(i => IsDeviceClass(i.Inf.Class));
         if (main.Inf is null) throw new UserMessageException(Strings.DriverNoDeviceInf);
 
@@ -91,7 +97,6 @@ public static class DriverCheck
         var files = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).ToLookup(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase);
         foreach (var (path, inf) in infs)
         {
-            if (!inf.HasAmd64 || inf.Amd64Models.Count == 0) throw new UserMessageException(Strings.DriverNoX64);
             var dir = Path.GetDirectoryName(path)!;
             foreach (var f in inf.SourceFiles)
                 if (!Present(files, f, inf.SourceCabs.GetValueOrDefault(f)))
