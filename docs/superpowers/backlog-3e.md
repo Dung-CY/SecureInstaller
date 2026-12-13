@@ -40,3 +40,7 @@
 - Re-packing the workstation MSI with another `server.json` (`D:\SI-thu-msi\Dong-goi.ps1`): the file sits alone in `server.cab`; makecab and the Windows Installer COM object replace it, 5 s, no WiX needed. Checked by extracting the result; the re-packed MSI itself was not installed on a VM.
 - Clock: logins, sessions, lockouts and password changes use the server's clock, the connection checks only the certificate pin, so a wrong PC clock blocks nothing. Log entries, scans, repairs and pending rows carry the PC's clock: a wrong one puts them on the wrong day in Nhật ký, the charts, the 90-day lists and "newest scan". Proposed, not coded: the server corrects the time when a PC is off.
 - Asked by the user, proposal sent, not coded: guest mode on start, "điểm danh" (which machines are used regularly), a window-less background part.
+
+## Workstation MSI (approved by the user 2026-12-13, done)
+
+`build/build-msi.ps1`, `build/may-tram.wxs`, `build/dong-goi-msi.ps1`; guide section 4.1. Run on SI-CL1 with MSIs made from the 3.3.0–3.3.2 releases: clean install; over a copy installed from USB; opened, self-updated 3.3.0 → 3.3.1 (MSI install); a re-packed 3.3.0 over the updated program (still there, updated itself again); upgrade 3.3.1 → 3.3.2; an older MSI over a newer one refused (1603); uninstall leaves nothing of the program. Not run: Group Policy, a double click by an ordinary user, installing while the program is open.

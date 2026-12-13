@@ -1,0 +1,35 @@
+<!-- The workstation MSI. Built by build-msi.ps1 with WiX 5.0.2 (MS-RL; from v6 on WiX asks for a maintenance fee).
+     server.json sits alone in server.cab so that dong-goi-msi.ps1 can put another one in without WiX. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="SecureInstaller" Manufacturer="DungCY" Version="$(Version)" UpgradeCode="7B0F7C3E-5D0B-4C8B-9E53-7B1E0C0F2A11" Scope="perMachine" Compressed="yes" Codepage="65001">
+    <!-- Same version too: a re-packed file has the same version and another server.json. -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="Máy này đã cài bộ cài SecureInstaller mới hơn."/>
+    <!-- a: always write every file. The program updates itself, so its files may be newer than this package: without it they are
+         counted as "already there", then removed with the old package, and the program is gone. -->
+    <Property Id="REINSTALLMODE" Value="amus"/>
+    <Property Id="ARPNOMODIFY" Value="1"/>
+    <Media Id="1" Cabinet="chinh.cab" EmbedCab="yes" CompressionLevel="high"/>
+    <Media Id="2" Cabinet="server.cab" EmbedCab="yes"/>
+    <StandardDirectory Id="ProgramFiles64Folder"><Directory Id="INSTALLFOLDER" Name="SecureInstaller"><Directory Id="TOOLSFOLDER" Name="tools"><Directory Id="BCUFOLDER" Name="BCU"/></Directory></Directory></StandardDirectory>
+    <StandardDirectory Id="DesktopFolder"/>
+    <StandardDirectory Id="ProgramMenuFolder"/>
+    <Feature Id="Main">
+      <Files Include="$(Source)\**" Directory="INSTALLFOLDER"><Exclude Files="$(Source)\server.json"/></Files>
+      <Component Directory="INSTALLFOLDER" Guid="5D1C2E1F-2A35-4C7B-8A4E-0C9D3A0F4B23">
+        <File Id="server.json" Source="$(Source)\server.json" DiskId="2" KeyPath="yes"/>
+        <!-- what a self-update and BCU (its own logs) left there -->
+        <RemoveFile Id="Rest" Name="*" On="uninstall"/>
+        <RemoveFile Id="RestTools" Directory="TOOLSFOLDER" Name="*" On="uninstall"/>
+        <RemoveFile Id="RestBcu" Directory="BCUFOLDER" Name="*" On="uninstall"/>
+      </Component>
+      <Component Directory="DesktopFolder" Guid="5D1C2E1F-2A35-4C7B-8A4E-0C9D3A0F4B21">
+        <Shortcut Id="Desktop" Name="SecureInstaller" Target="[INSTALLFOLDER]SecureInstaller.exe" WorkingDirectory="INSTALLFOLDER"/>
+        <RegistryValue Root="HKLM" Key="SOFTWARE\SecureInstaller\Msi" Name="Desktop" Type="integer" Value="1" KeyPath="yes"/>
+      </Component>
+      <Component Directory="ProgramMenuFolder" Guid="5D1C2E1F-2A35-4C7B-8A4E-0C9D3A0F4B22">
+        <Shortcut Id="Menu" Name="SecureInstaller" Target="[INSTALLFOLDER]SecureInstaller.exe" WorkingDirectory="INSTALLFOLDER"/>
+        <RegistryValue Root="HKLM" Key="SOFTWARE\SecureInstaller\Msi" Name="Menu" Type="integer" Value="1" KeyPath="yes"/>
+      </Component>
+    </Feature>
+  </Package>
+</Wix>

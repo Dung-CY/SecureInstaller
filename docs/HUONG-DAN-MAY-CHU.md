@@ -180,6 +180,29 @@ Lưu ý:
 - `server.json` đã cài **không bị thay** bởi một `server.json` cùng khóa ký trên USB (USB cũ không làm mất danh sách địa chỉ mới hơn). Chỉ khi máy chưa có `server.json` dùng được, hoặc `server.json` trên USB thuộc khóa ký khác (máy chủ dựng lại với kho khác), tệp trên USB mới được chép vào.
 - Nếu cài không được, chương trình báo `Không cài được SecureInstaller vào máy: .... Hãy thử lại, hoặc dùng bản hiện tại để chạy ngay từ thư mục này.`
 
+### 4.1. Bộ cài .msi (nên dùng khi có nhiều máy)
+
+Một tệp `SecureInstaller-may-tram.msi` đã có sẵn `server.json` bên trong; máy trạm chỉ cần tệp này.
+
+1. Trên máy đóng gói, sau bước 1 ở trên, tạo bộ cài gốc (lần đầu cần Internet để tải WiX 5.0.2):
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File "D:\Claude Code\SecureInstaller\build\build-msi.ps1" -Source "D:\temp\si-client\SecureInstaller" -Out "D:\temp\si-msi" -Version 1.0
+   ```
+
+2. Chép `server.json` (bước 3.3) vào `D:\temp\si-msi`, cạnh `SecureInstaller-goc.msi`.
+3. Bấm đúp `Dong-goi.cmd`. Vài giây sau có `SecureInstaller-may-tram.msi` trong cùng thư mục; màn hình in ra địa chỉ máy chủ để đối chiếu. Bước này chạy được trên máy Windows bất kỳ, không cần Internet hay quyền quản trị.
+4. Cài trên máy trạm, một trong ba cách:
+   - bấm đúp tệp .msi;
+   - cài im lặng (PowerShell quyền quản trị): `msiexec /i SecureInstaller-may-tram.msi /qn /norestart`;
+   - đẩy qua Group Policy nếu đơn vị có domain (chưa thử nghiệm).
+
+Lưu ý:
+- **Đổi `server.json`** (ví dụ sau khi đổi chứng chỉ): chép tệp mới vào thư mục, chạy lại `Dong-goi.cmd`, rồi cài tệp .msi mới đè lên. Khác với USB, .msi **luôn thay** `server.json` trên máy.
+- Không phát `SecureInstaller-goc.msi`: bên trong chưa có thông tin máy chủ.
+- Phần mềm vẫn tự cập nhật như mục 6. Trong danh sách chương trình của Windows, số phiên bản vẫn là của tệp .msi đã cài. Cài đè một tệp .msi cũ lên máy đã tự cập nhật thì lần mở sau máy tự lên lại bản mới.
+- Gỡ bằng **Settings › Apps** hoặc `msiexec /x SecureInstaller-may-tram.msi`.
+
 ## 5. Tài khoản
 
 Quản lý trong **Quản trị › Người dùng** (đăng nhập bằng tài khoản quản trị).
@@ -255,7 +278,7 @@ Chứng chỉ mới = mã ghim mới, máy trạm sẽ báo `Máy chủ không �
    ```
 
 4. Trên **máy quản trị** trước: chép tệp này đè lên `C:\Program Files\SecureInstaller\server.json`, mở SecureInstaller, đăng nhập quản trị, vào **Quản trị › Máy chủ** và bấm **Lưu danh sách** ngay (danh sách mới mang mã ghim mới; danh sách lưu trước khi đổi chứng chỉ mang mã ghim cũ và được máy trạm bỏ qua).
-5. Trên **từng máy trạm**: chép tệp này đè lên `C:\Program Files\SecureInstaller\server.json` (cần quyền quản trị). Chạy USB có `server.json` mới **không đủ**: với cùng khóa ký, chương trình giữ `server.json` đã cài.
+5. Trên **từng máy trạm**: chép tệp này đè lên `C:\Program Files\SecureInstaller\server.json` (cần quyền quản trị). Chạy USB có `server.json` mới **không đủ**: với cùng khóa ký, chương trình giữ `server.json` đã cài. Nhiều máy thì nên đóng gói lại tệp .msi với `server.json` mới và cài đè (mục 4.1).
 6. Cập nhật `server.json` trong thư mục USB, và dùng mã ghim mới cho `--pin` của Packager.
 
 Lưu ý: danh sách địa chỉ lưu ở mục 7.1 mang theo mã ghim của chứng chỉ hiện tại; máy chủ từ chối danh sách có mã ghim khác (`Máy chủ từ chối danh sách địa chỉ (chứng thư hoặc kho không khớp với tệp server.json trên máy này).`), và máy trạm bỏ qua danh sách có mã ghim khác tệp `server.json` đã cài. Vì vậy bước 4 phải làm từ máy quản trị đã có `server.json` mới.
@@ -487,6 +510,7 @@ Quản trị › **Lỗi** gom lỗi của mọi máy trong 90 ngày gần nhấ
 | Tiếp tục lần nhập dở | lệnh `push-data` như trên, thêm `--continue` (cùng tệp Packager) |
 | Tạo `server.json` cho máy trạm | `.\Installer.Server.exe client-config --out "C:\SecureInstallerServer\server.json"` |
 | Đóng gói máy trạm / bản mới | `powershell -ExecutionPolicy Bypass -File "D:\Claude Code\SecureInstaller\build\build-portable.ps1" -Out "D:\temp\si-client" -Version 1.0` |
+| Bộ cài .msi cho máy trạm | `build-msi.ps1 -Source "D:\temp\si-client\SecureInstaller" -Out "D:\temp\si-msi" -Version 1.0`, rồi `Dong-goi.cmd` (mục 4.1) |
 | Nén gói cập nhật | `Compress-Archive -Path "D:\temp\si-1.1\SecureInstaller" -DestinationPath "D:\temp\SecureInstaller-1.1.zip"` |
 | Phát hành bản mới | Quản trị › Máy chủ › Chọn file… › Đưa lên máy chủ |
 | Đổi địa chỉ máy chủ | Quản trị › Máy chủ › Địa chỉ máy chủ › Lưu danh sách |
