@@ -539,15 +539,46 @@ public class ServerAdminBackendTests : IDisposable
         var (b, c) = await Backend();
         using var _ = c;
         b.UpdateUnits(["LamThao", "UBND"]);
-        Assert.Equal(["LamThao", "UBND"], b.CreateUnitAccounts("chung").Order());
+        Assert.Equal(["lamthao", "ubnd"], b.CreateUnitAccounts("chung").Order());
         Assert.Empty(b.CreateUnitAccounts("chung"));
-        var lt = b.Users().Single(u => u.Username == "LamThao");
+        var lt = b.Users().Single(u => u.Username == "lamthao");
         Assert.Equal((AccountRole.Unit, "LamThao", true), (lt.Role, lt.Unit, lt.MustChange));
 
         using var unit = new ServerClient(_f.CreateDefaultClient());
         var login = await unit.LoginAsync("LamThao", "chung", "PC-u", "M-u");
         Assert.True(login.MustChangePassword);
         Assert.Equal(AccountRole.Unit, login.Role);
+    }
+
+    [Fact]
+    public async Task A_unit_added_later_gets_its_account_and_one_taken_off_the_list_locks_it()
+    {
+        var (b, c) = await Backend();
+        using var _ = c;
+        b.UpdateUnits(["LamThao"]);
+        Assert.DoesNotContain(b.Users(), u => u.Role == AccountRole.Unit);   // no initial password set yet
+        b.CreateUnitAccounts("cu");
+        b.CreateUnitAccounts("chung");                                       // nothing to create: only the password for later units
+        b.UpdateUnits(["DoanHung", "LamThao"]);
+        var dh = b.Users().Single(u => u.Username == "doanhung");
+        Assert.Equal((AccountRole.Unit, "DoanHung", true), (dh.Role, dh.Unit, dh.MustChange));
+        b.RemoveUser("doanhung");
+        b.UpdateUnits(["DoanHung", "LamThao", "UBND"]);
+        Assert.DoesNotContain(b.Users(), u => u.Username == "doanhung");     // an account the admin deleted does not come back by itself
+
+        async Task<LoginResponse> Login(string user, string pw)
+        {
+            using var u = new ServerClient(_f.CreateDefaultClient());
+            return await u.LoginAsync(user, pw, "PC-u", "M-u");
+        }
+        Assert.True((await Login("ubnd", "chung")).MustChangePassword);
+        Assert.True((await Login("lamthao", "cu")).MustChangePassword);      // an account already made keeps its password
+        b.UpdateUnits(["DoanHung", "LamThao"]);
+        var ex = await Assert.ThrowsAsync<UserMessageException>(() => Login("ubnd", "chung"));
+        Assert.Equal(string.Format(Strings.UnitLeftList, "UBND"), ex.Message);
+        await Assert.ThrowsAsync<BadCredentialsException>(() => Login("ubnd", "sai"));   // a wrong password learns nothing
+        b.UpdateUnits(["DoanHung", "LamThao", "UBND"]);
+        Assert.True((await Login("ubnd", "chung")).MustChangePassword);
     }
 
     [Fact]

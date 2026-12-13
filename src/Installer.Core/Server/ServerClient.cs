@@ -88,6 +88,7 @@ public sealed class ServerClient : IDisposable
             {
                 "locked" => new AccountLockedException(f.Until ?? DateTimeOffset.Now),
                 "busy" => new SessionBusyException(f.Message),
+                "unit" => new Errors.UserMessageException(f.Message),
                 "bad" => new BadCredentialsException(Strings.BadCredentials),
                 _ => new HttpRequestException($"HTTP {(int)r.StatusCode}"),
             };

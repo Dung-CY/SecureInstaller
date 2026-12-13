@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using Installer.Core;
 using Installer.Core.Crypto;
+using Installer.Core.Scanning;
 using Installer.Core.Server;
 using Installer.Server.Data;
 using Microsoft.Data.Sqlite;
@@ -91,29 +92,60 @@ public sealed class Accounts(ServerDb db)
         return gone;
     }
 
-    /// <summary>Creates a Unit account named after each unit that has no account yet (names are case-insensitive), all with
-    /// <paramref name="password"/> and must_change. Returns the names created.</summary>
+    /// <summary>Creates a Unit account (<see cref="UnitList.AccountName"/>) for each unit that has none yet, all with
+    /// <paramref name="password"/> and must_change. The password is kept, hashed, for the units added later
+    /// (<see cref="CreateNewUnits"/>). Returns the names created.</summary>
     public List<string> CreateUnits(IEnumerable<string> units, string password)
     {
         // One salt for the whole batch: the accounts share the password anyway, and one Argon2 run keeps the write lock short.
         var salt = KeyDerivation.NewSalt();
         var hash = KeyDerivation.DeriveKek(password, salt);
-        var created = new List<string>();
         using var c = db.Open();
         using var tx = c.BeginTransaction(deferred: false);
+        using (var w = c.CreateCommand())
+        {
+            w.Transaction = tx;
+            w.CommandText = "INSERT INTO settings(key, value) VALUES('unit_password', $v) ON CONFLICT(key) DO UPDATE SET value=$v";
+            w.Parameters.AddWithValue("$v", Convert.ToBase64String(salt) + ":" + Convert.ToBase64String(hash));
+            w.ExecuteNonQuery();
+        }
+        var created = InsertUnits(c, tx, units, salt, hash);
+        tx.Commit();
+        return created;
+    }
+
+    /// <summary>The accounts of units just added to the list, with the initial password set last; none while no password was ever set.</summary>
+    public List<string> CreateNewUnits(IEnumerable<string> units)
+    {
+        using var c = db.Open();
+        using var tx = c.BeginTransaction(deferred: false);
+        using var q = c.CreateCommand();
+        q.Transaction = tx;
+        q.CommandText = "SELECT value FROM settings WHERE key='unit_password'";
+        if ((q.ExecuteScalar() as string)?.Split(':') is not [var salt, var hash]) return new();
+        var created = InsertUnits(c, tx, units, Convert.FromBase64String(salt), Convert.FromBase64String(hash));
+        tx.Commit();
+        return created;
+    }
+
+    static List<string> InsertUnits(SqliteConnection c, SqliteTransaction tx, IEnumerable<string> units, byte[] salt, byte[] hash)
+    {
+        var created = new List<string>();
         using var cmd = c.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = "INSERT OR IGNORE INTO accounts(username, role, unit, pw_salt, pw_hash, must_change) VALUES($u,$r,$u,$s,$h,1)";
-        foreach (var u in units.Where(u => !string.IsNullOrWhiteSpace(u)))
+        cmd.CommandText = "INSERT OR IGNORE INTO accounts(username, role, unit, pw_salt, pw_hash, must_change) VALUES($u,$r,$n,$s,$h,1)";
+        foreach (var unit in units)
         {
+            var u = UnitList.AccountName(unit);
+            if (u.Length == 0) continue;
             cmd.Parameters.Clear();
             cmd.Parameters.AddWithValue("$u", u);
+            cmd.Parameters.AddWithValue("$n", unit);
             cmd.Parameters.AddWithValue("$r", (int)AccountRole.Unit);
             cmd.Parameters.AddWithValue("$s", salt);
             cmd.Parameters.AddWithValue("$h", hash);
             if (cmd.ExecuteNonQuery() > 0) created.Add(u);
         }
-        tx.Commit();
         return created;
     }
 

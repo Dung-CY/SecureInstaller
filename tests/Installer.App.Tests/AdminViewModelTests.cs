@@ -1783,7 +1783,22 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         Assert.Equal("Sẽ tạo 2 tài khoản · 1 đơn vị đã có tài khoản được giữ nguyên.", seen!.Summary);
         Assert.Equal("Đã tạo 2 tài khoản đơn vị (mật khẩu ban đầu chung, phải đổi ở lần đăng nhập đầu).", vm.Status);
         Assert.Equal("CreateUnitAccounts Bd-2026", Assert.Single(b.Calls));
-        Assert.True(vm.Users.Single(u => u.Username == "PhuNinh").MustChange);
+        Assert.True(vm.Users.Single(u => u.Username == "phuninh").MustChange);
+    }
+
+    [Fact]
+    public async Task A_new_unit_names_its_account_or_says_the_initial_password_is_missing()
+    {
+        var b = new FakeServerAdmin();
+        var vm = await ServerVm(b);
+        vm.NewUnit = "Phù Ninh";
+        await vm.AddUnitCommand.ExecuteAsync(null);
+        Assert.Equal("Đã thêm đơn vị PhuNinh" + AdminViewModel.NoUnitPassword, vm.Status);
+        b.UnitPassword = true;
+        vm.NewUnit = "Đoan Hùng";
+        await vm.AddUnitCommand.ExecuteAsync(null);
+        Assert.Equal("Đã thêm đơn vị DoanHung · tài khoản doanhung", vm.Status);
+        Assert.Contains(vm.Users, u => u.Username == "doanhung");
     }
 
     [Fact]

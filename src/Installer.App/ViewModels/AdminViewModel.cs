@@ -775,6 +775,8 @@ public partial class AdminViewModel : ObservableObject
 
     public const string UnitRequired = "Chọn đơn vị trong danh sách cho Cán bộ đơn vị";
     public const string PasswordForRoleChange = "Đổi vai trò hoặc đơn vị cần nhập mật khẩu mới (máy chủ đặt lại mật khẩu cùng lúc)";
+    public const string UnitPasswordSaved = "Đã lưu mật khẩu ban đầu cho các đơn vị thêm sau này.";
+    public const string NoUnitPassword = " · chưa có tài khoản: bấm “Tạo tài khoản cho các đơn vị” ở tab Người dùng để đặt mật khẩu ban đầu";
     public const string UnitAccountsCreated = "Đã tạo {0} tài khoản đơn vị (mật khẩu ban đầu chung, phải đổi ở lần đăng nhập đầu).";
 
     /// <summary>A selected row fills the form (name locked) so only the new password has to be typed.</summary>
@@ -962,14 +964,14 @@ public partial class AdminViewModel : ObservableObject
     {
         if (ShowDialog is null) return;
         var units = AllUnits.ToList();
-        var have = units.Count(u => Users.Any(a => SameName(a.Username, u)));
+        var have = units.Count(u => Users.Any(a => SameName(a.Username, UnitList.AccountName(u))));
         var dlg = new CreateUnitAccountsViewModel(units.Count - have, have);
         if (!ShowDialog(dlg)) return;
         var pw = dlg.Password;
         IReadOnlyList<string> made = Array.Empty<string>();
         if (!await Run(() => made = Admin.CreateUnitAccounts(pw))) return;
         await RefreshUsersAsync();
-        Status = string.Format(UnitAccountsCreated, made.Count);
+        Status = made.Count == 0 ? UnitPasswordSaved : string.Format(UnitAccountsCreated, made.Count);
     }
 
     [RelayCommand(CanExecute = nameof(CanRemoveUser))]
@@ -1352,10 +1354,16 @@ public partial class AdminViewModel : ObservableObject
 
     private async Task SaveUnits(List<string> units, string status)
     {
+        var before = AllUnits.ToList();
         var ok = await RunOff(() => Admin.UpdateUnits(units), status);
         OnPropertyChanged(nameof(AllUnits)); RefreshUnitRows();
         OnPropertyChanged(nameof(UnitCountText)); OnPropertyChanged(nameof(UnitsMissingText));
-        if (ok && IsServer) await RefreshUsersAsync();   // the "unit left the list" flags follow the new list
+        if (!ok || !IsServer) return;
+        await RefreshUsersAsync();   // the "unit left the list" flags and the new units' accounts follow the new list
+        var added = units.Except(before, StringComparer.OrdinalIgnoreCase).Select(UnitList.AccountName).ToList();
+        var made = added.Where(a => Users.Any(u => SameName(u.Username, a))).ToList();
+        if (added.Count == 0) return;
+        Status += made.Count < added.Count ? NoUnitPassword : made.Count == 1 ? $" · tài khoản {made[0]}" : $" · {made.Count} tài khoản đơn vị";
     }
 
     [RelayCommand(CanExecute = nameof(CanMutate))]
@@ -1431,14 +1439,15 @@ public sealed partial class CreateUnitAccountsViewModel(int toCreate, int kept) 
     /// <summary>The info band: the bold count, then the rest (Summary = both).</summary>
     public string SummaryCount { get; } = $"Sẽ tạo {toCreate} tài khoản";
     public string SummaryRest { get; } = $" · {kept} đơn vị đã có tài khoản được giữ nguyên.";
-    public bool CanCreate => toCreate > 0;
+    /// <summary>With no account to create, the button only saves the password for the units added later.</summary>
+    public string ConfirmText => toCreate > 0 ? "Tạo tài khoản" : "Lưu mật khẩu";
     // Set from the PasswordBoxes by the view (they cannot be bound).
     public string Password { get; set; } = "";
     public string PasswordAgain { get; set; } = "";
     protected override IEnumerable<ITickRow> Shown => Array.Empty<ITickRow>();
 
     /// <summary>"Tạo tài khoản".</summary>
-    [RelayCommand(CanExecute = nameof(CanCreate))]
+    [RelayCommand]
     private void Confirm()
     {
         Error = Password.Length == 0 ? "Nhập mật khẩu ban đầu"

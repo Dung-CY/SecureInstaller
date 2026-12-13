@@ -5,7 +5,7 @@
     <StackPanel Margin="6,4">
         <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="Bold"/>
         <TextBlock Style="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,4,0,14"
-                   Text="Tạo một tài khoản Cán bộ đơn vị cho mỗi đơn vị trong danh sách chưa có tài khoản (tên đăng nhập = tên đơn vị). Tất cả dùng chung mật khẩu ban đầu dưới đây và phải đổi ở lần đăng nhập đầu."/>
+                   Text="Tạo một tài khoản Cán bộ đơn vị cho mỗi đơn vị trong danh sách chưa có tài khoản (tên đăng nhập = tên đơn vị viết liền, không hoa, không dấu). Tất cả dùng chung mật khẩu ban đầu dưới đây và phải đổi ở lần đăng nhập đầu. Đơn vị thêm sau này tự có tài khoản với mật khẩu này."/>
         <Border Background="{StaticResource AccentSoftBrush}" CornerRadius="10" Padding="14,9" Margin="0,0,0,14">
             <TextBlock TextWrapping="Wrap" FontSize="13.5">
                 <Run Text="{Binding SummaryCount, Mode=OneWay}" FontWeight="Bold"/><Run Text="{Binding SummaryRest, Mode=OneWay}"/>
@@ -26,7 +26,7 @@
                    Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
             <Button Content="Hủy" Command="{Binding CancelCommand}" Style="{StaticResource SecondaryButton}" Width="160" Padding="0,10" Margin="0,0,10,0" IsCancel="True"/>
-            <Button Content="Tạo tài khoản" Command="{Binding ConfirmCommand}" Width="160" Padding="0,10" IsDefault="True"/>
+            <Button Content="{Binding ConfirmText}" Command="{Binding ConfirmCommand}" Width="160" Padding="0,10" IsDefault="True"/>
         </StackPanel>
     </StackPanel>
 </UserControl>

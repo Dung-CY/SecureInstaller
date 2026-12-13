@@ -13,11 +13,19 @@ public static class AdminUploadEndpoints
 
         g.MapGet("/state", (ServerVault v) => Results.Ok(new { hasCatalog = v.Full != null, vaultId = v.VaultId }));
 
-        g.MapPut("/catalog", (CatalogPush p, ServerVault v) => v.Push(p) switch
+        g.MapPut("/catalog", (CatalogPush p, ServerVault v, Accounts accounts, ILogger<ServerVault> log) =>
         {
-            PushResult.Ok => Results.NoContent(),
-            PushResult.Conflict => Results.StatusCode(StatusCodes.Status409Conflict),
-            _ => Results.BadRequest(),
+            var before = v.Full?.Units ?? new();
+            switch (v.Push(p))
+            {
+                case PushResult.Conflict: return Results.StatusCode(StatusCodes.Status409Conflict);
+                case PushResult.Bad: return Results.BadRequest();
+            }
+            var added = (p.Full.Units ?? new()).Except(before, StringComparer.OrdinalIgnoreCase).ToList();
+            // The catalog is already saved: a failure here must not read as "not saved" (the admin can still press "Tạo tài khoản cho các đơn vị").
+            try { if (added.Count > 0) accounts.CreateNewUnits(added); }
+            catch (Exception ex) { log.LogError(ex, "Accounts of the new units were not created"); }
+            return Results.NoContent();
         });
 
         g.MapPut("/blobs/{blobFile}", async (string blobFile, string? sha256, HttpContext ctx, ServerVault v) =>

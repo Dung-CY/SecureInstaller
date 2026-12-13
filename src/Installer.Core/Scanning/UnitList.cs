@@ -11,6 +11,9 @@ namespace Installer.Core.Scanning;
 /// </summary>
 public static class UnitList
 {
+    /// <summary>The unit's own account: its name in one word, no marks, lower case ("Lâm Thao" → "lamthao").</summary>
+    public static string AccountName(string unit) => ComputerName.NormalizeUnit(unit).ToLowerInvariant();
+
     /// <summary>The list's spelling of <paramref name="unit"/> (case-insensitive), or null when it is not in the list.</summary>
     public static string? Match(IReadOnlyList<string>? units, string? unit)
     {

@@ -1,5 +1,7 @@
 using Installer.Core;
+using Installer.Core.Scanning;
 using Installer.Core.Server;
+using Installer.Server.Vault;
 
 namespace Installer.Server.Auth;
 
@@ -48,12 +50,15 @@ public static class AuthEndpoints
 
     public static void MapAuth(this WebApplication app)
     {
-        app.MapPost("/api/login", (LoginRequest r, Accounts accounts, Sessions sessions, TimeProvider clock) =>
+        app.MapPost("/api/login", (LoginRequest r, Accounts accounts, Sessions sessions, ServerVault vault, TimeProvider clock) =>
         {
             var now = clock.GetUtcNow();
             try
             {
                 var a = accounts.Verify(r.Username, r.Password, r.MachineId, now);
+                // A unit taken off the list locks its account; adding the unit again opens it. An empty list disables the check, as everywhere.
+                if (a.Role == AccountRole.Unit && vault.Full?.Units is { Count: > 0 } units && UnitList.Match(units, a.Unit) is null)
+                    throw new LoginException(new("unit", string.Format(Strings.UnitLeftList, a.Unit), null));
                 var token = sessions.Start(a.Username, a.Role, a.Unit, r.Machine, r.MachineId, now);
                 return Results.Ok(new LoginResponse(token, a.Role, a.Unit, a.MustChange, a.WrappedSigningKeyB64, a.SigningSaltB64));
             }

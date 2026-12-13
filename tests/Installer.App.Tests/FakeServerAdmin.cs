@@ -52,7 +52,13 @@ internal sealed class FakeServerAdmin : IAdminBackend
         return n;
     }
     public int FillMissingIcons(Func<TempWorkspace> workspaceFactory, CancellationToken ct = default) => 0;
-    public void UpdateUnits(List<string> units) => Catalog = Catalog with { Units = units };
+    /// <summary>An initial password was set once: units added later get their account, as on the server.</summary>
+    public bool UnitPassword { get; set; }
+    public void UpdateUnits(List<string> units)
+    {
+        if (UnitPassword) foreach (var u in units.Except(Catalog.Units ?? new())) Accounts.Add(new(UnitList.AccountName(u), AccountRole.Unit, u, true, null));
+        Catalog = Catalog with { Units = units };
+    }
     public void UpdateSettings(KeywordScanConfig keywordScan, List<CrackSignature> signatures, bool disableBitLocker, SecureBootPolicy secureBoot, bool disableIpv6) =>
         throw new NotSupportedException();
     public bool HasBundle(string id) => false;
@@ -101,8 +107,9 @@ internal sealed class FakeServerAdmin : IAdminBackend
     public IReadOnlyList<string> CreateUnitAccounts(string password)
     {
         Calls.Add("CreateUnitAccounts " + password);
-        var made = (Catalog.Units ?? new()).Where(u => !Accounts.Any(a => Same(a.Username, u))).ToList();
-        foreach (var u in made) Accounts.Add(new(u, AccountRole.Unit, u, true, null));
+        var made = (Catalog.Units ?? new()).Where(u => !Accounts.Any(a => Same(a.Username, UnitList.AccountName(u)))).ToList();
+        UnitPassword = true;
+        foreach (var u in made) Accounts.Add(new(UnitList.AccountName(u), AccountRole.Unit, u, true, null));
         return made;
     }
 

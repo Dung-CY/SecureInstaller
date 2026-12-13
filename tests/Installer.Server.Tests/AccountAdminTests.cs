@@ -74,16 +74,16 @@ public class AccountAdminTests : IDisposable
     [Fact]
     public async Task Bulk_unit_accounts_get_the_shared_password_must_change_and_skip_existing_names()
     {
-        Units("LamThao", "UBND", "Hạ Hòa");
+        Units("LamThao", "UBND", "HaHoa");
         _f.Services.GetRequiredService<Accounts>().Create("ubnd", AccountRole.Centre, null, "old", false);
         var admin = await As("admin", "adm");
 
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync("/api/admin/accounts/units", new UnitAccountsRequest(""))).StatusCode);
         var r = await admin.PostAsJsonAsync("/api/admin/accounts/units", new UnitAccountsRequest("chung-1"));
         Assert.Equal(HttpStatusCode.OK, r.StatusCode);
-        Assert.Equal(new[] { "LamThao", "Hạ Hòa" }, (await r.Content.ReadFromJsonAsync<UnitAccountsResult>())!.Created);
+        Assert.Equal(new[] { "lamthao", "hahoa" }, (await r.Content.ReadFromJsonAsync<UnitAccountsResult>())!.Created);
 
-        foreach (var u in new[] { "LamThao", "Hạ Hòa" })
+        foreach (var u in new[] { "LamThao", "HaHoa" })
         {
             var l = (await (await Login(u, "chung-1")).Content.ReadFromJsonAsync<LoginResponse>())!;
             Assert.Equal(AccountRole.Unit, l.Role);
