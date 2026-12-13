@@ -196,8 +196,8 @@ public static class ErrorReports
                 .AppendLine($"Loại: {r.Category} · Số lần: {r.Count} · Từ {r.First.ToLocalTime():dd/MM/yyyy} đến {r.Last.ToLocalTime():dd/MM/yyyy HH:mm}")
                 .AppendLine($"SecureInstaller: {Or(r.Versions)}").AppendLine($"Windows: {Or(r.Windows)}").AppendLine($"Trạng thái: {r.StateText}")
                 .AppendLine().AppendLine("Chi tiết lần gần nhất:").AppendLine(r.Detail.Length == 0 ? "—" : r.Detail);
-            items.Add(new($"loi-{n:00}.txt", $"{n}. {r.Title}", t.ToString()));
-            if (r.Excerpt is { } log) items.Add(new($"loi-{n:00}-log.txt", $"Đoạn log bộ cài (lỗi {n})", log));
+            items.Add(new($"loi-{n:00}.txt", $"Lỗi {n}: {r.Title}", t.ToString()));
+            if (r.Excerpt is { } log) items.Add(new($"loi-{n:00}-log.txt", $"Lỗi {n}: đoạn log của bộ cài", log));
         }
         return items;
         static string Or(IReadOnlyList<string> v) => v.Count == 0 ? "không rõ" : string.Join(", ", v);

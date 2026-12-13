@@ -61,11 +61,10 @@ public sealed partial class MarkFixedViewModel : DialogViewModel
     public MarkFixedViewModel(IReadOnlyList<ErrorRow> rows, string? server, string? mine)
     {
         CountText = $"{rows.Count} lỗi đã chọn";
-        var package = new FixedChoice("Đã sửa gói phần mềm hoặc driver", null);
+        var package = new FixedChoice("Đã sửa gói (phần mềm hoặc driver)", null);
         Choices = new[] { server is null ? null : new FixedChoice($"{server} (bản đang có trên máy chủ)", server),
                 mine is null || mine == server ? null : new FixedChoice($"{mine} (bản đang chạy trên máy này)", mine), package }.OfType<FixedChoice>().ToList();
-        var programOnly = rows.All(r => r.Category is ErrorReports.ProgramCategory or ErrorReports.UpdateCategory);
-        _choice = programOnly ? Choices[0] : package;
+        _choice = rows.Any(r => r.Category is ErrorReports.ProgramCategory or ErrorReports.UpdateCategory) ? Choices[0] : package;
     }
     protected override IEnumerable<ITickRow> Shown => Array.Empty<ITickRow>();
     public string CountText { get; }
