@@ -50,4 +50,12 @@
 - MSI + re-pack file: approved (done, 83f7ff0). The program opens in guest mode: agreed; pictures mau-14a/14b wait for approval before coding.
 - Attendance: the machine is rescanned at least every 7 days, with a chart in Tổng quan; pictures mau-15a/15b wait for approval.
 - Not yet answered: the server correcting the time of log entries, vendor scan apps linked by themselves.
-- Driver vault: grows only from devices the machines report; the user need not list models.
+- Driver vault: grows only from devices the machines report; the user need not list models. (Superseded the same night: the user wants as many common models as possible downloaded first.)
+
+## Night of 2026-12-13: approved and done
+
+- Approved by the user: server time over two minutes off, guest first (mau-14a/14b), vendor scan apps linked by themselves, the background part with attendance and a rescan at least every 7 days (mau-15a/15b); in Tổng quan only "Máy hoạt động", in another chart style (mau-16, three styles, choice awaited). The background part is not coded yet.
+- Network loss: before tonight a download gave up after about a minute without network, and the key and the data files did not wait at all. Now all of them wait until the network is back or Hủy (2dada23). The queue shows "Đang tải về x/y MB" (it stood at 0 %), and a kept part damaged by a power cut is downloaded again once (476362b).
+- Run on SI-CL1 with the link slowed down (3.3.4, 3.3.5): cable out 2 min 36 s during TeamViewer (82 MB) → went on and installed; server service stopped 95 s → "Chờ mạng…" at 30 %, went on from 30 %; power cut at 59 % → reopened, ticked again, went on from 60 %, installed. Not run on the VM: loss during the key or DuLieu step (unit test only), loss during the install step itself.
+- Clock, SI-CL1 47 minutes ahead: an install at 23:42 PC time is logged at 22:55, the server's time.
+- Guest first on SI-CL1: opens as guest, wrong password stays guest, right one opens Tổng quan, Đăng xuất returns to guest. Pictures that-30…that-33 wait for approval.

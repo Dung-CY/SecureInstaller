@@ -210,7 +210,7 @@ Quản lý trong **Quản trị › Người dùng** (đăng nhập bằng tài 
 1. **Quản trị**: chỉ một tài khoản (tạo khi cài máy chủ). Màn hình báo `Máy chủ chỉ có một tài khoản quản trị — không tạo, đổi quyền hay đặt lại mật khẩu quản trị ở đây.` nếu thử tạo thêm.
 2. **Cán bộ trung tâm**: các tài khoản chuyển từ kho cũ, hoặc tạo mới trong form.
 3. **Cán bộ đơn vị**: gắn với một đơn vị trong danh sách **Đơn vị**; chỉ cài được phần mềm được tích cột **Cán bộ đơn vị** (nút **Cho cán bộ đơn vị thấy** ở tab Phần mềm).
-4. **Khách**: bật công tắc **Chế độ khách** trong tab Người dùng; người dùng bấm **Vào chế độ khách** ở màn hình đăng nhập, chỉ thấy phần mềm được tích cột **Khách** (nút **Cho khách thấy**).
+4. **Khách**: khi công tắc **Chế độ khách** trong tab Người dùng bật, chương trình mở lên là vào luôn chế độ khách, không hỏi mật khẩu; ai cần quyền cao hơn bấm **Đăng nhập** ở cuối thanh bên. **Đăng xuất** quay về chế độ khách. Tắt công tắc thì chương trình mở ra màn hình đăng nhập như cũ. Khách chỉ thấy phần mềm được tích cột **Khách** (nút **Cho khách thấy**).
 5. **Tạo tài khoản cho các đơn vị**: một tài khoản Cán bộ đơn vị cho mỗi đơn vị chưa có tài khoản, tất cả cùng **một mật khẩu đầu** (nhập hai lần). Mỗi người phải đổi mật khẩu ở lần đăng nhập đầu. Tên đăng nhập là tên đơn vị viết liền, không hoa, không dấu (`LamThao` → `lamthao`). Máy chủ nhớ mật khẩu đầu này (chỉ lưu dạng băm): đơn vị thêm sau đó **tự có tài khoản** với mật khẩu này. Muốn đổi mật khẩu đầu cho các đơn vị sau này thì bấm lại nút và nhập mật khẩu mới; tài khoản đã tạo không đổi. Xóa đơn vị khỏi danh sách thì tài khoản của đơn vị đó bị khóa ở lần đăng nhập sau, thêm lại đơn vị là mở lại.
 6. Một tài khoản chỉ mở trên một máy một lúc. Máy treo hoặc mất điện thì sau 3 phút khóa tự hết hạn; muốn gỡ ngay, bấm **Gỡ khóa** ở dòng tài khoản đó.
 
@@ -361,6 +361,8 @@ Số phiên bản tối thiểu được nhớ **theo khóa ký**: một máy ch
 
 ### 9.4. Máy làm việc khi mất kết nối máy chủ (nhật ký ngoại tuyến)
 
+- **Mất mạng giữa lúc tải phần mềm**: màn hình ghi `Chờ mạng…` và chờ tới khi có mạng lại (hoặc người dùng bấm **Hủy**), rồi tải tiếp từ chỗ đang dở, không phải bấm gì. Đã tải xong thì việc cài chạy trên máy, không cần mạng (trừ bộ cài của hãng tự tải thêm từ Internet). Máy mất điện hoặc chương trình bị tắt: mở lại, chọn cài lại phần mềm đó, phần đã tải được dùng tiếp.
+- **Đồng hồ máy trạm sai quá 2 phút**: nhật ký, lần quét và danh sách được ghi theo giờ máy chủ. Đồng hồ Windows không bị đổi. Vì vậy đồng hồ của máy chủ phải đúng.
 - Nhật ký chưa gửi được lưu trong `%ProgramData%\SecureInstaller\client-state.dat` (mã hóa DPAPI), tối đa **5000** mục cho mỗi máy chủ; chỉ 10 lần quét mới nhất còn giữ nội dung báo cáo.
 - Đang đăng nhập mà có mạng lại thì chúng tự được gửi. Đã thoát chương trình thì chúng được gửi ở **lần đăng nhập sau của cùng tài khoản** (mục của khách do lần vào chế độ khách sau gửi). Tài khoản không bao giờ đăng nhập lại trên máy đó thì nhật ký của nó chờ cho tới khi bị đẩy ra bởi mức 5000.
 - Xóa `client-state.dat` làm mất các nhật ký chưa gửi và số phiên bản đã nhớ.
@@ -439,6 +441,8 @@ Dòng **Hướng dẫn cài chung** ở đầu trang (bấm để mở) có 6 b�
 4. Bấm **Xuất ra thư mục…**. Driver nằm chung tệp zip `CapNhat-....zip` với phần mềm.
 5. Chép zip về máy quản trị, Quản trị › Phần mềm › **Nhập gói cập nhật…**. Driver dùng được ngay, không phải bật "Hiện". Dòng tương ứng trong "Thiết bị cần xử lý" tự ẩn.
 
+**Dựng kho driver chung trước khi có máy báo:** dùng tệp danh sách máy in, máy scan phổ biến (`thieu-driver-pho-bien.json`) cho bước 3 rồi làm tiếp bước 4, 5.
+
 Một dòng cũng tự ẩn khi 90 ngày không còn máy nào báo.
 
 **Tìm bản mới cho driver kho đã có:** Quản trị › **Driver** › **Kiểm tra bản mới…**, lưu tệp `kiem-tra-driver-....json`, rồi làm tiếp từ bước 3. Chỉ bản mới hơn bản trong kho được tải; còn lại báo `Kho đã có bản mới nhất`.
@@ -465,7 +469,7 @@ Microsoft Update Catalog không có driver của mọi máy; nhiều máy in ph�
 
 - Quản trị › **Driver** liệt kê đời máy, loại, hãng, phiên bản và số máy đã cài (bấm vào số để xem các máy). Tên hiển thị là đời máy đầu tiên ghi trong driver, nên có thể khác tên thiết bị đã báo thiếu.
 - Cột **Phần mềm scan**: chọn một phần mềm có sẵn trong kho để cài kèm sau driver máy scan. Bấm mở danh sách rồi chọn; chọn xong là lưu ngay. Phần mềm đã gắn thì mọi tài khoản cài được cùng driver, kể cả khi đang ẩn.
-- Tab **Driver** tách **Máy in** và **Máy scan**; driver máy đa năng có ở cả hai. Mọi driver máy scan tự gắn **NAPS2** khi kho có phần mềm tên bắt đầu bằng `NAPS2` (mục 10.5), thêm cái nào trước cũng được. Phần mềm đã gắn thì máy đơn vị cài được ngay, không cần bật Hiện. Chỉ đổi sang phần mềm của hãng cho máy scan tài liệu chuyên nghiệp, hoặc khi đơn vị cần dùng nút bấm trên máy.
+- Tab **Driver** tách **Máy in** và **Máy scan**; driver máy đa năng có ở cả hai. Driver máy scan tự gắn phần mềm của hãng khi kho có phần mềm đó và nó dùng được với máy: tên bắt đầu bằng `Brother iPrint&Scan` cho máy Brother, `Epson ScanSmart` cho máy Epson dòng DS và ES. Mọi máy scan còn lại gắn **NAPS2** (tên bắt đầu bằng `NAPS2`, mục 10.5). Thêm cái nào trước cũng được. Phần mềm đã gắn thì máy đơn vị cài được ngay, không cần bật Hiện. Muốn dùng phần mềm khác thì chọn ở cột **Phần mềm scan**; lựa chọn đó không bị đổi lại.
 - Phần mềm scan đi kèm được trong "Tải về…" khi là bộ cài MSI hoặc EXE không có script trước/sau khi cài. Phần mềm khác vẫn cài bình thường qua SecureInstaller, nhưng bảng kết quả tải về ghi `Chưa kèm phần mềm scan`.
 - **Xóa** bỏ driver khỏi kho. Máy đã cài vẫn giữ driver.
 - Tổng quan có tổng số driver và tổng số máy đã được cài. Quản trị › Nhật ký ghi mọi lần thêm, xóa, cài driver, đổi phần mềm scan, thiết bị có lỗi, đánh dấu đã xử lý và tải driver ra ngoài.
@@ -478,7 +482,7 @@ NAPS2 là phần mềm scan mã nguồn mở, miễn phí, dùng cho máy scan c
 2. Đặt MSI vào `naps2\installer`, cạnh `manifest.json`; thêm vào kho thư mục: `SecureInstaller.Packager add-package <kho> naps2 --user <quản trị>`.
 3. Cạnh `SecureInstaller.exe` của kho thư mục, tạo `DuLieu\naps2` gồm `appsettings.xml` và `components\tesseract4\fast`, `components\tesseract4\best` (giải nén hai tệp zip vào `components\tesseract4`).
 4. Bật **Hiện** và cho **Cán bộ đơn vị** thấy. Đưa lên máy chủ bằng `push-server`: lệnh này chuyển cả thư mục con trong `DuLieu`. Nút "+ Chọn file…" trong Quản trị chỉ chép tệp, không chép được thư mục con.
-5. Driver máy scan trong kho tự gắn NAPS2, trừ driver mà quản trị đã tự chọn ở cột **Phần mềm scan**.
+5. Driver máy scan trong kho tự gắn NAPS2, trừ máy có phần mềm của hãng trong kho (mục 10.4) và driver mà quản trị đã tự chọn ở cột **Phần mềm scan**.
 
 Giữ nguyên `appsettings.xml` đi kèm: riêng `NoScannerSharing` chỉ ẩn nút chia sẻ, phím Ctrl+G vẫn mở được, nên tệp mẫu bỏ cả phím này và khóa phần phím tắt.
 

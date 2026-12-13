@@ -29,7 +29,9 @@ Yêu cầu máy đích: Windows 10/11 64-bit. Không cần cài .NET.
 - Bấm "Đăng nhập" xong hiện thẻ "Đang vào hệ thống…" với từng bước đang làm.
 - ĐĂNG XUẤT: nút "Đăng xuất" dưới "Đổi mật khẩu" ở cuối thanh bên. Nút bị khóa khi
   đang cài phần mềm, đang lưu hoặc đang sửa lỗi máy in; rê chuột vào để xem lý do.
-- Nút "Vào chế độ khách" chỉ hiện khi admin bật chế độ khách (xem mục 8).
+- Khi admin bật chế độ khách (xem mục 8), phần mềm mở lên là vào luôn chế độ khách.
+  Muốn dùng tài khoản thì bấm "Đăng nhập" ở cuối thanh bên; "Đăng xuất" quay về khách.
+- Mất mạng khi đang tải: màn hình ghi "Chờ mạng…", có mạng lại thì tự tải tiếp.
 - ĐỔI MẬT KHẨU CỦA CHÍNH MÌNH: mọi tài khoản (trừ khách) bấm "Đổi mật khẩu" ngay
   dưới tên tài khoản ở cuối thanh bên, nhập mật khẩu hiện tại và mật khẩu mới
   (hai lần).
@@ -186,7 +188,7 @@ Dùng khi mỗi đơn vị cần một file cấu hình/license khác nhau.
       được, và luôn phải còn ít nhất một quản trị viên. "+ Thêm mới" để tạo tài khoản.
     * Cột "Đang mở trên máy" / "Từ lúc": tài khoản nào đang dùng ở máy nào.
       "Gỡ khóa" để mở ngay tài khoản bị kẹt (máy kia treo), không phải chờ 3 phút.
-    * "Cho phép chế độ khách": bật thì màn đăng nhập có nút "Vào chế độ khách".
+    * "Cho phép chế độ khách": bật thì phần mềm mở lên là vào luôn chế độ khách.
       CẢNH BÁO: khi bật, ai truy cập được thư mục phần mềm cũng mở được kho mà
       không cần mật khẩu. Tắt sẽ gỡ khóa khách khỏi kho (bản sao chép trong lúc
       đang bật vẫn mở được). Chỉ bật khi thư mục nằm trên share nội bộ có giới hạn
