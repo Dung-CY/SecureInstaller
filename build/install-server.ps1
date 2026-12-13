@@ -9,7 +9,7 @@ param(
     [string]$DataDir = 'D:\SecureInstallerData',
     [int]$Port = 8443,
     [string]$Admin = 'admin',
-    [string]$Address = $env:COMPUTERNAME,
+    [ValidatePattern('^[\w.\-]+$')] [string]$Address = $env:COMPUTERNAME,
     # Tạo chứng chỉ mới (mặc định giữ chứng chỉ đang dùng; máy khách phải nhận lại mã ghim mới).
     [switch]$NewCert
 )

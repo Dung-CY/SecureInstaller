@@ -38,6 +38,7 @@ public sealed partial class ChangePasswordViewModel(string username, Func<string
         try { var (c, n) = (Current, Next); err = await Task.Run(() => change(c, n)); }
         finally { IsBusy = false; }
         if (err is not null) { Error = err; return; }
+        if (IsForced) { onBack(); return; }   // the first login goes on by itself
         Status = "Đã đổi mật khẩu. Lần đăng nhập sau dùng mật khẩu mới.";
     }
 
