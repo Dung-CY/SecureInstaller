@@ -611,7 +611,14 @@ public class ServerModeTests : IDisposable
     sealed class Catching : SynchronizationContext
     {
         public int Thrown;
-        public override void Post(SendOrPostCallback d, object? state) { try { d(state); } catch (Exception) { Thrown++; } }
+        public override void Post(SendOrPostCallback d, object? state) => Run(() => d(state));
+        /// <summary>Like the window's dispatcher: what runs here goes on here, and an exception is reported instead of ending the process.</summary>
+        public void Run(Action a)
+        {
+            var old = Current;
+            SetSynchronizationContext(this);
+            try { a(); } catch (Exception) { Thrown++; } finally { SetSynchronizationContext(old); }
+        }
     }
 
     [Fact]
@@ -625,18 +632,16 @@ public class ServerModeTests : IDisposable
         await app.OnLoggedIn(app.SignIn("nv1", "pw", () => { }));
         var change = Assert.IsType<ChangePasswordViewModel>(app.Main.Current);
         change.Current = "pw"; change.Next = "mat-khau-moi"; change.Confirm = "mat-khau-moi";
-        await change.SaveCommand.ExecuteAsync(null);
         app.Main.PropertyChanging += (_, e) => { if (e.PropertyName == "VaultInfo") throw new InvalidOperationException("OnLoggedIn"); };
         var ctx = new Catching();
-        foreach (var click in new[] { 1, 2 })
+        ctx.Run(() => change.SaveCommand.Execute(null));   // goes on by itself
+        foreach (var n in new[] { 1, 2, 3 })
         {
-            var old = SynchronizationContext.Current;
-            SynchronizationContext.SetSynchronizationContext(ctx);
-            try { change.BackCommand.Execute(null); }
-            finally { SynchronizationContext.SetSynchronizationContext(old); }
-            await Until(() => ctx.Thrown == click);
-            Assert.Equal(click, ctx.Thrown);
+            if (n > 1) ctx.Run(() => change.BackCommand.Execute(null));
+            await Until(() => ctx.Thrown == n);
+            Assert.Equal(n, ctx.Thrown);
             Assert.Same(change, app.Main.Current);
+            Assert.True(change.Done);
         }
     }
 
