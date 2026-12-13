@@ -279,8 +279,8 @@ public class AdminDriversTests : IDisposable
     public void Driver_actions_have_vietnamese_labels_in_the_log()
     {
         string Label(string action) => new LogRow(new LogEntry(DateTimeOffset.Now, "u", "PC", null, action, "drv-aaa", "1", "ok", null, null)).ActionText;
-        Assert.Equal(new[] { "Thêm driver", "Xóa driver", "Đặt phần mềm scan", "Cài driver", "Thiết bị chưa có driver", "Kho chưa có driver", "Thiết bị có lỗi", "Đã xử lý thiết bị" },
-            new[] { "driver-add", "driver-remove", "driver-scan-app", DriverReports.InstallAction, DriverReports.MissingAction, DriverReports.SeenAction, DriverReports.ProblemAction, DriverReports.ProblemDoneAction }.Select(Label));
+        Assert.Equal(new[] { "Thêm driver", "Xóa driver", "Đặt phần mềm scan", "Cài driver", "Thiết bị chưa có driver", "Kho chưa có driver", "Thiết bị có lỗi", "Đã xử lý thiết bị", "Thiết bị đã hết lỗi" },
+            new[] { "driver-add", "driver-remove", "driver-scan-app", DriverReports.InstallAction, DriverReports.MissingAction, DriverReports.SeenAction, DriverReports.ProblemAction, DriverReports.ProblemDoneAction, DriverReports.ProblemFixedAction }.Select(Label));
     }
 
     static async Task Until(Func<bool> done)

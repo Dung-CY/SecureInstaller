@@ -191,6 +191,23 @@ public class DevicesWiringTests : IDisposable
         var row = Assert.Single(DriverReports.Problems(Logs(v), DateTimeOffset.Now));
         Assert.Equal("Cài lỗi (mã 28)", row.State);
         Assert.Equal(new[] { "LamThao" }, row.Device.Units);
+
+        // installed later: the admin's row goes by itself
+        _driver.Exit = () =>
+        {
+            _pc.Device(DeviceWorld.Parent)["ConfigManagerErrorCode"] = 0u;
+            _pc.AddDevice(DeviceWorld.Child, DeviceWorld.Box, "Printer", new[] { @"USBPRINT\CANONLBP2900" }, Array.Empty<string>(), name: "Canon LBP2900");
+            return 0;
+        };
+        page = app.Main.Devices!;
+        await Until(() => !page.IsReading && page.Devices is [{ ActionText: "Cài ngay" }]);
+        await page.Devices[0].ActCommand.ExecuteAsync(null);
+        var ok = Assert.IsType<QueueInstallViewModel>(app.Main.Current);
+        await ok.Completion;
+        Assert.Equal("Success", Logs(v).Last(x => x.Action == DriverReports.InstallAction).Status);
+        ok.BackCommand.Execute(null);
+        await Until(() => Logs(v).Any(x => x.Action == DriverReports.ProblemFixedAction));
+        Assert.Empty(DriverReports.Problems(Logs(v), DateTimeOffset.Now));
     }
 
     [Fact]

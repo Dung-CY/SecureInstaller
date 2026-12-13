@@ -229,6 +229,42 @@ public class DriverReportsTests : IDisposable
         Assert.Single(Problems(a, fast, done, Problem("PC2", Now)));   // its clock was put right
     }
 
+    static DeviceState Dev(string id, int code, UsbDevice? d = null, bool complete = true, params string[] entries)
+    {
+        d = (d ?? Missing()) with { ErrorCode = code };
+        return new(id, d, entries.Length == 0 ? new[] { id } : entries, null,
+            code == 0 ? Array.Empty<DeviceProblem>() : new[] { new DeviceProblem(ProblemKind.NoDriver, d.Kind) }, complete);
+    }
+
+    static readonly RepairResult Nothing = new(new[] { new RepairStep(Strings.RepairDriver, Strings.DriverInstallFailed, false) }, false, null);
+
+    [Fact]
+    public void A_device_that_works_again_hides_its_own_reports_and_may_be_reported_again()
+    {
+        var file = Path.Combine(_tmp, "fixed.json");
+        LogEntry? Report(DateTimeOffset at) => DriverReports.ToProblemLog(Dev("A", 28), Nothing, "u", "PC1", "UBND", at, file);
+        LogEntry? Fixed(params DeviceState[] s) => DriverReports.ToFixedLog(s, "u", "PC1", Now.AddDays(1), file);
+        var (a, b) = (Report(Now)!, Report(Now.AddDays(1))!);
+        var elsewhere = Problem("PC2", Now, "chưa có driver", "Cài lại driver từ kho: Windows không cài được driver.", d: Missing());
+        Assert.Null(Fixed());                                        // unplugged
+        Assert.Null(Fixed(Dev("A", 28)));
+        Assert.Null(Fixed(Dev("A", 0, complete: false)));          // "không đọc được" proves nothing
+        Assert.Null(Fixed(Dev("B", 0, Working("oem1.inf"))));      // another model
+        Assert.Null(Fixed(Dev("A", 28), Dev("B", 0)));           // its twin works, it does not
+
+        // once the driver is in, Windows names the device anew; the entry it had is still among its ids
+        var done = Fixed(Dev("C", 0, Missing("USBPRINT\\HP"), true, "A", "A2"))!;
+        Assert.Equal(("driver-problem-fixed", "ok"), (done.Action, done.Status));
+        Assert.Equal(2, Assert.Single(Problems(a, b, elsewhere)).Device.Machines);
+        Assert.Equal("PC2", Assert.Single(Assert.Single(Problems(a, b, elsewhere, done)).Reports).Key);
+        Assert.Single(Problems(a, b, done with { Hostname = "PC2" }));   // only for the PC that says so
+        Assert.Null(Fixed(Dev("A", 0)));                           // said once
+
+        var again = Report(Now.AddDays(1).AddHours(1))!;             // the same fault, the same day
+        Assert.Single(Problems(a, b, done, again));
+        Assert.NotNull(Fixed(Dev("other-port", 0)));               // moved to another USB port: same model, the old one is gone
+    }
+
     [Fact]
     public void A_mark_covers_only_the_marked_row()
     {

@@ -665,6 +665,18 @@ public sealed class AppServices
         });
     }
 
+    /// <summary>A device this PC had reported works again: its row at the admin's goes. Never throws.</summary>
+    private Task ReportFixed(ClientSession session, ScanReport report, IReadOnlyList<DeviceState> states) => Task.Run(() =>
+    {
+        try
+        {
+            lock (_reporting)
+                if (DriverReports.ToFixedLog(states, session.Username, report.Hardware.Hostname, DateTimeOffset.Now, Tools.ReportFile) is { } e)
+                    session.Repo.WriteLog(e with { BiosSerial = report.Hardware.BiosSerial });
+        }
+        catch (Exception) { }
+    });
+
     /// <summary>Whether the admin can read these entries by now; a slow server counts as no.</summary>
     private static async Task<bool> Delivered(ClientSession session, string action)
     {
@@ -711,6 +723,7 @@ public sealed class AppServices
             var working = states.Where(s => s.Device.ErrorCode == 0).SelectMany(s => s.DeviceIds).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var plugged = _seenDevices != null && !working.IsSubsetOf(_seenDevices);
             (_seenDevices ??= new(StringComparer.OrdinalIgnoreCase)).UnionWith(working);
+            _ = ReportFixed(session, report, states);
             return ReportDrivers(session, report, plugged ? null : states.Select(s => s.Device).ToList());
         };
         page.Repair = (state, ask, progress, ct) =>

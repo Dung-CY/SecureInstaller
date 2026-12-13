@@ -32,6 +32,8 @@ public static class DriverReports
     /// <summary>A problem the self-repair could not fix; <see cref="ProblemDoneAction"/> is the admin's "Đã xử lý" mark.</summary>
     public const string ProblemAction = "driver-problem";
     public const string ProblemDoneAction = "driver-problem-done";
+    /// <summary>The PC that reported a problem read the device again and it works: its reports hide by themselves.</summary>
+    public const string ProblemFixedAction = "driver-problem-fixed";
     public static readonly TimeSpan Window = TimeSpan.FromDays(90);
 
     public static string Detail(UsbDevice d, string? unit, string? note = null) => JsonSerializer.Serialize(new DriverReport(d, unit, note), Json.Options);
@@ -63,7 +65,7 @@ public static class DriverReports
         Dictionary<string, string> state;
         try { state = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(stateFile)) ?? new(); }
         catch { state = new(); }
-        return state.Where(kv => kv.Value == today).ToDictionary(kv => kv.Key, kv => kv.Value);
+        return state.Where(kv => kv.Value == today || kv.Key.StartsWith(OpenPrefix)).ToDictionary(kv => kv.Key, kv => kv.Value);
     }
 
     static void Save(Dictionary<string, string> state, string stateFile)
@@ -91,6 +93,10 @@ public static class DriverReports
         var state = ReportedOn(today, stateFile);
         // every problem is marked, also the ones after the first new one
         if (left.Count(p => state.TryAdd($"{ProblemAction}|{before.Id}|{p.Kind}|{p.Code}", today)) == 0) return null;
+        var (openKey, dev) = ($"{OpenPrefix}{before.Device.Kind}|{before.Device.Key}|{before.Id}", before.Device);
+        var old = Open(state.GetValueOrDefault(openKey))?.At ?? new();
+        state[openKey] = JsonSerializer.Serialize(new OpenReport(before.Id, dev.Key, dev.Kind, dev.Name, dev.HardwareIds,
+            old.Where(at => at >= (now - Window).ToUnixTimeMilliseconds()).Append(now.ToUnixTimeMilliseconds()).ToList()));
         Save(state, stateFile);
 
         var problem = string.Join("; ", left.Select(p => p.Short));
@@ -98,6 +104,40 @@ public static class DriverReports
         var note = tried.Length == 0 ? problem : string.Format(Strings.ProblemTried, problem, tried);
         return new LogEntry(now, user, host, null, ProblemAction, null, null, "Failed", null,
             JsonSerializer.Serialize(new DriverReport(before.Device, unit, note, problem, tried.Length == 0 ? null : tried), Json.Options));
+    }
+
+    const string OpenPrefix = "open|";
+
+    /// <summary>Kept in the state file until the device works: what this PC reported of it (At: the times, Unix ms).</summary>
+    sealed record OpenReport(string Id, string Key, DeviceKind Kind, string Name, List<string> HardwareIds, List<long> At);
+
+    static OpenReport? Open(string? json)
+    {
+        try { return json != null && JsonSerializer.Deserialize<OpenReport>(json) is { Id: not null, Key: not null, HardwareIds: not null, At: not null } o ? o : null; }
+        catch { return null; }
+    }
+
+    /// <summary>The log entry for devices this PC reported and now reads as healthy, whatever fixed them; null when there is none. The same
+    /// fault may then be reported again the same day. A device moved to another USB port can get a new id: it is then known by its model, when
+    /// the old id is gone and no device of that model is broken.</summary>
+    public static LogEntry? ToFixedLog(IReadOnlyList<DeviceState> states, string user, string host, DateTimeOffset now, string stateFile)
+    {
+        static bool Is(DeviceState s, OpenReport o) => s.Id.Equals(o.Id, StringComparison.OrdinalIgnoreCase) || s.DeviceIds.Contains(o.Id, StringComparer.OrdinalIgnoreCase);
+        var state = ReportedOn(now.ToString("yyyy-MM-dd"), stateFile);
+        var marks = new List<Mark>();
+        foreach (var (key, json) in state.Where(kv => kv.Key.StartsWith(OpenPrefix)).ToList())
+        {
+            if (Open(json) is not { } o) { state.Remove(key); continue; }
+            var same = states.Where(s => Is(s, o)).ToList();
+            if (same.Count == 0) same = states.Where(s => s.Device.Kind == o.Kind && s.Device.HardwareIds.Intersect(o.HardwareIds, StringComparer.OrdinalIgnoreCase).Any()).ToList();
+            if (same.Count == 0 || same.Any(s => !s.Healthy)) continue;
+            marks.Add(new(o.Key.ToUpperInvariant(), o.Kind, new() { [host] = o.At }, o.Name));
+            state.Remove(key);
+            foreach (var k in state.Keys.Where(k => k.StartsWith($"{ProblemAction}|{o.Id}|")).ToList()) state.Remove(k);
+        }
+        if (marks.Count == 0) return null;
+        Save(state, stateFile);
+        return new LogEntry(now, user, host, null, ProblemFixedAction, null, null, "ok", null, JsonSerializer.Serialize(marks));
     }
 
     /// <summary>Reports come from any client: too long, broken or incomplete ones are skipped, and what is left is short plain text.</summary>
@@ -125,9 +165,11 @@ public static class DriverReports
         return s.Length == 0 ? null : s.Length > max ? s[..max] : s;
     }
 
+    static string MachineKey(LogEntry e) => (Clean(Machine(e)) ?? "").ToUpperInvariant();
+
     sealed record Seen(LogEntry Entry, DriverReport Report)
     {
-        public string Machine { get; } = (Clean(DriverReports.Machine(Entry)) ?? "").ToUpperInvariant();
+        public string Machine { get; } = MachineKey(Entry);
         public bool IsMissing => Entry.Action == MissingAction;
         public long At => Entry.Ts.ToUnixTimeMilliseconds();
     }
@@ -171,14 +213,16 @@ public static class DriverReports
         rows.GroupBy(r => (r.Key.ToUpperInvariant(), r.Kind)).Select(g => g.OrderByDescending(r => r.Missing).First() with
         { Machines = g.Sum(r => r.Machines), Units = Units(g.SelectMany(r => r.Units)), LastSeen = g.Max(r => r.LastSeen) }).ToList();
 
-    /// <summary>The driver-problem reports of the last 90 days no admin marked done, one row per device and state. Nothing reports a later fix,
-    /// so a row stays until it is marked or too old. A mark names the reports it covers (machine + time), so no two clocks are ever compared:
-    /// every report the admin has not had on screen brings the row back.</summary>
+    /// <summary>The driver-problem reports of the last 90 days that no admin marked done and whose PC has not seen the device work since, one
+    /// row per device and state. A mark names the reports it covers (machine + time), so no two clocks are ever compared: every report it does
+    /// not name brings the row back. A PC's own "fixed" mark covers only that PC's reports, whatever it says.</summary>
     public static List<DeviceProblemRow> Problems(IEnumerable<LogEntry> entries, DateTimeOffset now)
     {
         var all = entries.ToList();
         var done = all.Where(e => e.Action == ProblemDoneAction).SelectMany(e => Marks(e.Detail))
-            .SelectMany(m => m.Reports.SelectMany(r => (r.Value ?? new()).Select(at => (m.Key, m.Kind, r.Key, at)))).ToHashSet();
+            .SelectMany(m => m.Reports.SelectMany(r => (r.Value ?? new()).Select(at => (m.Key, m.Kind, r.Key, at))))
+            .Concat(all.Where(e => e.Action == ProblemFixedAction).SelectMany(e => Marks(e.Detail).SelectMany(m => m.Reports.Values
+                .SelectMany(v => v ?? new()).Select(at => (m.Key, m.Kind, MachineKey(e), at))))).ToHashSet();
         return ByDevice(all, e => e.Action == ProblemAction, now, (id, x) => !done.Contains((id.Key, id.Kind, x.Machine, x.At)))
             .SelectMany(g =>
             {
@@ -218,6 +262,7 @@ public static class DriverReports
 
     static IEnumerable<Mark> Marks(string? detail)
     {
+        if (detail?.Length > 1024 * 1024) return Array.Empty<Mark>();   // any client can send one
         try { return JsonSerializer.Deserialize<List<Mark?>>(detail ?? "[]")?.OfType<Mark>().Where(m => m.Key != null && m.Reports != null).ToList() ?? new(); }
         catch { return Array.Empty<Mark>(); }
     }
@@ -243,13 +288,13 @@ public static class DriverReports
     }
 
     /// <summary>Server: one full read per action (Take = all: the backend pages and filters on its side). The folder backend ignores
-    /// Action/From and decrypts the whole log on every read, so it is read once and filtered here. On a server only the admin's own marks count:
-    /// any account can send a log entry, and the server stamps it with the sender.</summary>
+    /// Action/From and decrypts the whole log on every read, so it is read once and filtered here. On a server only the admin's own "done" marks count:
+    /// any account can send a log entry, and the server stamps it with the sender. A forged "fixed" entry can hide only a report of the PC it names.</summary>
     public static List<LogEntry> ReadAll(IAdminBackend admin, DateTimeOffset now) => admin.IsServer
-        ? new[] { MissingAction, SeenAction, ProblemAction }.SelectMany(a => Read(admin, a, now - Window))
+        ? new[] { MissingAction, SeenAction, ProblemAction, ProblemFixedAction }.SelectMany(a => Read(admin, a, now - Window))
             .Concat(Read(admin, ProblemDoneAction, null, admin.Username).Where(e => string.Equals(e.Username, admin.Username, StringComparison.OrdinalIgnoreCase))).ToList()
         : admin.ReadLogs(new LogQuery(Take: int.MaxValue))
-            .Where(e => e.Action is ProblemDoneAction || e.Action is MissingAction or SeenAction or ProblemAction && e.Ts >= now - Window).ToList();
+            .Where(e => e.Action is ProblemDoneAction || e.Action is MissingAction or SeenAction or ProblemAction or ProblemFixedAction && e.Ts >= now - Window).ToList();
 
     public static List<LogEntry> ReadInstalls(IAdminBackend admin) => Read(admin, InstallAction, null).ToList();
 
