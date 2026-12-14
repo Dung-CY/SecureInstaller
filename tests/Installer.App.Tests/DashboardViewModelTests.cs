@@ -75,6 +75,20 @@ public class DashboardViewModelTests
         Assert.Equal("Đến hết tuần từ 23/11: 3 máy đã quét", vm.Coverage[^1].Tip);
     }
 
+    [Theory]
+    [InlineData(10, 12, "12/25", "11/26", "Máy nhận và trả theo tháng", "Tháng 11/26: nhận 1, trả 0 máy")]
+    [InlineData(700, 9, "Q4/24", "Q4/26", "Máy nhận và trả theo quý", "Quý 4/26: nhận 1, trả 0 máy")]
+    [InlineData(365 * 5, 6, "2021", "2026", "Máy nhận và trả theo năm", "Năm 2026: nhận 1, trả 0 máy")]
+    [InlineData(700000, 14, "2013", "2026", "Máy nhận và trả theo năm", "Năm 2026: nhận 1, trả 0 máy")]   // a mistyped year
+    public void Everything_uses_months_quarters_or_years(int oldest, int columns, string first, string last, string title, string tip)
+    {
+        var vm = Make(repairs: new[] { Rep("a", "KeToan", Today.AddDays(-oldest), Today.AddDays(-oldest)), Rep("b", "KeToan", Today) });
+        vm.PeriodIndex = 3;
+        Assert.Equal((columns, first, last, title), (vm.Repairs.Count, vm.Repairs[0].Label, vm.Repairs[^1].Label, vm.RepairTitle));
+        if (oldest > 300) Assert.Equal(tip, vm.Repairs[^1].Tip);
+        Assert.Equal("Toàn bộ thời gian", vm.RepairNote);
+    }
+
     static Installer.Core.Logging.LogEntry Log(string action, string? id, string? version, string status, double daysAgo, string pc, string? serial = null) =>
         new(new DateTimeOffset(Today.AddHours(8).AddDays(-daysAgo)), "u", pc, serial, action, id, version, status, 0, null);
 
@@ -109,6 +123,10 @@ public class DashboardViewModelTests
         vm.PeriodIndex = 2;
         Assert.Equal("2 lượt lỗi trong 9 lượt", vm.InstallNote);
         Assert.Equal("Lượt cài phần mềm theo tháng", vm.InstallTitle);
+        vm.PeriodIndex = 3;                                                              // everything, the install of 400 days ago included
+        Assert.Equal("2 lượt lỗi trong 10 lượt", vm.InstallNote);
+        Assert.Equal(("Chrome", 5), (vm.TopPackages[0].Label, vm.TopPackages[0].Value));
+        Assert.Equal(("Chrome", 2), Assert.Single(vm.NeedUpdate.Select(t => (t.Label, t.Value))));
     }
 
     [Fact]

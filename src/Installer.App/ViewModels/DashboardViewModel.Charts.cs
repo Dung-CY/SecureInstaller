@@ -10,7 +10,7 @@ using Installer.Core.Versioning;
 
 namespace Installer.App.ViewModels;
 
-/// <summary>The charts that follow the period switch (30 ngày / 90 ngày / 12 tháng). Every list and column of one period
+/// <summary>The charts that follow the period switch (30 ngày / 90 ngày / 12 tháng / Toàn bộ). Every list and column of one period
 /// starts on the same day, so their totals agree.</summary>
 public sealed partial class DashboardViewModel
 {
@@ -21,18 +21,30 @@ public sealed partial class DashboardViewModel
     List<LogEntry> _installs = new();
     Catalog? _catalog;
 
-    public IReadOnlyList<string> Periods { get; } = new[] { "30 ngày", "90 ngày", "12 tháng" };
+    public IReadOnlyList<string> Periods { get; } = new[] { "30 ngày", "90 ngày", "12 tháng", "Toàn bộ" };
     [ObservableProperty] private int _periodIndex = 1;
     partial void OnPeriodIndexChanged(int value) => BuildPeriod();
 
-    /// <summary>Columns of the period: Monday to Sunday, the first one cut at the period's first day; 12 tháng uses whole months.</summary>
-    internal static List<(DateTime Start, DateTime End, string Label)> Buckets(DateTime today, int period)
+    /// <summary>Columns of the period: Monday to Sunday, the first one cut at the period's first day; 12 tháng uses whole months.
+    /// Toàn bộ starts at <paramref name="first"/> (12 months at least) with months, quarters or years, whichever keeps the labels readable.</summary>
+    internal static List<(DateTime Start, DateTime End, string Label)> Buckets(DateTime today, int period, DateTime first = default)
     {
         var all = new List<(DateTime, DateTime, string)>();
         if (period == 2)
         {
             var month = new DateTime(today.Year, today.Month, 1);
             for (var i = MonthsRead - 1; i >= 0; i--) all.Add((month.AddMonths(-i), month.AddMonths(1 - i), "T" + month.AddMonths(-i).Month));
+            return all;
+        }
+        if (period == 3)
+        {
+            var month = new DateTime(today.Year, today.Month, 1);
+            // shortcut: 14 years at most (one mistyped date would stretch the chart), raise it when a book is older
+            var start = new[] { month.AddMonths(1 - MonthsRead), first < month.AddYears(-13) ? month.AddYears(-13) : first }.Min();
+            var step = Step(today, start);
+            start = new DateTime(start.Year, (start.Month - 1) / step * step + 1, 1);
+            for (; start <= month; start = start.AddMonths(step))
+                all.Add((start, start.AddMonths(step), step == 1 ? start.ToString("MM/yy", Vi) : step == 3 ? $"Q{(start.Month + 2) / 3}/{start:yy}" : start.Year.ToString()));
             return all;
         }
         for (var d = today.Date.AddDays(period == 0 ? -29 : -89); d <= today.Date;)
@@ -44,13 +56,20 @@ public sealed partial class DashboardViewModel
         return all;
     }
 
-    bool ByMonth => PeriodIndex == 2;
-    string Tip(string label) => ByMonth ? "Tháng " + label[1..] : "Tuần từ " + label;
-    string PeriodText => ByMonth ? "12 tháng gần nhất" : Periods[Math.Clamp(PeriodIndex, 0, 1)] + " gần nhất";
+    /// <summary>Months per column of Toàn bộ: 1, 3 or 12.</summary>
+    static int Step(DateTime today, DateTime start) => ((today.Year - start.Year) * 12 + today.Month - start.Month) switch { < 14 => 1, < 42 => 3, _ => 12 };
 
-    public string InstallTitle => ByMonth ? "Lượt cài phần mềm theo tháng" : "Lượt cài phần mềm theo tuần";
-    public string RepairTitle => ByMonth ? "Máy nhận và trả theo tháng" : "Máy nhận và trả theo tuần";
-    public string RepairNote => PeriodText + (ByMonth ? "" : ", tính từ thứ Hai");
+    /// <summary>The oldest day any chart knows.</summary>
+    DateTime FirstDay => _firstScans.Concat(_installs.Select(e => e.Ts.LocalDateTime)).Concat(_repairs.Select(r => r.Received)).Append(_today).Min();
+
+    /// <summary>What one column is: "tuần", "tháng", "quý" or "năm".</summary>
+    string _column = "tuần";
+    string Tip(string label) => _column switch { "tuần" => "Tuần từ " + label, "tháng" => "Tháng " + label.TrimStart('T'), "quý" => "Quý " + label[1..], _ => "Năm " + label };
+    string PeriodText => PeriodIndex == 3 ? "toàn bộ thời gian" : Periods[Math.Clamp(PeriodIndex, 0, 2)] + " gần nhất";
+
+    public string InstallTitle => "Lượt cài phần mềm theo " + _column;
+    public string RepairTitle => "Máy nhận và trả theo " + _column;
+    public string RepairNote => PeriodIndex == 3 ? "Toàn bộ thời gian" : PeriodText + (_column == "tuần" ? ", tính từ thứ Hai" : "");
     public string RepairUnitNote => "Số máy nhận sửa trong " + PeriodText;
     public string TopPackageNote => "Số máy đã cài trong " + PeriodText;
     public IReadOnlyList<PeriodColumn> Repairs { get; private set; } = Array.Empty<PeriodColumn>();
@@ -69,7 +88,8 @@ public sealed partial class DashboardViewModel
 
     void BuildPeriod()
     {
-        var buckets = Buckets(_today, PeriodIndex);
+        var buckets = Buckets(_today, PeriodIndex, PeriodIndex == 3 ? FirstDay : default);
+        _column = PeriodIndex < 2 ? "tuần" : buckets[0].Label.Length == 4 && PeriodIndex == 3 ? "năm" : buckets[0].Label[0] == 'Q' ? "quý" : "tháng";
         var from = buckets[0].Start;
         static bool In(DateTime? d, DateTime start, DateTime end) => d is { } x && x >= start && x < end;
 
@@ -79,7 +99,7 @@ public sealed partial class DashboardViewModel
             .GroupBy(r => string.IsNullOrWhiteSpace(r.Unit) ? "(Chưa có đơn vị)" : r.Unit.Trim(), StringComparer.OrdinalIgnoreCase).Select(g => (g.Key, g.Count())), "máy");
 
         Coverage = buckets.Select(b => (b.Label, N: _firstScans.Count(d => d < b.End)))
-            .Select(p => new TrendPoint(p.Label, p.N, string.Format(Vi, "{0}: {1:N0} máy đã quét", ByMonth ? "Đến hết tháng " + p.Label[1..] : "Đến hết tuần từ " + p.Label, p.N))).ToList();
+            .Select(p => new TrendPoint(p.Label, p.N, string.Format(Vi, "{0}: {1:N0} máy đã quét", "Đến hết " + Tip(p.Label).ToLower(Vi), p.N))).ToList();
 
         var runs = _installs.Where(e => e.Action == "install" && e.Ts.LocalDateTime >= from).ToList();
         Installs = Columns(buckets.Select(b =>
@@ -113,7 +133,7 @@ public sealed partial class DashboardViewModel
     /// <summary>The day each machine was scanned for the first time.</summary>
     public void SetFirstScans(IReadOnlyList<DateTime> days) { _firstScans = days; BuildPeriod(); }
 
-    /// <summary>Reads 12 months of install and uninstall entries off the UI thread. Never throws.</summary>
+    /// <summary>Reads every install and uninstall entry off the UI thread. Never throws.</summary>
     public async Task LoadInstallsAsync(IAdminBackend admin)
     {
         ShowInstalls = true;
@@ -122,11 +142,11 @@ public sealed partial class DashboardViewModel
         {
             var (log, catalog, need) = await Task.Run(() =>
             {
-                List<LogEntry> Read(string action) => admin.ReadLogs(new LogQuery(From: new DateTimeOffset(from), Action: action, Take: int.MaxValue))
-                    .Where(e => e.Action == action && e.PackageId != null && e.Ts.LocalDateTime >= from).ToList();
+                List<LogEntry> Read(string action) => admin.ReadLogs(new LogQuery(Action: action, Take: int.MaxValue))
+                    .Where(e => e.Action == action && e.PackageId != null).ToList();
                 var all = Read("install").Concat(Read("uninstall")).ToList();
                 var c = admin.Catalog;
-                return (all, c, Outdated(all, c));
+                return (all, c, Outdated(all.Where(e => e.Ts.LocalDateTime >= from), c));   // a PC silent for a year is not waiting for an update
             });
             _installs = log; _catalog = catalog;
             NeedUpdate = Bars(need, "máy");
