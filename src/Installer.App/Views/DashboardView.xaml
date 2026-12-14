@@ -304,6 +304,58 @@
                 </ContentControl>
             </Grid>
 
+            <!-- How often the machines were on, server mode only: one bar divided in four, the figures below -->
+            <ContentControl Style="{StaticResource Raised}" Padding="22,18" Margin="0,0,0,16" Visibility="{Binding ShowActivity, Converter={StaticResource BoolToVisibility}}">
+                <ContentControl.Resources>
+                    <Style x:Key="LevelFill" TargetType="Border">
+                        <Setter Property="Background" Value="{StaticResource HintBrush}"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Level}" Value="Regular"><Setter Property="Background" Value="{StaticResource SuccessBrush}"/></DataTrigger>
+                            <DataTrigger Binding="{Binding Level}" Value="Occasional"><Setter Property="Background" Value="#C78500"/></DataTrigger>
+                            <DataTrigger Binding="{Binding Level}" Value="Inactive"><Setter Property="Background" Value="{StaticResource DangerBrush}"/></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ContentControl.Resources>
+                <StackPanel>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Danh sách máy" Command="{Binding OpenMachinesCommand}" Style="{StaticResource MoreLink}"/>
+                        <StackPanel>
+                            <TextBlock Text="Máy hoạt động" Style="{StaticResource ChartTitle}"/>
+                            <TextBlock Text="{Binding ActivityNote}" Style="{StaticResource ChartNote}"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <TextBlock Text="Đang đếm…" Style="{StaticResource Muted}" ctl:Reveal.IsOpen="{Binding ScanLoaded, Converter={StaticResource Not}}"/>
+                    <StackPanel ctl:Reveal.IsOpen="{Binding ScanLoaded}">
+                        <ItemsControl ItemsSource="{Binding ActivitySlices}" Height="30" Focusable="False">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><ctl:SharePanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemContainerStyle>
+                                <Style TargetType="ContentPresenter"><Setter Property="ctl:SharePanel.Share" Value="{Binding Value}"/></Style>
+                            </ItemsControl.ItemContainerStyle>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:ActivitySlice}"><Border Style="{StaticResource LevelFill}" ToolTip="{Binding Tip}"/></DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <ItemsControl ItemsSource="{Binding ActivitySlices}" ItemsPanel="{StaticResource OneRow}" Focusable="False" Margin="0,16,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:ActivitySlice}">
+                                    <StackPanel Background="Transparent" ToolTip="{Binding Tip}">
+                                        <DockPanel>
+                                            <Border Width="10" Height="10" CornerRadius="3" Margin="0,0,8,0" Style="{StaticResource LevelFill}"/>
+                                            <TextBlock Text="{Binding Label}" FontSize="13.5" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                                        </DockPanel>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Value, StringFormat={}{0:N0}, ConverterCulture=vi-VN}" Style="{StaticResource TileValue}" FontSize="24" Margin="0"/>
+                                            <TextBlock Text="{Binding Percent, StringFormat=máy · {0}}" Style="{StaticResource Muted}" FontSize="12.5" VerticalAlignment="Bottom" Margin="5,0,0,4"/>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Note}" Style="{StaticResource TileNote}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </StackPanel>
+            </ContentControl>
+
             <ContentControl Style="{StaticResource Raised}" Padding="22,18" Margin="0,0,0,20">
                 <StackPanel>
                     <TextBlock Text="Độ phủ quét" Style="{StaticResource ChartTitle}"/>

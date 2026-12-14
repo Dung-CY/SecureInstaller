@@ -44,6 +44,9 @@ public sealed class MachineIndex
         return -1;
     }
 
+    /// <summary>Every row that is the same machine.</summary>
+    public IEnumerable<int> AllCompatible(string? ids) => Candidates(ids).Where(i => MachineSystemCompare.Compatible(_list[i].Ids, ids));
+
     /// <summary>The first row sharing any identifier (a look-alike); -1 when none.</summary>
     public int FindShared(string? ids)
     {

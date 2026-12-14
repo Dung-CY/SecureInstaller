@@ -22,4 +22,7 @@ public interface IMachineData
     void DeleteRepair(string id);
     List<ScanBookEntry> ReadScanBook();
     void AppendScanBook(ScanBookEntry entry);
+    /// <summary>Machines report the days they are on (server only).</summary>
+    bool HasAttendance => false;
+    IReadOnlyList<Server.PresenceRow> ReadPresence() => Array.Empty<Server.PresenceRow>();
 }

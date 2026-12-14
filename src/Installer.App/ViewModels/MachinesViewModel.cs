@@ -21,6 +21,8 @@ public sealed partial class MachinesViewModel : ObservableObject
 {
     public const string AllUnitsText = "Tất cả đơn vị";
     public static readonly string[] StatusFilters = { "Tất cả trạng thái", "Có trên hệ thống", "Chưa đầy đủ thông tin", "Chưa có trong hệ thống" };
+    public static readonly string[] ActivityFilters = { "Mọi mức hoạt động", Attendance.Text(ActivityLevel.Regular), Attendance.Text(ActivityLevel.Occasional),
+        Attendance.Text(ActivityLevel.Inactive), Attendance.Text(ActivityLevel.Never) };
     public static readonly string[] PendingSources = { "Tất cả nguồn", "Quét", "Đăng nhập", "Nhập file", "Sổ sửa chữa" };
     public static readonly string[] PendingStates = { "Tất cả trạng thái", "Máy mới", "Trùng", "Chuyển đơn vị", "Bổ sung" };
     public const string AdminOnly = "Chỉ quản trị thực hiện được";
@@ -47,6 +49,8 @@ public sealed partial class MachinesViewModel : ObservableObject
         _data = data; _username = username; IsAdmin = isAdmin; _units = units; _updateUnits = updateUnits;
         _pickFile = pickFile; _pickSaveAs = pickSaveAs; _confirm = confirm; _onBack = onBack;
         _showDialog = showDialog ?? (_ => false); _today = today ?? (() => Clock.Today);
+        HasAttendance = data.HasAttendance;
+        ActivityTiles = Enum.GetValues<ActivityLevel>().Select(l => new ActivityTile(l, this)).ToList();
         // local files: Dữ liệu tổng at once (its count shows before the list loads); a server's comes with LoadCommand, off the UI thread
         if (!deferMasterRead)
             try { ApplyMaster(FetchMaster()); } catch (Exception ex) { Error = ErrorText.ForUser(ex); }
@@ -59,6 +63,7 @@ public sealed partial class MachinesViewModel : ObservableObject
     public string? AdminOnlyTip => IsAdmin ? null : AdminOnly;
     public IReadOnlyList<string> AllUnits => _units;
     public IReadOnlyList<string> StatusFilterOptions => StatusFilters;
+    public IReadOnlyList<string> ActivityFilterOptions => ActivityFilters;
     public IReadOnlyList<string> PendingSourceOptions => PendingSources;
     public IReadOnlyList<string> PendingStateOptions => PendingStates;
 
@@ -185,6 +190,7 @@ public sealed partial class MachinesViewModel : ObservableObject
     private int _loadSeq;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ScannedText), nameof(NotOnSystemText), nameof(PendingCountText))]
     private bool _isLoaded;
+    partial void OnIsLoadedChanged(bool value) { foreach (var t in ActivityTiles) t.Refresh(); }
     [ObservableProperty] private bool _isLoading;
 
     /// <summary>
@@ -238,12 +244,23 @@ public sealed partial class MachinesViewModel : ObservableObject
     }
     internal void MachineTicked() { if (!_bulkMachines) { OnPropertyChanged(nameof(AllMachinesChecked)); OnPropertyChanged(nameof(ExportReportLabel)); } }
     public string ExportReportLabel => VisibleMachines.Any(r => r.IsChecked)
-        ? $"Xuất {VisibleMachines.Count(r => r.IsChecked)} máy đã tích (CSV)…" : "Xuất báo cáo so sánh (CSV)…";
+        ? $"Xuất {VisibleMachines.Count(r => r.IsChecked)} máy đã tích (CSV)…" : HasAttendance ? "Xuất danh sách (CSV)…" : "Xuất báo cáo so sánh (CSV)…";
+    /// <summary>Server mode: the list also holds the machines of Dữ liệu tổng never scanned, each with how often it is on.</summary>
+    public bool HasAttendance { get; }
+    public IReadOnlyList<ActivityTile> ActivityTiles { get; }
+    /// <summary>Machines of the list per activity level; null in folder mode.</summary>
+    public IReadOnlyList<int>? ActivityCounts => HasAttendance ? ActivityTiles.Select(t => t.Count).ToList() : null;
     /// <summary>Units of the machines listed here (not the official unit list).</summary>
     public IReadOnlyList<UnitCount> MachineUnits { get; private set; } = Array.Empty<UnitCount>();
     [ObservableProperty] private string _machineSearch = "";
     [ObservableProperty] private string _machineStatusFilter = StatusFilters[0];
     [ObservableProperty] private string _machineUnitFilter = AllUnitsText;
+    [ObservableProperty] private string _machineActivityFilter = ActivityFilters[0];
+    partial void OnMachineActivityFilterChanged(string value)
+    {
+        foreach (var t in ActivityTiles) t.IsSelected = t.Label == value;
+        FilterMachines();
+    }
     partial void OnMachineSearchChanged(string value) => FilterMachines();
     partial void OnMachineStatusFilterChanged(string value) => FilterMachines();
     partial void OnMachineUnitFilterChanged(string value) => FilterMachines();
@@ -252,7 +269,7 @@ public sealed partial class MachinesViewModel : ObservableObject
     /// <summary>Loaded and nothing to show: one line instead of an empty list.</summary>
     public bool NoMachinesShown => IsLoaded && VisibleMachines.Count == 0;
     public bool NoPendingShown => IsLoaded && VisiblePending.Count == 0;
-    public string MachineCountText => IsLoaded ? $"Đang thấy {VisibleMachines.Count:N0} / {MachineRows.Count:N0} máy" : "";
+    public string MachineCountText => IsLoaded ? $"Đang thấy {VisibleMachines.Count:N0} / {_machineItems.Count:N0} máy" : "";
     static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
 
     /// <summary>Case and Vietnamese marks ignored ("lam thao" finds "LâmThao"); ids match with or without ":"/"-".</summary>
@@ -268,8 +285,9 @@ public sealed partial class MachinesViewModel : ObservableObject
         };
         var q = MachineSearch.Trim();
         VisibleMachines = _machineItems.Where(i => i.Row is var r && (status is null || r.Status == status)
+            && (MachineActivityFilter == ActivityFilters[0] || i.ActivityText == MachineActivityFilter)
             && UnitPick.Shown(MachineUnitFilter, r.Unit, MachineUnits)
-            && (q.Length == 0 || Has(r.Hostname, q) || Has(r.Unit, q) || Has(r.Maker, q) || IdHas(r.ScannedIds, q))).ToList();
+            && (q.Length == 0 || Has(r.Hostname, q) || Has(r.Unit, q) || Has(r.Maker, q) || IdHas(r.Ids, q))).ToList();
         var n = 0; foreach (var i in VisibleMachines) i.Stt = ++n;
         OnPropertyChanged(nameof(VisibleMachines)); OnPropertyChanged(nameof(MachineCountText)); OnPropertyChanged(nameof(NoMachinesShown));
         MachineTicked();
@@ -287,9 +305,9 @@ public sealed partial class MachinesViewModel : ObservableObject
     }
 
     /// <summary>What a rebuild reads; throws (ServerUnreachableException) with nothing changed.</summary>
-    private sealed record Snapshot(List<(string Ids, DateTimeOffset At)> Ignored, List<PendingEntry> Queued, MasterRead Master);
+    private sealed record Snapshot(List<(string Ids, DateTimeOffset At)> Ignored, List<PendingEntry> Queued, MasterRead Master, IReadOnlyList<Installer.Core.Server.PresenceRow> Presence);
 
-    private Snapshot Fetch() => new(_data.ReadIgnored(), ReadQueued(), FetchMaster());
+    private Snapshot Fetch() => new(_data.ReadIgnored(), ReadQueued(), FetchMaster(), HasAttendance ? _data.ReadPresence() : Array.Empty<Installer.Core.Server.PresenceRow>());
 
     private void Apply(Snapshot snap)
     {
@@ -298,8 +316,15 @@ public sealed partial class MachinesViewModel : ObservableObject
         var res = MachineSystemCompare.Run(_master, _history);
         _pendingScans = res.New.Where(n => !MasterStore.IsIgnored(ignored, n.Machine.Ids, n.Ts)).ToList();
         MachineRows = res.Report.ToList();
-        _machineItems = MachineRows.Select(r => new MachineRowItem(r, this)).ToList();
-        MachineUnits = UnitPick.Count(MachineRows.Select(r => r.Unit));
+        if (HasAttendance)
+        {
+            var find = Attendance.Lookup(snap.Presence);
+            var today = DateOnly.FromDateTime(_today());
+            _machineItems = MachineRows.Concat(res.Unscanned).Select(r => new MachineRowItem(r, this, find(r.Ids), today)).ToList();
+            foreach (var t in ActivityTiles) t.Count = _machineItems.Count(i => i.Attendance!.Level == t.Level);
+        }
+        else _machineItems = MachineRows.Select(r => new MachineRowItem(r, this)).ToList();
+        MachineUnits = UnitPick.Count(_machineItems.Select(i => i.Row.Unit));
         OnPropertyChanged(nameof(MachineRows)); OnPropertyChanged(nameof(MachineUnits));
         OnPropertyChanged(nameof(ScannedText)); OnPropertyChanged(nameof(NotOnSystemText));
         FilterMachines();
@@ -315,12 +340,19 @@ public sealed partial class MachinesViewModel : ObservableObject
     [RelayCommand]
     private void ExportMachineReport()
     {
-        if (_pickSaveAs("bao-cao-so-sanh.csv") is not { Length: > 0 } path) return;
+        if (_pickSaveAs(HasAttendance ? "danh-sach-may.csv" : "bao-cao-so-sanh.csv") is not { Length: > 0 } path) return;
         Error = null; Status = null;
         // The ticked rows, else every shown row; numbered as on screen.
-        var rows = (VisibleMachines.Any(r => r.IsChecked) ? VisibleMachines.Where(r => r.IsChecked) : VisibleMachines)
-            .Select(i => i.Row with { Stt = i.Stt }).ToList();
-        try { CsvExporter.ExportMachineReport(rows, path); Status = $"Đã xuất {rows.Count} dòng"; }
+        var rows = (VisibleMachines.Any(r => r.IsChecked) ? VisibleMachines.Where(r => r.IsChecked) : VisibleMachines).ToList();
+        try
+        {
+            if (HasAttendance)
+                CsvExporter.ExportTable(path, new[] { "STT", "Đơn vị", "Tên máy", "Hãng", "Thông tin máy", "Trạng thái", "Hoạt động", "Số ngày bật trong 30 ngày", "Bật lần cuối", "Quét lần cuối", "Ghi chú" },
+                    rows.Select(i => new[] { i.Stt.ToString(), i.Row.Unit, i.Row.Hostname, i.Row.Maker, i.Row.Ids, MachineSystemCompare.StatusText(i.Row.Status),
+                        i.ActivityText, i.Attendance!.Days.ToString(), i.Attendance.Last?.ToString("dd/MM/yyyy"), i.Row.Scanned?.ToLocalTime().ToString("dd/MM/yyyy"), i.Row.Note }));
+            else CsvExporter.ExportMachineReport(rows.Select(i => i.Row with { Stt = i.Stt }), path);
+            Status = $"Đã xuất {rows.Count} dòng";
+        }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); }
     }
 
@@ -691,9 +723,32 @@ public sealed partial class PendingMachineRow : ObservableObject
 public sealed partial class MachineRowItem : ObservableObject
 {
     private readonly MachinesViewModel _owner;
-    public MachineRowItem(CompareRow row, MachinesViewModel owner) { Row = row; _owner = owner; }
+    private readonly DateOnly _today;
+    public MachineRowItem(CompareRow row, MachinesViewModel owner, Attendance? attendance = null, DateOnly today = default)
+    { Row = row; _owner = owner; Attendance = attendance; _today = today; }
     public CompareRow Row { get; }
+    /// <summary>null in folder mode.</summary>
+    public Attendance? Attendance { get; }
+    public bool HasAttendance => Attendance != null;
+    public string? ActivityText => Attendance is { } a ? Attendance.Text(a.Level) : null;
+    public string DaysText => Attendance?.Last is null ? "–" : $"{Attendance.Days} ngày";
+    public string LastText => Attendance?.Last is not { } d ? "–" : d == _today ? "Hôm nay" : d.ToString("dd/MM/yyyy");
+    public string ScannedText => Row.Scanned?.ToLocalTime().ToString("dd/MM/yyyy") ?? "–";
     [ObservableProperty] private int _stt;
     [ObservableProperty] private bool _isChecked;
     partial void OnIsCheckedChanged(bool value) => _owner.MachineTicked();
+}
+
+/// <summary>One figure above Danh sách máy: how many machines are on this often. Clicking filters the list, clicking again shows all.</summary>
+public sealed partial class ActivityTile : ObservableObject
+{
+    private readonly MachinesViewModel _owner;
+    public ActivityTile(ActivityLevel level, MachinesViewModel owner) { Level = level; _owner = owner; }
+    public ActivityLevel Level { get; }
+    public string Label => Attendance.Text(Level);
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CountText))] private int _count;
+    public string CountText => _owner.IsLoaded || Count > 0 ? Count.ToString("N0", CultureInfo.GetCultureInfo("vi-VN")) : "—";
+    internal void Refresh() => OnPropertyChanged(nameof(CountText));
+    [ObservableProperty] private bool _isSelected;
+    [RelayCommand] private void Toggle() => _owner.MachineActivityFilter = IsSelected ? MachinesViewModel.ActivityFilters[0] : Label;
 }

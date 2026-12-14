@@ -4,6 +4,72 @@
              xmlns:ctl="clr-namespace:Installer.App.Controls"
              xmlns:conv="clr-namespace:Installer.App.Converters">
 
+    <UserControl.Resources>
+        <!-- Columns of only one of the two modes have no width in the other: folder mode shows the identifiers and the note,
+             server mode how often the machine is on (HasAttendance of the screen and of each row). -->
+        <Style x:Key="FolderWide" TargetType="ColumnDefinition">
+            <Setter Property="Width" Value="1.9*"/>
+            <Style.Triggers><DataTrigger Binding="{Binding HasAttendance}" Value="True"><Setter Property="Width" Value="0"/></DataTrigger></Style.Triggers>
+        </Style>
+        <Style x:Key="FolderNote" TargetType="ColumnDefinition">
+            <Setter Property="Width" Value="1.2*"/>
+            <Style.Triggers><DataTrigger Binding="{Binding HasAttendance}" Value="True"><Setter Property="Width" Value="0"/></DataTrigger></Style.Triggers>
+        </Style>
+        <Style x:Key="ServerPill" TargetType="ColumnDefinition">
+            <Setter Property="Width" Value="0"/>
+            <Style.Triggers><DataTrigger Binding="{Binding HasAttendance}" Value="True"><Setter Property="Width" Value="160"/></DataTrigger></Style.Triggers>
+        </Style>
+        <Style x:Key="ServerDate" TargetType="ColumnDefinition">
+            <Setter Property="Width" Value="0"/>
+            <Style.Triggers><DataTrigger Binding="{Binding HasAttendance}" Value="True"><Setter Property="Width" Value="104"/></DataTrigger></Style.Triggers>
+        </Style>
+        <!-- Colours of the four activity levels: background of the pill, then its text -->
+        <Style x:Key="LevelPill" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource SubtleBrush}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Level}" Value="Regular"><Setter Property="Background" Value="{StaticResource SuccessBgBrush}"/></DataTrigger>
+                <DataTrigger Binding="{Binding Level}" Value="Occasional"><Setter Property="Background" Value="{StaticResource WarnBgBrush}"/></DataTrigger>
+                <DataTrigger Binding="{Binding Level}" Value="Inactive"><Setter Property="Background" Value="{StaticResource DangerBgBrush}"/></DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="LevelText" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+            <Setter Property="TextWrapping" Value="NoWrap"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Level}" Value="Regular"><Setter Property="Foreground" Value="{StaticResource SuccessBrush}"/></DataTrigger>
+                <DataTrigger Binding="{Binding Level}" Value="Occasional"><Setter Property="Foreground" Value="{StaticResource WarnBrush}"/></DataTrigger>
+                <DataTrigger Binding="{Binding Level}" Value="Inactive"><Setter Property="Foreground" Value="{StaticResource DangerBrush}"/></DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <!-- A figure that filters the list: lifts onto white on hover, accent border while it filters -->
+        <Style x:Key="FilterTile" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="0,0,16,0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border CornerRadius="18" Background="{StaticResource CardBrush}">
+                                <Border.Effect><DropShadowEffect Color="{StaticResource ShadowColor}" BlurRadius="12" ShadowDepth="2" Opacity="0.08" Direction="270"/></Border.Effect>
+                            </Border>
+                            <Border x:Name="Bd" CornerRadius="18" Background="{StaticResource CardBrush}" Padding="14,12" BorderThickness="1.5" BorderBrush="Transparent">
+                                <ContentPresenter/>
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{StaticResource RaisedBrush}"/></Trigger>
+                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource RaisedBrush}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                            </DataTrigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
     <DockPanel Margin="26,24,26,18">
         <!-- Header: title + subtitle on the left, the two dialogs on the right -->
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
@@ -41,6 +107,11 @@
 
             <!-- Counts: Dữ liệu tổng is known at once; the scanned figures follow when the list has loaded (it starts on opening). -->
             <UniformGrid Rows="1" Margin="0,0,-16,16">
+                <UniformGrid.Style>
+                    <Style TargetType="UniformGrid">
+                        <Style.Triggers><DataTrigger Binding="{Binding HasAttendance}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+                    </Style>
+                </UniformGrid.Style>
                 <ContentControl Style="{StaticResource Raised}" Padding="14,12" Margin="0,0,16,0">
                     <DockPanel>
                         <Border MinWidth="42" Height="42" CornerRadius="12" Padding="10,0" Background="{StaticResource AccentSoftBrush}" Margin="0,0,14,0">
@@ -79,21 +150,42 @@
                 </ContentControl>
             </UniformGrid>
 
+            <!-- Server mode: how often the machines are on; a click filters the list -->
+            <ItemsControl ItemsSource="{Binding ActivityTiles}" Focusable="False" Margin="0,0,-16,16"
+                          Visibility="{Binding HasAttendance, Converter={StaticResource BoolToVisibility}}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Button Style="{StaticResource FilterTile}" Command="{Binding ToggleCommand}" HorizontalContentAlignment="Stretch"
+                                ToolTip="Bấm để lọc danh sách, bấm lần nữa để bỏ lọc" AutomationProperties.Name="{Binding Label}">
+                            <DockPanel>
+                                <Border MinWidth="42" Height="42" CornerRadius="12" Padding="10,0" Margin="0,0,14,0" Style="{StaticResource LevelPill}">
+                                    <TextBlock Text="{Binding CountText}" FontSize="19" FontWeight="ExtraBold" Style="{StaticResource LevelText}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock Text="{Binding Label}" FontSize="14.5" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                            </DockPanel>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
             <!-- Search and filters, then the list actions -->
             <DockPanel Margin="0,0,0,12">
-                <TextBlock DockPanel.Dock="Right" Text="{Binding MachineCountText}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0"/>
-                <TextBlock DockPanel.Dock="Right" Text="Đang tải…" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0"
-                           Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}"/>
-                <WrapPanel>
-                    <ctl:UnitFilterBox Text="{Binding MachineUnitFilter}" Units="{Binding MachineUnits}" Margin="0,0,10,0"/>
-                    <TextBox Style="{StaticResource SearchBox}" Tag="Tìm tên máy, seri, MAC…" Width="230" Margin="0,0,10,0"
-                             Text="{Binding MachineSearch, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tìm máy"/>
-                    <ComboBox Width="190" VerticalAlignment="Center" ItemsSource="{Binding StatusFilterOptions}" SelectedItem="{Binding MachineStatusFilter}"
-                              AutomationProperties.Name="Lọc trạng thái"/>
-                <Button Command="{Binding ExportMachineReportCommand}" Style="{StaticResource SecondaryButton}" Padding="14,8" Margin="10,0,0,0" IsEnabled="{Binding IsLoaded}" ToolTip="Xuất các máy đã tích; không tích máy nào thì xuất các máy đang thấy (theo bộ lọc)">
+                <Button DockPanel.Dock="Right" Command="{Binding ExportMachineReportCommand}" Style="{StaticResource SecondaryButton}" Padding="14,8" Margin="10,0,0,0" VerticalAlignment="Top" IsEnabled="{Binding IsLoaded}" ToolTip="Xuất các máy đã tích; không tích máy nào thì xuất các máy đang thấy (theo bộ lọc)">
                     <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9F9;" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}"/>
                         <TextBlock Text="{Binding ExportReportLabel}"/></StackPanel>
                 </Button>
+                <TextBlock DockPanel.Dock="Right" Text="Đang tải…" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0"
+                           Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}"/>
+                <WrapPanel>
+                    <ctl:UnitFilterBox Text="{Binding MachineUnitFilter}" Units="{Binding MachineUnits}" Width="200" Margin="0,0,10,0"/>
+                    <TextBox Style="{StaticResource SearchBox}" Tag="Tìm tên máy, seri, MAC…" Width="200" Margin="0,0,10,0"
+                             Text="{Binding MachineSearch, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tìm máy"/>
+                    <ComboBox Width="190" VerticalAlignment="Center" ItemsSource="{Binding StatusFilterOptions}" SelectedItem="{Binding MachineStatusFilter}"
+                              AutomationProperties.Name="Lọc trạng thái"/>
+                    <ComboBox Width="190" Margin="10,0,0,0" VerticalAlignment="Center" ItemsSource="{Binding ActivityFilterOptions}" SelectedItem="{Binding MachineActivityFilter}"
+                              AutomationProperties.Name="Lọc mức hoạt động" Visibility="{Binding HasAttendance, Converter={StaticResource BoolToVisibility}}"/>
                 </WrapPanel>
             </DockPanel>
             <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,0,0,8" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"/>
@@ -105,17 +197,23 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
+                <TextBlock Grid.Row="2" Text="{Binding MachineCountText}" Style="{StaticResource Muted}" FontSize="13" Margin="14,8,14,2"/>
                 <!-- column headers: same widths as the rows below, offset by the row padding -->
                 <Grid Margin="14,4,14,6">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="40"/>
                         <ColumnDefinition Width="44"/>
                         <ColumnDefinition Width="110"/>
-                        <ColumnDefinition Width="1.3*" MinWidth="150"/>
-                        <ColumnDefinition Width="1.9*"/>
+                        <ColumnDefinition Width="1.3*" MinWidth="140"/>
+                        <ColumnDefinition Style="{StaticResource FolderWide}"/>
                         <ColumnDefinition Width="190"/>
-                        <ColumnDefinition Width="1.2*"/>
+                        <ColumnDefinition Style="{StaticResource FolderNote}"/>
+                        <ColumnDefinition Style="{StaticResource ServerPill}"/>
+                        <ColumnDefinition Style="{StaticResource ServerDate}"/>
+                        <ColumnDefinition Style="{StaticResource ServerDate}"/>
+                        <ColumnDefinition Style="{StaticResource ServerDate}"/>
                     </Grid.ColumnDefinitions>
                     <CheckBox Style="{StaticResource RowCheck}" HorizontalAlignment="Left" IsThreeState="True" IsChecked="{Binding AllMachinesChecked}"
                               ToolTip="Chọn tất cả" AutomationProperties.Name="Chọn tất cả máy"/>
@@ -125,6 +223,10 @@
                     <TextBlock Grid.Column="4" Text="Thông tin máy" Style="{StaticResource ColumnHeader}"/>
                     <TextBlock Grid.Column="5" Text="Trạng thái" Style="{StaticResource ColumnHeader}"/>
                     <TextBlock Grid.Column="6" Text="Ghi chú" Style="{StaticResource ColumnHeader}"/>
+                    <TextBlock Grid.Column="7" Text="Hoạt động" Style="{StaticResource ColumnHeader}"/>
+                    <TextBlock Grid.Column="8" Text="Trong 30 ngày" Style="{StaticResource ColumnHeader}"/>
+                    <TextBlock Grid.Column="9" Text="Bật lần cuối" Style="{StaticResource ColumnHeader}"/>
+                    <TextBlock Grid.Column="10" Text="Quét lần cuối" Style="{StaticResource ColumnHeader}"/>
                 </Grid>
 
                 <ListBox Grid.Row="1" ItemsSource="{Binding VisibleMachines}" ItemContainerStyle="{StaticResource TickRow}" Style="{StaticResource SoftList}"
@@ -137,24 +239,28 @@
                                     <ColumnDefinition Width="40"/>
                                     <ColumnDefinition Width="44"/>
                                     <ColumnDefinition Width="110"/>
-                                    <ColumnDefinition Width="1.3*" MinWidth="150"/>
-                                    <ColumnDefinition Width="1.9*"/>
+                                    <ColumnDefinition Width="1.3*" MinWidth="140"/>
+                                    <ColumnDefinition Style="{StaticResource FolderWide}"/>
                                     <ColumnDefinition Width="190"/>
-                                    <ColumnDefinition Width="1.2*"/>
+                                    <ColumnDefinition Style="{StaticResource FolderNote}"/>
+                                    <ColumnDefinition Style="{StaticResource ServerPill}"/>
+                                    <ColumnDefinition Style="{StaticResource ServerDate}"/>
+                                    <ColumnDefinition Style="{StaticResource ServerDate}"/>
+                                    <ColumnDefinition Style="{StaticResource ServerDate}"/>
                                 </Grid.ColumnDefinitions>
                                 <CheckBox Style="{StaticResource RowCheck}" HorizontalAlignment="Left" VerticalAlignment="Center"
                                           IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Chọn máy"/>
                                 <TextBlock Grid.Column="1" Text="{Binding Stt}" FontSize="13" FontWeight="Medium" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Column="2" Text="{Binding Row.Unit, TargetNullValue='—'}" VerticalAlignment="Center" Margin="0,0,10,0"
                                            TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Row.Unit}"/>
-                                <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="0,0,12,0" Background="Transparent" ToolTip="{Binding Row.Ids}">
                                     <TextBlock Text="{Binding Row.Hostname, TargetNullValue='—'}" FontSize="14.5" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                                     <TextBlock Text="{Binding Row.Maker, TargetNullValue='—'}" Style="{StaticResource Muted}" FontSize="12.5" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                                ToolTip="{Binding Row.Maker}"/>
                                 </StackPanel>
                                 <TextBlock Grid.Column="4" Text="{Binding Row.ScannedIds}" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"
                                            TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Row.ScannedIds}"/>
-                                <Border Grid.Column="5" CornerRadius="10" Padding="10,3" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                <Border Grid.Column="5" ToolTip="{Binding Row.Note}" CornerRadius="10" Padding="10,3" HorizontalAlignment="Left" VerticalAlignment="Center">
                                     <Border.Style>
                                         <Style TargetType="Border">
                                             <Setter Property="Background" Value="{StaticResource DangerBgBrush}"/>
@@ -185,6 +291,14 @@
                                 </Border>
                                 <TextBlock Grid.Column="6" Text="{Binding Row.Note}" Style="{StaticResource Muted}" FontSize="12.5" VerticalAlignment="Center"
                                            TextWrapping="Wrap" MaxHeight="52" TextTrimming="CharacterEllipsis" ToolTip="{Binding Row.Note}"/>
+                                <Border Grid.Column="7" DataContext="{Binding Attendance}" Style="{StaticResource LevelPill}" CornerRadius="10" Padding="10,3"
+                                        HorizontalAlignment="Left" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding DataContext.ActivityText, RelativeSource={RelativeSource AncestorType=Grid}}" FontSize="12.5" FontWeight="SemiBold"
+                                               Style="{StaticResource LevelText}"/>
+                                </Border>
+                                <TextBlock Grid.Column="8" Text="{Binding DaysText}" VerticalAlignment="Center" TextWrapping="NoWrap"/>
+                                <TextBlock Grid.Column="9" Text="{Binding LastText}" VerticalAlignment="Center" TextWrapping="NoWrap"/>
+                                <TextBlock Grid.Column="10" Text="{Binding ScannedText}" VerticalAlignment="Center" TextWrapping="NoWrap"/>
                             </Grid>
                         </DataTemplate>
                     </ListBox.ItemTemplate>

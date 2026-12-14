@@ -34,6 +34,9 @@ public sealed class ServerMachineData(ServerClient client, byte[] signingPublicS
 
     public void RestoreMasterBackup() => Run(client.RestoreMasterAsync());
 
+    public bool HasAttendance => true;
+    public IReadOnlyList<PresenceRow> ReadPresence() => Run(client.GetPresenceAsync());
+
     public bool MigrateMasterFromCsv(string csvPath) => false;
 
     public List<PendingEntry> ReadPending() =>

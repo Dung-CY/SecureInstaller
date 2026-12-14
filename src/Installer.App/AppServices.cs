@@ -911,7 +911,7 @@ public sealed class AppServices
     /// <summary>The login (folder vault or server admin backend) that already landed on Tổng quan.</summary>
     private object? _dashboardShownFor;
     /// <summary>Figures of the last loaded machine list (pending sources, scanned machines by status) for "Tổng quan".</summary>
-    private (List<string> Sources, int On, int Incomplete, int Not, IReadOnlyList<DateTime> First)? _scanFigures;
+    private (List<string> Sources, int On, int Incomplete, int Not, IReadOnlyList<DateTime> First, IReadOnlyList<int>? Activity)? _scanFigures;
 
     private void Remember(MachinesViewModel vm)
     {
@@ -919,7 +919,7 @@ public sealed class AppServices
         _pendingCount = vm.PendingImport.Count;
         if (Main.Home is { } home) home.PendingBadge = Badge(_pendingCount);
         _scanFigures = (vm.PendingImport.Select(r => r.Source).ToList(), vm.MachineRows.Count(r => r.Status == SystemStatus.OnSystem),
-            vm.MachineRows.Count(r => r.Status == SystemStatus.IncompleteInfo), vm.MachineRows.Count(r => r.Status == SystemStatus.NotOnSystem), vm.FirstScans);
+            vm.MachineRows.Count(r => r.Status == SystemStatus.IncompleteInfo), vm.MachineRows.Count(r => r.Status == SystemStatus.NotOnSystem), vm.FirstScans, vm.ActivityCounts);
         if (Main.Current is DashboardViewModel d) ShowScan(d);
     }
 
@@ -927,6 +927,7 @@ public sealed class AppServices
     {
         if (_scanFigures is not { } s) return;
         d.SetFirstScans(s.First);
+        if (s.Activity != null) d.SetActivity(s.Activity);
         d.SetScan(s.Sources, s.On, s.Incomplete, s.Not);
     }
 
@@ -946,6 +947,7 @@ public sealed class AppServices
         Main.CloseFinishedQueue();   // first: the figures below count what it installed
         var d = new DashboardViewModel(master, repairs, Clock.Today, list.Rows.Count, list.CountNotInstalled, list.CountOlder)
         {
+            ShowActivity = data.HasAttendance,
             OpenMachinesCommand = list.OpenMachinesCommand, OpenApprovalCommand = list.OpenApprovalCommand, OpenRepairCommand = list.OpenRepairCommand,
             OpenInstallCommand = list.CanInstall ? Main.GoHomeCommand : list.OpenAdminCommand, OpenAdminCommand = list.OpenAdminCommand,
             OpenDriversCommand = new CommunityToolkit.Mvvm.Input.RelayCommand(() =>

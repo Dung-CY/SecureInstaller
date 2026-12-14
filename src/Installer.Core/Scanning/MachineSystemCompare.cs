@@ -17,7 +17,13 @@ public sealed record PendingEntry(DateTimeOffset At, string Source, SystemMachin
 
 /// <summary>One comparison row: a scanned machine checked against the master list.</summary>
 public sealed record CompareRow(int Stt, string? Unit, string? Hostname, string ScannedIds, string? SystemIds, SystemStatus Status, string? Note,
-    string? Maker = null);
+    string? Maker = null)
+{
+    /// <summary>The identifiers in their slots, for matching (<see cref="ScannedIds"/> is for display).</summary>
+    public string? Ids { get; init; }
+    /// <summary>The scan this row comes from; null for a machine of Dữ liệu tổng that was never scanned.</summary>
+    public DateTimeOffset? Scanned { get; init; }
+}
 
 /// <summary>
 /// Compares each scanned machine (from the scan history) against "Dữ liệu tổng" (the master list) without changing it:
@@ -202,7 +208,11 @@ public static class MachineSystemCompare
     }
 
     public sealed record Result(IReadOnlyList<CompareRow> Report, IReadOnlyList<SystemMachine> Master, IReadOnlyList<SystemMachine> Removed,
-        IReadOnlyList<PendingScan> New);
+        IReadOnlyList<PendingScan> New)
+    {
+        /// <summary>The machines of Dữ liệu tổng without any scan, as rows (not part of <see cref="Report"/>).</summary>
+        public IReadOnlyList<CompareRow> Unscanned { get; init; } = Array.Empty<CompareRow>();
+    }
 
     /// <summary>When each machine was scanned for the first time; one machine = <see cref="Compatible"/>, as in <see cref="Run"/>.</summary>
     public static List<DateTimeOffset> FirstScans(IEnumerable<ScanHistoryItem> history)
@@ -228,6 +238,7 @@ public static class MachineSystemCompare
         var seenList = new List<SystemMachine>();   // identifiers of machines already processed
         var seen = new MachineIndex(seenList);
         var index = new MachineIndex(working);
+        var matched = new HashSet<int>();
         int stt = 0;
 
         foreach (var h in (history ?? new List<ScanHistoryItem>()).OrderByDescending(x => x.Ts))
@@ -244,6 +255,7 @@ public static class MachineSystemCompare
 
             int mi = index.FindCompatible(positional);
             var match = mi >= 0 ? working[mi] : null;
+            if (mi >= 0) matched.Add(mi);
 
             // A machine scanned under another unit: the move waits for the admin's approval; the master keeps the old unit.
             var moved = match != null && !string.IsNullOrWhiteSpace(match.Unit) && !string.IsNullOrWhiteSpace(unit)
@@ -263,7 +275,7 @@ public static class MachineSystemCompare
                 var like = lookalike is null ? null
                     : $"Trùng {string.Join(", ", Shared(lookalike.Ids, positional))} với {lookalike.Unit} · {lookalike.Hostname ?? "(chưa có tên máy)"}";
                 fresh.Add(new PendingScan(entry, h.Ts, Note: like));
-                report.Add(new CompareRow(++stt, unit, h.Hostname, scannedIds, null, status, like, maker));
+                report.Add(new CompareRow(++stt, unit, h.Hostname, scannedIds, null, status, like, maker) { Ids = positional, Scanned = h.Ts });
                 continue;
             }
             // Dữ liệu tổng is never changed here: a move or anything the scan adds waits in Chờ duyệt.
@@ -271,8 +283,10 @@ public static class MachineSystemCompare
             if (moved || change != null)
                 fresh.Add(new PendingScan(moved ? proposed with { Unit = unit } : proposed, h.Ts, moved ? match.Unit : null, change));
             if (change != null) note = note == null ? "Chờ duyệt bổ sung: " + change : note + "; bổ sung: " + change;
-            report.Add(new CompareRow(++stt, unit, h.Hostname, scannedIds, match.Ids, status, note, match.Maker ?? maker));
+            report.Add(new CompareRow(++stt, unit, h.Hostname, scannedIds, match.Ids, status, note, match.Maker ?? maker) { Ids = positional, Scanned = h.Ts });
         }
-        return new Result(report, working, removed, fresh);
+        var unscanned = working.Where((_, i) => !matched.Contains(i)).Select(m => new CompareRow(++stt, m.Unit, m.Hostname, "", m.Ids,
+            MachineIds.Parse(m.Ids).Complete ? SystemStatus.OnSystem : SystemStatus.IncompleteInfo, null, m.Maker) { Ids = m.Ids }).ToList();
+        return new Result(report, working, removed, fresh) { Unscanned = unscanned };
     }
 }

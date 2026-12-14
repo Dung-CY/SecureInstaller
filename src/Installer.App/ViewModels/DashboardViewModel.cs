@@ -34,6 +34,13 @@ public sealed record DonutSlice(string Label, int Value, string Percent, System.
     public string Tip => $"{Label}: {Value:N0} máy ({Percent})";
 }
 
+/// <summary>One part of the "Máy hoạt động" bar with its figure below.</summary>
+public sealed record ActivitySlice(ActivityLevel Level, int Value, string Percent, string Note)
+{
+    public string Label => Attendance.Text(Level);
+    public string Tip => string.Format(CultureInfo.GetCultureInfo("vi-VN"), "{0} ({1}): {2:N0} máy ({3})", Label, Note, Value, Percent);
+}
+
 /// <summary>"Tổng quan" (admins only): the whole vault at a glance — machines per unit, repairs per week, what waits for approval.
 /// Everything here is cheap to read; the scanned-machine figures arrive later from the background count of the scan book.</summary>
 public sealed partial class DashboardViewModel : ObservableObject
@@ -93,6 +100,21 @@ public sealed partial class DashboardViewModel : ObservableObject
     public string PendingDetail => ScanLoaded ? $"trong {_scanned:N0} máy đã quét" : "đang đếm…";
     public string ScannedText => _scanned.ToString("N0", Vi);
     public bool HasScans => _scanned > 0;
+
+    // ---- "Máy hoạt động" (server mode only): the same machines as Danh sách máy, by how often they are on ----
+    public bool ShowActivity { get; init; }
+    public IReadOnlyList<ActivitySlice> ActivitySlices { get; private set; } = Array.Empty<ActivitySlice>();
+    public string ActivityNote { get; private set; } = "Số ngày có bật trong 30 ngày gần nhất";
+
+    /// <param name="counts">Machines per <see cref="ActivityLevel"/>, in its order.</param>
+    public void SetActivity(IReadOnlyList<int> counts)
+    {
+        var total = counts.Sum();
+        ActivitySlices = counts.Select((n, i) => new ActivitySlice((ActivityLevel)i, n, $"{100.0 * n / Math.Max(1, total):0}%",
+            new[] { "từ 15 ngày", "1–14 ngày", "0 ngày", "chưa báo về" }[i])).ToList();
+        ActivityNote = string.Format(Vi, "Số ngày có bật trong 30 ngày gần nhất · {0:N0} máy trong Danh sách máy", total);
+        OnPropertyChanged(nameof(ActivitySlices)); OnPropertyChanged(nameof(ActivityNote));
+    }
 
     public void SetScan(IEnumerable<string> pendingSources, int onSystem, int incomplete, int notOnSystem)
     {
