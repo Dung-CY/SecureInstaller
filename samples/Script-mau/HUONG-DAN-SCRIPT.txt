@@ -56,6 +56,11 @@ kiem-tra-shortcut.ps1   (KHÔNG gắn vào gói — chạy tay để tìm lỗi)
    vào "File đi kèm" thì file đó không tự chạy). Thêm file .exe vào "File đi kèm",
    sửa dòng $ten. Muốn mở sau khi cài xong thì dán vào ô "Script sau khi cài".
 
+9-cai-driver-chu-ky-hang.ps1   (dùng làm FILE CÀI của gói, không phải ô script)
+   Driver máy in/máy scan chỉ có chữ ký của hãng, nên tab Driver từ chối. "Thêm thư mục" =
+   thư mục tên driver chứa bộ driver đã bung, sửa dòng $vanTay theo chữ ký của hãng. Script
+   chỉ tin chữ ký đó trong lúc nạp; tệp bị sửa hoặc chữ ký khác thì dừng.
+
 kiem-tra-tien-trinh-cai.ps1   (KHÔNG gắn vào gói — chạy tay để tìm lỗi)
    Bộ cài chạy cmd thì ngầm nhưng qua SecureInstaller lại hiện giao diện: bấm cài, để nguyên
    cửa sổ cài, chạy file này (Run with PowerShell). Nó ghi dòng lệnh thật của bộ cài và các
