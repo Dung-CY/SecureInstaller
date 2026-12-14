@@ -540,7 +540,31 @@ Quản trị › **Lỗi** gom lỗi của mọi máy trong 90 ngày gần nhấ
 
 **Sau khi có bản sửa:** đưa bản mới lên máy chủ (mục 6) hoặc cập nhật gói phần mềm, tích lỗi, bấm **Đánh dấu đã sửa…** và chọn bản đã sửa. Lỗi nằm ở gói phần mềm hoặc driver thì chọn `Đã sửa gói (phần mềm hoặc driver)`.
 
-## 12. Bảng tra nhanh
+## 12. Máy tự điểm danh (chạy ngầm)
+
+Áp dụng cho máy trạm đã cài vào `C:\Program Files\SecureInstaller` và có `server.json`. Windows tự chạy SecureInstaller vài phút sau khi bật máy và 4 giờ một lần; không hiện cửa sổ, không cần ai đăng nhập chương trình, làm xong thì tự thoát. Mỗi lần chạy, máy:
+
+1. báo về máy chủ là hôm nay máy có bật;
+2. quét lại máy nếu lần quét gần nhất đã từ 7 ngày;
+3. báo máy in, máy scan USB chưa có driver;
+4. tự cập nhật SecureInstaller nếu có bản mới và không ai đang mở chương trình.
+
+Máy không tự cài, gỡ hay sửa phần mềm nào khác. Máy chủ đang tắt thì lần chạy sau báo lại.
+
+**Xem ở đâu:** **Danh sách máy** (bấm một ô số để lọc, xuất được CSV) và biểu đồ **Máy hoạt động** trong **Tổng quan**. Số ngày tính trong 30 ngày gần nhất, theo đồng hồ máy chủ:
+
+| Mức | Số ngày có bật |
+|---|---|
+| Thường xuyên | từ 15 ngày |
+| Không thường xuyên | 1–14 ngày |
+| Không hoạt động | 0 ngày (trước đó đã từng báo) |
+| Chưa từng điểm danh | chưa báo về lần nào |
+
+Trong 15 ngày đầu sau khi triển khai, chưa máy nào đạt mức **Thường xuyên** vì chưa đủ ngày. Đó không phải lỗi.
+
+**Máy có bật mà không thấy điểm danh:** trên máy đó mở Task Scheduler, tìm `SecureInstaller - Chay ngam`. Không có thì mở SecureInstaller một lần, chương trình tự tạo lại. Có mà vẫn không báo thì xem `C:\ProgramData\SecureInstaller\logs\chay-ngam.log`.
+
+## 13. Bảng tra nhanh
 
 | Việc | Lệnh / nơi làm |
 |---|---|

@@ -108,3 +108,7 @@ Mỗi mục tick sau khi đạt; ghi lại lỗi và `crash.log` (`%LOCALAPPDATA
 20. **Lỗi của các máy và gói gửi hỗ trợ**
     - [x] Làm: trên máy trạm cài một phần mềm chắc chắn lỗi (ví dụ gói MSI bị chặn bởi bản mới hơn đã có); gây một lỗi của chương trình trước khi đăng nhập; đăng nhập. Ở máy quản trị mở Quản trị › Lỗi, tích hai dòng, **Đóng gói gửi hỗ trợ…**, lưu, giải nén tệp; rồi **Đánh dấu đã sửa…**.
     - Kết quả mong đợi: mỗi lỗi một dòng, có phiên bản và bản Windows; nội dung tệp giống hệt phần xem trước, không có tên máy, tài khoản, đơn vị, serial, MAC, địa chỉ máy chủ; dòng đã đánh dấu thành `Đã sửa ...`, gặp lại lỗi thì thành `Vẫn còn lỗi`; tab Nhật ký vẫn ghi đúng máy bị lỗi.
+
+21. **Chạy ngầm và điểm danh (không cần phần cứng)**
+    - [ ] Làm: cài máy trạm bằng `.msi`, không mở chương trình, khởi động lại máy và không đăng nhập Windows; đợi 15 phút. Tắt máy chủ rồi khởi động lại máy trạm, bật lại máy chủ, chạy lại tác vụ `SecureInstaller - Chay ngam`. Lùi ngày quét gần nhất 8 ngày rồi chạy tác vụ. Tải một bản mới lên máy chủ rồi chạy tác vụ khi chương trình đang đóng, và khi đang mở. Gỡ `.msi`.
+    - Kết quả mong đợi: Danh sách máy ghi `Hôm nay` cho máy đó dù chưa ai đăng nhập; máy chủ tắt thì lần chạy sau báo được; máy được quét lại, `Quét lần cuối` là hôm nay; bản mới được lắp khi chương trình đóng và không cửa sổ nào hiện ra, đang mở thì để lần sau; gỡ xong không còn tác vụ nào.
