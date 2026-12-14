@@ -31,5 +31,12 @@
         <RegistryValue Root="HKLM" Key="SOFTWARE\SecureInstaller\Msi" Name="Menu" Type="integer" Value="1" KeyPath="yes"/>
       </Component>
     </Feature>
+    <!-- The scheduled task "SecureInstaller - Chay ngam" (BackgroundTask.Name): a failure never stops the install, the program registers it at its next start. -->
+    <CustomAction Id="RegisterBackground" Directory="INSTALLFOLDER" ExeCommand="&quot;[INSTALLFOLDER]SecureInstaller.exe&quot; --register-background" Execute="deferred" Impersonate="no" Return="ignore"/>
+    <CustomAction Id="RemoveBackground" Directory="System64Folder" ExeCommand="&quot;[System64Folder]schtasks.exe&quot; /Delete /TN &quot;SecureInstaller - Chay ngam&quot; /F" Execute="deferred" Impersonate="no" Return="ignore"/>
+    <InstallExecuteSequence>
+      <Custom Action="RegisterBackground" Before="InstallFinalize" Condition="NOT REMOVE=&quot;ALL&quot;"/>
+      <Custom Action="RemoveBackground" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot;"/>
+    </InstallExecuteSequence>
   </Package>
 </Wix>

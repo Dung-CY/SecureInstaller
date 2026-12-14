@@ -19,6 +19,16 @@ public sealed class MachineScanner
         _hw = hw; _net = net; _lic = lic; _kw = kw; _usb = usb; _internet = internet;
     }
 
+    /// <summary>Over the real Windows sources.</summary>
+    public static MachineScanner ForThisPc()
+    {
+        var (wmi, reg, sys, dates) = (new Wmi(), new RegistryReader(), new SystemInfo(), new DeviceDates());
+        return new(new HardwareScanner(wmi, sys, dates), new NetworkHistoryScanner(reg, new ConnectivityProbe()),
+            new LicenseScanner(wmi, reg, sys), new KeywordFileScanner(),
+            new UsbStorageHistoryScanner(reg, new EventLogReader(), new FileTextReader(), dates: dates),
+            new InternetEvidenceScanner(new EventLogReader()));
+    }
+
     public async Task<ScanReport> ScanAsync(Catalog catalog, IProgress<string>? step, CancellationToken ct)
     {
         step?.Report("Đang quét phần cứng");

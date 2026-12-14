@@ -470,6 +470,13 @@ public sealed class AppServices
     /// <summary>The scan cache: under the vault key in folder mode, under this machine's DPAPI key in server mode.</summary>
     private static LastScanCache Cache(ClientSession s) => new(s.VaultId, s.Vault?.VaultKey ?? MachineKey.Get());
 
+    /// <summary>What the background start will need of this catalog.</summary>
+    private static void KeepForBackground(ClientSession s, string? dir)
+    {
+        try { new BackgroundSettings(s.VaultId, MachineKey.Get(dir), dir).Save(s.Catalog); }
+        catch (Exception ex) { LogError(ex); }
+    }
+
     /// <summary>A server Admin account whose login could not unwrap the signing key (none pushed yet).</summary>
     internal static bool WaitsForKey(ClientSession s) => s.Vault is null && s.Role == AccountRole.Admin && s.Admin is null;
 
@@ -497,6 +504,7 @@ public sealed class AppServices
         if (_serverMode && WaitsForKey(session)) { Main.NavigateTo(new NoticeViewModel(Strings.ServerAdminLater, Logout)); return; }
         Repo = session.Repo as ServerRepositorySource;
         _ = Repo?.FlushAsync();   // logs written offline go now, off the UI thread
+        if (_serverMode) _ = Task.Run(() => KeepForBackground(session, _stateDir));
         if (CrashLog.Errors is { } errors)
         {
             errors.Screen = () => ErrorQueue.ScreenName(Main.Current);
@@ -577,16 +585,7 @@ public sealed class AppServices
 
     private void Scan(ClientSession session, LastScanCache cache)
     {
-        var wmi = new Wmi();
-        var reg = new RegistryReader();
-        var sys = new SystemInfo();
-        var dates = new DeviceDates();
-        var scanner = new MachineScanner(new HardwareScanner(wmi, sys, dates),
-            new NetworkHistoryScanner(reg, new ConnectivityProbe()),
-            new LicenseScanner(wmi, reg, sys), new KeywordFileScanner(),
-            new UsbStorageHistoryScanner(reg, new EventLogReader(), new FileTextReader(), dates: dates),
-            new InternetEvidenceScanner(new EventLogReader()));
-
+        var scanner = MachineScanner.ForThisPc();
         var vm = new ScanReportViewModel(
             (progress, ct) => ScanAndKeep(session, () => scanner.ScanAsync(session.Catalog, progress, ct), cache.Save),
             report => EnterInstall(session, report));
@@ -689,7 +688,7 @@ public sealed class AppServices
 
     internal DeviceTools Tools { get; set; } = new(new Wmi(), new DeviceHealth(new Wmi(), new RegistryReader(), new EventLogReader()), new WindowsDeviceRepairPlatform(),
         new WindowsDriverPlatform(new Wmi()), new WindowsTestPage(), () => TempWorkspace.Create(),
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SecureInstaller", "driver-reports.json"));
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SecureInstaller", DriverReports.StateFile));
 
     private readonly object _reporting = new();
 
@@ -1144,7 +1143,7 @@ public sealed class AppServices
         });
         var full = Task.Run(() => session.Repo.WriteLog(new LogEntry(Clock.Now, session.Username, r.Hardware.Hostname, r.Hardware.BiosSerial,
             "scan", null, null, "ok", null,
-            $"Windows: {DisplayText.Of(r.Windows.Verdict)}; Office: {DisplayText.Of(r.Office.Verdict)}; File từ khóa: {r.Keywords.MatchedFiles.Count}",
+            DisplayText.Of(r),
             System.Text.Json.JsonSerializer.Serialize(r, Installer.Core.Model.Json.Options))));   // a server write is a file save: off the UI thread
         return Task.WhenAll(book, full);
     }

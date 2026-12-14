@@ -102,7 +102,7 @@ public sealed record UpdateHost(string InstallDir, string UpdateRoot, Action<Pro
 /// replaces the installed files one by one (the exe last), so tools\BCU, server.json and files outside the release stay. Any start that finds the marker goes on with it.</summary>
 public static class SelfUpdate
 {
-    public const string ApplyArg = "--apply-update", FailedArg = "--update-failed", SelfCheckArg = "--self-check", Marker = "pending";
+    public const string ApplyArg = "--apply-update", FailedArg = "--update-failed", SelfCheckArg = "--self-check", QuietArg = "--quiet", Marker = "pending";
     const string RefusedFile = "refused";
     static readonly TimeSpan SelfCheckWait = TimeSpan.FromSeconds(60);
     // With 5 retries a dead network gives up after 6 x 10 s of silence + 17 s of waits.
@@ -354,12 +354,14 @@ public static class SelfUpdate
     }
 
     /// <summary>Counts the attempt, then starts the staged exe; the caller must exit at once.</summary>
-    public static void StartApply(Pending p, UpdateHost host)
+    /// <param name="quiet">Nobody is at the program (background start): the updater opens nothing afterwards.</param>
+    public static void StartApply(Pending p, UpdateHost host, bool quiet = false)
     {
         WriteMarker(p with { Attempts = p.Attempts + 1 });
         var dir = ProgramDir(p.Dir);
         var psi = new ProcessStartInfo(Path.Combine(dir, ClientInstall.ExeName)) { UseShellExecute = false, WorkingDirectory = dir };
         foreach (var a in new[] { ApplyArg, p.Dir, host.InstallDir, Environment.ProcessId.ToString() }) psi.ArgumentList.Add(a);
+        if (quiet) psi.ArgumentList.Add(QuietArg);
         host.Start(psi);
     }
 
@@ -379,9 +381,9 @@ public static class SelfUpdate
         catch (Exception ex) { Log(host, ex); return false; }
     }
 
-    /// <summary>The whole "--apply-update stagedDir installDir pid" process (elevated, no window). It only ever writes to the real install
+    /// <summary>The whole "--apply-update stagedDir installDir pid [--quiet]" process (elevated, no window). It only ever writes to the real install
     /// folder, from a marked folder of the real update folder that holds this very exe, and only a newer version; anything else is
-    /// refused without touching or starting a thing. Exit code 0 = the installed program is up to date and started.</summary>
+    /// refused without touching or starting a thing. Exit code 0 = the installed program is up to date and started (never started with --quiet).</summary>
     public static int RunApply(string[] args, string selfExe, UpdateHost host)
     {
         try
@@ -390,6 +392,7 @@ public static class SelfUpdate
             bool ok;
             try { ok = WaitAndApply(p, int.Parse(args[3]), host); }
             catch (Exception ex) { Log(host, ex); ok = false; }
+            if (args.Length == 5) return ok ? 0 : 1;
             var psi = new ProcessStartInfo(host.InstalledExe) { UseShellExecute = false, WorkingDirectory = host.InstallDir };
             if (!ok) psi.ArgumentList.Add(FailedArg);
             host.Start(psi);
@@ -402,7 +405,7 @@ public static class SelfUpdate
 
     static Pending? Validate(string[] args, string selfExe, UpdateHost host)
     {
-        if (args.Length != 4 || args[0] != ApplyArg || !int.TryParse(args[3], out var pid) || pid <= 0) return null;
+        if (args.Length != 4 && !(args.Length == 5 && args[4] == QuietArg) || args[0] != ApplyArg || !int.TryParse(args[3], out var pid) || pid <= 0) return null;
         if (!ClientInstall.IsInstalledCopy(args[2], host.InstallDir)) return null;
         SafePath.EnsureNoReparseAncestors(host.InstallDir);
         var staged = Path.TrimEndingDirectorySeparator(Path.GetFullPath(args[1]));

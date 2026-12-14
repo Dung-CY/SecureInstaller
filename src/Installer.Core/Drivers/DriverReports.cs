@@ -28,6 +28,8 @@ public record DriverReport(UsbDevice Device, string? Unit, string? Note = null, 
 
 public static class DriverReports
 {
+    /// <summary>Under %ProgramData%\SecureInstaller: what this PC has reported already.</summary>
+    public const string StateFile = "driver-reports.json";
     public const string MissingAction = "driver-missing";
     public const string SeenAction = "driver-seen";
     public const string InstallAction = "driver-install";

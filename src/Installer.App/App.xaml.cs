@@ -44,6 +44,7 @@ public partial class App : Application
                 else ShowLogin(() => new AppServices(AppContext.BaseDirectory, connect, updateFirst: startup!.FinishCheckAsync, guestFirst: true));
             });
         if (startup is null) { ShowLogin(() => new AppServices()); return; }
+        if (ClientInstall.IsInstalledCopy(AppContext.BaseDirectory, ClientInstall.DefaultInstallDir)) _ = Task.Run(Background.Register);
         // Server mode: the install and a staged update come first, behind a card in the same window.
         shell.NavigateTo(startup);
         ShowWindow(shell);

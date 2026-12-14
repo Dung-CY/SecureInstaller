@@ -18,6 +18,9 @@ public static class DisplayText
         _ => "Không xác định"
     };
 
+    /// <summary>The "scan" line of the log.</summary>
+    public static string Of(ScanReport r) => $"Windows: {Of(r.Windows.Verdict)}; Office: {Of(r.Office.Verdict)}; File từ khóa: {r.Keywords.MatchedFiles.Count}";
+
     public static string Of(VersionStatus s) => s switch
     {
         VersionStatus.NotInstalled => "Chưa cài",

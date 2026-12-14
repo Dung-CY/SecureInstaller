@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Installer.Core.Platform;
+using Installer.Core.Server;
 
 namespace Installer.App;
 
@@ -11,6 +12,8 @@ internal static class Program
     {
         var first = args.Length > 0 ? args[0] : "";
         if (first == SelfUpdate.SelfCheckArg) return SelfCheck();
+        if (first == BackgroundRun.Arg) return Background.Run();
+        if (first == BackgroundRun.RegisterArg) return Background.Register() ? 0 : 1;
         CrashLog.Errors = new ErrorQueue(ErrorQueue.DefaultPath);
         var host = UpdateHost.Real(ex => CrashLog.Report(ex, "update"));
         if (first == SelfUpdate.ApplyArg) return SelfUpdate.RunApply(args, Environment.ProcessPath ?? "", host);

@@ -127,6 +127,42 @@ public class SelfUpdateTests : IDisposable
     }
 
     [Fact]
+    public async Task The_background_start_takes_a_release_alone_and_opens_nothing()
+    {
+        var zip = ReleaseZip("3.4.0");
+        var rel = Rel("3.4.0", zip);
+        var downloads = 0;
+        var client = new ServerClient(Http(p =>
+        {
+            if (p == "/api/presence") return new(HttpStatusCode.NoContent);
+            if (p == "/api/app/latest") { var (json, sig) = AppRelease.Sign(rel, _key.Priv); return new(HttpStatusCode.OK) { Content = JsonContent.Create(new SignedJson(json, sig)) }; }
+            downloads++;
+            return new(HttpStatusCode.OK) { Content = new ByteArrayContent(zip) };
+        }));
+        var hw = new Installer.Core.Scanning.HardwareInfo("PC", null, null, "S1", new(), new(), new(), new());
+        var (id, key, dir) = (Guid.NewGuid(), new byte[32], Path.Combine(_tmp, "cache"));
+        var pc = new BackgroundPc(() => hw, _ => throw new InvalidOperationException("quét lỗi"), () => [], () => null, () => null, _ => "",
+            new(id, key, dir), new(id, key, dir), Path.Combine(dir, "r.json"));
+        Task Background() => BackgroundRun.RunAsync(client, ServerConfig.TryLoad(Install)!, pc, Host, _log.Add, Path.Combine(_tmp, "state"));
+
+        _others = true;                       // a window is open: downloaded, left for the next run
+        await Background();
+        Assert.Empty(_started);
+        _others = false;
+        await Background();
+        Assert.Equal(1, downloads);
+        Assert.All(_log, e => Assert.Equal("quét lỗi", e.Message));   // the failed scan did not stop it
+        var args = Assert.Single(_started).ArgumentList.ToArray();
+        Assert.Equal(new[] { SelfUpdate.ApplyArg, Path.Combine(Root, "3.4.0"), Install, Environment.ProcessId.ToString(), SelfUpdate.QuietArg }, args);
+
+        _started.Clear();
+        args[3] = "77";
+        Assert.Equal(0, SelfUpdate.RunApply(args, Path.Combine(SelfUpdate.ProgramDir(args[1]), "SecureInstaller.exe"), Host));
+        Assert.Equal("3.4.0", Ver(Path.Combine(Install, "SecureInstaller.exe")));
+        Assert.Empty(_started);
+    }
+
+    [Fact]
     public async Task No_release_no_answer_and_rubbish_mean_no_update()
     {
         Task<AppRelease?> Check(Func<string, HttpResponseMessage> a) => SelfUpdate.CheckAsync(new ServerClient(Http(a)), "3.3.0", _key.Pub, State(), default, _log.Add);
