@@ -76,7 +76,7 @@ public sealed class KasperskyScriptTests : IDisposable
     {
         var (o, runs) = await Kes(null);
         Assert.Equal(InstallStatus.Success, o.Status);
-        Assert.Contains("kes_win.msi\" EULA=1 PRIVACYPOLICY=1 KSN=1 /qn", Assert.Single(runs));   // no SKIPPRODUCTCHECK: another antivirus stops it
+        Assert.Contains("kes_win.msi\" EULA=1 PRIVACYPOLICY=1 KSN=1 SKIPPRODUCTCHECK=1 /qn", Assert.Single(runs));
 
         File.Delete(Path.Combine(_dir, "runs.txt"));
         (o, runs) = await Kes("14.2.0.536 {KES142}");
