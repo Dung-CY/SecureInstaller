@@ -37,17 +37,18 @@ kiem-tra-shortcut.ps1   (KHÔNG gắn vào gói — chạy tay để tìm lỗi)
    Thư mục cài = C:\Program Files\UniKey. Ô "Script sau khi cài" = file 5,
    ô "Script gỡ" = file 6. UniKey tự chạy quyền quản trị mỗi khi đăng nhập.
 
-7-cai-kaspersky.ps1   (dùng làm FILE CÀI của gói, không phải ô script)
-   Cài mới hoặc NÂNG CẤP Network Agent + KES + Endpoint Agent: chưa có thì cài, cũ hơn thì
-   nâng cấp đè lên, bằng hoặc mới hơn thì bỏ qua. KES từ 12.1 đã có sẵn Endpoint Agent nên
-   phần này tự bỏ qua. KES quá cũ thì dừng và báo lý do. Không tự gỡ gì cả.
-   KES 14.2 KHÔNG nâng cấp thẳng được từ 12.1/12.2 (14.0, 14.1 và 12.x thì được): thêm thư mục
-   "kes-trung-gian" chứa bộ cài KES 12.12 hoặc 14.1; máy cũ lên bản này trước, khởi động lại
-   rồi cài gói lần nữa.
-   Tạo gói: File cài = file này (sửa dòng $server). "Thêm thư mục" kes và kea,
-   "File đi kèm" = networkagent.msi — giữ cấu trúc như thư mục bộ cài gốc.
-   Phiên bản của gói = phiên bản KES; thời gian chờ từ 3600 giây. Bộ cài phải cùng ngôn ngữ
-   với bản đang có trên máy. Cài xong nên khởi động lại máy.
+7a-cai-network-agent.ps1 + 7b-cai-kes.ps1   (mỗi file là FILE CÀI của một gói riêng)
+   Kaspersky tách 2 gói, gom vào một bộ "Kaspersky" theo thứ tự: Network Agent trước, KES sau.
+   Endpoint Agent không còn: KES từ 12.1 đã có sẵn phần này.
+   7a - Network Agent: sửa dòng $server; "File đi kèm" = networkagent.msi lấy từ máy chủ KSC,
+        cùng phiên bản với KSC. Chưa có thì cài, cũ hơn thì nâng cấp đè, bằng hoặc mới hơn thì bỏ qua.
+   7b - KES: "Thêm thư mục" kes (bộ cài gốc, có kes_win.msi); thời gian chờ từ 3600 giây.
+        Chưa có thì cài; cũ mà nâng cấp được thì nâng cấp đè; QUÁ CŨ (KES 14.2 chỉ nhận 12.3
+        trở lên, nên máy 12.1/12.2) thì GỠ KES cũ rồi cài ngay bản mới, Network Agent giữ nguyên.
+        Bộ cài mới đọc không được thì không gỡ gì. Gỡ không được thì máy giữ KES cũ (máy có
+        mật khẩu bảo vệ Kaspersky thì không gỡ được). Gỡ xong mà cài lỗi thì báo
+        "MAY DANG KHONG CO KASPERSKY" - khởi động lại máy và cài lại gói ngay.
+   Bộ cài phải cùng ngôn ngữ với bản đang có trên máy. Cài xong nên khởi động lại máy.
    Lỗi thì lý do hiện ngay ở dòng phần mềm, log đầy đủ ở
    %ProgramData%\SecureInstaller\logs\msi\kaspersky-*.log.
 

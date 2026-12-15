@@ -5,30 +5,33 @@ using Installer.Core.Model;
 
 namespace Installer.Core.Tests.Install;
 
-/// <summary>samples/Script-mau/7-cai-kaspersky.ps1 with its "may" region (registry, MSI reading, msiexec) replaced by fakes: nothing is installed.</summary>
+/// <summary>samples/Script-mau/7a-cai-network-agent.ps1 and 7b-cai-kes.ps1 with their "may" region (registry, MSI reading, msiexec) replaced
+/// by fakes: nothing is installed.</summary>
 public sealed class KasperskyScriptTests : IDisposable
 {
     readonly string _dir = Path.Combine(Path.GetTempPath(), "Dự án kas " + Guid.NewGuid().ToString("N")[..8]);
     public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
 
-    static string Source([System.Runtime.CompilerServices.CallerFilePath] string me = "") =>
-        File.ReadAllText(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(me)!, "..", "..", "..", "samples", "Script-mau", "7-cai-kaspersky.ps1")));
+    static string Source(string name, [System.Runtime.CompilerServices.CallerFilePath] string me = "") =>
+        File.ReadAllText(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(me)!, "..", "..", "..", "samples", "Script-mau", name)));
 
-    /// <param name="old">"version code" on the machine, or null; same order as the kit: agent, KES, endpoint agent.</param>
-    async Task<(InstallOutcome Outcome, string[] Runs)> Run(string?[] old, string[] kit, int exit = 0, string? mid = null)
+    /// <param name="old">"version code" on the machine, or null.</param>
+    /// <param name="kit">"version code" of the kit's MSI, or null when it cannot be read.</param>
+    /// <param name="exits">msiexec exit codes, one per call in order (the last repeats).</param>
+    async Task<(InstallOutcome Outcome, string[] Runs)> Run(string script, string msi, string? old, string? kit, params int[] exits)
     {
-        foreach (var f in new[] { "networkagent.msi", @"kes\kes_win.msi", @"kea\endpointagent.msi" }.Concat(mid is null ? [] : [@"kes-trung-gian\kes_win.msi"]))
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(_dir, f))!);
-            File.WriteAllText(Path.Combine(_dir, f), "");
-        }
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(_dir, msi))!);
+        File.WriteAllText(Path.Combine(_dir, msi), "");
         static string Val(string? s) => s is null ? "$null" : $"@{{ Ban = [version]'{s.Split(' ')[0]}'; Ma = '{s.Split(' ')[1]}' }}";
+        var codes = string.Join(",", exits.DefaultIfEmpty(0));
         var fakes = $$"""
-            function Get-DaCai($mau) { if ($mau -like '*Network*') { {{Val(old[0])}} } elseif ($mau -like '*Security*') { {{Val(old[1])}} } else { {{Val(old[2])}} } }
-            function Get-BoCai($file) { if ($file -like '*networkagent*') { {{Val(kit[0])}} } elseif ($file -like '*trung-gian*') { {{Val(mid)}} } elseif ($file -like '*kes_win*') { {{Val(kit[1])}} } else { {{Val(kit[2])}} } }
-            function Invoke-Msi($thamSo) { Add-Content (Join-Path $PSScriptRoot 'runs.txt') $thamSo; if ($thamSo -match '/l\*v "([^"]+)"') { Set-Content $matches[1] 'dau log', 'Error 1920. Service failed to start', 'Action ended: Return value 3.', 'cuoi log' -Encoding Unicode }; {{exit}} }
+            function Get-DaCai($mau) { {{Val(old)}} }
+            function Get-BoCai($file) { {{(kit is null ? "throw 'hong'" : Val(kit))}} }
+            $script:lan = 0
+            function Invoke-Msi($thamSo) { Add-Content (Join-Path $PSScriptRoot 'runs.txt') $thamSo; if ($thamSo -match '/l\*v "([^"]+)"') { Set-Content $matches[1] 'dau log', 'Error 1920. Service failed to start', 'Action ended: Return value 3.', 'cuoi log' -Encoding Unicode }
+                $m = @({{codes}}); $c = $m[[Math]::Min($script:lan, $m.Count - 1)]; $script:lan++; $c }
             """;
-        var src = Source().Replace("$env:ProgramData", "$PSScriptRoot");
+        var src = Source(script).Replace("$env:ProgramData", "$PSScriptRoot");
         var text = Regex.Replace(src, "#region may.*?#endregion", _ => fakes, RegexOptions.Singleline);
         Assert.NotEqual(src, text);
         var path = Path.Combine(_dir, "cai.ps1");
@@ -38,74 +41,94 @@ public sealed class KasperskyScriptTests : IDisposable
         return (o, File.Exists(runs) ? File.ReadAllLines(runs) : []);
     }
 
-    static readonly string[] Kit = { "15.1.0.20748 {NA}", "12.9.0.384 {KES129}", "3.16.0.1 {KEA}" };
+    Task<(InstallOutcome, string[])> Agent(string? old, string? kit = "17.0.0.3992 {NA17}", params int[] exits) => Run("7a-cai-network-agent.ps1", "networkagent.msi", old, kit, exits);
+    Task<(InstallOutcome, string[])> Kes(string? old, string? kit = "14.2.0.536 {KES142}", params int[] exits) => Run("7b-cai-kes.ps1", @"kes\kes_win.msi", old, kit, exits);
 
     [Fact]
-    public async Task A_clean_machine_gets_agent_and_KES_but_no_endpoint_agent_beside_KES_12_1_and_newer()
+    public async Task Network_agent_is_installed_with_the_server_address_upgraded_in_place_and_left_alone_when_current()
     {
-        var (o, runs) = await Run(new string?[] { null, null, null }, Kit);
+        var (o, runs) = await Agent(null);
         Assert.Equal(InstallStatus.Success, o.Status);
-        Assert.Equal(2, runs.Length);
-        Assert.Contains("networkagent.msi\" EULA=1 SERVERADDRESS=192.168.1.10 /qn", runs[0]);
-        Assert.Contains("kes_win.msi", runs[1]);
-        Assert.All(runs, r => Assert.DoesNotContain("REINSTALL", r));
-    }
+        Assert.Contains("networkagent.msi\" EULA=1 SERVERADDRESS=192.168.1.10 /qn", Assert.Single(runs));
 
-    [Fact]
-    public async Task KES_12_1_is_upgraded_in_place_and_the_restart_is_reported()
-    {
-        var (o, runs) = await Run(new string?[] { "14.2.0.26967 {NA}", "12.1.0.506 {KES121}", "3.14.0.1 {KEA}" }, Kit, exit: 3010);
-        Assert.Equal(InstallStatus.RebootRequired, o.Status);
-        Assert.Equal(2, runs.Length);
-        Assert.EndsWith("REINSTALL=ALL REINSTALLMODE=vomus", runs[0]);   // same product code: without it Windows answers 1638
-        Assert.DoesNotContain("REINSTALL", runs[1]);                     // another product code: the MSI replaces the old one itself
-    }
+        File.Delete(Path.Combine(_dir, "runs.txt"));
+        (o, runs) = await Agent("15.1.0.20748 {NA17}");
+        Assert.EndsWith("REINSTALL=ALL REINSTALLMODE=vomus", Assert.Single(runs));   // same product code: without it Windows answers 1638
 
-    [Fact]
-    public async Task Same_or_newer_is_left_alone_without_an_error()
-    {
-        var (o, runs) = await Run(new string?[] { "15.1.0.20748 {NA}", "12.10.0.466 {K}", null }, Kit);
+        File.Delete(Path.Combine(_dir, "runs.txt"));
+        (o, runs) = await Agent("17.0.0.3992 {NA17}");
         Assert.Equal(InstallStatus.Success, o.Status);
         Assert.Empty(runs);
     }
 
     [Fact]
-    public async Task Too_old_KES_stops_before_anything_is_touched_and_says_why()
+    public async Task A_failed_network_agent_names_itself_and_brings_the_msi_log_lines()
     {
-        var (o, runs) = await Run(new string?[] { null, "11.6.0.394 {K}", null }, Kit);
+        var (o, runs) = await Agent(null, exits: 1603);
+        Assert.Equal((InstallStatus.Failed, (int?)1), (o.Status, o.ExitCode));
+        Assert.Contains("Network Agent bao ma 1603", o.Message);
+        Assert.Contains("Error 1920", o.Detail);
+        Assert.DoesNotContain("cuoi log", o.Detail);
+    }
+
+    [Fact]
+    public async Task KES_new_machine_gets_it_and_same_or_newer_is_left_alone()
+    {
+        var (o, runs) = await Kes(null);
+        Assert.Equal(InstallStatus.Success, o.Status);
+        Assert.Contains("kes_win.msi\" EULA=1", Assert.Single(runs));
+
+        File.Delete(Path.Combine(_dir, "runs.txt"));
+        (o, runs) = await Kes("14.2.0.536 {KES142}");
+        Assert.Equal(InstallStatus.Success, o.Status);
+        Assert.Empty(runs);
+    }
+
+    [Fact]
+    public async Task KES_that_14_2_takes_is_upgraded_in_place_without_removing_it()
+    {
+        var (o, runs) = await Kes("12.9.0.384 {KES129}", exits: 3010);
+        Assert.Equal(InstallStatus.RebootRequired, o.Status);
+        Assert.DoesNotContain("/x", Assert.Single(runs));
+    }
+
+    [Fact]
+    public async Task KES_12_1_is_removed_then_14_2_installed_at_once()
+    {
+        var (o, runs) = await Kes("12.1.0.506 {KES121}");
+        Assert.Equal(InstallStatus.Success, o.Status);
+        Assert.Equal(2, runs.Length);
+        Assert.StartsWith("/x {KES121} /qn", runs[0]);
+        Assert.Contains("kes_win.msi", runs[1]);
+        Assert.Contains("go KES 12.1.0.506", o.Detail);
+    }
+
+    [Fact]
+    public async Task An_unreadable_kit_never_removes_the_old_KES()
+    {
+        var (o, runs) = await Kes("12.1.0.506 {KES121}", kit: null);
         Assert.Equal(InstallStatus.Failed, o.Status);
         Assert.Empty(runs);
-        Assert.Contains("KES 11.6.0.394 khong nang cap thang len 12.9.0.384", o.Message);
+        Assert.Contains("bo cai bi hong", o.Message);
+    }
+
+    [Fact]
+    public async Task A_failed_removal_keeps_the_old_KES_and_says_so()
+    {
+        var (o, runs) = await Kes("12.1.0.506 {KES121}", exits: 1603);
+        Assert.Equal(InstallStatus.Failed, o.Status);
+        Assert.Single(runs);
+        Assert.Contains("van con KES 12.1.0.506", o.Message);
     }
 
     [Theory]
-    [InlineData("12.12.0.522", null, InstallStatus.Success, "kes\\kes_win.msi")]
-    [InlineData("14.1.0.423", null, InstallStatus.Success, "kes\\kes_win.msi")]
-    [InlineData("14.2.0.536", null, InstallStatus.Failed, null)]                                     // Kaspersky: 14.2 takes 12.3 and newer
-    [InlineData("14.2.0.536", "14.1.0.423 {MID}", InstallStatus.RebootRequired, "kes-trung-gian\\kes_win.msi")]
-    [InlineData("14.2.0.536", "12.0.0.465 {MID}", InstallStatus.Failed, null)]                       // older than what is installed
-    public async Task KES_12_1_goes_straight_up_or_through_the_step_in_between(string kes, string? mid, InstallStatus status, string? ran)
+    [InlineData(0)]
+    [InlineData(3010)]
+    public async Task A_failed_install_after_the_removal_warns_that_the_machine_has_no_Kaspersky(int removal)
     {
-        var (o, runs) = await Run(new string?[] { Kit[0], "12.1.0.506 {K}", null }, new[] { Kit[0], kes + " {NEW}", Kit[2] }, mid: mid);
-        Assert.Equal(status, o.Status);
-        if (ran is null) Assert.Empty(runs); else Assert.Contains(ran, Assert.Single(runs));
-    }
-
-    [Fact]
-    public async Task Endpoint_agent_still_goes_with_a_KES_before_12_1()
-    {
-        var (_, runs) = await Run(new string?[] { null, null, null }, new[] { Kit[0], "12.0.0.465 {K}", Kit[2] });
-        Assert.Equal(3, runs.Length);
-    }
-
-    [Fact]
-    public async Task A_failed_step_stops_the_rest_and_names_itself()
-    {
-        var (o, runs) = await Run(new string?[] { null, null, null }, Kit, exit: 1603);
-        Assert.Equal((InstallStatus.Failed, (int?)1), (o.Status, o.ExitCode));
-        Assert.Single(runs);
-        Assert.Contains("Network Agent bao ma 1603", o.Message);
-        Assert.Contains("Error 1920", o.Detail);                         // the MSI log's lines around the failure reach the program's log
-        Assert.DoesNotContain("cuoi log", o.Detail);
+        var (o, runs) = await Kes("12.1.0.506 {KES121}", exits: [removal, 1603]);
+        Assert.Equal(InstallStatus.Failed, o.Status);
+        Assert.Equal(2, runs.Length);
+        Assert.Contains("MAY DANG KHONG CO KASPERSKY", o.Message);
     }
 }
