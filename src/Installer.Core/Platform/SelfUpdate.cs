@@ -392,6 +392,7 @@ public static class SelfUpdate
             bool ok;
             try { ok = WaitAndApply(p, int.Parse(args[3]), host); }
             catch (Exception ex) { Log(host, ex); ok = false; }
+            if (ok) Clean(p.Dir);
             if (args.Length == 5) return ok ? 0 : 1;
             var psi = new ProcessStartInfo(host.InstalledExe) { UseShellExecute = false, WorkingDirectory = host.InstallDir };
             if (!ok) psi.ArgumentList.Add(FailedArg);
@@ -474,6 +475,25 @@ public static class SelfUpdate
         AtomicCopy.Replace(program, beforeMoves: () => { EnsureFree(); WriteMarker(p with { Replacing = true }); });
         RemoveMarker(p.Dir);
     }
+
+    /// <summary>Removes the installed release (about 300 MB) right away. This process runs from it, so what it holds open is deleted by Windows
+    /// at the next restart; without a marker the next start drops anything left as well.</summary>
+    static void Clean(string staged)
+    {
+        try { Directory.Delete(staged, true); return; } catch { }
+        try
+        {
+            foreach (var f in Directory.EnumerateFiles(staged, "*", SearchOption.AllDirectories).ToList())
+                try { File.Delete(f); } catch { MoveFileEx(f, null, DelayUntilReboot); }
+            foreach (var d in Directory.EnumerateDirectories(staged, "*", SearchOption.AllDirectories).Reverse().Append(staged).ToList())
+                try { Directory.Delete(d); } catch { MoveFileEx(d, null, DelayUntilReboot); }
+        }
+        catch { }
+    }
+
+    const int DelayUntilReboot = 4;
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    static extern bool MoveFileEx(string from, string? to, int flags);
 
     /// <summary>Best effort: a marker that stays is not newer than the installed program, so the next start drops it.</summary>
     static void RemoveMarker(string staged) { try { File.Delete(Path.Combine(staged, Marker)); } catch { } }

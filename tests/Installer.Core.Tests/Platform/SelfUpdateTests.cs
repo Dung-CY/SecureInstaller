@@ -160,6 +160,7 @@ public class SelfUpdateTests : IDisposable
         Assert.Equal(0, SelfUpdate.RunApply(args, Path.Combine(SelfUpdate.ProgramDir(args[1]), "SecureInstaller.exe"), Host));
         Assert.Equal("3.4.0", Ver(Path.Combine(Install, "SecureInstaller.exe")));
         Assert.Empty(_started);
+        Assert.False(Directory.Exists(args[1]));   // the unpacked release (300 MB) does not wait for the next run
     }
 
     [Fact]
@@ -272,16 +273,15 @@ public class SelfUpdateTests : IDisposable
     public async Task A_staged_version_not_newer_than_the_installed_one_is_not_applied_and_the_marker_goes(string installed)
     {
         var staged = await Staged();
-        var marker = File.ReadAllText(Path.Combine(staged, "pending"));
         Put(Install, "SecureInstaller.exe", installed);                 // upgraded from a USB copy meanwhile
         var before = Snapshot();
 
         Assert.Equal(0, Run(staged));                                   // the apply process itself
         Assert.Equal(before, Snapshot());
-        Assert.False(File.Exists(Path.Combine(staged, "pending")));
+        Assert.False(Directory.Exists(staged));
         Assert.Equal(Exe, Assert.Single(_started).FileName);
 
-        File.WriteAllText(Path.Combine(staged, "pending"), marker);     // and the next start of the installed program
+        Assert.Equal(staged, await Staged());                           // a power cut left it: the next start of the installed program
         Put(Root, "x.done", "a zip a power cut left behind");
         Assert.Null(SelfUpdate.FindPending(Host));
         Assert.False(Directory.Exists(staged));
