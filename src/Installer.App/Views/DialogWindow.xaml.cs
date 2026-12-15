@@ -11,7 +11,7 @@ public partial class DialogWindow : Window
         InitializeComponent();
         DataContext = vm;
         // the fix-help box is a short message, not a list: as tall as its text
-        if (vm is FixHelpViewModel or EditPendingViewModel or CreateUnitAccountsViewModel or ChangeSignerViewModel or RepairResultViewModel or MarkFixedViewModel or SetUnitViewModel) { Width = 600; MinWidth = 0; MinHeight = 0; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; }
+        if (vm is FixHelpViewModel or EditPendingViewModel or CreateUnitAccountsViewModel or ChangeSignerViewModel or RepairResultViewModel or MarkFixedViewModel or SetUnitViewModel or ChangeUnitViewModel) { Width = 600; MinWidth = 0; MinHeight = 0; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; }
         if (vm is SignInViewModel) { Width = 900; MinWidth = 0; MinHeight = 0; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; }
         if (vm is DriverMachinesViewModel) { Width = 720; Height = 560; MinWidth = 0; }   // two columns: no need for the wide list window
         if (vm is SupportPackViewModel) { Width = 900; Height = 700; }

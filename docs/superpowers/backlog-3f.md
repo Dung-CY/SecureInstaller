@@ -28,3 +28,8 @@ Plan: `plans/2026-12-14-secureinstaller-chay-ngam-3f.md`. Written inline on 2026
 - "Từng máy": one line per machine with "Dữ liệu tổng đang có" and "Nếu đưa lên thì"; the source is a filter and the pill's tooltip. STT is renumbered after every filter.
 - Machine lists use `CompactRow` (36 px rows): 11–13 rows on a 1366 × 768 screen instead of 3.7–9. The machine dialogs open nearly as large as the main window. Dữ liệu tổng sorts by Đơn vị / Máy / Hãng (click, click again reverses).
 - Danh sách máy shows the maker after the name on the same line (cut short on narrow screens, full in the tooltip and CSV).
+- "Đổi đơn vị…" beside "Quét lại" (mockup 22, approved 15-12), every account including guests: the machine takes the new unit at once (cache, history line, login proposal), Dữ liệu tổng only when an admin approves "Chuyển đơn vị: A → B". A unit account can only move a machine to its own unit. The unit is picked from the list (typed only when there is no list); the computer can be renamed in the same box.
+- A unit account signing in on a machine of another unit is asked (mockup 23): "Chuyển sang B" moves it as above; "Chỉ hỗ trợ, giữ A" keeps A for the session and for "Quét lại".
+- Known limit: on a server a unit account receives only its own unit's DuLieu files (server rule), so while "only helping" another unit a package with per-unit files cannot copy that unit's file.
+- A rename still asks the unit again after the restart (user, 15-12); until someone opens the program the background attendance reports that machine without a unit.
+- Đơn vị tab uses the compact rows; Nhật ký (two-line help) and Lịch sử quét (pages of 200) keep theirs. "Chuyển sang sửa chữa" shows "Đã tích x / y máy".

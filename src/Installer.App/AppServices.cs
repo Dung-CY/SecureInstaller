@@ -517,15 +517,23 @@ public sealed class AppServices
         try { prepared = await Task.Run(() => Prepare(session)); }
         finally { if (Main.PreparingSince == since) Main.PreparingSince = null; }
         var (cache, serial, cached, bitLocker, ipv6, secureBootPending) = prepared;
+        _cache = cache;
         if (gen != _gen) return;   // the session was lost meanwhile
         var units = session.Catalog.Units;
         // "Thông tin máy cài đặt" is asked only the first time on this machine: afterwards the stored unit is reused,
         // unless it is no longer in the official unit list or Secure Boot still has to be turned off.
-        var knownUnit = session.LockedUnit ?? (cached?.Unit is { Length: > 0 } u ? (units is { Count: > 0 } ? UnitList.Match(units, u) : u) : null);
+        var cachedUnit = cached?.Unit is { Length: > 0 } u ? (units is { Count: > 0 } ? UnitList.Match(units, u) : u) : null;
+        var knownUnit = session.LockedUnit ?? cachedUnit;
+        // a unit account on a machine of another unit (mockup 23): moved for good, or only helping that unit
+        if (cached != null && !secureBootPending && session.LockedUnit is { } own && cachedUnit != null
+            && !string.Equals(own, cachedUnit, StringComparison.OrdinalIgnoreCase) && !AskMoveMachine(cachedUnit, own))
+            knownUnit = cachedUnit;
         if (cached != null && knownUnit != null && !secureBootPending)
         {
             var info = new SessionInfo(knownUnit, ComputerName.PendingName());
             var report = cached with { Unit = knownUnit };
+            // the machine moved: a new history line (Duyệt máy shows the move) and the cache keeps the new unit
+            if (!string.Equals(cached.Unit, knownUnit, StringComparison.OrdinalIgnoreCase)) { _ = LogScan(session, report); cache.Save(report); }
             await Task.Run(() => Propose(session, report, knownUnit));
             if (gen != _gen) return;
             _info = info;
@@ -544,12 +552,7 @@ public sealed class AppServices
     {
         var sys = new SystemInfo();
         Main.NavigateTo(new SessionSetupViewModel(sys.Hostname, ComputerName.PendingName(), sys.IsDomainJoined, cached?.Unit,
-            name =>
-            {
-                ComputerName.Rename(name);
-                Task.Run(() => session.Repo.WriteLog(new LogEntry(Clock.Now, session.Username, sys.Hostname, serial, "rename", null, null, "ok", null,
-                    $"Đổi tên máy {sys.Hostname} → {name} (có hiệu lực sau khi khởi động lại)")));
-            },
+            Rename(session, sys.Hostname, serial),
             info =>
             {
                 _info = info;
@@ -563,6 +566,35 @@ public sealed class AppServices
             bitLocker is { } b ? () => b : null,
             ipv6 is { } i ? () => i : null,
             session.Catalog.Units, session.IsAdmin, NameCheckFor(session, cached), session.LockedUnit) { SignIn = session.IsGuest ? () => Main.LoginCommand.Execute(null) : null });
+    }
+
+    /// <summary>Renames the computer (after the next restart) and logs it.</summary>
+    private static Action<string> Rename(ClientSession session, string host, string? serial) => name =>
+    {
+        ComputerName.Rename(name);
+        Task.Run(() => session.Repo.WriteLog(new LogEntry(Clock.Now, session.Username, host, serial, "rename", null, null, "ok", null,
+            $"Đổi tên máy {host} → {name} (có hiệu lực sau khi khởi động lại)")));
+    };
+
+    /// <summary>Mockup 23: true = the machine moves to the account's unit, false = only helping its unit.</summary>
+    internal Func<string, string, bool> AskMoveMachine { get; set; } = (machineUnit, own) => Views.AskBox.Ask(
+        $"Máy này đang thuộc đơn vị {machineUnit}.\n\nBạn đăng nhập bằng tài khoản của đơn vị {own}. Máy này đã chuyển sang {own}, hay bạn chỉ đang hỗ trợ cài đặt cho {machineUnit}?\n\n"
+        + $"Chuyển: máy ghi đơn vị {own} ngay, quản trị duyệt để đổi trong Dữ liệu tổng.\nChỉ hỗ trợ: máy vẫn thuộc {machineUnit}, kể cả khi bấm Quét lại.",
+        yes: $"Chuyển sang {own}", no: $"Chỉ hỗ trợ, giữ {machineUnit}");
+
+    /// <summary>"Đổi đơn vị…" (mockup 22): the machine takes the new unit at once; Dữ liệu tổng waits for an admin.</summary>
+    private void ChangeUnit(ClientSession session, ScanReport report)
+    {
+        var sys = new SystemInfo();
+        var dlg = new ChangeUnitViewModel(_info?.Unit ?? report.Unit ?? "", sys.Hostname, MachineSystemCompare.Maker(report.Hardware.Manufacturer, report.Hardware.Model),
+            session.Catalog.Units, session.IsAdmin, session.LockedUnit, sys.IsDomainJoined, Rename(session, sys.Hostname, report.Hardware.BiosSerial), NameCheckFor(session, report));
+        if (!ShowDialog(dlg) || dlg.Result is not { } r) return;
+        _info = new SessionInfo(r.Unit, r.NewName ?? _info?.PendingComputerName);
+        var next = report with { Unit = r.Unit };
+        if (!string.Equals(report.Unit, r.Unit, StringComparison.OrdinalIgnoreCase)) { _ = LogScan(session, next); (_cache ?? Cache(session)).Save(next); }
+        else if (r.NewName != null) _ = LogScan(session, next);   // the admin compares the newest scan: it carries the new name
+        Task.Run(() => Propose(session, next, r.Unit));
+        ShowPackages(session, next);
     }
 
     /// <summary>On a server only Cán bộ trung tâm and the admin read Dữ liệu tổng; Unit and Guest sessions get no check (no server call).</summary>
@@ -582,6 +614,8 @@ public sealed class AppServices
     }
 
     private SessionInfo? _info;
+    /// <summary>This login's scan cache (from Prepare).</summary>
+    private LastScanCache? _cache;
 
     private void Scan(ClientSession session, LastScanCache cache)
     {
@@ -875,6 +909,7 @@ public sealed class AppServices
             books ? () => ShowMachines(session, report, false) : null,
             books ? () => ShowMachines(session, report, true) : null);
         list.PendingName = _info?.PendingComputerName;
+        list.ChangeUnit = () => ChangeUnit(session, report);
         if (_serverMode) list.ServerRoleText = session.Role switch
         {
             AccountRole.Admin => "Quản trị", AccountRole.Centre => "Cán bộ trung tâm", AccountRole.Unit => "Cán bộ đơn vị", _ => "Khách",

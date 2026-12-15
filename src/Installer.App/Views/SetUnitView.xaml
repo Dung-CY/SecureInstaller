@@ -6,7 +6,11 @@
         <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="Bold"/>
         <TextBlock Text="Đơn vị được ghi vào Dữ liệu tổng khi bấm Đưa lên Dữ liệu tổng." Style="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,4,0,16"/>
         <TextBlock Text="Đơn vị" Style="{StaticResource FieldLabel}"/>
-        <ComboBox IsEditable="True" ItemsSource="{Binding Units}" Text="{Binding Unit, UpdateSourceTrigger=PropertyChanged}" Margin="0,6,0,0" AutomationProperties.Name="Đơn vị"/>
+        <ComboBox ItemsSource="{Binding Units}" SelectedItem="{Binding Unit}" Margin="0,6,0,0" AutomationProperties.Name="Đơn vị"
+                  Visibility="{Binding HasUnitList, Converter={StaticResource BoolToVisibility}}"/>
+        <TextBox Text="{Binding Unit, UpdateSourceTrigger=PropertyChanged}" Margin="0,6,0,0" AutomationProperties.Name="Đơn vị">
+            <TextBox.Style><Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}"><Style.Triggers><DataTrigger Binding="{Binding HasUnitList}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBox.Style>
+        </TextBox>
         <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,8,0,0" TextWrapping="Wrap"
                    Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">

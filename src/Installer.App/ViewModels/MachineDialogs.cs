@@ -257,6 +257,7 @@ public sealed partial class TransferToRepairViewModel : DialogViewModel
     partial void OnUnitChanged(string value) => Filter();
     partial void OnSearchChanged(string value) => Filter();
     public string SaveLabel => $"Tiếp nhận {Picked.Count} máy";
+    public string TickedText => $"Đã tích {Picked.Count:N0} / {Rows.Count:N0} máy";
     private List<TransferRow> Picked => Rows.Where(r => r.IsChecked).ToList();
 
     private void Filter()
@@ -271,7 +272,7 @@ public sealed partial class TransferToRepairViewModel : DialogViewModel
     }
 
     protected override IEnumerable<ITickRow> Shown => Rows;
-    protected override void OnTicked() { OnPropertyChanged(nameof(SaveLabel)); SaveCommand.NotifyCanExecuteChanged(); }
+    protected override void OnTicked() { OnPropertyChanged(nameof(SaveLabel)); OnPropertyChanged(nameof(TickedText)); SaveCommand.NotifyCanExecuteChanged(); }
     private bool CanSave() => Picked.Count > 0;
 
     [RelayCommand(CanExecute = nameof(CanSave))]

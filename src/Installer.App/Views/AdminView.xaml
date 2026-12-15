@@ -874,7 +874,7 @@
                                 <TextBlock Text="{Binding TickedUnitsText}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
                             </DockPanel>
                         </Border>
-                        <ListBox ItemsSource="{Binding UnitRows}" ItemContainerStyle="{StaticResource TickRow}" Style="{StaticResource SoftList}"
+                        <ListBox ItemsSource="{Binding UnitRows}" ItemContainerStyle="{StaticResource CompactRow}" Style="{StaticResource SoftList}"
                                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Danh sách đơn vị">
                             <ListBox.ItemTemplate>
                                 <DataTemplate DataType="{x:Type vm:UnitRow}">

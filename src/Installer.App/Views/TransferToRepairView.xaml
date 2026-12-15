@@ -37,8 +37,11 @@
                 </StackPanel>
             </ScrollViewer>
             <DockPanel Grid.Column="2">
-                <TextBox DockPanel.Dock="Top" Style="{StaticResource SearchBox}" Tag="Tìm máy…" Width="260" HorizontalAlignment="Left" Margin="0,0,0,10"
-                         Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tìm máy"/>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding TickedText}" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center"/>
+                    <TextBox Style="{StaticResource SearchBox}" Tag="Tìm máy…" Width="260" HorizontalAlignment="Left"
+                             Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tìm máy"/>
+                </DockPanel>
                 <ContentControl Style="{StaticResource Raised}" Padding="10,8">
                     <DockPanel>
                         <!-- column headers: same widths as the rows, offset by the row padding -->

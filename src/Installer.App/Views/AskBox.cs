@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 
@@ -8,7 +8,7 @@ namespace Installer.App.Views;
 public sealed class AskBox : Window
 {
     /// <param name="careful">For what cannot be undone: Enter means Không.</param>
-    internal AskBox(string message, bool careful)
+    internal AskBox(string message, bool careful, string yes = "Có", string no = "Không")
     {
         Title = "Xác nhận";
         (Width, SizeToContent, ResizeMode, ShowInTaskbar) = (520, SizeToContent.Height, ResizeMode.NoResize, false);
@@ -26,24 +26,24 @@ public sealed class AskBox : Window
 
         Button Answer(string label, bool value, bool enter, string? style)
         {
-            var b = new Button { Content = label, Width = 130, Padding = new(0, 10, 0, 10), Margin = new(10, 0, 0, 0), IsDefault = enter, IsCancel = !value };
+            var b = new Button { Content = label, MinWidth = 130, Padding = new(16, 10, 16, 10), Margin = new(10, 0, 0, 0), IsDefault = enter, IsCancel = !value };
             if (style != null) b.Style = (Style)FindResource(style);
             b.Click += (_, _) => DialogResult = value;
             if (enter) Loaded += (_, _) => b.Focus();
             return b;
         }
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new(0, 22, 0, 0),
-            Children = { Answer("Không", false, careful, "SecondaryButton"), Answer("Có", true, !careful, careful ? "DangerOutline" : null) } };
+            Children = { Answer(no, false, careful, "SecondaryButton"), Answer(yes, true, !careful, careful ? "DangerOutline" : null) } };
         System.Windows.Automation.AutomationProperties.SetName(this, message);
         Content = new StackPanel { Margin = new(24, 22, 24, 22), Children = { question, buttons } };
     }
 
     /// <summary>True = Có; Esc and the window's ✕ mean Không.</summary>
-    public static bool Ask(string message, bool careful = false) => Dim.While(() =>
+    public static bool Ask(string message, bool careful = false, string yes = "Có", string no = "Không") => Dim.While(() =>
     {
         // over the dialog that asks, else over the main window; a window never shown cannot own another
         var owner = Application.Current.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive) ?? Application.Current.MainWindow;
-        var box = new AskBox(message, careful);
+        var box = new AskBox(message, careful, yes, no);
         if (owner is { IsLoaded: true } && owner != box) { box.Owner = owner; box.WindowStartupLocation = WindowStartupLocation.CenterOwner; }
         else box.WindowStartupLocation = WindowStartupLocation.CenterScreen;
         return box.ShowDialog() == true;

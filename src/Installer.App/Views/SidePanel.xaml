@@ -219,7 +219,8 @@
                         <TextBlock Text="{Binding Home.PendingName, StringFormat='→ {0} sau khi khởi động lại'}" FontSize="12" Foreground="{StaticResource WarnBrush}"
                                    Visibility="{Binding Home.PendingName, Converter={StaticResource NullToCollapsed}}"/>
                         <TextBlock Text="{Binding Home.MachineDetail}" Style="{StaticResource Muted}" FontSize="13" Margin="0,2,0,0"/>
-                        <Button Command="{Binding Home.RescanCommand}" Cursor="Hand" HorizontalAlignment="Left" Margin="0,10,0,0"
+<StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <Button Command="{Binding Home.RescanCommand}" Cursor="Hand" HorizontalAlignment="Left"
                                 ToolTip="{Binding Home.LockReason, TargetNullValue='Quét lại toàn bộ máy (mất vài phút)'}" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Quét lại máy"
                                 Visibility="{Binding Home.CanRescan, Converter={StaticResource BoolToVisibility}}">
                             <Button.Template>
@@ -234,6 +235,22 @@
                                 </ControlTemplate>
                             </Button.Template>
                         </Button>
+                        <Button Command="{Binding Home.ChangeUnitCommand}" Cursor="Hand" HorizontalAlignment="Left" Margin="14,0,0,0"
+                                ToolTip="{Binding Home.LockReason, TargetNullValue='Máy này chuyển sang đơn vị khác'}" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Đổi đơn vị"
+                                Visibility="{Binding Home.CanChangeUnit, Converter={StaticResource BoolToVisibility}}">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <StackPanel x:Name="P" Orientation="Horizontal" Background="Transparent">
+                                        <TextBlock Text="&#xE8AB;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Đổi đơn vị…" FontSize="13" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" Margin="6,0,0,0"/>
+                                    </StackPanel>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="P" Property="Opacity" Value="0.45"/></Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
                 </Grid>

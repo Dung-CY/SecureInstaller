@@ -250,6 +250,65 @@ public class ServerModeTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task A_unit_account_on_another_units_machine_is_asked_and_only_a_move_changes_the_machine()
+    {
+        var app = new AppServices(_root);
+        var cache = new LastScanCache(Guid.NewGuid(), new byte[32], Path.Combine(_root, "cache"));
+        cache.Save(Report() with { Unit = "LamThao" });
+        app.Prepare = _ => new(cache, "SN1", cache.Load("SN1", "PC1"), null, null, false);
+        string? asked = null;
+        app.AskMoveMachine = (machine, own) => { asked = $"{machine} > {own}"; return false; };   // only helping
+        await app.OnLoggedIn(Session(AccountRole.Unit, unit: "VietTri"));
+        Assert.Equal("LamThao > VietTri", asked);
+        Assert.Equal("LamThao", app.Main.Home!.UnitText);
+        Assert.Equal("LamThao", cache.Load("SN1", "PC1")!.Unit);
+
+        app.AskMoveMachine = (_, _) => true;                                                         // moved for good
+        await app.OnLoggedIn(Session(AccountRole.Unit, unit: "VietTri"));
+        Assert.Equal(("VietTri", "VietTri"), (app.Main.Home!.UnitText, cache.Load("SN1", "PC1")!.Unit));
+
+        asked = null; app.AskMoveMachine = (m, o) => { asked = m; return true; };
+        await app.OnLoggedIn(Session(AccountRole.Unit, unit: "VietTri"));                           // its own machine now: no question
+        Assert.Null(asked);
+    }
+
+    [Fact]
+    public async Task Doi_don_vi_moves_the_machine_at_once_and_keeps_it_in_the_cache()
+    {
+        var app = new AppServices(_root);
+        var cache = new LastScanCache(Guid.NewGuid(), new byte[32], Path.Combine(_root, "cache2"));
+        cache.Save(Report() with { Unit = "LamThao" });
+        app.Prepare = _ => new(cache, "SN1", cache.Load("SN1", "PC1"), null, null, false);
+        await app.OnLoggedIn(Session(AccountRole.Centre));
+        Assert.True(app.Main.Home!.CanChangeUnit);
+        ChangeUnitViewModel? shown = null;
+        app.ShowDialog = d => { shown = (ChangeUnitViewModel)d; shown.Unit = "VietTri"; shown.SaveCommand.Execute(null); return shown.Result != null; };
+        app.Main.Home.ChangeUnitCommand.Execute(null);
+        Assert.Equal("LamThao", shown!.CurrentUnit);
+        Assert.Equal(("VietTri", "VietTri"), (app.Main.Home!.UnitText, cache.Load("SN1", "PC1")!.Unit));
+    }
+
+    [Fact]
+    public void Doi_don_vi_box_checks_the_unit_list_and_locks_a_unit_account()
+    {
+        var units = new List<string> { "LamThao", "VietTri" };
+        var vm = new ChangeUnitViewModel("LamThao", "PC1", "Dell", units, false, null, false, _ => { });
+        vm.Unit = "Khac"; vm.SaveCommand.Execute(null);
+        Assert.Contains("không có trong danh sách", vm.Error);
+        vm.Unit = "lamthao"; vm.SaveCommand.Execute(null);
+        Assert.Equal("Máy đang thuộc LamThao.", vm.Error);                                          // nothing to change
+        vm.Unit = "viettri"; vm.SaveCommand.Execute(null);
+        Assert.Equal(("VietTri", (string?)null), vm.Result);
+
+        var renamed = "";
+        var own = new ChangeUnitViewModel("LamThao", "PC1", null, units, false, "VietTri", false, n => renamed = n) { WantRename = true, NewName = "vt-tt-01" };
+        Assert.Equal(("VietTri", true), (own.Unit, own.IsUnitLocked));
+        own.SaveCommand.Execute(null);
+        Assert.Equal(("VietTri", "VT-TT-01"), (own.Result!.Value.Unit, own.Result.Value.NewName));
+        Assert.Equal("VT-TT-01", renamed);
+    }
+
     static PackageEntry Pkg() => new("id-a", "A", "1.0", InstallerType.Zip, "a.zip", "", null, 60,
         new DetectRule(null, "^A$"), new(), new(), new(), "b.enc", "00", "AA==");
 

@@ -1,0 +1,49 @@
+<UserControl x:Class="Installer.App.Views.ChangeUnitView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Đổi đơn vị của máy này (approved mockup 22, 15-12) -->
+    <StackPanel Margin="6,4">
+        <TextBlock Text="Đổi đơn vị của máy này" FontSize="20" FontWeight="Bold"/>
+        <TextBlock Text="{Binding MachineText}" Style="{StaticResource Muted}" FontSize="13.5" Margin="0,4,0,18"/>
+        <TextBlock Text="Đơn vị hiện tại" Style="{StaticResource FieldLabel}"/>
+        <TextBox Text="{Binding CurrentUnit, Mode=OneWay}" IsReadOnly="True" Margin="0,6,0,14" Background="{StaticResource SubtleBrush}" Foreground="{StaticResource MutedBrush}" AutomationProperties.Name="Đơn vị hiện tại"/>
+        <TextBlock Text="Đơn vị mới" Style="{StaticResource FieldLabel}"/>
+        <Grid Margin="0,6,0,14">
+            <!-- the unit list when there is one, else a typed unit -->
+            <ComboBox ItemsSource="{Binding Units}" SelectedItem="{Binding Unit}" IsEnabled="{Binding IsUnitLocked, Converter={StaticResource Not}}" AutomationProperties.Name="Đơn vị mới"
+                      Visibility="{Binding HasUnitList, Converter={StaticResource BoolToVisibility}}"/>
+            <TextBox Text="{Binding Unit, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="{Binding IsUnitLocked}" AutomationProperties.Name="Đơn vị mới">
+            <TextBox.Style><Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}"><Style.Triggers><DataTrigger Binding="{Binding HasUnitList}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBox.Style>
+        </TextBox>
+            <TextBlock Text="{Binding UnitCheck}" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,36,0" IsHitTestVisible="False">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                        <Setter Property="Foreground" Value="{StaticResource SuccessBrush}"/>
+                        <Style.Triggers><DataTrigger Binding="{Binding UnitOk}" Value="False"><Setter Property="Foreground" Value="{StaticResource WarnBrush}"/></DataTrigger></Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </Grid>
+        <StackPanel Visibility="{Binding CanRename, Converter={StaticResource BoolToVisibility}}">
+            <CheckBox Content="Đổi luôn tên máy" IsChecked="{Binding WantRename}" FontWeight="SemiBold" Margin="0,0,0,10"/>
+            <StackPanel Visibility="{Binding WantRename, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="Tên máy mới" Style="{StaticResource FieldLabel}"/>
+                <Grid Margin="0,6,0,4">
+                    <TextBox Text="{Binding NewName, UpdateSourceTrigger=PropertyChanged}" CharacterCasing="Upper" AutomationProperties.Name="Tên máy mới"/>
+                    <TextBlock Text="{Binding NameLengthText}" Style="{StaticResource Muted}" FontSize="12.5" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0" IsHitTestVisible="False"/>
+                </Grid>
+                <TextBlock Text="{Binding NameClash}" Foreground="{StaticResource WarnBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,4"
+                           Visibility="{Binding NameClash, Converter={StaticResource NullToCollapsed}}"/>
+            </StackPanel>
+        </StackPanel>
+        <Border Background="{StaticResource AccentSoftBrush}" CornerRadius="12" Padding="14,10" Margin="0,10,0,0">
+            <TextBlock Text="{Binding Note}" FontSize="13" TextWrapping="Wrap"/>
+        </Border>
+        <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,10,0,0" TextWrapping="Wrap"
+                   Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+            <Button Content="Hủy" Command="{Binding CancelCommand}" Style="{StaticResource SecondaryButton}" Width="140" Margin="0,0,10,0" IsCancel="True"/>
+            <Button Content="Đổi đơn vị" Command="{Binding SaveCommand}" Width="140" IsDefault="True"/>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

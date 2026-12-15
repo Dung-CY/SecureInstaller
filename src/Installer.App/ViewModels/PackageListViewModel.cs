@@ -187,6 +187,11 @@ public partial class PackageListViewModel : ObservableObject
     public string? MachineText { get; }
     public bool CanRescan { get; }
     public IRelayCommand RescanCommand { get; }
+    /// <summary>"Đổi đơn vị…" beside "Quét lại" (mockup 22); null hides it.</summary>
+    public Action? ChangeUnit { get; set; }
+    public bool CanChangeUnit => ChangeUnit != null;
+    private IRelayCommand? _changeUnitCommand;
+    public IRelayCommand ChangeUnitCommand => _changeUnitCommand ??= new RelayCommand(() => ChangeUnit?.Invoke(), () => !IsLocked);
 
     /// <summary>"Cài phần mềm" in the side panel; false for a server admin, which never installs.</summary>
     public bool CanInstall { get; set; } = true;
@@ -264,7 +269,7 @@ public partial class PackageListViewModel : ObservableObject
     {
         InstallSelectedCommand.NotifyCanExecuteChanged();
         ClearSelectionCommand.NotifyCanExecuteChanged();
-        RescanCommand.NotifyCanExecuteChanged();
+        RescanCommand.NotifyCanExecuteChanged(); _changeUnitCommand?.NotifyCanExecuteChanged();
         OpenAdminCommand.NotifyCanExecuteChanged();
         UpdateAllCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(LockReason));

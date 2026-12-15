@@ -190,6 +190,7 @@ public sealed partial class SetUnitViewModel : DialogViewModel
     public SetUnitViewModel(IReadOnlyList<string> units, int count) { _units = units; Units = units; Title = $"Đặt đơn vị cho {count} máy đã tích"; }
     public string Title { get; }
     public IReadOnlyList<string> Units { get; }
+    public bool HasUnitList => Units.Count > 0;
     [ObservableProperty] private string _unit = "";
     public string? Result { get; private set; }
     protected override IEnumerable<ITickRow> Shown => Array.Empty<ITickRow>();
