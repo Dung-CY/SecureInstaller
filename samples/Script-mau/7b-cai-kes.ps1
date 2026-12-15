@@ -24,9 +24,11 @@ function Get-CuNhat([version]$ban) {
 # KES 14.2 thêm ba mục ẩn mang số nội bộ 11.27.x. Tên của mục chính có dấu cách không ngắt (U+00A0) nên mẫu dùng \s.
 function Get-DaCai($mau) {
     $khoa = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"
-    Get-ChildItem $khoa -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -like "{*}" } | ForEach-Object {
+    # Network Agent hiện dưới khóa "InstallWIX_{mã}" (khóa "{mã}" của nó bị ẩn): lấy mã trong tên khóa.
+    Get-ChildItem $khoa -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match "\{[0-9A-Fa-f-]{36}\}$" } | ForEach-Object {
+        $ma = [regex]::Match($_.PSChildName, '\{[0-9A-Fa-f-]{36}\}$').Value
         if ($_.GetValue("SystemComponent") -ne 1 -and $_.GetValue("DisplayName") -match $mau -and $_.GetValue("DisplayVersion") -match "^\d+(\.\d+){1,3}$") {
-            @{ Ban = [version]$_.GetValue("DisplayVersion"); Ma = $_.PSChildName }
+            @{ Ban = [version]$_.GetValue("DisplayVersion"); Ma = $ma }
         }
     } | Sort-Object { $_.Ban } -Descending | Select-Object -First 1
 }
