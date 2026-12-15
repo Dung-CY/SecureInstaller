@@ -24,6 +24,16 @@ Chuẩn bị:
 
 Lỗi tìm ra trong lần chạy và đã sửa: xem `docs/superpowers/backlog-3d.md`, mục "VM run".
 
+## Kết quả lần chạy 15/12/2026 (mục 21, bản 3.3.3 → 3.3.4)
+
+- Cài `.msi` im lặng, không mở chương trình: tác vụ `SecureInstaller - Chay ngam` có ngay (SYSTEM, sau khởi động 12 phút 13 giây, 4 giờ một lần). Khởi động lại, không đăng nhập Windows: tác vụ chạy sau 12 phút, máy chủ nhận điểm danh và dòng quét "Tự động".
+- Máy chủ tắt: tác vụ thoát sau 7 giây, không ghi lỗi; bật lại thì chạy bình thường.
+- Đẩy đồng hồ hai máy lên 8 ngày (ngày quét nằm trong tệp mã hóa): máy quét lại; chạy lần nữa ngay thì không quét.
+- Bản 3.3.4 lên máy chủ: chương trình đang mở thì giữ 3.3.3 (gói tải sẵn); đóng rồi chạy tác vụ thì lên 3.3.4 sau 10 giây, không cửa sổ nào hiện. `--self-check` của 3.3.4 đạt.
+- Gỡ `.msi`: không còn tác vụ, không còn `C:\Program Files\SecureInstaller`.
+- Chưa đạt trọn: gỡ ngay sau một lần tự cập nhật còn để lại `%ProgramData%\SecureInstaller\update` (306 MB, bản đã giải nén; thường được dọn ở lần chạy sau). Đơn vị trong điểm danh để trống cho tới khi có người mở chương trình chọn đơn vị.
+- Lưu ý khi thử: `Restart-VM -Force` ngay sau khi cài là ngắt điện, Windows chưa kịp ghi registry nên mất tác vụ; khởi động lại từ trong Windows.
+
 Mỗi mục tick sau khi đạt; ghi lại lỗi và `crash.log` (`%LOCALAPPDATA%\SecureInstaller\crash.log` của tài khoản quản trị UAC) nếu không đạt.
 
 1. **Đẩy dữ liệu từ kho thật (`push-data`)**
@@ -110,5 +120,5 @@ Mỗi mục tick sau khi đạt; ghi lại lỗi và `crash.log` (`%LOCALAPPDATA
     - Kết quả mong đợi: mỗi lỗi một dòng, có phiên bản và bản Windows; nội dung tệp giống hệt phần xem trước, không có tên máy, tài khoản, đơn vị, serial, MAC, địa chỉ máy chủ; dòng đã đánh dấu thành `Đã sửa ...`, gặp lại lỗi thì thành `Vẫn còn lỗi`; tab Nhật ký vẫn ghi đúng máy bị lỗi.
 
 21. **Chạy ngầm và điểm danh (không cần phần cứng)**
-    - [ ] Làm: cài máy trạm bằng `.msi`, không mở chương trình, khởi động lại máy và không đăng nhập Windows; đợi 15 phút. Tắt máy chủ rồi khởi động lại máy trạm, bật lại máy chủ, chạy lại tác vụ `SecureInstaller - Chay ngam`. Lùi ngày quét gần nhất 8 ngày rồi chạy tác vụ. Tải một bản mới lên máy chủ rồi chạy tác vụ khi chương trình đang đóng, và khi đang mở. Gỡ `.msi`.
+    - [x] Làm: cài máy trạm bằng `.msi`, không mở chương trình, khởi động lại máy và không đăng nhập Windows; đợi 15 phút. Tắt máy chủ rồi khởi động lại máy trạm, bật lại máy chủ, chạy lại tác vụ `SecureInstaller - Chay ngam`. Lùi ngày quét gần nhất 8 ngày rồi chạy tác vụ. Tải một bản mới lên máy chủ rồi chạy tác vụ khi chương trình đang đóng, và khi đang mở. Gỡ `.msi`.
     - Kết quả mong đợi: Danh sách máy ghi `Hôm nay` cho máy đó dù chưa ai đăng nhập; máy chủ tắt thì lần chạy sau báo được; máy được quét lại, `Quét lần cuối` là hôm nay; bản mới được lắp khi chương trình đóng và không cửa sổ nào hiện ra, đang mở thì để lần sau; gỡ xong không còn tác vụ nào.
