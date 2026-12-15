@@ -134,6 +134,15 @@ public class UpdateImporterTests : IDisposable
         Assert.Equal(UpdateImporter.AutoRegex("Công cụ Đồ họa"), p.Detect.DisplayNameRegex);
     }
 
+    [Theory]
+    [InlineData("Kaspersky\u00A0Endpoint Security for Windows", true)]   // how KES 14.2 lists itself; its MSI says a plain space
+    [InlineData("Kaspersky  Endpoint Security for Windows", true)]
+    [InlineData("Kaspersky Endpoint Security for Windows Server", true)]
+    [InlineData("KasperskyEndpoint Security for Windows", false)]
+    [InlineData("My Kaspersky Endpoint Security for Windowsx", false)]
+    public void The_automatic_name_rule_takes_any_space_between_words(string listed, bool match) =>
+        Assert.Equal(match, System.Text.RegularExpressions.Regex.IsMatch(listed, UpdateImporter.AutoRegex("Kaspersky Endpoint Security for Windows")));
+
     [Fact]
     public async Task Importing_twice_or_an_older_zip_changes_nothing()
     {

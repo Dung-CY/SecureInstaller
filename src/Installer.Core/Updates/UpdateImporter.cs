@@ -52,7 +52,8 @@ public sealed class UpdateImporter(IAdminBackend admin, Func<TempWorkspace> work
     }
 
     /// <summary>The display-name rule built from plain text, matching the name as a whole word.</summary>
-    public static string AutoRegex(string name) => "(?<![A-Za-z0-9])" + Regex.Escape(name) + "(?![A-Za-z])";
+    /// <summary>Any space between the words: an installer may list itself with a no-break space (KES 14.2) where its MSI has a plain one.</summary>
+    public static string AutoRegex(string name) => "(?<![A-Za-z0-9])" + Regex.Escape(name).Replace(@"\ ", @"\s+") + "(?![A-Za-z])";
 
     public async Task<ImportReport> ImportZipAsync(string zip, Func<IReadOnlyList<Unmapped>, IReadOnlyDictionary<string, string?>> map,
         CancellationToken ct)
