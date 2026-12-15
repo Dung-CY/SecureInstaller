@@ -41,7 +41,7 @@ public sealed class KasperskyScriptTests : IDisposable
         return (o, File.Exists(runs) ? File.ReadAllLines(runs) : []);
     }
 
-    Task<(InstallOutcome, string[])> Agent(string? old, string? kit = "17.0.0.3992 {NA17}", params int[] exits) => Run("7a-cai-network-agent.ps1", "networkagent.msi", old, kit, exits);
+    Task<(InstallOutcome, string[])> Agent(string? old, string? kit = "17.0.0.3992 {NA17}", params int[] exits) => Run("7a-cai-network-agent.ps1", @"nagent\Kaspersky Network Agent.msi", old, kit, exits);
     Task<(InstallOutcome, string[])> Kes(string? old, string? kit = "14.2.0.536 {KES142}", params int[] exits) => Run("7b-cai-kes.ps1", @"kes\kes_win.msi", old, kit, exits);
 
     [Fact]
@@ -49,7 +49,7 @@ public sealed class KasperskyScriptTests : IDisposable
     {
         var (o, runs) = await Agent(null);
         Assert.Equal(InstallStatus.Success, o.Status);
-        Assert.Contains("networkagent.msi\" EULA=1 SERVERADDRESS=192.168.1.10 /qn", Assert.Single(runs));
+        Assert.Contains("Kaspersky Network Agent.msi\" EULA=1 SERVERADDRESS=192.168.1.10 LAUNCHPROGRAM=1 /qn", Assert.Single(runs));
 
         File.Delete(Path.Combine(_dir, "runs.txt"));
         (o, runs) = await Agent("15.1.0.20748 {NA17}");
@@ -76,7 +76,7 @@ public sealed class KasperskyScriptTests : IDisposable
     {
         var (o, runs) = await Kes(null);
         Assert.Equal(InstallStatus.Success, o.Status);
-        Assert.Contains("kes_win.msi\" EULA=1", Assert.Single(runs));
+        Assert.Contains("kes_win.msi\" EULA=1 PRIVACYPOLICY=1 KSN=1 /qn", Assert.Single(runs));   // no SKIPPRODUCTCHECK: another antivirus stops it
 
         File.Delete(Path.Combine(_dir, "runs.txt"));
         (o, runs) = await Kes("14.2.0.536 {KES142}");

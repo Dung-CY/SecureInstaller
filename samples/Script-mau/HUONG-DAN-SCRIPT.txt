@@ -40,14 +40,16 @@ kiem-tra-shortcut.ps1   (KHÔNG gắn vào gói — chạy tay để tìm lỗi)
 7a-cai-network-agent.ps1 + 7b-cai-kes.ps1   (mỗi file là FILE CÀI của một gói riêng)
    Kaspersky tách 2 gói, gom vào một bộ "Kaspersky" theo thứ tự: Network Agent trước, KES sau.
    Endpoint Agent không còn: KES từ 12.1 đã có sẵn phần này.
-   7a - Network Agent: sửa dòng $server; "File đi kèm" = networkagent.msi lấy từ máy chủ KSC,
-        cùng phiên bản với KSC. Chưa có thì cài, cũ hơn thì nâng cấp đè, bằng hoặc mới hơn thì bỏ qua.
+   7a - Network Agent: sửa dòng $server; "Thêm thư mục" nagent = thư mục exec của gói Network Agent
+        trên máy chủ KSC (có "Kaspersky Network Agent.msi", không đổi tên), cùng phiên bản với KSC. Chưa có thì cài, cũ hơn thì nâng cấp đè, bằng hoặc mới hơn thì bỏ qua.
    7b - KES: "Thêm thư mục" kes (bộ cài gốc, có kes_win.msi); thời gian chờ từ 3600 giây.
         Chưa có thì cài; cũ mà nâng cấp được thì nâng cấp đè; QUÁ CŨ (KES 14.2 chỉ nhận 12.3
         trở lên, nên máy 12.1/12.2) thì GỠ KES cũ rồi cài ngay bản mới, Network Agent giữ nguyên.
         Bộ cài mới đọc không được thì không gỡ gì. Gỡ không được thì máy giữ KES cũ (máy có
         mật khẩu bảo vệ Kaspersky thì không gỡ được). Gỡ xong mà cài lỗi thì báo
         "MAY DANG KHONG CO KASPERSKY" - khởi động lại máy và cài lại gói ngay.
+        Dòng $ksn: 1 = tham gia Kaspersky Security Network, 0 = không. Không dùng SKIPPRODUCTCHECK:
+        máy còn phần mềm diệt virus khác thì bộ cài dừng và báo.
    Bộ cài phải cùng ngôn ngữ với bản đang có trên máy. Cài xong nên khởi động lại máy.
    Lỗi thì lý do hiện ngay ở dòng phần mềm, log đầy đủ ở
    %ProgramData%\SecureInstaller\logs\msi\kaspersky-*.log.

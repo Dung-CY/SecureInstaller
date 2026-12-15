@@ -9,6 +9,9 @@
 # "MAY DANG KHONG CO KASPERSKY" để quản trị xử lý ngay (dòng này hiện cho người dùng và vào tab Lỗi).
 # Máy có mật khẩu bảo vệ Kaspersky thì không gỡ được bằng script.
 
+$ksn = 1      # 1 = tham gia Kaspersky Security Network (gửi dữ liệu mối đe dọa lên đám mây Kaspersky), 0 = không
+# Không dùng SKIPPRODUCTCHECK: máy còn phần mềm diệt virus khác thì bộ cài dừng và báo, không cài chồng lên.
+
 $ErrorActionPreference = "Stop"
 
 # KES cũ nhất mà bộ cài KES $ban nâng cấp đè được (tài liệu Kaspersky, mục "Updating from a previous version").
@@ -79,7 +82,7 @@ if ($cu -and $cu.Ban -lt (Get-CuNhat $moi.Ban)) {
 }
 
 Write-Output "KES: $(if ($cu) { "nang cap $($cu.Ban) len" } else { "cai moi" }) $($moi.Ban)"
-$ma = Install-Msi "KES" $file "EULA=1 KSN=1 PRIVACYPOLICY=1 SKIPPRODUCTCHECK=1" $cu $moi
+$ma = Install-Msi "KES" $file "EULA=1 PRIVACYPOLICY=1 KSN=$ksn" $cu $moi
 if ($ma -in 3010, 1641) { $khoiDongLai = $true }
 elseif ($ma -ne 0) {
     if ($daGo) { Stop-Loi "MAY DANG KHONG CO KASPERSKY: da go KES cu nhung cai KES $($moi.Ban) loi (ma $ma). Khoi dong lai may roi cai lai goi nay ngay" }

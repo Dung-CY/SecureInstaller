@@ -1,5 +1,6 @@
 ﻿# CÀI HOẶC NÂNG CẤP KASPERSKY NETWORK AGENT - dùng làm FILE CÀI của một gói.
-# Gói: File cài = file này (sửa dòng $server). "File đi kèm" = networkagent.msi (gói Network Agent lấy từ máy chủ KSC).
+# Gói: File cài = file này (sửa dòng $server). "Thêm thư mục" = nagent: thư mục exec của gói Network Agent trên máy chủ KSC
+# (KLSHARE\Packages\NetAgent_...\exec), có "Kaspersky Network Agent.msi" - không đổi tên file này (Kaspersky dặn).
 # Dùng Network Agent cùng phiên bản với máy chủ KSC. Cài gói này TRƯỚC gói KES (bộ "Kaspersky": Network Agent rồi KES).
 #   - chưa có            -> cài mới, nối vào máy chủ $server
 #   - cũ hơn bộ cài      -> nâng cấp đè lên, không gỡ
@@ -54,15 +55,15 @@ function Install-Msi($ten, $file, $thamSoRieng, $cu, $moi) {
     $ma
 }
 
-$file = Join-Path $PSScriptRoot "networkagent.msi"
-if (-not (Test-Path -LiteralPath $file)) { Stop-Loi "goi thieu file networkagent.msi" }
-try { $moi = Get-BoCai $file } catch { Stop-Loi "khong doc duoc networkagent.msi trong goi, bo cai bi hong" }
+$file = Join-Path $PSScriptRoot "nagent\Kaspersky Network Agent.msi"
+if (-not (Test-Path -LiteralPath $file)) { Stop-Loi "goi thieu file nagent\Kaspersky Network Agent.msi" }
+try { $moi = Get-BoCai $file } catch { Stop-Loi "khong doc duoc Kaspersky Network Agent.msi trong goi, bo cai bi hong" }
 $cu = Get-DaCai "^Kaspersky.*Network Agent"
 Write-Output ("Network Agent: may co {0}, bo cai {1}" -f $(if ($cu) { $cu.Ban } else { "chua cai" }), $moi.Ban)
 if ($cu -and $cu.Ban -ge $moi.Ban) { Write-Output "Network Agent: bo qua, may da co ban $($cu.Ban)"; exit 0 }
 
 Write-Output "Network Agent: $(if ($cu) { "nang cap $($cu.Ban) len" } else { "cai moi" }) $($moi.Ban)"
-$ma = Install-Msi "Network Agent" $file "EULA=1 SERVERADDRESS=$server" $cu $moi
+$ma = Install-Msi "Network Agent" $file "EULA=1 SERVERADDRESS=$server LAUNCHPROGRAM=1" $cu $moi
 if ($ma -in 3010, 1641) { Write-Output "Xong. Can khoi dong lai may."; exit 3010 }
 if ($ma -ne 0) { Stop-Loi "Network Agent bao ma $ma. Khoi dong lai may roi cai lai; van loi thi gui file log trong ProgramData\SecureInstaller\logs\msi" }
 Write-Output "Xong."
