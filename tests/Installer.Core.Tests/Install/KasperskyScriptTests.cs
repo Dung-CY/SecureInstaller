@@ -25,7 +25,8 @@ public sealed class KasperskyScriptTests : IDisposable
         static string Val(string? s) => s is null ? "$null" : $"@{{ Ban = [version]'{s.Split(' ')[0]}'; Ma = '{s.Split(' ')[1]}' }}";
         var codes = string.Join(",", exits.DefaultIfEmpty(0));
         var fakes = $$"""
-            function Get-DaCai($mau) { {{Val(old)}} }
+            # the names as Windows lists them: KES 14.2 writes a no-break space after "Kaspersky"
+            function Get-DaCai($mau) { if (-not ("Kaspersky$([char]0xA0)Endpoint Security for Windows" -match $mau -or 'Kaspersky Security Center Network Agent' -match $mau)) { throw "mau $mau" }; {{Val(old)}} }
             function Get-BoCai($file) { {{(kit is null ? "throw 'hong'" : Val(kit))}} }
             $script:lan = 0
             function Invoke-Msi($thamSo) { Add-Content (Join-Path $PSScriptRoot 'runs.txt') $thamSo; if ($thamSo -match '/l\*v "([^"]+)"') { Set-Content $matches[1] 'dau log', 'Error 1920. Service failed to start', 'Action ended: Return value 3.', 'cuoi log' -Encoding Unicode }

@@ -20,11 +20,12 @@ function Get-CuNhat([version]$ban) {
 }
 
 #region may
-# Bản đang có trên máy: @{ Ban; Ma } (Ma = mã sản phẩm MSI), $null nếu chưa cài.
+# Bản đang có trên máy: @{ Ban; Ma } (Ma = mã sản phẩm MSI), $null nếu chưa cài. Bỏ qua mục ẩn (SystemComponent=1):
+# KES 14.2 thêm ba mục ẩn mang số nội bộ 11.27.x. Tên của mục chính có dấu cách không ngắt (U+00A0) nên mẫu dùng \s.
 function Get-DaCai($mau) {
     $khoa = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"
     Get-ChildItem $khoa -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -like "{*}" } | ForEach-Object {
-        if ($_.GetValue("DisplayName") -match $mau -and $_.GetValue("DisplayVersion") -match "^\d+(\.\d+){1,3}$") {
+        if ($_.GetValue("SystemComponent") -ne 1 -and $_.GetValue("DisplayName") -match $mau -and $_.GetValue("DisplayVersion") -match "^\d+(\.\d+){1,3}$") {
             @{ Ban = [version]$_.GetValue("DisplayVersion"); Ma = $_.PSChildName }
         }
     } | Sort-Object { $_.Ban } -Descending | Select-Object -First 1
@@ -67,7 +68,7 @@ function Install-Msi($ten, $file, $thamSoRieng, $cu, $moi) {
 $file = Join-Path $PSScriptRoot "kes\kes_win.msi"
 if (-not (Test-Path -LiteralPath $file)) { Stop-Loi "goi thieu file kes\kes_win.msi" }
 try { $moi = Get-BoCai $file } catch { Stop-Loi "khong doc duoc kes\kes_win.msi trong goi, bo cai bi hong. May giu nguyen" }
-$cu = Get-DaCai "^Kaspersky Endpoint Security"
+$cu = Get-DaCai "^Kaspersky\s+Endpoint\s+Security"
 Write-Output ("KES: may co {0}, bo cai {1}" -f $(if ($cu) { $cu.Ban } else { "chua cai" }), $moi.Ban)
 if ($cu -and $cu.Ban -ge $moi.Ban) { Write-Output "KES: bo qua, may da co ban $($cu.Ban)"; exit 0 }
 
