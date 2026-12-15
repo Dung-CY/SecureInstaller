@@ -1118,6 +1118,69 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         Assert.Null(s.Catalog.SecureBoot!.Message);
     }
 
+    [Fact]
+    public async Task Approval_by_unit_counts_each_unit_and_approves_only_the_ticked_units()
+    {
+        var s = Login();
+        new VaultAdmin(s).UpdateUnits(new List<string> { "KeToan", "ThanhBa" });
+        MasterDb.For(s).Save(new[]
+        {
+            new SystemMachine("KeToan", "KT-01", "S1 | AA-AA-AA-AA-AA-01 | D1", "Dell"),
+            new SystemMachine("KeToan", "KT-02", "S2 | AA-AA-AA-AA-AA-02 | D2", "Dell"),
+            new SystemMachine("ThanhBa", "TB-01", "S3 | AA-AA-AA-AA-AA-03 | D3", "Dell"),
+        });
+        AppendScan(s, "KT-01", "KeToan", "S1", "AA:AA:AA:AA:AA:01", "D1");       // matches
+        AppendScan(s, "KT-09", "KeToan", "S9", "AA:AA:AA:AA:AA:09", "D9");       // new in KeToan
+        AppendScan(s, "TB-01", "KeToan", "S3", "AA:AA:AA:AA:AA:03", "D3");       // moved ThanhBa → KeToan
+        AppendScan(s, "TB-07", "ThanhBa", "S7", "AA:AA:AA:AA:AA:07", "D7");      // new in ThanhBa
+        AppendScan(s, "X-01", "", "S8", "AA:AA:AA:AA:AA:08", "D8");              // no unit
+        var dir = Path.Combine(_tmp, "units"); Directory.CreateDirectory(dir);
+        var vm = Mv(s, dir, showDialog: d => { if (d is SetUnitViewModel su) { su.Unit = "thanh ba"; su.SaveCommand.Execute(null); return su.Result != null; } return false; });
+        await vm.LoadCommand.ExecuteAsync(null);
+
+        Assert.True(vm.IsUnitView);
+        Assert.DoesNotContain(vm.PendingImport, r => r.IsChecked);                // nothing ticked at first
+        var rows = vm.VisibleUnits.ToDictionary(r => r.Name);
+        Assert.Equal(new[] { MasterDataViewModel.NoUnitText, "KeToan", "ThanhBa" }, vm.VisibleUnits.Select(r => r.Name));
+        Assert.Equal((2, 1, 1, 1, 1), (rows["KeToan"].Master, rows["KeToan"].Seen, rows["KeToan"].Unseen, rows["KeToan"].New, rows["KeToan"].Changed));
+        Assert.Equal((1, 1, 1, 0), (rows["ThanhBa"].Master, rows["ThanhBa"].Seen, rows["ThanhBa"].New, rows["ThanhBa"].Changed));
+        Assert.False(rows[MasterDataViewModel.NoUnitText].CanTick);               // needs a unit first
+        Assert.Equal(("1", "3", "1", "1"), (vm.MatchedText, vm.NewText, vm.ChangedText, vm.UnseenText));
+        Assert.False(vm.ApproveUnitsCommand.CanExecute(null));
+
+        rows["KeToan"].IsChecked = true;
+        Assert.Equal("Đưa 2 máy của 1 đơn vị lên Dữ liệu tổng", vm.ApproveUnitsLabel);
+        await vm.ApproveUnitsCommand.ExecuteAsync(null);
+        var master = MasterDb.For(s).Read();
+        Assert.Equal(("KeToan", "KeToan"), (master.Single(m => m.Hostname == "TB-01").Unit, master.Single(m => m.Hostname == "KT-09").Unit));
+        Assert.DoesNotContain(master, m => m.Hostname == "TB-07");                // ThanhBa was not ticked
+
+        // the machine without a unit: "Đặt đơn vị…" opens Từng máy on it, then one unit for the ticked machines
+        vm.ShowUnitCommand.Execute(vm.VisibleUnits.Single(r => r.Blank));
+        Assert.False(vm.IsUnitView);
+        var x = Assert.Single(vm.VisiblePending);
+        Assert.Equal((1, "Máy mới", "Thêm (chưa có đơn vị)"), (x.Stt, x.Pill, x.Action));
+        x.IsChecked = true;
+        vm.SetUnitCommand.Execute(null);
+        Assert.Equal(("ThanhBa", "Thêm vào ThanhBa"), (x.Unit, x.Action));
+        Assert.Equal(2, vm.VisibleUnits.Single(r => r.Name == "ThanhBa").New);
+    }
+
+    [Fact]
+    public void Master_data_box_sorts_by_a_clicked_column_and_reverses_on_a_second_click()
+    {
+        var vm = new MasterDataViewModel(new[] { new SystemMachine("B", "PC-2", "S2", "HP"), new SystemMachine("A", "PC-3", "S3", "Dell"), new SystemMachine("C", "PC-1", "S1", "Asus") }, _ => null);
+        vm.SortByCommand.Execute("unit");
+        Assert.Equal("Đơn vị ▲", vm.UnitHeader);
+        Assert.Equal(new[] { "A", "B", "C" }, vm.Rows.Select(r => r.Machine.Unit));
+        vm.SortByCommand.Execute("unit");
+        Assert.Equal(new[] { "C", "B", "A" }, vm.Rows.Select(r => r.Machine.Unit));
+        Assert.Equal(new[] { 1, 2, 3 }, vm.Rows.Select(r => r.Stt));               // numbered as shown
+        vm.SortByCommand.Execute("host");
+        Assert.Equal(("Đơn vị", "Máy ▲"), (vm.UnitHeader, vm.HostHeader));
+        Assert.Equal(new[] { "PC-1", "PC-2", "PC-3" }, vm.Rows.Select(r => r.Machine.Hostname));
+    }
+
     MachinesViewModel Mv(VaultSession s, string dir, Func<string?>? pickFile = null, Func<string, string?>? pickSaveAs = null,
         Func<object, bool>? showDialog = null) =>
         new(new FileMachineData(s, dir, _logs, _fallback), s.Username, s.IsAdmin, s.Catalog.Units ?? new List<string>(),
@@ -1160,6 +1223,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
 
         string? badge = null;   // what the side panel shows: it follows the approval at once
         vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MachinesViewModel.PendingCountText)) badge = vm.PendingCountText; };
+        vm.AllPendingChecked = true;   // nothing is ticked at first
         await vm.ApprovePendingCommand.ExecuteAsync(null);
         Assert.Equal(vm.PendingImport.Count.ToString(), badge);
         Assert.Equal("Đã đưa 1 máy vào Dữ liệu tổng", vm.Status);
@@ -1186,6 +1250,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         Assert.Equal(new[] { ("Quét", "Bổ sung: + MAC, + seri ổ, + Hãng, + tên máy"), ("Đăng nhập", "Bổ sung: + MAC") },
             vm.PendingImport.Select(r => (r.Source, r.State)));
         Assert.Equal("ADF4122", db.Read()[0].Ids);                                        // nothing written before approval
+        vm.AllPendingChecked = true;   // nothing is ticked at first
         await vm.ApprovePendingCommand.ExecuteAsync(null);
         Assert.Equal("Đã đưa 0 máy vào Dữ liệu tổng, bổ sung thông tin 2 máy", vm.Status);
         Assert.Equal(new[] { "ADF4122 | FC:9D:05:25:A9:CB | ASDFKJ232KJ4", "SERVT | 11-22-33-44-55-66 |" }, db.Read().Select(m => m.Ids));
@@ -1216,6 +1281,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
 
         var p = Assert.Single(vm.PendingImport);
         Assert.Equal(("Quét", "Trùng seri máy với KeToan · PTH-KT-01", "PTH-KT-02"), (p.Source, p.State, p.Hostname));
+        vm.AllPendingChecked = true;   // nothing is ticked at first
         await vm.ApprovePendingCommand.ExecuteAsync(null);
         Assert.Equal("Đã đưa 1 máy vào Dữ liệu tổng", vm.Status);
         Assert.Equal(new[] { "PTH-KT-01", "PTH-KT-02" }, db.Read().Select(m => m.Hostname));   // the first machine is untouched
@@ -1253,6 +1319,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         row = Assert.Single(again.PendingImport);
         Assert.Equal(("PTH-KT-09", true), (row.Hostname, row.Edited));
 
+        again.AllPendingChecked = true;   // nothing is ticked at first
         await again.ApprovePendingCommand.ExecuteAsync(null);
         var m = Assert.Single(MasterDb.For(s).Read());
         Assert.Equal(("TaiChinh", "PTH-KT-09", "Dell OptiPlex 3080", "ADF4122 | FC:9D:05:25:A9:CB | NEWDISK1"), (m.Unit, m.Hostname, m.Maker, m.Ids));
@@ -1386,6 +1453,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
             return true;
         });
         await vm.LoadCommand.ExecuteAsync(null);
+        vm.AllPendingChecked = true;   // nothing is ticked at first
         await vm.ApprovePendingCommand.ExecuteAsync(null);                               // the move approved by mistake
         Assert.Equal("VanThu", Assert.Single(db.Read()).Unit);
 
@@ -1420,6 +1488,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
             return t.Saved > 0;
         });
         await vm.LoadCommand.ExecuteAsync(null);
+        vm.AllPendingChecked = true;   // nothing is ticked at first
         vm.TransferToRepairCommand.Execute(null);
 
         var rec = Assert.Single(RepairStore.Read(Path.Combine(dir, RepairStore.FileName)));
@@ -1446,6 +1515,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         Assert.Equal("STT,Nguồn,Trạng thái,Đơn vị,Kiểm tra,Tên máy,Hãng/Model,Thông tin máy,Thời gian", lines[0].TrimStart('\uFEFF'));
         Assert.StartsWith("1,Sổ sửa chữa,Máy mới,KeToan,✓ KeToan,PC-TAY,,SERTAY | |,", lines[1]);
 
+        vm.AllPendingChecked = true;   // nothing is ticked at first
         await vm.ApprovePendingCommand.ExecuteAsync(null);
         Assert.Equal("KeToan", Assert.Single(MasterDb.For(s).Read()).Unit);
         Assert.Empty(MasterStore.ReadPending(Path.Combine(masterDir, MasterStore.PendingFileName)));
@@ -1460,6 +1530,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         var vm = Mv(s, masterDir);
         await vm.LoadCommand.ExecuteAsync(null);
         Assert.Single(vm.PendingImport);
+        vm.AllPendingChecked = true;   // nothing is ticked at first
         await vm.DiscardPendingCommand.ExecuteAsync(null);
         Assert.Empty(vm.PendingImport);
         await vm.LoadCommand.ExecuteAsync(null);
@@ -1492,6 +1563,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         Assert.True(File.Exists(Path.Combine(masterDir, "du-lieu-tong.csv.da-chuyen")));
         var move = Assert.Single(vm.PendingImport);
         Assert.Equal(("Quét", "Chuyển đơn vị: KeToan → HanhChinh; bổ sung: + Hãng, + tên máy", "HanhChinh"), (move.Source, move.State, move.Unit));
+        vm.AllPendingChecked = true;   // nothing is ticked at first
         await vm.ApprovePendingCommand.ExecuteAsync(null);
         Assert.Equal("Đã đưa 0 máy vào Dữ liệu tổng, chuyển đơn vị 1 máy", vm.Status);
         Assert.Equal("HanhChinh", Assert.Single(MasterDb.For(s).Read()).Unit);
@@ -1639,7 +1711,8 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         Assert.Equal(("✓ KeToan", "⚠ chưa có", "⚠ chưa có"), (P("AAA1").CheckText, P("BBB2").CheckText, P("CCC3").CheckText));
         Assert.False(vm.ApprovePendingCommand.CanExecute(null));
 
-        Assert.True(vm.AllPendingChecked);                            // rows start ticked
+        Assert.False(vm.AllPendingChecked);                           // nothing is ticked at first
+        vm.AllPendingChecked = true;
         vm.AllPendingChecked = false;
         Assert.Equal(("Tích chọn máy cần duyệt", false), (vm.PendingRemainingText, vm.PendingImport.Any(r => r.IsChecked)));
         P("AAA1").IsChecked = true;
@@ -1652,6 +1725,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         vm.AddPendingUnitsCommand.Execute(null);                      // PhongMoi is a real new unit
         Assert.Equal(new[] { "KeToan", "PhongMoi", "ThanhBa" }, vm.AllUnits);
         Assert.True(vm.ApprovePendingCommand.CanExecute(null));
+        vm.AllPendingChecked = true;   // nothing is ticked at first
         await vm.ApprovePendingCommand.ExecuteAsync(null);
 
         Assert.Equal(new[] { "KeToan", "PhongMoi", "ThanhBa" }, MasterDb.For(s).Read().Select(m => m.Unit).OrderBy(u => u));

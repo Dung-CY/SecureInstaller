@@ -20,3 +20,11 @@ Plan: `plans/2026-12-14-secureinstaller-chay-ngam-3f.md`. Written inline on 2026
 
 ## Open checks (task 7, checklist item 21)
 - The real scheduled task, `--background` as SYSTEM, the quiet update with its self-check in session 0, and the MSI custom actions: none has run yet.
+
+## 15-12: approval by unit, sign-in box, lists for ~10,000 machines (mockups 17–21 approved by the user 15-12)
+- "Đăng nhập" over the guest's screen keeps the login screen's look in a box (blue logo panel, form, "Tiếp tục ở chế độ khách" = Hủy).
+- Duyệt máy opens on "Theo đơn vị": per unit the machines of Dữ liệu tổng, those that reported (server: switched on in the last 30 days; folder: scanned once), the rest, new machines and changes. Ticked units go up with one button; only rows whose unit is in the list. "(Chưa có đơn vị)" cannot be ticked, its link opens "Từng máy" on it.
+- Nothing is ticked at first (one press must never approve thousands of machines). "Đặt đơn vị cho máy đã tích…" replaces typing the unit in each row; like the old in-row edit it is written only on approval.
+- "Từng máy": one line per machine with "Dữ liệu tổng đang có" and "Nếu đưa lên thì"; the source is a filter and the pill's tooltip. STT is renumbered after every filter.
+- Machine lists use `CompactRow` (36 px rows): 11–13 rows on a 1366 × 768 screen instead of 3.7–9. The machine dialogs open nearly as large as the main window. Dữ liệu tổng sorts by Đơn vị / Máy / Hãng (click, click again reverses).
+- Danh sách máy shows the maker after the name on the same line (cut short on narrow screens, full in the tooltip and CSV).

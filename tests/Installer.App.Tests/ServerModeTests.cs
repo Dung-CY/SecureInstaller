@@ -1150,6 +1150,7 @@ public class ServerModeTests : IDisposable
         Assert.Equal(2, vm.PendingImport.Count);
 
         data.SaveGate = new ManualResetEventSlim(false); data.FailSave = true;
+        vm.AllPendingChecked = true;   // nothing is ticked at first
         var run = vm.ApprovePendingCommand.ExecuteAsync(null);
         Assert.False(run.IsCompleted);                                  // the call returned while the server is still silent
         Assert.True(vm.IsBusy);
@@ -1163,6 +1164,7 @@ public class ServerModeTests : IDisposable
         Assert.Equal(2, data.Pending.Count);                            // nothing was lost from the queue
 
         data.FailSave = false;                                          // the server is back: approve again
+        vm.AllPendingChecked = true;   // nothing is ticked at first
         await vm.ApprovePendingCommand.ExecuteAsync(null);
         Assert.Null(vm.Error);
         Assert.Equal(new[] { Ids1, Ids2 }, data.Master.Select(m => m.Ids).OrderBy(x => x));
@@ -1293,6 +1295,7 @@ public class ServerModeTests : IDisposable
         });
         await vm.LoadCommand.ExecuteAsync(null);
         main.NavigateTo(vm);
+        vm.AllPendingChecked = true;   // nothing is ticked at first
         vm.TransferToRepairCommand.Execute(null);
         Assert.NotNull(main.CloseBlockedMessage);
         data.UpsertGate.Set();

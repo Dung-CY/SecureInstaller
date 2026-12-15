@@ -352,11 +352,35 @@ public sealed partial class MasterDataViewModel : DialogViewModel
     public string CountText => $"Đang thấy {Rows.Count:N0} / {_all.Count:N0} máy";
     public string ExportLabel => Rows.Any(r => r.IsChecked) ? $"Xuất {Rows.Count(r => r.IsChecked)} máy đã tích (CSV)…" : $"Xuất {Rows.Count} máy đang thấy (CSV)…";
 
+    /// <summary>Column the rows are sorted by ("unit", "host", "maker"; null = as stored) and its direction.</summary>
+    private string? _sortBy;
+    private bool _sortDown;
+    public string UnitHeader => "Đơn vị" + Mark("unit");
+    public string HostHeader => "Máy" + Mark("host");
+    public string MakerHeader => "Hãng" + Mark("maker");
+    private string Mark(string col) => _sortBy != col ? "" : _sortDown ? " ▼" : " ▲";
+
+    /// <summary>A click on a column name: sorts by it, a second click reverses.</summary>
+    [RelayCommand]
+    private void SortBy(string col)
+    {
+        (_sortBy, _sortDown) = (col, _sortBy == col && !_sortDown);
+        OnPropertyChanged(nameof(UnitHeader)); OnPropertyChanged(nameof(HostHeader)); OnPropertyChanged(nameof(MakerHeader));
+        Filter();
+    }
+
     private void Filter()
     {
         var q = Search.Trim();
         var units = Units;
-        Rows = _all.Where(r => (UnitFilter == NoUnitText ? string.IsNullOrWhiteSpace(r.Machine.Unit) : UnitPick.Shown(UnitFilter, r.Machine.Unit, units))
+        IEnumerable<MasterRow> all = _all;
+        if (_sortBy is { } col)
+        {
+            Func<MasterRow, string> key = col switch { "host" => r => r.Machine.Hostname ?? "", "maker" => r => r.Machine.Maker ?? "", _ => r => r.Machine.Unit ?? "" };
+            var cmp = StringComparer.Create(CultureInfo.GetCultureInfo("vi-VN"), CompareOptions.IgnoreCase | CompareOptions.StringSort);
+            all = _sortDown ? all.OrderByDescending(key, cmp) : all.OrderBy(key, cmp);
+        }
+        Rows = all.Where(r => (UnitFilter == NoUnitText ? string.IsNullOrWhiteSpace(r.Machine.Unit) : UnitPick.Shown(UnitFilter, r.Machine.Unit, units))
             && (q.Length == 0 || MachinesViewModel.Has(r.Machine.Hostname, q) || MachinesViewModel.Has(r.Machine.Unit, q) || MachinesViewModel.Has(r.Machine.Maker, q)
                 || (MachineSystemCompare.Canon(q) is { Length: >= 2 } c && MachineSystemCompare.Canon(r.Machine.Ids).Contains(c, StringComparison.Ordinal)))).ToList();
         Number(Rows);

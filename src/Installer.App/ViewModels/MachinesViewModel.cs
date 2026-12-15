@@ -61,6 +61,7 @@ public sealed partial class MachinesViewModel : ObservableObject
     public bool IsApprovalPage { get; init; }
     /// <summary>Tooltip of the admin-only buttons for an ordinary account.</summary>
     public string? AdminOnlyTip => IsAdmin ? null : AdminOnly;
+    public string AddUnitsTip => IsAdmin ? "Thêm các đơn vị của máy chờ duyệt chưa có trong danh sách đơn vị" : AdminOnly;
     public IReadOnlyList<string> AllUnits => _units;
     public IReadOnlyList<string> StatusFilterOptions => StatusFilters;
     public IReadOnlyList<string> ActivityFilterOptions => ActivityFilters;
@@ -75,7 +76,7 @@ public sealed partial class MachinesViewModel : ObservableObject
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RestoreMasterBackupCommand), nameof(ApprovePendingCommand), nameof(DiscardPendingCommand),
         nameof(EditPendingCommand), nameof(ImportMachineListCommand), nameof(OpenMasterCommand), nameof(OpenRemovedCommand),
-        nameof(LoadCommand), nameof(TransferToRepairCommand), nameof(AddPendingUnitsCommand))]
+        nameof(LoadCommand), nameof(TransferToRepairCommand), nameof(AddPendingUnitsCommand), nameof(ApproveUnitsCommand), nameof(SetUnitCommand))]
     private bool _isBusy;
     private bool NotBusy() => !IsBusy;
 
@@ -94,7 +95,7 @@ public sealed partial class MachinesViewModel : ObservableObject
 
     /// <summary>Set when Dữ liệu tổng failed its signature check (edited or swapped outside the program).</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(BackupText))]
-    [NotifyCanExecuteChangedFor(nameof(RestoreMasterBackupCommand), nameof(ApprovePendingCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RestoreMasterBackupCommand), nameof(ApprovePendingCommand), nameof(ApproveUnitsCommand))]
     private string? _masterError;
     public string? BackupText => MasterError is null ? null
         : _backup is { } b ? $"Bản sao lưu gần nhất: {b.SavedAt.ToLocalTime():dd/MM/yyyy HH:mm} ({b.Count} máy)" : "Không có bản sao lưu hợp lệ.";
@@ -188,7 +189,7 @@ public sealed partial class MachinesViewModel : ObservableObject
     /// <summary>When each machine was first scanned (the "Độ phủ quét" line of Tổng quan).</summary>
     public IReadOnlyList<DateTime> FirstScans { get; private set; } = Array.Empty<DateTime>();
     private int _loadSeq;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ScannedText), nameof(NotOnSystemText), nameof(PendingCountText))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ScannedText), nameof(NotOnSystemText), nameof(PendingCountText), nameof(MatchedText), nameof(NewText), nameof(ChangedText), nameof(UnseenText), nameof(UnitCountText))]
     private bool _isLoaded;
     partial void OnIsLoadedChanged(bool value) { foreach (var t in ActivityTiles) t.Refresh(); }
     [ObservableProperty] private bool _isLoading;
@@ -319,11 +320,17 @@ public sealed partial class MachinesViewModel : ObservableObject
         if (HasAttendance)
         {
             var find = Attendance.Lookup(snap.Presence);
+            _seen = ids => find(ids).Days > 0;
             var today = DateOnly.FromDateTime(_today());
             _machineItems = MachineRows.Concat(res.Unscanned).Select(r => new MachineRowItem(r, this, find(r.Ids), today)).ToList();
             foreach (var t in ActivityTiles) t.Count = _machineItems.Count(i => i.Attendance!.Level == t.Level);
         }
-        else _machineItems = MachineRows.Select(r => new MachineRowItem(r, this)).ToList();
+        else
+        {
+            _machineItems = MachineRows.Select(r => new MachineRowItem(r, this)).ToList();
+            var scanned = new MachineIndex(_history.Select(h => new SystemMachine(null, null, MachineSystemCompare.PositionalIds(h.Report.Hardware))).ToList());
+            _seen = ids => scanned.FindCompatible(ids) >= 0;
+        }
         MachineUnits = UnitPick.Count(_machineItems.Select(i => i.Row.Unit));
         OnPropertyChanged(nameof(MachineRows)); OnPropertyChanged(nameof(MachineUnits));
         OnPropertyChanged(nameof(ScannedText)); OnPropertyChanged(nameof(NotOnSystemText));
@@ -476,17 +483,20 @@ public sealed partial class MachinesViewModel : ObservableObject
         var old = PendingImport.ToList();
         var oldIx = new MachineIndex(old.Select(o => new SystemMachine(null, null, o.Ids)).ToList());
         PendingImport.Clear();
+        var masterIx = new MachineIndex(_master.ToList());
         void Add(SystemMachine m, string source, string state, DateTimeOffset? ts, bool fromScan, bool edited = false)
         {
             var prev = oldIx.FindCompatible(m.Ids) is var pi and >= 0 ? old[pi] : null;
-            var row = new PendingMachineRow(PendingImport.Count + 1, source, state, prev?.Unit ?? m.Unit ?? "", m.Hostname, m.Maker, m.Ids, ts, fromScan, this, edited);
+            var row = new PendingMachineRow(PendingImport.Count + 1, source, state, prev?.Unit ?? m.Unit ?? "", m.Hostname, m.Maker, m.Ids, ts, fromScan, this, edited)
+            {
+                Current = masterIx.FindCompatible(m.Ids) is var ci and >= 0 ? $"{_master[ci].Unit ?? "—"} · {_master[ci].Hostname ?? "—"}" : "—",
+            };
             if (prev != null) row.IsChecked = prev.IsChecked;
             PendingImport.Add(row);
         }
         foreach (var p in _pendingScans)
             Add(p.Machine, "Quét", StateOf(p.FromUnit, p.Change, p.Note, p.Machine.Unit), p.Ts, true);
         var scanIx = new MachineIndex(_pendingScans.Select(p => p.Machine).ToList());
-        var masterIx = new MachineIndex(_master.ToList());
         foreach (var e in queued)
         {
             if (scanIx.FindCompatible(e.Machine.Ids) >= 0) continue;
@@ -496,9 +506,17 @@ public sealed partial class MachinesViewModel : ObservableObject
             if (row is null) Add(e.Machine, e.Source, "Máy mới", at, false, e.Edited);
             else if (MachineSystemCompare.Merge(row, e.Machine).Change is { } change) Add(e.Machine, e.Source, "Bổ sung: " + change, at, false, e.Edited);
         }
-        PendingUnits = UnitPick.Count(PendingImport.Select(r => Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit)));
-        OnPropertyChanged(nameof(PendingUnits)); OnPropertyChanged(nameof(PendingCountText));
+        OnPropertyChanged(nameof(PendingCountText));
+        RebuildPendingUnits();
+    }
+
+    /// <summary>After the rows' units changed: the unit filter's choices, the shown rows and "Theo đơn vị".</summary>
+    private void RebuildPendingUnits()
+    {
+        PendingUnits = UnitPick.Count(PendingImport.Select(r => Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit)), MasterDataViewModel.NoUnitText);
+        OnPropertyChanged(nameof(PendingUnits));
         FilterPending();
+        BuildUnits();
     }
 
     /// <summary>What the row is: a new machine, a look-alike (which ids match which machine), a unit move or an addition.</summary>
@@ -518,6 +536,7 @@ public sealed partial class MachinesViewModel : ObservableObject
             && (state == PendingStates[0] || r.State.StartsWith(state, StringComparison.Ordinal))
             && UnitPick.Shown(PendingUnitFilter, Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit), PendingUnits)
             && (q.Length == 0 || Has(r.Hostname, q) || Has(r.Unit, q) || Has(r.Maker, q) || Has(r.State, q) || IdHas(r.Ids, q))).ToList();
+        var n = 0; foreach (var r in VisiblePending) r.Stt = ++n;
         OnPropertyChanged(nameof(VisiblePending)); OnPropertyChanged(nameof(NoPendingShown));
         RefreshPending();
     }
@@ -529,7 +548,7 @@ public sealed partial class MachinesViewModel : ObservableObject
         foreach (var r in PendingImport) r.Recheck();
         OnPropertyChanged(nameof(HasPending)); OnPropertyChanged(nameof(PendingHeader));
         OnPropertyChanged(nameof(PendingRemainingText)); OnPropertyChanged(nameof(ApprovePendingLabel));
-        ApprovePendingCommand.NotifyCanExecuteChanged(); AddPendingUnitsCommand.NotifyCanExecuteChanged();
+        ApprovePendingCommand.NotifyCanExecuteChanged(); AddPendingUnitsCommand.NotifyCanExecuteChanged(); SetUnitCommand.NotifyCanExecuteChanged();
         DiscardPendingCommand.NotifyCanExecuteChanged(); TransferToRepairCommand.NotifyCanExecuteChanged();
     }
 
@@ -579,10 +598,11 @@ public sealed partial class MachinesViewModel : ObservableObject
 
     /// <summary>Every ticked row has a listed unit: new machines are added, matched ones replaced (old row to the removed log).</summary>
     [RelayCommand(CanExecute = nameof(CanApprovePending))]
-    private async Task ApprovePending()
+    private Task ApprovePending() => ApproveRows(Ticked);
+
+    private async Task ApproveRows(List<PendingMachineRow> ticked)
     {
         Error = null; Status = null;
-        var ticked = Ticked;
         // what the rows say now, read on the UI thread; the data calls below run on a worker
         var picks = ticked.Select(r => (Unit: UnitList.Match(AllUnits, r.Unit) ?? Installer.Core.Platform.ComputerName.NormalizeUnit(r.Unit),
             r.Hostname, r.Maker, r.Ids)).ToList();
@@ -691,10 +711,10 @@ public sealed partial class PendingMachineRow : ObservableObject
     public PendingMachineRow(int stt, string source, string state, string unit, string? hostname, string? maker, string ids,
         DateTimeOffset? scannedAt, bool fromScan, MachinesViewModel owner, bool edited = false)
     {
-        Stt = stt; Source = source; State = state; _unit = unit; Hostname = hostname; Maker = maker; Ids = ids; FromScan = fromScan; _owner = owner; Edited = edited;
+        _stt = stt; Source = source; State = state; _unit = unit; Hostname = hostname; Maker = maker; Ids = ids; FromScan = fromScan; _owner = owner; Edited = edited;
         ScannedText = scannedAt?.ToLocalTime().ToString("dd/MM HH:mm");
     }
-    public int Stt { get; }
+    [ObservableProperty] private int _stt;
     /// <summary>Where it came from: "Quét", "Đăng nhập", "Nhập file" or "Sổ sửa chữa".</summary>
     public string Source { get; }
     /// <summary>"Máy mới", "Trùng seri máy với …", "Chuyển đơn vị: A → B" or "Bổ sung: + MAC…".</summary>
@@ -707,8 +727,24 @@ public sealed partial class PendingMachineRow : ObservableObject
     /// <summary>An admin corrected the details ("đã sửa" pill).</summary>
     public bool Edited { get; }
     public string? ScannedText { get; }
-    [ObservableProperty] private bool _isChecked = true;
+    /// <summary>Unticked at first: one press must never approve thousands of machines by accident (user, 15-12).</summary>
+    [ObservableProperty] private bool _isChecked;
     partial void OnIsCheckedChanged(bool value) => _owner.RefreshPending();
+    /// <summary>The Dữ liệu tổng row it matches ("Unit · Host"), or "—".</summary>
+    public string Current { get; init; } = "—";
+    /// <summary>A unit move or an addition to a machine already in Dữ liệu tổng (else a new machine).</summary>
+    public bool IsChange => State.StartsWith("Chuyển", StringComparison.Ordinal) || State.StartsWith("Bổ sung", StringComparison.Ordinal);
+    /// <summary>The short state of the pill.</summary>
+    public string Pill => State.StartsWith("Chuyển", StringComparison.Ordinal) ? "Chuyển đơn vị" : State.StartsWith("Bổ sung", StringComparison.Ordinal) ? "Bổ sung"
+        : State.StartsWith("Trùng", StringComparison.Ordinal) ? "Trùng" : "Máy mới";
+    /// <summary>"Nếu đưa lên thì": what approving this row does.</summary>
+    public string Action => Pill switch
+    {
+        "Chuyển đơn vị" => "Chuyển " + State["Chuyển đơn vị: ".Length..],
+        "Bổ sung" => State,
+        "Trùng" => State + " — thêm máy mới",
+        _ => Installer.Core.Platform.ComputerName.NormalizeUnit(Unit) is { Length: > 0 } u ? "Thêm vào " + u : "Thêm (chưa có đơn vị)",
+    };
     [ObservableProperty] private string _unit;
     partial void OnUnitChanged(string value) => _owner.RefreshPending();
     /// <summary>Unit in the list; with no list at all, any non-empty unit (an empty list disables the check).</summary>
@@ -716,7 +752,7 @@ public sealed partial class PendingMachineRow : ObservableObject
         : UnitList.Match(_owner.AllUnits, Unit) is not null;
     public string CheckText => !IsOk ? (Installer.Core.Platform.ComputerName.NormalizeUnit(Unit).Length == 0 ? "⚠ trống" : "⚠ chưa có")
         : "✓ " + (UnitList.Match(_owner.AllUnits, Unit) ?? Installer.Core.Platform.ComputerName.NormalizeUnit(Unit));
-    internal void Recheck() { OnPropertyChanged(nameof(IsOk)); OnPropertyChanged(nameof(CheckText)); }
+    internal void Recheck() { OnPropertyChanged(nameof(IsOk)); OnPropertyChanged(nameof(CheckText)); OnPropertyChanged(nameof(Action)); }
 }
 
 /// <summary>One row of Danh sách máy: the comparison plus its number on screen and a tick.</summary>

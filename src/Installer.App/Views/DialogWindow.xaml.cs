@@ -11,8 +11,8 @@ public partial class DialogWindow : Window
         InitializeComponent();
         DataContext = vm;
         // the fix-help box is a short message, not a list: as tall as its text
-        if (vm is FixHelpViewModel or EditPendingViewModel or CreateUnitAccountsViewModel or ChangeSignerViewModel or RepairResultViewModel or MarkFixedViewModel) { Width = 600; MinWidth = 0; MinHeight = 0; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; }
-        if (vm is SignInViewModel) { Width = 470; MinWidth = 0; MinHeight = 0; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; }
+        if (vm is FixHelpViewModel or EditPendingViewModel or CreateUnitAccountsViewModel or ChangeSignerViewModel or RepairResultViewModel or MarkFixedViewModel or SetUnitViewModel) { Width = 600; MinWidth = 0; MinHeight = 0; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; }
+        if (vm is SignInViewModel) { Width = 900; MinWidth = 0; MinHeight = 0; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; }
         if (vm is DriverMachinesViewModel) { Width = 720; Height = 560; MinWidth = 0; }   // two columns: no need for the wide list window
         if (vm is SupportPackViewModel) { Width = 900; Height = 700; }
         if (vm is RepairResultViewModel) Background = (System.Windows.Media.Brush)FindResource("CardBrush");   // its soft rows need the lighter surface
@@ -29,5 +29,13 @@ public partial class DialogWindow : Window
 
     /// <summary>Shows <paramref name="vm"/> over the main window; true when the dialog was confirmed.</summary>
     public static bool Show(object vm) =>
-        vm is DialogViewModel d && Dim.While(() => new DialogWindow(d) { Owner = Application.Current.MainWindow }.ShowDialog() == true);
+        vm is DialogViewModel d && Dim.While(() =>
+        {
+            var owner = Application.Current.MainWindow;
+            var w = new DialogWindow(d) { Owner = owner };
+            // machine lists (up to ~10,000 rows): nearly the whole window instead of 1120 × 640 (approved mockup 20, 15-12)
+            if (vm is MasterDataViewModel or RemovedMachinesViewModel or DuplicateMachinesViewModel or TransferToRepairViewModel && owner is { ActualWidth: > 0 })
+                (w.Width, w.Height) = (Math.Max(w.Width, owner.ActualWidth - 80), Math.Max(w.Height, owner.ActualHeight - 60));
+            return w.ShowDialog() == true;
+        });
 }

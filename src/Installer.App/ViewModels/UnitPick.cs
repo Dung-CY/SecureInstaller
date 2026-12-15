@@ -21,6 +21,7 @@ public static class UnitPick
     {
         var q = filter?.Trim() ?? "";
         if (q.Length == 0 || q == MachinesViewModel.AllUnitsText) return true;
+        if (q == MasterDataViewModel.NoUnitText) return string.IsNullOrWhiteSpace(unit);
         return units.Any(u => string.Equals(u.Name, q, StringComparison.OrdinalIgnoreCase))
             ? string.Equals(unit?.Trim(), q, StringComparison.OrdinalIgnoreCase) : MachinesViewModel.Has(unit, q);
     }

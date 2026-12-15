@@ -229,7 +229,7 @@
                     <TextBlock Grid.Column="10" Text="Quét lần cuối" Style="{StaticResource ColumnHeader}"/>
                 </Grid>
 
-                <ListBox Grid.Row="1" ItemsSource="{Binding VisibleMachines}" ItemContainerStyle="{StaticResource TickRow}" Style="{StaticResource SoftList}"
+                <ListBox Grid.Row="1" ItemsSource="{Binding VisibleMachines}" ItemContainerStyle="{StaticResource CompactRow}" Style="{StaticResource SoftList}"
                          VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
                          KeyboardNavigation.TabNavigation="Continue" AutomationProperties.Name="Danh sách máy">
                     <ListBox.ItemTemplate>
@@ -253,11 +253,9 @@
                                 <TextBlock Grid.Column="1" Text="{Binding Stt}" FontSize="13" FontWeight="Medium" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Column="2" Text="{Binding Row.Unit, TargetNullValue='—'}" VerticalAlignment="Center" Margin="0,0,10,0"
                                            TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Row.Unit}"/>
-                                <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="0,0,12,0" Background="Transparent" ToolTip="{Binding Row.Ids}">
-                                    <TextBlock Text="{Binding Row.Hostname, TargetNullValue='—'}" FontSize="14.5" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
-                                    <TextBlock Text="{Binding Row.Maker, TargetNullValue='—'}" Style="{StaticResource Muted}" FontSize="12.5" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
-                                               ToolTip="{Binding Row.Maker}"/>
-                                </StackPanel>
+                                <TextBlock Grid.Column="3" VerticalAlignment="Center" Margin="0,0,12,0" Background="Transparent" ToolTip="{Binding Row.Ids}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
+                                    <Run Text="{Binding Row.Hostname, Mode=OneWay, TargetNullValue='—'}" FontSize="14" FontWeight="SemiBold"/><Run Text="{Binding Row.Maker, Mode=OneWay, StringFormat='  {0}', TargetNullValue=''}" FontSize="13" Foreground="{StaticResource MutedBrush}"/>
+                                </TextBlock>
                                 <TextBlock Grid.Column="4" Text="{Binding Row.ScannedIds}" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"
                                            TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Row.ScannedIds}"/>
                                 <Border Grid.Column="5" ToolTip="{Binding Row.Note}" CornerRadius="10" Padding="10,3" HorizontalAlignment="Left" VerticalAlignment="Center">
@@ -290,7 +288,7 @@
                                     </TextBlock>
                                 </Border>
                                 <TextBlock Grid.Column="6" Text="{Binding Row.Note}" Style="{StaticResource Muted}" FontSize="12.5" VerticalAlignment="Center"
-                                           TextWrapping="Wrap" MaxHeight="52" TextTrimming="CharacterEllipsis" ToolTip="{Binding Row.Note}"/>
+                                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Row.Note}"/>
                                 <Border Grid.Column="7" DataContext="{Binding Attendance}" Style="{StaticResource LevelPill}" CornerRadius="10" Padding="10,3"
                                         HorizontalAlignment="Left" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding DataContext.ActivityText, RelativeSource={RelativeSource AncestorType=Grid}}" FontSize="12.5" FontWeight="SemiBold"
