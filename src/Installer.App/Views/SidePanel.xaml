@@ -120,8 +120,11 @@
                 <Image Source="{StaticResource AppLogo}" Width="38" Height="38" Margin="5,0,0,0"/>
                 <Button x:Name="FoldButton" DockPanel.Dock="Right" Style="{StaticResource SideToggle}" Width="34" Content="&#xE76B;" Click="Toggle" AutomationProperties.Name="Thu gọn thanh bên"
                         Visibility="{Binding IsOpen, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}}"/>
-                <TextBlock Text="SecureInstaller" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="NoWrap"
-                           Opacity="{Binding Expansion, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                <StackPanel VerticalAlignment="Center" Margin="10,0,0,0"
+                            Opacity="{Binding Expansion, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                    <TextBlock Text="SecureInstaller" FontSize="16" FontWeight="Bold" TextWrapping="NoWrap"/>
+                    <TextBlock Text="by DungCY@phutho.bca" FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="NoWrap" Margin="0,1,0,0"/>
+                </StackPanel>
             </DockPanel>
             <Border DockPanel.Dock="Top" Width="48" HorizontalAlignment="Left">
                 <Border.Style>
