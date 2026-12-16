@@ -83,6 +83,16 @@ function Publish-Project([string]$proj, [string]$dest) {
 Publish-Project 'src\Installer.App' $appDir
 Publish-Project 'src\Installer.Packager' $toolsDir
 
+# The corner-box notifier (.NET Framework 4.6.2, starts at once): only the exe and its config go beside SecureInstaller.exe.
+$notifierOut = Join-Path ([IO.Path]::GetTempPath()) ('SI_notifier_' + [guid]::NewGuid().ToString('N'))
+& $dotnet build (Join-Path $repo 'src\Installer.Notifier') -c Release -p:Version=$Version -o $notifierOut
+if ($LASTEXITCODE -ne 0) { throw "dotnet build thất bại cho Installer.Notifier (mã $LASTEXITCODE)" }
+foreach ($n in 'SecureInstaller.ThongBao.exe', 'SecureInstaller.ThongBao.exe.config') {
+    if (-not (Test-Path -LiteralPath (Join-Path $notifierOut $n))) { throw "Thiếu $n sau khi build Installer.Notifier." }
+    Copy-Item -LiteralPath (Join-Path $notifierOut $n) -Destination $appDir -Force
+}
+Remove-Item -LiteralPath $notifierOut -Recurse -Force
+
 # User guide ships next to the exe in every build.
 Copy-Item (Join-Path $repo 'docs\HUONG-DAN-SU-DUNG.txt') (Join-Path $appDir 'HUONG-DAN-SU-DUNG.txt') -Force
 # Only an admin uses these, so they go in their own folder beside the program: the import templates (Dữ liệu tổng, Đơn vị)

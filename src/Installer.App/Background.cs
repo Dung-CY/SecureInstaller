@@ -39,10 +39,14 @@ internal static class Background
         catch (Exception ex) { Log(ex); return 1; }
     }
 
-    /// <summary>False when the task could not be registered; the next start of the program tries again.</summary>
+    /// <summary>False when a task could not be registered; the next start of the program tries again.</summary>
     public static bool Register()
     {
-        try { BackgroundTask.Ensure(Path.Combine(ClientInstall.DefaultInstallDir, ClientInstall.ExeName)); return true; }
-        catch (Exception ex) { Log(ex); return false; }
+        var ok = true;
+        try { BackgroundTask.Ensure(Path.Combine(ClientInstall.DefaultInstallDir, ClientInstall.ExeName)); }
+        catch (Exception ex) { Log(ex); ok = false; }
+        try { NoticeTask.Ensure(Path.Combine(ClientInstall.DefaultInstallDir, "SecureInstaller.ThongBao.exe")); }
+        catch (Exception ex) { Log(ex); ok = false; }
+        return ok;
     }
 }

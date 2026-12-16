@@ -34,11 +34,15 @@
     <!-- The scheduled task "SecureInstaller - Chay ngam" (BackgroundTask.Name): a failure never stops the install, the program registers it at its next start. -->
     <CustomAction Id="RegisterBackground" Directory="INSTALLFOLDER" ExeCommand="&quot;[INSTALLFOLDER]SecureInstaller.exe&quot; --register-background" Execute="deferred" Impersonate="no" Return="ignore"/>
     <CustomAction Id="RemoveBackground" Directory="System64Folder" ExeCommand="&quot;[System64Folder]schtasks.exe&quot; /Delete /TN &quot;SecureInstaller - Chay ngam&quot; /F" Execute="deferred" Impersonate="no" Return="ignore"/>
+    <CustomAction Id="RemoveNotice" Directory="System64Folder" ExeCommand="&quot;[System64Folder]schtasks.exe&quot; /Delete /TN &quot;SecureInstaller - Thong bao&quot; /F" Execute="deferred" Impersonate="no" Return="ignore"/>
+    <CustomAction Id="RemoveNoticeData" Directory="System64Folder" ExeCommand="&quot;[System64Folder]cmd.exe&quot; /c del /f /q &quot;[CommonAppDataFolder]SecureInstaller\thong-bao.json&quot; &amp; rmdir /s /q &quot;[CommonAppDataFolder]SecureInstaller\thong-bao-da-doc&quot;" Execute="deferred" Impersonate="no" Return="ignore"/>
     <!-- A downloaded or unpacked release of the self-update (SelfUpdate, about 300 MB); the rest of %ProgramData%\SecureInstaller is tiny and kept. -->
     <CustomAction Id="RemoveUpdates" Directory="System64Folder" ExeCommand="&quot;[System64Folder]cmd.exe&quot; /c rmdir /s /q &quot;[CommonAppDataFolder]SecureInstaller\update&quot;" Execute="deferred" Impersonate="no" Return="ignore"/>
     <InstallExecuteSequence>
       <Custom Action="RegisterBackground" Before="InstallFinalize" Condition="NOT REMOVE=&quot;ALL&quot;"/>
       <Custom Action="RemoveBackground" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot;"/>
+      <Custom Action="RemoveNotice" After="RemoveBackground" Condition="REMOVE=&quot;ALL&quot;"/>
+      <Custom Action="RemoveNoticeData" After="RemoveNotice" Condition="REMOVE=&quot;ALL&quot;"/>
       <Custom Action="RemoveUpdates" After="RemoveBackground" Condition="REMOVE=&quot;ALL&quot;"/>
     </InstallExecuteSequence>
   </Package>
