@@ -368,6 +368,10 @@ public sealed class DriverExport(IRepositorySource repo, Func<TempWorkspace> wor
 
     // ---- CAI-DRIVER.cmd ----
 
+    /// <summary>Exit 0 when the certificate is in LocalMachine\TrustedPublisher, else 1. Not "certutil -store": it exits 0 for an absent one too.</summary>
+    internal static string TrustedCheck(string thumbprint) =>
+        $"\"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoProfile -Command \"exit [int](-not (Test-Path 'Cert:\\LocalMachine\\TrustedPublisher\\{thumbprint}'))\"";
+
     /// <summary>Started by a double click on the other PC: asks for administrator rights, then hands every .inf beside it to Windows' own pnputil
     /// (one at a time, as Microsoft advises, for a usable exit code). Plain ASCII: cmd.exe shows accents only in some fonts and code pages.
     /// The restart goes through "cmd /s /c" in quotes because the usual "runas" command breaks on &amp; or ( in the path; the administrator's
@@ -376,10 +380,6 @@ public sealed class DriverExport(IRepositorySource repo, Func<TempWorkspace> wor
     /// A name cmd.exe would garble is left out: plain alphabetical order, and every INF is still sent.</param>
     /// <param name="app">Installed once Windows took the driver; its own failure is said and changes nothing for the driver.</param>
     /// <param name="thumbprint">A maker-signed driver: CertName is trusted for the pnputil loop, added only when absent and removed only when added.</param>
-    /// <summary>Exit 0 when the certificate is in LocalMachine\TrustedPublisher, else 1. Not "certutil -store": it exits 0 for an absent one too.</summary>
-    internal static string TrustedCheck(string thumbprint) =>
-        $"\"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoProfile -Command \"exit [int](-not (Test-Path 'Cert:\\LocalMachine\\TrustedPublisher\\{thumbprint}'))\"";
-
     internal static string InstallScript(string packageId, string mainInf, ScanAppPart? app = null, string? thumbprint = null) => $"""
         @echo off
         {Marker(packageId)}
