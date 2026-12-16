@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- .NET Framework 4.6.2 on purpose: part of Windows 10 1607+, so the corner box starts at once and needs no runtime. Never references Installer.Core. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net462</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>SecureInstaller.ThongBao</AssemblyName>
+    <RootNamespace>Installer.Notifier</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\Installer.App\AppIcon.ico</ApplicationIcon>
+    <StartupObject>Installer.Notifier.Program</StartupObject>
+    <Nullable>disable</Nullable>
+    <NoWarn>$(NoWarn);CS0649</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="System.Runtime.Serialization" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="..\Installer.App\Fonts\*.ttf" Link="Fonts\%(Filename)%(Extension)" />
+    <Resource Include="..\Installer.App\AppIcon.ico" Link="AppIcon.ico" />
+  </ItemGroup>
+
+</Project>

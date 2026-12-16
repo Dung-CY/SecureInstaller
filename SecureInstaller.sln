@@ -25,6 +25,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Installer.Updater", "src\In
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Installer.Updater.Tests", "tests\Installer.Updater.Tests\Installer.Updater.Tests.csproj", "{EA391520-5A31-4587-86A0-1DF4A4675F1F}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Installer.Notifier", "src\Installer.Notifier\Installer.Notifier.csproj", "{49D1133F-2C58-4BC8-BB19-898A0AA78B3D}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -70,6 +72,10 @@ Global
 		{EA391520-5A31-4587-86A0-1DF4A4675F1F}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{EA391520-5A31-4587-86A0-1DF4A4675F1F}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{EA391520-5A31-4587-86A0-1DF4A4675F1F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{49D1133F-2C58-4BC8-BB19-898A0AA78B3D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{49D1133F-2C58-4BC8-BB19-898A0AA78B3D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{49D1133F-2C58-4BC8-BB19-898A0AA78B3D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{49D1133F-2C58-4BC8-BB19-898A0AA78B3D}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{4A6DC4E7-0595-4C2F-A7E5-2FA3FCF147B7} = {09B84E7C-0683-4B6E-A8DD-B8AC490CD669}
@@ -81,5 +87,6 @@ Global
 		{555BAE35-86C1-4F54-8B5B-9ADE7A22FC9D} = {AA7A37BC-FDCE-4565-AC63-05CF1549A3A8}
 		{A21815F1-4997-43D5-9066-F51B33D52DE7} = {09B84E7C-0683-4B6E-A8DD-B8AC490CD669}
 		{EA391520-5A31-4587-86A0-1DF4A4675F1F} = {AA7A37BC-FDCE-4565-AC63-05CF1549A3A8}
+		{49D1133F-2C58-4BC8-BB19-898A0AA78B3D} = {09B84E7C-0683-4B6E-A8DD-B8AC490CD669}
 	EndGlobalSection
 EndGlobal

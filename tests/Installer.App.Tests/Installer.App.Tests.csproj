@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Installer.App/Installer.App.csproj" />
+    <Compile Include="../../src/Installer.Notifier/NoticePick.cs" Link="Notifier/NoticePick.cs" />
   </ItemGroup>
 
   <!-- the fake PC of the Core tests: nothing here reads or changes a real device -->
