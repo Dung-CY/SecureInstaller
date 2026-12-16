@@ -564,6 +564,24 @@ Trong 15 ngày đầu sau khi triển khai, chưa máy nào đạt mức **Thư�
 
 **Máy có bật mà không thấy điểm danh:** trên máy đó mở Task Scheduler, tìm `SecureInstaller - Chay ngam`. Không có thì mở SecureInstaller một lần, chương trình tự tạo lại. Có mà vẫn không báo thì xem `C:\ProgramData\SecureInstaller\logs\chay-ngam.log`.
 
+## 12a. Thông báo tới máy trạm
+
+Quản trị máy chủ gửi thông báo ngắn tới mọi đơn vị hoặc tới một số đơn vị: mục **Thông báo** trên thanh bên (ngay dưới **Cài phần mềm**).
+
+**Gửi:** điền **Tiêu đề** (tối đa 80 ký tự), **Nội dung** (tối đa 500 ký tự), **Gửi tới** (`Tất cả đơn vị` hoặc tích từng đơn vị), **Hiện từ ngày** / **Đến ngày**, **Mức** (`Quan trọng` hoặc `Thường`), rồi **Gửi thông báo**. Danh sách bên dưới ghi số máy đã đọc trên số máy đã nhận (ví dụ `412 / 500`, đếm theo máy, không theo người dùng Windows). Tích dòng rồi **Thu hồi** thì máy trạm thôi hiện thông báo đó.
+
+**Không ghi mật khẩu hay thông tin mật:** máy nào trong mạng nội bộ cũng đọc được thông báo (không cần đăng nhập).
+
+**Máy trạm thấy gì:**
+
+- Ô nhỏ ở góc phải dưới màn hình khi người dùng đăng nhập Windows và 4 giờ một lần (`SecureInstaller.ThongBao.exe`, tác vụ `SecureInstaller - Thong bao`, chạy không cần quyền quản trị). Mỗi lần chỉ một ô: thông báo `Quan trọng` chưa đọc, rồi thông báo `Thường` chưa hiện, rồi danh sách phần mềm cần cập nhật (một lần mỗi ngày). Ô `Thường` tự ẩn sau 10 giây; ô `Quan trọng` ở lại tới khi bấm.
+- **Xem chi tiết** mở SecureInstaller (Windows hỏi quyền quản trị) thẳng vào trang **Thông báo**.
+- Trong chương trình: băng thông báo chưa đọc ở đầu danh sách phần mềm, nút **Đã đọc**; trang **Thông báo** liệt kê thông báo của đơn vị trong 30 ngày, chưa đọc nằm trên.
+
+**Thời gian:** máy trạm lấy thông báo ở lần chạy ngầm kế tiếp (tối đa 4 giờ) hoặc khi mở chương trình. Ngày hiện/hết hạn tính theo đồng hồ máy chủ. Số máy đã đọc tăng sau lần chạy ngầm kế tiếp của máy đó.
+
+**Không thấy ô thông báo:** trên máy đó mở Task Scheduler, tìm `SecureInstaller - Thong bao` và `SecureInstaller - Chay ngam`; không có thì mở SecureInstaller một lần. Tệp `C:\ProgramData\SecureInstaller\thong-bao.json` do lần chạy ngầm viết ra; chưa có tệp thì chưa có lần chạy ngầm nào thành công.
+
 ## 13. Bảng tra nhanh
 
 | Việc | Lệnh / nơi làm |
