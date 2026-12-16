@@ -511,9 +511,17 @@
                                     <TextBlock Grid.Column="3" Text="{Binding Version}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Version}" Margin="0,0,10,0"/>
                                     <TextBlock Grid.Column="4" Text="{Binding SizeText}" FontSize="13" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
                                     <TextBlock Grid.Column="5" Text="{Binding DateText}" FontSize="13" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
-                                    <Button Grid.Column="6" Content="Gỡ" Command="{Binding RemoveCommand}" Style="{StaticResource DangerSoft}" Padding="10,7"
-                                            ToolTip="{Binding DataContext.LockReason, RelativeSource={RelativeSource AncestorType=UserControl}}" ToolTipService.ShowOnDisabled="True"
-                                            AutomationProperties.Name="{Binding Name, StringFormat='Gỡ {0}'}"/>
+                                    <Button Grid.Column="6" Content="Gỡ" Command="{Binding RemoveCommand}" Padding="10,7" ToolTipService.ShowOnDisabled="True"
+                                            AutomationProperties.Name="{Binding Name, StringFormat='Gỡ {0}'}">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource DangerSoft}">
+                                                <Setter Property="ToolTip" Value="{Binding DataContext.LockReason, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding NoRoute}" Value="True"><Setter Property="ToolTip" Value="{Binding NoRouteText}"/></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
                                 </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>

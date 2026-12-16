@@ -61,7 +61,8 @@ public sealed class UninstallService(IRepositorySource repo, InstallMarker marke
 
         if (!string.IsNullOrWhiteSpace(type)) return null; // explicit but unknown type: never fall through
 
-        if (pkg.InstallerType == InstallerType.Script) return new ScriptPlan(); // runs uninstall_script if any, then the marker goes
+        // Without an uninstall_script nothing would run: its Uninstall entry (BCU) or no plan, never a "Đã gỡ" that removed nothing.
+        if (pkg.InstallerType == InstallerType.Script && !string.IsNullOrEmpty(pkg.UninstallScript)) return new ScriptPlan();
         if (pkg.InstallerType == InstallerType.Zip) return ZipFor(pkg);
 
         // The visible entry (a bundle's hidden SystemComponent children go with it).

@@ -205,11 +205,18 @@ public partial class PackageListViewModel : ObservableObject
         var markers = vault.Where(x => x.Matches.All(m => m.IsMarker)).Select(x => x.Matches[0]).DistinctBy(m => m.KeyName).ToList();
         if (markers.Count > 0)
             apps = apps.Concat(markers).OrderBy(a => a.DisplayName, StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("vi-VN"), true)).ToList();
-        return new RemoveTabViewModel(apps, a => vault.FirstOrDefault(x => x.Matches.Any(m => !m.PerUser && m.IsMarker == a.IsMarker && m.Is64Bit == a.Is64Bit
-                && string.Equals(m.KeyName, a.KeyName, StringComparison.OrdinalIgnoreCase))) is { Package: { } p } hit
-                ? (p, hit.Matches) : (null, Array.Empty<InstalledApp>()),
-            StartRemove, () => IsLocked, readFailed);
+        (PackageEntry?, IReadOnlyList<InstalledApp>) Hit(InstalledApp a) => vault.FirstOrDefault(x => x.Matches.Any(m => !m.PerUser && m.IsMarker == a.IsMarker
+                && m.Is64Bit == a.Is64Bit && string.Equals(m.KeyName, a.KeyName, StringComparison.OrdinalIgnoreCase))) is { Package: { } p } hit
+            ? (p, hit.Matches) : (null, Array.Empty<InstalledApp>());
+        // User decision 2026-12-16: the admin removes only vault programs; every other account may remove any program.
+        if (CanOpenAdmin) apps = apps.Where(a => Hit(a).Item1 != null).ToList();
+        var tab = new RemoveTabViewModel(apps, Hit, StartRemove, () => IsLocked, readFailed);
+        foreach (var r in tab.Rows) r.NoRoute = r.OwnRoute && CanUninstall?.Invoke(r.Package!, r.Matches) == false;
+        return tab;
     }
+
+    /// <summary>Set by the app (UninstallService.CanUninstall): false greys out the Gỡ of a package-route row that has no way to remove it.</summary>
+    public Func<PackageEntry, IReadOnlyList<InstalledApp>, bool>? CanUninstall { get; set; }
 
     /// <summary>"Đã chọn: A, B, C và 2 phần mềm khác, khoảng 222 MB" beside the install button.</summary>
     public string SelectedSummary
@@ -462,8 +469,7 @@ public partial class PackageListViewModel : ObservableObject
         foreach (var r in rows)
         {
             PackageEntry item;
-            if (r.Package is { } pkg && (r.App.IsMarker || !string.IsNullOrWhiteSpace(pkg.Uninstall?.Type)
-                || !string.IsNullOrEmpty(pkg.UninstallScript) || pkg.InstallerType == InstallerType.Zip))
+            if (r.OwnRoute && r.Package is { } pkg)
             {
                 if (routes.ContainsKey(pkg)) continue;   // its x64 and x86 rows: one uninstall handles every match
                 var matches = r.Matches;

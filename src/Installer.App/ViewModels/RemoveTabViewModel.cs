@@ -111,6 +111,12 @@ public sealed partial class RemoveRow : ObservableObject
     /// <summary>That package's own matches, handed to the uninstaller.</summary>
     internal IReadOnlyList<InstalledApp> Matches { get; }
     public bool IsInVault => Package != null;
+    /// <summary>Removed the package's own way: a marker row, an explicit uninstall spec, an uninstall script or a zip folder; otherwise BCU on this row.</summary>
+    internal bool OwnRoute => Package is { } p && (App.IsMarker || !string.IsNullOrWhiteSpace(p.Uninstall?.Type)
+        || !string.IsNullOrEmpty(p.UninstallScript) || p.InstallerType == InstallerType.Zip);
+    /// <summary>The package route has nothing to run (e.g. a script package without uninstall script, known only by its marker).</summary>
+    public bool NoRoute { get; internal set; }
+    public string NoRouteText => Installer.Core.Strings.NoUninstall;
     public string Name => App.DisplayName;
     public string Publisher => App.Publisher ?? "";
     /// <summary>Publisher, and for a vault package also what it is for (the version has its own column).</summary>
@@ -123,7 +129,7 @@ public sealed partial class RemoveRow : ObservableObject
     [ObservableProperty] private bool _isSelected;
     partial void OnIsSelectedChanged(bool value) => _owner.OnTicked();
 
-    private bool CanRemove() => !_owner.IsLocked;
+    private bool CanRemove() => !_owner.IsLocked && !NoRoute;
     [RelayCommand(CanExecute = nameof(CanRemove))]
     private void Remove() => _owner.Start(this);
 }

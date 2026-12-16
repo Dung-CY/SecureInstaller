@@ -345,13 +345,15 @@ public class UninstallServiceTests : IDisposable
         TempWorkspace? ws = null;
         var svc = new UninstallService(new BlobRepo(vault), new InstallMarker(reg, reg), _ => new FakeRunner(),
             workspaceFactory: () => ws = TempWorkspace.Create(Path.Combine(Path.GetTempPath(), "SItest_ws", "work")));
-        Assert.True(svc.CanUninstall(pkg, None));
+        // without an uninstall script (and no Uninstall entry) nothing could run: never "Đã gỡ", the marker stays
+        Assert.Equal(withScript, svc.CanUninstall(pkg, None));
         var o = await svc.UninstallAsync(pkg, None, "u", Hw, NoProgress, CancellationToken.None);
-        Assert.Equal(InstallStatus.Success, o.Status);
+        Assert.Equal(withScript ? InstallStatus.Success : InstallStatus.Blocked, o.Status);
+        if (!withScript) Assert.Equal(Strings.NoUninstall, o.Message);
         Assert.Equal(withScript, File.Exists(ran));
         Assert.Equal(withScript, ws != null);
         if (ws != null) Assert.True(ws.Deleted);
-        Assert.False(MarkerExists(reg));
+        Assert.Equal(!withScript, MarkerExists(reg));
     }
 
     [Fact]
@@ -370,6 +372,20 @@ public class UninstallServiceTests : IDisposable
         Assert.Equal(InstallStatus.Success, (await svc.UninstallAsync(pkg, None, "u", Hw, p, CancellationToken.None)).Status);
         Assert.Contains("Đang gỡ…", p.Steps);
         Assert.DoesNotContain("Đang chạy script", p.Steps);
+    }
+
+    [Fact]
+    public async Task Script_package_without_uninstall_script_removes_its_Uninstall_entry_through_bcu()
+    {
+        string? list = null;
+        var reg = new FakeRegistry();
+        var svc = new UninstallService(new Repo(), new InstallMarker(reg, reg),
+            _ => new ProbeRunner(r => list = File.ReadAllText(Path.Combine(Path.GetDirectoryName(r.InstallerPath)!, "go.bcul"))),
+            _ => false, (_, _) => Task.CompletedTask, workspaceFactory: Ws, bcuConsole: _bcu);
+        var kes = new InstalledApp("Kaspersky Endpoint Security", "12.1", "{KES}", true, false);
+        var o = await svc.UninstallAsync(Pkg(InstallerType.Script), new List<InstalledApp> { kes }, "u", Hw, NoProgress, CancellationToken.None);
+        Assert.Equal(InstallStatus.Success, o.Status);
+        Assert.Contains("<FilterText>{KES}</FilterText>", list);
     }
 
     [Fact]

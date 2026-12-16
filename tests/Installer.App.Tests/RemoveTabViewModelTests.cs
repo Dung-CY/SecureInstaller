@@ -43,7 +43,7 @@ public class RemoveTabViewModelTests
 
         /// <summary>Another vault and PC: the packages, what each one finds, and the programs of the PC.</summary>
         public static H Create(List<PackageEntry>? pkgs, Func<PackageEntry, IReadOnlyList<InstalledApp>>? find, List<InstalledApp>? apps,
-            List<Installer.Core.Drivers.DriverInfo>? drivers = null)
+            List<Installer.Core.Drivers.DriverInfo>? drivers = null, bool admin = false, Func<PackageEntry, IReadOnlyList<InstalledApp>, bool>? canUninstall = null)
         {
             var h = new H();
             h.Vm = new PackageListViewModel(Catalog.Empty() with { Packages = pkgs ?? new() { h.Seven }, Drivers = drivers }, Report(),
@@ -51,8 +51,8 @@ public class RemoveTabViewModelTests
                 (_, _, _) => Task.FromResult(Ok), (_, _, _) => Task.FromResult(""), _ => true, _ => { }, h.Nav.Add,
                 (p, m, pr, ct) => { h.Uninstalls.Add((p.Name, m.Count)); return Task.FromResult(Ok); },
                 () => { h.ListCalls++; return apps ?? new List<InstalledApp> { Zip, Go, Idm, Rar }; },
-                (a, pr, ct) => { h.Removes.Add(a.DisplayName); return Task.FromResult(Ok); })
-            { ShowDialog = d => { h.Dialogs.Add(d); return h.Dialog(d); } };
+                (a, pr, ct) => { h.Removes.Add(a.DisplayName); return Task.FromResult(Ok); }, openAdmin: admin ? () => { } : null)
+            { ShowDialog = d => { h.Dialogs.Add(d); return h.Dialog(d); }, CanUninstall = canUninstall };
             h.Vm.CreateQueueVm = (t, items, run, back, running) =>
                 new QueueInstallViewModel(t, items, run, back, a => new QueueInstallViewModelTests.SyncProgress(a), running);
             return h;
@@ -243,6 +243,31 @@ public class RemoveTabViewModelTests
         var t = new RemoveTabViewModel(new List<InstalledApp>(), _ => (null, new List<InstalledApp>()), _ => { }, () => false, failed);
         Assert.Equal(text, t.EmptyText);
         Assert.Equal("Không có phần mềm nào khớp tìm kiếm.", H.Create().Open().EmptyText);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Only_the_admin_sees_vault_rows_alone(bool admin)
+    {
+        var t = H.Create(null, null, null, admin: admin).Open();
+        Assert.Equal(admin ? new[] { "7-Zip 26.06 (x64 edition)" } : new[] { "7-Zip 26.06 (x64 edition)", "Gõ tiếng Việt", "Internet Download Manager", "WinRAR 7.01 (64-bit)" },
+            t.Rows.Select(r => r.Name));
+    }
+
+    [Fact]
+    public void A_vault_row_without_any_uninstall_route_cannot_be_removed()
+    {
+        var pkg = Kind("KES", "12.1", InstallerType.Script);
+        var marker = new InstalledApp("KES", "12.1", "marker:" + pkg.Id, true, false, IsMarker: true);
+        var h = H.Create(new() { pkg }, _ => new List<InstalledApp> { marker }, new() { Rar }, canUninstall: (_, _) => false);
+        var t = h.Open();
+        var row = Row(t, marker);
+        Assert.True(row.NoRoute);
+        Assert.False(row.RemoveCommand.CanExecute(null));
+        Assert.Equal(Installer.Core.Strings.NoUninstall, row.NoRouteText);
+        Assert.False(Row(t, Rar).NoRoute);
+        Assert.True(Row(t, Rar).RemoveCommand.CanExecute(null));
     }
 
     [Fact]

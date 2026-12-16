@@ -915,6 +915,7 @@ public sealed class AppServices
         {
             AccountRole.Admin => "Quản trị", AccountRole.Centre => "Cán bộ trung tâm", AccountRole.Unit => "Cán bộ đơn vị", _ => "Khách",
         };
+        list.CanUninstall = uninstallService.CanUninstall;
         if (session.Data is { } data && (session.IsAdmin || (vault is null && books)))
             list.OpenDashboard = () => _ = ShowDashboard(data, list, session.IsAdmin ? AdminBackend(session) : null);
         list.DevicesPage = WireDevices(session, report, list, drivers, repair, serverAdmin);
