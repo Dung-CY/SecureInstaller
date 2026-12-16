@@ -7,7 +7,7 @@ public class NoticeTaskTests
 {
     const string Exe = @"C:\Program Files\A & B\SecureInstaller.ThongBao.exe";
 
-    static (Func<string[], (int, string)> Run, Func<int> Created) Fake(string tmpUnused = "")
+    static (Func<string[], (int, string)> Run, Func<int> Created) Fake()
     {
         string? stored = null;
         var created = 0;

@@ -33,7 +33,7 @@ $stage = Join-Path ([IO.Path]::GetTempPath()) ('SI_msi_' + [guid]::NewGuid().ToS
 New-Item -ItemType Directory -Path $stage, (Join-Path $stage 'tools') | Out-Null
 try {
     # Only the program: no vault, no logs, no data, and no Packager (that one belongs to the admin kit).
-    foreach ($f in 'SecureInstaller.exe', 'D3DCompiler_47_cor3.dll', 'PenImc_cor3.dll', 'PresentationNative_cor3.dll', 'vcruntime140_cor3.dll', 'wpfgfx_cor3.dll', 'HUONG-DAN-SU-DUNG.txt') {
+    foreach ($f in 'SecureInstaller.exe', 'D3DCompiler_47_cor3.dll', 'PenImc_cor3.dll', 'PresentationNative_cor3.dll', 'vcruntime140_cor3.dll', 'wpfgfx_cor3.dll', 'HUONG-DAN-SU-DUNG.txt', 'SecureInstaller.ThongBao.exe', 'SecureInstaller.ThongBao.exe.config') {
         Copy-Item -LiteralPath (Join-Path $src $f) -Destination $stage
     }
     Copy-Item -LiteralPath (Join-Path $src 'tools\BCU') -Destination (Join-Path $stage 'tools') -Recurse
