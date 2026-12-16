@@ -110,7 +110,7 @@ public static class BackgroundRun
 /// catalog with. No package and no key in it; encrypted with the machine key like the scan cache.</summary>
 public sealed class BackgroundSettings(Guid vaultId, byte[] machineKey, string? dir = null)
 {
-    sealed record Stored(KeywordScanConfig KeywordScan, List<CrackSignature> CrackSignatures, List<DriverInfo>? Drivers);
+    sealed record Stored(KeywordScanConfig KeywordScan, List<CrackSignature> CrackSignatures, List<DriverInfo>? Drivers, List<PackageEntry>? Packages = null);
 
     string FilePath => Path.Combine(dir ?? LastScanCache.DefaultDir, $"background-{vaultId:N}.enc");
 
@@ -124,12 +124,20 @@ public sealed class BackgroundSettings(Guid vaultId, byte[] machineKey, string? 
         catch (Exception) { return null; }
     }
 
+    /// <summary>The vault's packages without keys, icons and scripts (for the outdated list); empty for older files.</summary>
+    public List<PackageEntry> Packages()
+    {
+        try { return JsonSerializer.Deserialize<Stored>(Crypto.PackageCrypto.DecryptBytes(File.ReadAllBytes(FilePath), machineKey), Json.Options)?.Packages ?? new(); }
+        catch (Exception) { return new(); }
+    }
+
     /// <summary>Never throws: without it the next background start only knows less.</summary>
     public void Save(Catalog c)
     {
         try
         {
-            AtomicCopy.Write(FilePath, Crypto.PackageCrypto.EncryptBytes(JsonSerializer.SerializeToUtf8Bytes(new Stored(c.KeywordScan, c.CrackSignatures, c.Drivers), Json.Options), machineKey));
+            AtomicCopy.Write(FilePath, Crypto.PackageCrypto.EncryptBytes(JsonSerializer.SerializeToUtf8Bytes(new Stored(c.KeywordScan, c.CrackSignatures, c.Drivers,
+                c.Packages.Select(p => p with { KeyB64 = "", DocsKeyB64 = null, Scripts = null, IconPngB64 = null }).ToList()), Json.Options), machineKey));
         }
         catch (Exception) { }
     }
