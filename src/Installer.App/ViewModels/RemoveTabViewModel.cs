@@ -13,11 +13,12 @@ public sealed partial class RemoveTabViewModel : ObservableObject
     private readonly Action<IReadOnlyList<RemoveRow>> _start;
     private readonly Func<bool> _locked;
     private bool _bulk;
+    private readonly bool _readFailed;
 
     internal RemoveTabViewModel(IReadOnlyList<InstalledApp> apps, Func<InstalledApp, (PackageEntry? Package, IReadOnlyList<InstalledApp> Matches)> vault,
-        Action<IReadOnlyList<RemoveRow>> start, Func<bool> locked)
+        Action<IReadOnlyList<RemoveRow>> start, Func<bool> locked, bool readFailed = false)
     {
-        _start = start; _locked = locked;
+        _start = start; _locked = locked; _readFailed = readFailed;
         Rows = apps.Select(a => { var (p, m) = vault(a); return new RemoveRow(a, p, m, this); }).ToList();
         ApplyFilter();
     }
@@ -26,6 +27,9 @@ public sealed partial class RemoveTabViewModel : ObservableObject
     public ObservableCollection<RemoveRow> VisibleRows { get; } = new();
     public string NameHeader => $"Phần mềm · {Rows.Count} trên máy";
     internal bool IsLocked => _locked();
+    /// <summary>Shown when no row is visible: the search text only when a search hid every row.</summary>
+    public string EmptyText => Rows.Count > 0 ? "Không có phần mềm nào khớp tìm kiếm."
+        : _readFailed ? "Không đọc được danh sách phần mềm trên máy." : "Máy chưa có phần mềm nào để gỡ.";
 
     /// <summary>Name or publisher; case and Vietnamese marks do not matter.</summary>
     [ObservableProperty] private string _searchText = "";

@@ -376,6 +376,10 @@ public sealed class DriverExport(IRepositorySource repo, Func<TempWorkspace> wor
     /// A name cmd.exe would garble is left out: plain alphabetical order, and every INF is still sent.</param>
     /// <param name="app">Installed once Windows took the driver; its own failure is said and changes nothing for the driver.</param>
     /// <param name="thumbprint">A maker-signed driver: CertName is trusted for the pnputil loop, added only when absent and removed only when added.</param>
+    /// <summary>Exit 0 when the certificate is in LocalMachine\TrustedPublisher, else 1. Not "certutil -store": it exits 0 for an absent one too.</summary>
+    internal static string TrustedCheck(string thumbprint) =>
+        $"\"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoProfile -Command \"exit [int](-not (Test-Path 'Cert:\\LocalMachine\\TrustedPublisher\\{thumbprint}'))\"";
+
     internal static string InstallScript(string packageId, string mainInf, ScanAppPart? app = null, string? thumbprint = null) => $"""
         @echo off
         {Marker(packageId)}
@@ -402,7 +406,7 @@ public sealed class DriverExport(IRepositorySource repo, Func<TempWorkspace> wor
         pushd "%~dp0" || goto none{(thumbprint is null ? "" : $"""
 
         set "SI_TRUST="
-        "%SystemRoot%\System32\certutil.exe" -store TrustedPublisher {thumbprint} >nul 2>&1 || ("%SystemRoot%\System32\certutil.exe" -addstore TrustedPublisher "%~dp0{CertName}" >nul && set "SI_TRUST=1")
+        {TrustedCheck(thumbprint)} >nul 2>&1 || ("%SystemRoot%\System32\certutil.exe" -addstore TrustedPublisher "%~dp0{CertName}" >nul && set "SI_TRUST=1")
         """)}
         for %%F in (*.inf) do if /i "%%~xF"==".inf" if /i not "%%F"=="%SI_MAIN%" set "SI_INF=%%F"& call :one
         if defined SI_MAIN if exist "%SI_MAIN%" set "SI_INF=%SI_MAIN%"& call :one{(thumbprint is null ? "" : $"""

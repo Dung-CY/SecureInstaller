@@ -467,7 +467,7 @@
                         <TextBlock Grid.Column="5" Text="Ngày cài" Style="{StaticResource ColumnHeader}"/>
                         <TextBlock Grid.Column="6" Text="Thao tác" Style="{StaticResource ColumnHeader}" HorizontalAlignment="Center"/>
                     </Grid>
-                    <TextBlock Grid.Row="1" FontSize="14" Margin="16,16" Text="Không có phần mềm nào khớp tìm kiếm.">
+                    <TextBlock Grid.Row="1" FontSize="14" Margin="16,16" Text="{Binding EmptyText}">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
                                 <Setter Property="Visibility" Value="Collapsed"/>

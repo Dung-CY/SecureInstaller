@@ -431,7 +431,9 @@ public class DriverExportTests : IDisposable
         using (var cer = new X509Certificate2(File.ReadAllBytes(Path.Combine(r[0].Folder!, DriverExport.CertName))))
             Assert.Equal(thumb, cer.Thumbprint);
         var s = File.ReadAllText(Path.Combine(r[0].Folder!, DriverExport.InstallerName));
-        Assert.Contains($@"certutil.exe"" -store TrustedPublisher {thumb} >nul 2>&1 || (", s);
+        // certutil -store says "completed successfully" (exit 0) for an absent certificate too: presence is asked of PowerShell
+        Assert.Contains(DriverExport.TrustedCheck(thumb) + " >nul 2>&1 || (", s);
+        Assert.DoesNotContain("-store TrustedPublisher", s);
         Assert.Contains(@"certutil.exe"" -addstore TrustedPublisher ""%~dp0chu-ky-hang.cer"" >nul && set ""SI_TRUST=1"")", s);
         Assert.Contains($@"if defined SI_TRUST ""%SystemRoot%\System32\certutil.exe"" -delstore TrustedPublisher {thumb} >nul", s);
 
@@ -449,20 +451,24 @@ public class DriverExportTests : IDisposable
     }
 
     [Theory]
-    [InlineData(1, true)]    // not in the store: added, then removed
-    [InlineData(0, false)]   // already there: left alone
-    public void Install_script_removes_only_the_certificate_it_added(int storeExit, bool added)
+    [InlineData(false, true)]   // not in the store (the real PowerShell check of an absent thumbprint): added, then removed
+    [InlineData(true, false)]   // already there (a stub check saying so): left alone
+    public void Install_script_removes_only_the_certificate_it_added(bool present, bool added)
     {
         var log = Path.Combine(_tmp, "certutil.log");
-        File.WriteAllText(Path.Combine(_tmp, "certutil.cmd"), $"@echo %1 >> \"{log}\"\r\n@if \"%1\"==\"-store\" exit /b {storeExit}\r\n@exit /b 0\r\n");
+        File.WriteAllText(log, "");
+        File.WriteAllText(Path.Combine(_tmp, "certutil.cmd"), $"@echo %1 >> \"{log}\"\r\n@exit /b 0\r\n");
         var cmd = StubbedScript("@exit /b 0", thumbprint: "AB12");
-        File.WriteAllText(cmd, File.ReadAllText(cmd).Replace(@"""%SystemRoot%\System32\certutil.exe""", $"call \"{Path.Combine(_tmp, "certutil.cmd")}\""));
+        var text = File.ReadAllText(cmd);
+        Assert.Contains(DriverExport.TrustedCheck("AB12"), text);
+        if (present) text = text.Replace(DriverExport.TrustedCheck("AB12"), $"call \"{Path.Combine(_tmp, "certutil.cmd")}\" -store");
+        File.WriteAllText(cmd, text.Replace(@"""%SystemRoot%\System32\certutil.exe""", $"call \"{Path.Combine(_tmp, "certutil.cmd")}\""));
         Assert.DoesNotContain(@"System32\certutil.exe", File.ReadAllText(cmd));   // the stub really replaced it
         var (code, o) = Cmd($"/d /s /c \"\"{cmd}\" admin\"");
         Assert.Equal(0, code);
         Assert.Contains("XONG", o);
         var calls = File.ReadAllLines(log).Select(l => l.Trim()).ToArray();
-        Assert.Equal(added ? new[] { "-store", "-addstore", "-delstore" } : new[] { "-store" }, calls);
+        Assert.Equal(added ? new[] { "-addstore", "-delstore" } : new[] { "-store" }, calls);
     }
 
     // ---- CAI-DRIVER.cmd ----

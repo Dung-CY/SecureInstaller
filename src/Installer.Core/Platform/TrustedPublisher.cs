@@ -50,7 +50,9 @@ public sealed class TrustedPublisher : IDisposable
 
     public void Dispose()
     {
+        // the certificate may stay trusted; never turn a done install into a failure
         try { if (_added) _store.Remove(_cert); }
+        catch (Exception) { }
         finally
         {
             _added = false;

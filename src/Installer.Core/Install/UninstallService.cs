@@ -164,7 +164,7 @@ public sealed class UninstallService(IRepositorySource repo, InstallMarker marke
             if (!path.StartsWith(dir, StringComparison.OrdinalIgnoreCase) || !File.Exists(path))
                 return (new InstallOutcome(InstallStatus.Failed, null, Strings.PackageCorrupt), null);
             var o = await new ScriptRunner().RunAsync(
-                new InstallRequest(InstallerType.Script, path, "", null, TimeSpan.FromSeconds(pkg.ScriptTimeoutSec)), progress, ct).ConfigureAwait(false);
+                new InstallRequest(InstallerType.Script, path, "", null, TimeSpan.FromSeconds(pkg.ScriptTimeoutSec)), new Relabel(progress, Removing), ct).ConfigureAwait(false);
             return (o, null);
         }
         finally

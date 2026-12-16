@@ -188,20 +188,27 @@ public partial class PackageListViewModel : ObservableObject
     private RemoveTabViewModel BuildRemoveTab()
     {
         IReadOnlyList<InstalledApp> apps;
+        var readFailed = false;
         try { apps = _listPrograms() ?? Array.Empty<InstalledApp>(); }
-        catch (Exception) { apps = Array.Empty<InstalledApp>(); }
+        catch (Exception) { apps = Array.Empty<InstalledApp>(); readFailed = true; }
         IReadOnlyList<InstalledApp> MatchesOf(PackageEntry p)
         {
             if (Rows.FirstOrDefault(r => ReferenceEquals(r.Package, p)) is { } row) return row.Matches;
             try { return _findInstalled(p) ?? Array.Empty<InstalledApp>(); } catch (Exception) { return Array.Empty<InstalledApp>(); }
         }
+        // drivers never sit in the Uninstall list, and ~33 lookups on the UI thread are not free
+        var drivers = (_catalog.Drivers ?? new()).Select(d => d.PackageId).ToHashSet(StringComparer.OrdinalIgnoreCase);
         // newest first, so a key found by several versions of a package goes to the newest one
-        var vault = _catalog.Packages.OrderBy(p => p.Version, ByVersionDesc).Select(p => (Package: p, Matches: MatchesOf(p)))
-            .Where(x => x.Matches.Count > 0).ToList();
-        return new RemoveTabViewModel(apps, a => vault.FirstOrDefault(x => x.Matches.Any(m => !m.PerUser && !m.IsMarker && m.Is64Bit == a.Is64Bit
+        var vault = _catalog.Packages.Where(p => !drivers.Contains(p.Id)).OrderBy(p => p.Version, ByVersionDesc)
+            .Select(p => (Package: p, Matches: MatchesOf(p))).Where(x => x.Matches.Count > 0).ToList();
+        // A zip or script package known only by its install marker has no Uninstall row: it gets a row of its own.
+        var markers = vault.Where(x => x.Matches.All(m => m.IsMarker)).Select(x => x.Matches[0]).DistinctBy(m => m.KeyName).ToList();
+        if (markers.Count > 0)
+            apps = apps.Concat(markers).OrderBy(a => a.DisplayName, StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("vi-VN"), true)).ToList();
+        return new RemoveTabViewModel(apps, a => vault.FirstOrDefault(x => x.Matches.Any(m => !m.PerUser && m.IsMarker == a.IsMarker && m.Is64Bit == a.Is64Bit
                 && string.Equals(m.KeyName, a.KeyName, StringComparison.OrdinalIgnoreCase))) is { Package: { } p } hit
                 ? (p, hit.Matches) : (null, Array.Empty<InstalledApp>()),
-            StartRemove, () => IsLocked);
+            StartRemove, () => IsLocked, readFailed);
     }
 
     /// <summary>"Đã chọn: A, B, C và 2 phần mềm khác, khoảng 222 MB" beside the install button.</summary>
@@ -443,8 +450,9 @@ public partial class PackageListViewModel : ObservableObject
                "\n\nVẫn cài các phần mềm này? Nếu không đồng ý, các phần mềm trên sẽ được bỏ khỏi hàng đợi.";
     }
 
-    /// <summary>Tab "Gỡ": asks once (mockup 27b), then removes the rows one by one: a vault package its own way, any other program
-    /// through <c>removeProgram</c> (BCU).</summary>
+    /// <summary>Tab "Gỡ": asks once (mockup 27b), then removes the rows one by one: a vault package with a route of its own (an explicit
+    /// uninstall spec, an uninstall script, a zip folder, or a row known only by its marker) its own way; every other row, exactly the
+    /// ticked Uninstall entry, through <c>removeProgram</c> (BCU).</summary>
     internal void StartRemove(IReadOnlyList<RemoveRow> rows)
     {
         if (IsLocked || rows.Count == 0) return;
@@ -454,7 +462,8 @@ public partial class PackageListViewModel : ObservableObject
         foreach (var r in rows)
         {
             PackageEntry item;
-            if (r.Package is { } pkg)
+            if (r.Package is { } pkg && (r.App.IsMarker || !string.IsNullOrWhiteSpace(pkg.Uninstall?.Type)
+                || !string.IsNullOrEmpty(pkg.UninstallScript) || pkg.InstallerType == InstallerType.Zip))
             {
                 if (routes.ContainsKey(pkg)) continue;   // its x64 and x86 rows: one uninstall handles every match
                 var matches = r.Matches;

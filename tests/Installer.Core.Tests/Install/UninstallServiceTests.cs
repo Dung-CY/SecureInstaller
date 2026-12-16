@@ -355,6 +355,24 @@ public class UninstallServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Script_package_uninstall_progress_never_says_script()
+    {
+        var src = Path.Combine(_tmp, "src"); var vault = Path.Combine(_tmp, "vault-root");
+        Directory.CreateDirectory(Path.Combine(src, "scripts"));
+        File.WriteAllText(Path.Combine(src, "scripts", "main.cmd"), "@exit /b 0");
+        File.WriteAllText(Path.Combine(src, "scripts", "un.cmd"), "@exit /b 0");
+        File.WriteAllText(Path.Combine(src, "manifest.json"), "{ \"id\": \"p1\", \"name\": \"S\", \"version\": \"1.0\", \"installer_type\": \"script\", \"installer_file\": \"main.cmd\", \"uninstall_script\": \"un.cmd\" }");
+        var pkg = Installer.Core.Vault.PackageBuilder.Build(src, vault);
+        var reg = new FakeRegistry();
+        var svc = new UninstallService(new BlobRepo(vault), new InstallMarker(reg, reg), _ => new FakeRunner(),
+            workspaceFactory: () => TempWorkspace.Create(Path.Combine(Path.GetTempPath(), "SItest_ws", "work")));
+        var p = new SyncProgress();
+        Assert.Equal(InstallStatus.Success, (await svc.UninstallAsync(pkg, None, "u", Hw, p, CancellationToken.None)).Status);
+        Assert.Contains("Đang gỡ…", p.Steps);
+        Assert.DoesNotContain("Đang chạy script", p.Steps);
+    }
+
+    [Fact]
     public async Task Zip_uninstall_runs_its_uninstall_script_first_then_deletes_the_folder()
     {
         var src = Path.Combine(_tmp, "src"); var vault = Path.Combine(_tmp, "vault-root"); var ran = Path.Combine(_tmp, "ran.txt");
