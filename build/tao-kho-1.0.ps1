@@ -141,8 +141,9 @@ try {
     # 5. Hai driver chỉ có chữ ký của hãng (Canon LBP 243dw, Ricoh SP 230DNw).
     Get-ChildItem -LiteralPath $Drivers -Directory | ForEach-Object { Invoke-Packager add-package $Root $_.FullName }
 
-    # 6. Danh sách đơn vị.
+    # 6. Danh sách đơn vị; mọi phần mềm hiện cho cán bộ đơn vị và khách (quản trị viên, 2026-12-16).
     Invoke-Packager import-units $Root $Units
+    Invoke-Packager show-all $Root
 
     Write-Host ''
     Write-Host "Xong. Mã kho: $((& $packager fingerprint $Root | Out-String).Trim())"

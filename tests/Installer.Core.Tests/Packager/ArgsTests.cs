@@ -75,6 +75,17 @@ public class ArgsTests : IDisposable
     }
 
     [Fact]
+    public void Show_all_lets_unit_accounts_and_guests_see_every_package()
+    {
+        var root = Path.Combine(_tmp, "kho hiện hết");
+        Assert.Equal(0, Program.Run(new[] { "init", root, "--user", "admin", "--password", "pw-123456" }));
+        Assert.Equal(0, Program.Run(new[] { "add-package", root, SamplePackage.Create(_tmp), "--user", "admin", "--password", "pw-123456" }));
+        Assert.Equal(0, Program.Run(new[] { "show-all", root, "--user", "admin", "--password", "pw-123456" }));
+        var cat = Installer.Core.Vault.VaultStore.Open(root).Unlock("admin", "pw-123456", DateTimeOffset.UtcNow).Catalog;
+        Assert.All(cat.Packages, e => Assert.True(e.ForUnit && e.ForGuest));
+    }
+
+    [Fact]
     public void Core_argument_exception_returns_1()
     {
         var root = Path.Combine(_tmp, "kho");

@@ -24,6 +24,7 @@ public static class Program
           SecureInstaller.Packager remove-user <root> <name> --user <u> [--password <pw>]
           SecureInstaller.Packager export-logs <root> <out.csv> --user <u> [--password <pw>]
           SecureInstaller.Packager import-units <root> <units.csv> --user <u> [--password <pw>]
+          SecureInstaller.Packager show-all <root> --user <u> [--password <pw>]
           SecureInstaller.Packager list <root> --user <u> [--password <pw>]
           SecureInstaller.Packager fingerprint <root>
           SecureInstaller.Packager push-server <root> --server <địa chỉ> [--port 8443] --pin <b64> --user <admin> --server-user <admin máy chủ> --out-passwords <tệp.csv>
@@ -190,6 +191,15 @@ public static class Program
                 var units = Installer.Core.Scanning.UnitList.Merge(before, read);
                 admin.UpdateUnits(units);
                 Console.WriteLine($"Đã nhập {read.Count} đơn vị ({units.Count - before.Count} đơn vị mới), tổng {units.Count}");
+                return 0;
+            }
+            case "show-all":
+            {
+                // Every package visible to unit accounts and guests (Quản trị › Phần mềm, cột "Cán bộ đơn vị" và "Khách").
+                Need(1);
+                var admin = OpenAdmin(p, pos[0]);
+                var n = admin.SetVisibility(OpenSession(p, pos[0]).Catalog.Packages.Select(e => (e.Id, e.Version)), true, true);
+                Console.WriteLine($"Đã cho cán bộ đơn vị và khách thấy {n} gói");
                 return 0;
             }
             case "push-server":

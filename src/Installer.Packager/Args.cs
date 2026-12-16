@@ -6,7 +6,7 @@ public static class Args
 {
     public static readonly string[] Commands =
     {
-        "init", "add-package", "update-package", "remove-package", "add-bundle", "remove-bundle", "add-user", "remove-user", "export-logs", "fingerprint", "list", "import-units",
+        "init", "add-package", "update-package", "remove-package", "add-bundle", "remove-bundle", "add-user", "remove-user", "export-logs", "fingerprint", "list", "import-units", "show-all",
         "push-server", "push-data"
     };
 
