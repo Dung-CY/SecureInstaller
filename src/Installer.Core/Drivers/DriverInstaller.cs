@@ -192,7 +192,7 @@ public sealed class DriverInstaller(IRepositorySource repo, IDriverPlatform plat
                 .ThenBy(f => f, StringComparer.OrdinalIgnoreCase).ToList()
             : new List<string>();
         if (infs.Count == 0) return corrupt;
-        // A maker-signed driver: its certificate is trusted for every pnputil and forced install below, and only for them.
+        // A maker-signed driver: its certificate stays trusted until this install run ends (pnputil, forced install, waiting for the device, retry).
         using var trust = drv.VendorThumbprint is { } thumb ? platform.Trust(dir, thumb) : null;
         if (drv.VendorSigned && trust is null) return new InstallOutcome(InstallStatus.Failed, null, Strings.DriverSignerChanged);
 

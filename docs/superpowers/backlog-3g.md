@@ -8,3 +8,13 @@ User decisions of 2026-12-16 (Vietnamese conversation):
 - A short "Công dụng" under each package, "Phiên bản X · công dụng" (mockup 27d); the description table is in the plan, Task 6.
 - Drivers signed only by their maker are accepted, not only WHQL; also meant for future software that needs it. Canon LBP 243dw and Ricoh SP 230DNw become normal drivers in Máy in, máy scan instead of script packages.
 - Observed on the VM (1.0 test): uninstalling 7-Zip flashed a BCU window in the taskbar and said "Đang chạy script"; the confirm was a plain "Xác nhận" box. Plan 3g fixes all three.
+
+## Implementation notes
+
+- BCU is started hidden: `Start-Process -WindowStyle Hidden` with its output redirected into files that go to the log (no taskbar flash).
+- The registry list of the Gỡ tab is read on the UI thread (accepted: short).
+- `PackageEntry.Description` is inherited by new versions.
+- Maker-signed drivers are also accepted by "Nhập gói cập nhật" (shared `DriverCheck`, intended).
+- Power loss in the middle of an install leaves the maker certificate in TrustedPublisher (accepted risk).
+- `DriverInfChanged` now reads "so với bản đã ký" (the signer can be the maker).
+- VM checks pending: BCU window stays hidden; certutil exit code for an absent certificate (`-store`); Canon/Ricoh add + export run.

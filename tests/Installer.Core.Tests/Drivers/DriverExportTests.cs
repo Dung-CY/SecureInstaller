@@ -457,6 +457,7 @@ public class DriverExportTests : IDisposable
         File.WriteAllText(Path.Combine(_tmp, "certutil.cmd"), $"@echo %1 >> \"{log}\"\r\n@if \"%1\"==\"-store\" exit /b {storeExit}\r\n@exit /b 0\r\n");
         var cmd = StubbedScript("@exit /b 0", thumbprint: "AB12");
         File.WriteAllText(cmd, File.ReadAllText(cmd).Replace(@"""%SystemRoot%\System32\certutil.exe""", $"call \"{Path.Combine(_tmp, "certutil.cmd")}\""));
+        Assert.DoesNotContain(@"System32\certutil.exe", File.ReadAllText(cmd));   // the stub really replaced it
         var (code, o) = Cmd($"/d /s /c \"\"{cmd}\" admin\"");
         Assert.Equal(0, code);
         Assert.Contains("XONG", o);
