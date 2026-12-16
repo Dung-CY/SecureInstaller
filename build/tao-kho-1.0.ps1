@@ -151,7 +151,8 @@ try {
     Invoke-Packager import-units $Root $Units
 
     # 6. Hai driver chỉ có chữ ký của hãng (Canon LBP 243dw, Ricoh SP 230DNw) vào tab Driver như driver thường.
-    foreach ($d in 'driver-canon-lbp243', 'driver-ricoh-sp230dnw') { Invoke-Packager add-driver $Root "$Drivers\$d\scripts\driver" }
+    # Ricoh: chỉ phần máy in (may-in); cổng USB phụ (cong-usb, lớp Ports) không phải driver máy in/máy scan nên không đưa vào.
+    foreach ($d in 'driver-canon-lbp243\scripts\driver', 'driver-ricoh-sp230dnw\scripts\driver\may-in') { Invoke-Packager add-driver $Root "$Drivers\$d" }
     Invoke-Packager show-all $Root
 
     Write-Host ''
