@@ -41,6 +41,9 @@
         <DataTemplate DataType="{x:Type vm:DevicesViewModel}">
             <v:DevicesView/>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:NoticesViewModel}">
+            <v:NoticesView/>
+        </DataTemplate>
         <DataTemplate DataType="{x:Type vm:RepairViewModel}">
             <v:RepairView/>
         </DataTemplate>

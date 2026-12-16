@@ -20,6 +20,7 @@ public partial class MainViewModel : ObservableObject
         DashboardViewModel => "dashboard",
         ScanReportViewModel => "scan",
         DevicesViewModel => "devices",
+        NoticesViewModel => "notices",
         MachinesViewModel { IsApprovalPage: true } => "approval",
         MachinesViewModel => "machines",
         RepairViewModel => "repair",
@@ -108,6 +109,22 @@ public partial class MainViewModel : ObservableObject
         if (Devices is not { } d) return;
         NavigateTo(d);
         _ = d.RefreshAsync();
+    }
+
+    /// <summary>"Thông báo" of this session (server mode only); null in folder mode and before login.</summary>
+    [ObservableProperty] private NoticesViewModel? _notices;
+
+    /// <summary>Set by "SecureInstaller.exe --thong-bao" (the corner box's "Xem chi tiết"): open the page once the list is ready.</summary>
+    public bool OpenNoticesAfterLogin { get; set; }
+
+    /// <summary>"Thông báo" in the side panel.</summary>
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void OpenNotices()
+    {
+        if (Current is AdminViewModel a && a.BackCommand.CanExecute(null)) a.BackCommand.Execute(null);
+        if (Notices is not { } n) return;
+        NavigateTo(n);
+        _ = n.LoadAsync();
     }
 
     /// <summary>An install/uninstall queue running behind the corner card (the user minimised it); null when none.</summary>

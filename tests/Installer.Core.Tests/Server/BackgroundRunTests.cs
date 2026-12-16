@@ -240,4 +240,18 @@ public sealed class BackgroundRunTests : IDisposable
         await Run();
         Assert.Equal(new[] { 50, 50, 20 }, _reads.Select(r => r.Notices.Count).ToArray());
     }
+
+    [Fact]
+    public async Task Marks_older_than_60_days_are_pruned_after_the_send()
+    {
+        var dir = Path.Combine(NoticeDir, NoticeFile.MarksDir);
+        Directory.CreateDirectory(dir);   // a plain folder: EnsureMarksDir's ACL (SYSTEM/admins delete) would shut a non-elevated test user out of its own files
+        string[] old = ["a.doc", "b.hien"], fresh = ["c.doc", "d.hien"];
+        foreach (var f in old.Concat(fresh)) File.WriteAllText(Path.Combine(dir, f), "");
+        foreach (var f in old) File.SetLastWriteTimeUtc(Path.Combine(dir, f), Clock.Now.UtcDateTime.AddDays(-61));
+        foreach (var f in fresh) File.SetLastWriteTimeUtc(Path.Combine(dir, f), Clock.Now.UtcDateTime.AddDays(-59));
+        await Run();
+        Assert.Equal(fresh.Order(), Directory.GetFiles(dir).Select(Path.GetFileName).Order());
+        Assert.Equal(new[] { "a", "c" }, Assert.Single(_reads).Notices.Order());   // sent first, then pruned
+    }
 }

@@ -8,6 +8,7 @@ using Installer.Core.Install;
 using Installer.Core.Repository;
 using Installer.App.ViewModels;
 using Installer.Core.Licensing;
+using Installer.Core.Notices;
 using Installer.Core.Logging;
 using Installer.Core.Platform;
 using Installer.Core.Scanning;
@@ -115,6 +116,7 @@ public sealed class AppServices
         DropClient();       // the next connection check really probes the server again (and may fail over)
         _counting = null; _pendingCount = null; _scanFigures = null; _ongoingRepairs = null; _repairsAsked = false;   // the next login counts both badges again
         Main.Devices?.End(); Main.Devices = null; _seenDevices = null;
+        Main.Notices = null;
         Main.BackgroundQueue = null;   // a finished queue's corner card belongs to the old session too
         Main.VaultInfo = Main.ReadOnlyNotice = null;
         Main.Home = null;   // after a lost session the old side panel must not show over the next login's screens
@@ -919,6 +921,7 @@ public sealed class AppServices
         if (session.Data is { } data && (session.IsAdmin || (vault is null && books)))
             list.OpenDashboard = () => _ = ShowDashboard(data, list, session.IsAdmin ? AdminBackend(session) : null);
         list.DevicesPage = WireDevices(session, report, list, drivers, repair, serverAdmin);
+        if (_serverMode && _client is { } noticeClient) list.Notices = WireNotices(noticeClient, report, serverAdmin).Banners;
         list.CanInstall = !serverAdmin;                          // a server admin never installs ("Cài phần mềm" hidden)
         Main.Home = list;                                        // the side panel follows this session's list
         if (session.Repo is ServerRepositorySource sr) sr.Waiting = w => { list.Current?.SetWaiting(w); list.DevicesPage.SetWaiting(w); };   // "Chờ mạng…" on the queue step
@@ -934,12 +937,36 @@ public sealed class AppServices
             var dashboard = ShowDashboard(d, list, AdminBackend(session));
             if (serverAdmin) _landing = dashboard;
         }
+        if (Main.OpenNoticesAfterLogin && Main.Notices != null) { Main.OpenNoticesAfterLogin = false; Main.OpenNoticesCommand.Execute(null); }
         if (!books) return;
         list.PendingBadge = Badge(_pendingCount);
         list.RepairBadge = Badge(_ongoingRepairs);
         // a shared folder's book is cheap to read again; a server is asked once per login (then the repair screen keeps the figure)
         if (vault != null || !_repairsAsked) { _repairsAsked = true; _ = CountRepairsAsync(session); }
         _ = CountPendingAsync(session);
+    }
+
+    /// <summary>"--thong-bao" came from the corner box: the first login of this run lands on the page. Folder mode ignores it.</summary>
+    private static bool _noticesAsked = Environment.GetCommandLineArgs().Contains("--thong-bao");
+
+    /// <summary>"Thông báo" of the session (kept while the user is on other screens, like the devices page); the first call fetches in the background.</summary>
+    private NoticesViewModel WireNotices(ServerClient client, ScanReport report, bool serverAdmin)
+    {
+        if (Main.Notices is { } have) return have;
+        var dir = NoticeFile.DefaultDir;
+        var unit = _info?.Unit ?? report.Unit;
+        var ids = MachineSystemCompare.PositionalIds(report.Hardware);
+        var page = new NoticesViewModel(unit, async days => await client.GetNoticesAsync(unit, ids, days).ConfigureAwait(false), () => NoticeFile.ReadMarks(dir),
+            async n =>
+            {
+                // the app runs elevated; the mark stays when the send fails and the background run sends it
+                await Task.Run(() => { NoticeFile.EnsureMarksDir(dir); File.WriteAllText(Path.Combine(dir, NoticeFile.MarksDir, n.Id + ".doc"), ""); }).ConfigureAwait(false);
+                await client.SendNoticeReadAsync(new(ids, new List<string> { n.Id })).ConfigureAwait(false);
+            }) { IsAdminPage = serverAdmin };
+        Main.Notices = page;
+        if (_noticesAsked) { _noticesAsked = false; Main.OpenNoticesAfterLogin = true; }
+        _ = page.LoadAsync();   // the network calls inside it run off the UI thread; it never throws
+        return page;
     }
 
     /// <summary>A server admin has no list to land on: the login card stays until Tổng quan is read.</summary>

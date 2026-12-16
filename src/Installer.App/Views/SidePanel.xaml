@@ -340,6 +340,26 @@
                         Visibility="{Binding Home.CanOpenAdmin, Converter={StaticResource BoolToVisibility}}">
                     <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" Style="{StaticResource SideGlyph}"/><TextBlock Text="Quản trị" Style="{StaticResource SideLabel}"/></StackPanel>
                 </Button>
+                <!-- Thông báo (mockups 29a/29b): server mode only, after Quản trị; the badge is the unread count -->
+                <Button Style="{StaticResource SideItem}" Command="{Binding OpenNoticesCommand}" AutomationProperties.Name="Thông báo"
+                        Tag="{Binding ActivePage, Converter={StaticResource ActiveIf}, ConverterParameter=notices}"
+                        Visibility="{Binding Notices, Converter={StaticResource NullToCollapsed}, FallbackValue=Collapsed}">
+                    <Grid>
+                        <StackPanel Orientation="Horizontal">
+                            <Grid>
+                                <TextBlock Text="&#xE7E7;" Style="{StaticResource SideGlyph}"/>
+                                <Canvas Width="0" Height="0" HorizontalAlignment="Left" VerticalAlignment="Top" Opacity="{Binding Collapse, RelativeSource={RelativeSource AncestorType=UserControl}}" Visibility="{Binding Notices.Badge, Converter={StaticResource NullToCollapsed}, FallbackValue=Collapsed}">
+                                    <Ellipse Width="7" Height="7" Canvas.Left="10" Canvas.Top="0" Fill="{StaticResource DangerBrush}"/>
+                                </Canvas>
+                            </Grid>
+                            <TextBlock Text="Thông báo" Style="{StaticResource SideLabel}"/>
+                        </StackPanel>
+                        <Border ToolTip="Thông báo chưa đọc" Background="{StaticResource DangerBgBrush}" CornerRadius="9" Padding="8,1" VerticalAlignment="Center" HorizontalAlignment="Right"
+                                Opacity="{Binding Expansion, RelativeSource={RelativeSource AncestorType=UserControl}}" Visibility="{Binding Notices.Badge, Converter={StaticResource NullToCollapsed}, FallbackValue=Collapsed}">
+                            <TextBlock Text="{Binding Notices.Badge}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource DangerBrush}"/>
+                        </Border>
+                    </Grid>
+                </Button>
             </StackPanel>
             </ScrollViewer>
         </DockPanel>

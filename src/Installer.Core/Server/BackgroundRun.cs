@@ -15,7 +15,7 @@ public sealed record BackgroundPc(Func<HardwareInfo> Hardware, Func<Catalog, Tas
     Func<IReadOnlyList<DeviceState>?> Devices, Func<string?> PendingName, Func<ScanReport, string> ScanText, LastScanCache Cache, BackgroundSettings Settings, string ReportFile,
     Func<PackageEntry, IReadOnlyList<InstalledApp>>? FindInstalled = null, string? NoticeDir = null)
 {
-    public string NoticeFolder => NoticeDir ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SecureInstaller");
+    public string NoticeFolder => NoticeDir ?? NoticeFile.DefaultDir;
 }
 
 /// <summary>"SecureInstaller.exe --background", started by a scheduled task without anybody signed in: tells the server this PC is on, scans
@@ -78,6 +78,7 @@ public static class BackgroundRun
                     if (ex is not HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound }) Note(ex);   // an old server has no such route
                     break;
                 }
+            NoticeFile.PruneMarks(dir, Clock.Now);   // after the send: a mark that old is long past being worth resending
             IReadOnlyList<Notice> notices;
             try { notices = await client.GetNoticesAsync(cached?.Unit, ids, 0 /* 0 = active today; the program's page asks for 30 */, ct).WaitAsync(TimeSpan.FromMinutes(1), ct).ConfigureAwait(false); }
             catch (Exception ex) when (ex is ServerUnreachableException or TimeoutException) { notices = Previous(dir); }

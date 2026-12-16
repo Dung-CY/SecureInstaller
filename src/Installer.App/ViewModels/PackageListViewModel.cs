@@ -298,6 +298,8 @@ public partial class PackageListViewModel : ObservableObject
 
     /// <summary>"Máy in, máy scan" (set by the app): its rows also head the main screen; a repair or a download there locks the installs here.</summary>
     public DevicesViewModel? DevicesPage { get; set; }
+    /// <summary>Unread notices of the administrator, shown under the heading (server mode; filled and emptied by <see cref="NoticesViewModel"/>).</summary>
+    public System.Collections.ObjectModel.ObservableCollection<NoticeBannerViewModel> Notices { get; set; } = new();
     /// <summary>One thing at a time changes this PC: an install queue, or a job of <see cref="DevicesPage"/>.</summary>
     public bool IsLocked => IsInstalling || DevicesPage?.IsBusy == true;
 

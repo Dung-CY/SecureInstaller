@@ -61,7 +61,27 @@ public static class NoticeFile
             sec.AddAccessRule(new(Sid(WellKnownSidType.LocalSystemSid), FileSystemRights.FullControl, inh, PropagationFlags.None, AccessControlType.Allow));
             sec.AddAccessRule(new(Sid(WellKnownSidType.BuiltinAdministratorsSid), FileSystemRights.FullControl, inh, PropagationFlags.None, AccessControlType.Allow));
             sec.AddAccessRule(new(Sid(WellKnownSidType.BuiltinUsersSid), FileSystemRights.ReadAndExecute | FileSystemRights.CreateFiles, inh, PropagationFlags.None, AccessControlType.Allow));
+            // whoever made a mark may delete it (the pruning also runs as an ordinary user in tests)
+            sec.AddAccessRule(new(Sid(WellKnownSidType.CreatorOwnerSid), FileSystemRights.FullControl, InheritanceFlags.ObjectInherit, PropagationFlags.InheritOnly, AccessControlType.Allow));
             new DirectoryInfo(path).SetAccessControl(sec);
+        }
+        catch (Exception) { }
+    }
+
+    /// <summary>Where thong-bao.json and the marks folder live (the background task, the notifier and the program share it).</summary>
+    public static string DefaultDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SecureInstaller");
+
+    public const int MarkDays = 60;
+
+    /// <summary>Drops .doc / .hien marks last written over <see cref="MarkDays"/> days ago (a notice lives 30 days on the page at most).</summary>
+    public static void PruneMarks(string dir, DateTimeOffset now)
+    {
+        try
+        {
+            foreach (var f in Directory.EnumerateFiles(Path.Combine(dir, MarksDir)))
+                if ((f.EndsWith(".doc", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".hien", StringComparison.OrdinalIgnoreCase))
+                    && now - new DateTimeOffset(File.GetLastWriteTimeUtc(f), TimeSpan.Zero) > TimeSpan.FromDays(MarkDays))
+                    try { File.Delete(f); } catch (Exception) { }
         }
         catch (Exception) { }
     }
