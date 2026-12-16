@@ -19,7 +19,12 @@ User decisions of 2026-12-16 (Vietnamese conversation):
 - The short-window scroll of the admin page was dropped (the main window opens maximised).
 - `SegTab` now hosts a `ContentPresenter` (a group label carries a count pill).
 
+## VM run (16/12/2026)
+
+- Checklist item 22 passed (results in `docs/e2e-server-checklist.md`). Bug found and fixed: the side item "Thông báo" was always hidden — `NullToCollapsed` only handles strings; now `MainViewModel.HasNotices` (`2973053`).
+
 ## Open
 
-- Checklist item 22 on SI-SRV + SI-CL1 (MSI uninstall actions, the marks-folder ACL, the corner box on a real logon).
+- The corner box on a real Windows logon (the run started the task by hand) and deleting a mark from a standard Windows account (only read with `icacls`).
+- The "Gửi tới" unit pop-up has no search box; with many units the admin scrolls a long list.
 - `%ProgramData%\SecureInstaller` itself is not protected by the program; a standard user who creates it before the first install could plant a junction at the parent level. Checked in the final review.

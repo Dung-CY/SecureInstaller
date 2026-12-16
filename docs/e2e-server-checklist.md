@@ -34,6 +34,16 @@ Lỗi tìm ra trong lần chạy và đã sửa: xem `docs/superpowers/backlog-3
 - Chưa đạt trọn: gỡ ngay sau một lần tự cập nhật còn để lại `%ProgramData%\SecureInstaller\update` (306 MB, bản đã giải nén; thường được dọn ở lần chạy sau). Đơn vị trong điểm danh để trống cho tới khi có người mở chương trình chọn đơn vị.
 - Lưu ý khi thử: `Restart-VM -Force` ngay sau khi cài là ngắt điện, Windows chưa kịp ghi registry nên mất tác vụ; khởi động lại từ trong Windows.
 
+## Kết quả lần chạy 16/12/2026 (mục 22, bản 1.1, `.msi` máy trạm)
+
+- Quản trị gửi từ chương trình trên SI-CL1 (đăng nhập admin, máy chủ SI-SRV). Thông báo `Quan trọng` cho tất cả: tác vụ chạy ngầm ghi `thong-bao.json`, ô góc sọc đỏ; **Xem chi tiết** hỏi UAC, đăng nhập xong mở thẳng trang Thông báo; cột `Đã đọc` lên `0 / 1` rồi `1 / 1` sau lần chạy ngầm kế tiếp.
+- Thông báo cho AnBinh không tới máy LamThao. Ô `Thường` sọc xanh tự ẩn sau khoảng 10 giây, không hiện lại, cột `Đã đọc` giữ `0 / 1` (chỉ "đã hiện"). Thu hồi hỏi lại rồi mất khỏi danh sách và khỏi `thong-bao.json` ở lần chạy sau.
+- Khách đơn vị LamThao: băng đỏ trên danh sách, số đỏ ở mục Thông báo, trang Thông báo đúng mẫu; **Đã đọc** làm mất băng và số.
+- Quyền: `thong-bao.json` Users chỉ đọc; `thong-bao-da-doc` Users chỉ `RX,WD` (tạo tệp, không xóa). Gỡ `.msi`: không còn tác vụ nào, `thong-bao.json`, `thong-bao-da-doc` hay thư mục chương trình.
+- Khác với bước ghi trong mục: tác vụ `SecureInstaller - Thong bao` được chạy tay (`Start-ScheduledTask`) thay cho đăng xuất/đăng nhập Windows, và tài khoản Windows dùng thử là quản trị; quyền thư mục được đọc bằng `icacls`, chưa thử xóa từ một tài khoản thường.
+- Lỗi tìm ra và đã sửa: mục **Thông báo** ở thanh bên luôn ẩn (`2973053`).
+- Ghi nhận: ô chọn đơn vị ở "Gửi tới" không có ô tìm, danh sách dài phải cuộn.
+
 Mỗi mục tick sau khi đạt; ghi lại lỗi và `crash.log` (`%LOCALAPPDATA%\SecureInstaller\crash.log` của tài khoản quản trị UAC) nếu không đạt.
 
 1. **Đẩy dữ liệu từ kho thật (`push-data`)**
@@ -124,5 +134,5 @@ Mỗi mục tick sau khi đạt; ghi lại lỗi và `crash.log` (`%LOCALAPPDATA
     - Kết quả mong đợi: Danh sách máy ghi `Hôm nay` cho máy đó dù chưa ai đăng nhập; máy chủ tắt thì lần chạy sau báo được; máy được quét lại, `Quét lần cuối` là hôm nay; bản mới được lắp khi chương trình đóng và không cửa sổ nào hiện ra, đang mở thì để lần sau; gỡ xong không còn tác vụ nào.
 
 22. **Thông báo tới máy trạm (plan 3h)**
-    - [ ] Làm: trên SI-SRV đăng nhập quản trị, mục **Thông báo**, gửi một thông báo `Quan trọng` tới đơn vị của SI-CL1 và một thông báo `Thường` tới đơn vị khác; chạy tác vụ `SecureInstaller - Chay ngam` trên SI-CL1, đăng xuất rồi đăng nhập Windows bằng tài khoản thường. Bấm **Xem chi tiết**. Gửi thêm một thông báo `Thường` tới đơn vị của SI-CL1, chạy lại hai tác vụ. Chạy lại tác vụ chạy ngầm rồi xem danh sách đã gửi. **Thu hồi** một thông báo, chạy lại hai tác vụ. Gỡ `.msi`.
+    - [x] Làm: trên SI-SRV đăng nhập quản trị, mục **Thông báo**, gửi một thông báo `Quan trọng` tới đơn vị của SI-CL1 và một thông báo `Thường` tới đơn vị khác; chạy tác vụ `SecureInstaller - Chay ngam` trên SI-CL1, đăng xuất rồi đăng nhập Windows bằng tài khoản thường. Bấm **Xem chi tiết**. Gửi thêm một thông báo `Thường` tới đơn vị của SI-CL1, chạy lại hai tác vụ. Chạy lại tác vụ chạy ngầm rồi xem danh sách đã gửi. **Thu hồi** một thông báo, chạy lại hai tác vụ. Gỡ `.msi`.
     - Kết quả mong đợi: ô góc hiện thông báo `Quan trọng` (sọc đỏ), không thấy thông báo của đơn vị khác; **Xem chi tiết** hỏi quyền quản trị rồi mở thẳng trang **Thông báo**; ô `Thường` tự ẩn sau 10 giây và không hiện lại; băng và trang Thông báo trong chương trình khớp, **Đã đọc** làm mất băng và số đỏ; cột `Đã đọc` trên máy chủ tăng thành `1 / 1`; thông báo đã thu hồi không hiện nữa; thư mục `thong-bao-da-doc` không cho người dùng thường xóa tệp; gỡ xong không còn tác vụ `SecureInstaller - Thong bao`, `thong-bao.json` và `thong-bao-da-doc`.
