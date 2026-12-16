@@ -995,6 +995,20 @@
                         </Button>
                         <TextBlock Style="{StaticResource LoadingHint}"/>
                     </WrapPanel>
+                    <!-- one group of features at a time, each with its line count -->
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Content="Chỉ dòng lỗi" IsChecked="{Binding OnlyFailedLogs}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <Border Background="{StaticResource SubtleBrush}" CornerRadius="12" Padding="4" HorizontalAlignment="Left">
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="{Binding LogGroupLabels[all]}" Command="{Binding SetLogGroupCommand}" CommandParameter="all" Style="{StaticResource SegTab}" Padding="12,7" Tag="{Binding LogGroup, Converter={StaticResource ActiveIf}, ConverterParameter=all}"/>
+                                <Button Content="{Binding LogGroupLabels[sw]}" Command="{Binding SetLogGroupCommand}" CommandParameter="sw" Style="{StaticResource SegTab}" Padding="12,7" Tag="{Binding LogGroup, Converter={StaticResource ActiveIf}, ConverterParameter=sw}"/>
+                                <Button Content="{Binding LogGroupLabels[scan]}" Command="{Binding SetLogGroupCommand}" CommandParameter="scan" Style="{StaticResource SegTab}" Padding="12,7" Tag="{Binding LogGroup, Converter={StaticResource ActiveIf}, ConverterParameter=scan}"/>
+                                <Button Content="{Binding LogGroupLabels[dev]}" Command="{Binding SetLogGroupCommand}" CommandParameter="dev" Style="{StaticResource SegTab}" Padding="12,7" Tag="{Binding LogGroup, Converter={StaticResource ActiveIf}, ConverterParameter=dev}"/>
+                                <Button Content="{Binding LogGroupLabels[err]}" Command="{Binding SetLogGroupCommand}" CommandParameter="err" Style="{StaticResource SegTab}" Padding="12,7" Tag="{Binding LogGroup, Converter={StaticResource ActiveIf}, ConverterParameter=err}"/>
+                                <Button Content="{Binding LogGroupLabels[other]}" Command="{Binding SetLogGroupCommand}" CommandParameter="other" Style="{StaticResource SegTab}" Padding="12,7" Tag="{Binding LogGroup, Converter={StaticResource ActiveIf}, ConverterParameter=other}"/>
+                            </StackPanel>
+                        </Border>
+                    </DockPanel>
                     <Grid DockPanel.Dock="Top" Margin="14,0,14,6">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="44"/><ColumnDefinition Width="110"/><ColumnDefinition Width="110"/><ColumnDefinition Width="120"/><ColumnDefinition Width="100"/><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="180"/><ColumnDefinition Width="1.4*"/></Grid.ColumnDefinitions>
                         <CheckBox Style="{StaticResource RowCheck}" HorizontalAlignment="Left" IsThreeState="True" IsChecked="{Binding LogTicks.AllChecked}" ToolTip="Chọn tất cả" AutomationProperties.Name="Chọn tất cả dòng"/>

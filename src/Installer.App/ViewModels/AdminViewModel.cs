@@ -111,7 +111,17 @@ public sealed partial class LogRow(LogEntry entry) : ObservableObject, ITickRow
         "key" => "Lấy khóa gói", "app-error" => "Chương trình báo lỗi", "error-fixed" => "Đánh dấu đã sửa lỗi", var a => a };
     public string PackageText => entry.PackageId is { Length: > 0 } id ? $"{id} {entry.PackageVersion}".Trim() : "—";
     /// <summary>The result pill: ok (green), warn (amber), bad (red).</summary>
-    public string StatusKind => entry.Status switch { "ok" or "Success" => "ok", "RebootRequired" or "Blocked" => "warn", _ => "bad" };
+    public string StatusKind => KindOf(entry.Status);
+    public static string KindOf(string? status) => status switch { "ok" or "Success" => "ok", "RebootRequired" or "Blocked" => "warn", _ => "bad" };
+    /// <summary>The Nhật ký group of an action: sw, scan, dev, err, other (an action no group knows goes to "Khác").</summary>
+    public static string GroupOf(string? action) => action switch
+    {
+        "install" or "uninstall" or "key" or "signer-change" => "sw",
+        "scan" or "rename" => "scan",
+        "app-error" or "error-fixed" => "err",
+        { } a when a.StartsWith("driver-", StringComparison.Ordinal) => "dev",
+        _ => "other",
+    };
     public string StatusText => entry.Status switch
     {
         "ok" or "Success" => "✓ Thành công",
@@ -1084,7 +1094,19 @@ public partial class AdminViewModel : ObservableObject
     private List<LogEntry> _allLogs = new();
     public List<LogEntry> FilteredLogs { get; private set; } = new();
     public TickSet<LogRow> LogTicks { get; }
-    public string ExportLogsLabel => LogTicks.TickedCount > 0 ? $"Xuất {LogTicks.TickedCount} dòng đã tích (CSV)…" : "Xuất CSV...";
+    public string ExportLogsLabel => LogTicks.TickedCount > 0 ? $"Xuất {LogTicks.TickedCount} dòng đã tích (CSV)…" : $"Xuất CSV ({LogGroupNames[LogGroup].ToLowerInvariant()})…";
+    /// <summary>The group buttons of Nhật ký, in their order.</summary>
+    private static readonly Dictionary<string, string> LogGroupNames = new()
+    {
+        ["all"] = "Tất cả", ["sw"] = "Phần mềm", ["scan"] = "Quét máy", ["dev"] = "Máy in, máy scan", ["err"] = "Lỗi chương trình", ["other"] = "Khác",
+    };
+    /// <summary>"Phần mềm 4": each group's line count under the other filters and "Chỉ dòng lỗi".</summary>
+    public IReadOnlyDictionary<string, string> LogGroupLabels { get; private set; } = LogGroupNames.ToDictionary(g => g.Key, g => g.Value + " 0");
+    [ObservableProperty] private string _logGroup = "all";
+    [ObservableProperty] private bool _onlyFailedLogs;
+    partial void OnLogGroupChanged(string value) => ApplyLogFilter();
+    partial void OnOnlyFailedLogsChanged(bool value) => ApplyLogFilter();
+    [RelayCommand] private void SetLogGroup(string group) => LogGroup = group;
     [ObservableProperty] private DateTime? _fromDate;
     [ObservableProperty] private DateTime? _toDate;
     [ObservableProperty] private string _userFilter = "";
@@ -1165,9 +1187,15 @@ public partial class AdminViewModel : ObservableObject
     {
         var u = UserFilter?.Trim() ?? "";
         var m = MachineFilter?.Trim() ?? "";
-        FilteredLogs = _allLogs.Where(e => InDateRange(e.Ts, FromDate, ToDate) && Matches(e.Username, u) && Matches(e.Hostname, m)).ToList();
+        var kept = _allLogs.Where(e => InDateRange(e.Ts, FromDate, ToDate) && Matches(e.Username, u) && Matches(e.Hostname, m)
+                                       && (!OnlyFailedLogs || LogRow.KindOf(e.Status) == "bad")).ToList();
+        var counts = kept.GroupBy(e => LogRow.GroupOf(e.Action)).ToDictionary(g => g.Key, g => g.Count());
+        LogGroupLabels = LogGroupNames.ToDictionary(g => g.Key, g => $"{g.Value} {(g.Key == "all" ? kept.Count : counts.GetValueOrDefault(g.Key))}");
+        OnPropertyChanged(nameof(LogGroupLabels));
+        FilteredLogs = LogGroup == "all" ? kept : kept.Where(e => LogRow.GroupOf(e.Action) == LogGroup).ToList();
         OnPropertyChanged(nameof(FilteredLogs));
         LogTicks.Show(FilteredLogs.Select(e => new LogRow(e)));
+        OnPropertyChanged(nameof(ExportLogsLabel));
     }
 
     // ---------- Scan history ----------

@@ -240,6 +240,36 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
     }
 
     [Fact]
+    public async Task Log_groups_filter_count_and_only_failed()
+    {
+        var s = Login();
+        var log = new EncryptedLog(_root, s.Store.Meta.VaultId, s.VaultKey, false);
+        log.Append(new LogEntry(DateTimeOffset.Now, "an", "MAY-01", null, "install", "demo", "1.0", "ok", 0, null));
+        log.Append(new LogEntry(DateTimeOffset.Now, "an", "MAY-01", null, "uninstall", "Zalo", null, "Failed", 1603, null));
+        log.Append(new LogEntry(DateTimeOffset.Now, "binh", "MAY-02", null, "scan", null, null, "ok", null, null));
+        log.Append(new LogEntry(DateTimeOffset.Now, "binh", "MAY-02", null, "driver-install", "drv-a", "1", "Failed", 2, null));
+        log.Append(new LogEntry(DateTimeOffset.Now, "binh", "MAY-02", null, "app-error", null, null, "Failed", null, null));
+        log.Append(new LogEntry(DateTimeOffset.Now, "binh", "MAY-02", null, "something-new", null, null, "RebootRequired", null, null));
+        var vm = Make(s, save: () => Path.Combine(_tmp, "out.csv"));
+        await vm.InitialLoad;
+        Assert.Equal(("Tất cả 6", "Phần mềm 2", "Quét máy 1", "Máy in, máy scan 1", "Lỗi chương trình 1", "Khác 1"),
+            (vm.LogGroupLabels["all"], vm.LogGroupLabels["sw"], vm.LogGroupLabels["scan"], vm.LogGroupLabels["dev"], vm.LogGroupLabels["err"], vm.LogGroupLabels["other"]));
+        Assert.Equal("Xuất CSV (tất cả)…", vm.ExportLogsLabel);
+
+        vm.LogTicks.Rows[0].IsChecked = true;
+        vm.SetLogGroupCommand.Execute("sw");
+        Assert.Equal(new[] { "install", "uninstall" }, vm.FilteredLogs.Select(e => e.Action).OrderBy(a => a));
+        Assert.Equal(0, vm.LogTicks.TickedCount);   // changing the group drops the ticks
+        Assert.Equal("Xuất CSV (phần mềm)…", vm.ExportLogsLabel);
+
+        vm.OnlyFailedLogs = true;   // red only: RebootRequired is not a failure
+        Assert.Equal("uninstall", vm.FilteredLogs.Single().Action);
+        Assert.Equal(("Tất cả 3", "Khác 0"), (vm.LogGroupLabels["all"], vm.LogGroupLabels["other"]));
+        vm.UserFilter = "binh";   // counts follow the other filters too
+        Assert.Equal(("Tất cả 2", "Phần mềm 0"), (vm.LogGroupLabels["all"], vm.LogGroupLabels["sw"]));
+    }
+
+    [Fact]
     public async Task Export_csv_writes_file()
     {
         var s = Login();
@@ -260,7 +290,7 @@ public class AdminViewModelTests : IClassFixture<VaultTemplateFixture>, IDisposa
         // Ticked lines only: clear the filter, tick the second line.
         vm.UserFilter = "";
         Assert.Equal(new[] { 1, 2 }, vm.LogTicks.Rows.Select(r => r.Stt));
-        Assert.Equal((false, "Xuất CSV..."), (vm.LogTicks.AllChecked, vm.ExportLogsLabel));
+        Assert.Equal((false, "Xuất CSV (tất cả)…"), (vm.LogTicks.AllChecked, vm.ExportLogsLabel));
         vm.LogTicks.Rows.Single(r => r.Entry.Hostname == "MAY-02").IsChecked = true;
         Assert.Equal(((bool?)null, "Xuất 1 dòng đã tích (CSV)…"), (vm.LogTicks.AllChecked, vm.ExportLogsLabel));
         vm.ExportCsvCommand.Execute(null);
