@@ -112,7 +112,9 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>"Thông báo" of this session (server mode only); null in folder mode and before login.</summary>
-    [ObservableProperty] private NoticesViewModel? _notices;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasNotices))] private NoticesViewModel? _notices;
+    /// <summary>Shows the side item (NullToCollapsed only knows strings).</summary>
+    public bool HasNotices => Notices != null;
 
     /// <summary>Set by "SecureInstaller.exe --thong-bao" (the corner box's "Xem chi tiết"): open the page once the list is ready.</summary>
     public bool OpenNoticesAfterLogin { get; set; }

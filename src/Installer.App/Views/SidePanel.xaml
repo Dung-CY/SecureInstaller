@@ -272,7 +272,7 @@
                 <!-- Thông báo (mockups 29a/29b): every account in server mode, right after Cài phần mềm (user, 2026-12-16); the badge is the unread count -->
                 <Button Style="{StaticResource SideItem}" Command="{Binding OpenNoticesCommand}" AutomationProperties.Name="Thông báo"
                         Tag="{Binding ActivePage, Converter={StaticResource ActiveIf}, ConverterParameter=notices}"
-                        Visibility="{Binding Notices, Converter={StaticResource NullToCollapsed}, FallbackValue=Collapsed}">
+                        Visibility="{Binding HasNotices, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
                     <Grid>
                         <StackPanel Orientation="Horizontal">
                             <Grid>

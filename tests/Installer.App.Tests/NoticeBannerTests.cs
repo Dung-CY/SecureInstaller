@@ -228,4 +228,16 @@ public class NoticeBannerTests
         }
         finally { System.Globalization.CultureInfo.CurrentCulture = old; }
     }
+
+    [Fact]
+    public void Side_item_shows_when_the_session_has_notices()
+    {
+        var main = new MainViewModel();
+        var raised = new List<string?>();
+        main.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        Assert.False(main.HasNotices);
+        main.Notices = new NoticesViewModel("U", _ => Task.FromResult<IReadOnlyList<Notice>>(Array.Empty<Notice>()), () => Array.Empty<string>(), _ => Task.CompletedTask);
+        Assert.True(main.HasNotices);
+        Assert.Contains(nameof(MainViewModel.HasNotices), raised);
+    }
 }
