@@ -26,6 +26,8 @@ public sealed class DriverExport(IRepositorySource repo, Func<TempWorkspace> wor
     public const string Action = "driver-export";
     public const string FolderName = "Driver may in";
     public const string InstallerName = "CAI-DRIVER.cmd";
+    /// <summary>A maker-signed driver's certificate (DER), which CAI-DRIVER.cmd trusts only while pnputil runs.</summary>
+    public const string CertName = "chu-ky-hang.cer";
     const string PartSuffix = ".part", OldSuffix = ".old";
     /// <summary>The scan app inside a driver's folder; everything below it is ours.</summary>
     internal const string AppDir = "phan-mem-scan";
@@ -151,6 +153,8 @@ public sealed class DriverExport(IRepositorySource repo, Func<TempWorkspace> wor
             var src = new DirectoryInfo(Path.Combine(ws.Path, "pkg", "installer"));
             var files = src.Exists ? src.EnumerateFiles("*", SearchOption.AllDirectories).Select(f => (From: f.FullName, Rel: Path.GetRelativePath(src.FullName, f.FullName), f.Length)).ToList() : new();
             if (!files.Any(f => f.Rel.EndsWith(".inf", StringComparison.OrdinalIgnoreCase) && Path.GetFileName(f.Rel) == f.Rel)) return Fail(Strings.PackageCorrupt);
+            using var cert = drv.VendorThumbprint is { } thumb ? TrustedPublisher.Find(src.FullName, thumb) : null;
+            if (drv.VendorSigned && cert is null) return Fail(Strings.DriverSignerChanged);
 
             ScanAppPart? app = null;
             string? note = null;
@@ -192,9 +196,11 @@ public sealed class DriverExport(IRepositorySource repo, Func<TempWorkspace> wor
             var guide = Path.Combine(baseDir, DriverGuide.FileName);
             SafePath.EnsureNoReparseAncestors(guide);
             DriverGuide.Save(guide);
-            AtomicCopy.Write(Path.Combine(part, InstallerName), Encoding.ASCII.GetBytes(InstallScript(pkg.Id, pkg.InstallerFile, app)));   // last: an unfinished copy cannot be started
+            if (cert != null) AtomicCopy.Write(Path.Combine(part, CertName), cert.RawData);
+            // The thumbprint is the found certificate's own: plain hex, safe on the command line.
+            AtomicCopy.Write(Path.Combine(part, InstallerName), Encoding.ASCII.GetBytes(InstallScript(pkg.Id, pkg.InstallerFile, app, cert?.Thumbprint)));   // last: an unfinished copy cannot be started
             ct.ThrowIfCancellationRequested();
-            Swap(part, dest, Path.Combine(baseDir, pkg.Id + OldSuffix), files.Select(f => f.Rel).ToList());
+            Swap(part, dest, Path.Combine(baseDir, pkg.Id + OldSuffix), files.Select(f => f.Rel).Append(CertName).ToList());
             steps.Report(1);
             note = note is null ? null : string.Format(Strings.DriverExportNoApp, note);
             var message = string.Format(Strings.DriverExportDone, dest);
@@ -369,7 +375,8 @@ public sealed class DriverExport(IRepositorySource repo, Func<TempWorkspace> wor
     /// <param name="mainInf">Sent last, as DriverInstaller does: its companion INFs are then in the driver store when the device installs.
     /// A name cmd.exe would garble is left out: plain alphabetical order, and every INF is still sent.</param>
     /// <param name="app">Installed once Windows took the driver; its own failure is said and changes nothing for the driver.</param>
-    internal static string InstallScript(string packageId, string mainInf, ScanAppPart? app = null) => $"""
+    /// <param name="thumbprint">A maker-signed driver: CertName is trusted for the pnputil loop, added only when absent and removed only when added.</param>
+    internal static string InstallScript(string packageId, string mainInf, ScanAppPart? app = null, string? thumbprint = null) => $"""
         @echo off
         {Marker(packageId)}
         setlocal DisableDelayedExpansion
@@ -392,9 +399,16 @@ public sealed class DriverExport(IRepositorySource repo, Func<TempWorkspace> wor
         set "SI_REBOOT="
         set "SI_MAIN={(PlainName.IsMatch(mainInf) ? mainInf : "")}"
         echo Dang cai driver, hay doi...
-        pushd "%~dp0" || goto none
+        pushd "%~dp0" || goto none{(thumbprint is null ? "" : $"""
+
+        set "SI_TRUST="
+        "%SystemRoot%\System32\certutil.exe" -store TrustedPublisher {thumbprint} >nul 2>&1 || ("%SystemRoot%\System32\certutil.exe" -addstore TrustedPublisher "%~dp0{CertName}" >nul && set "SI_TRUST=1")
+        """)}
         for %%F in (*.inf) do if /i "%%~xF"==".inf" if /i not "%%F"=="%SI_MAIN%" set "SI_INF=%%F"& call :one
-        if defined SI_MAIN if exist "%SI_MAIN%" set "SI_INF=%SI_MAIN%"& call :one
+        if defined SI_MAIN if exist "%SI_MAIN%" set "SI_INF=%SI_MAIN%"& call :one{(thumbprint is null ? "" : $"""
+
+        if defined SI_TRUST "%SystemRoot%\System32\certutil.exe" -delstore TrustedPublisher {thumbprint} >nul
+        """)}
         popd
         echo.
         if not defined SI_FOUND goto none

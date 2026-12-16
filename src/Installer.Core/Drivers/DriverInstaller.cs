@@ -27,6 +27,8 @@ public interface IDriverPlatform
     IReadOnlyList<string> DevicesWith(string hardwareId);
     /// <summary>Date and version of the driver a device runs; null for what cannot be read.</summary>
     (DateTime? Date, Version? Version) InstalledDriver(string deviceId);
+    /// <summary>Trusts the maker's certificate a .cat of the folder carries until disposed; null when none carries this thumbprint.</summary>
+    IDisposable? Trust(string folder, string thumbprint);
 }
 
 public sealed class WindowsDriverPlatform(IWmi wmi) : IDriverPlatform
@@ -60,6 +62,8 @@ public sealed class WindowsDriverPlatform(IWmi wmi) : IDriverPlatform
             .Where(x => x.Item1.Length > 0).ToList();
 
     public bool SetDefault(string printer, string port) => DefaultPrinter.Set(printer, port);
+
+    public IDisposable? Trust(string folder, string thumbprint) => TrustedPublisher.Add(folder, thumbprint);
 
     public int ForceDriver(string infPath, string hardwareId, out bool reboot) =>
         UpdateDriverForPlugAndPlayDevices(IntPtr.Zero, hardwareId, infPath, 0x1 /* INSTALLFLAG_FORCE */ | 0x4 /* INSTALLFLAG_NONINTERACTIVE */, out reboot)
@@ -188,6 +192,9 @@ public sealed class DriverInstaller(IRepositorySource repo, IDriverPlatform plat
                 .ThenBy(f => f, StringComparer.OrdinalIgnoreCase).ToList()
             : new List<string>();
         if (infs.Count == 0) return corrupt;
+        // A maker-signed driver: its certificate is trusted for every pnputil and forced install below, and only for them.
+        using var trust = drv.VendorThumbprint is { } thumb ? platform.Trust(dir, thumb) : null;
+        if (drv.VendorSigned && trust is null) return new InstallOutcome(InstallStatus.Failed, null, Strings.DriverSignerChanged);
 
         List<(string Name, string Port)>? before = null;
         if (device.Kind == DeviceKind.Printer)

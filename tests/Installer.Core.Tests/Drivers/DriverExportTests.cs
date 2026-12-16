@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Security.AccessControl;
+using System.Security.Cryptography.X509Certificates;
 using System.Security.Principal;
 using System.Text;
 using Installer.Core.Drivers;
@@ -413,6 +414,56 @@ public class DriverExportTests : IDisposable
         Assert.Equal(Strings.IoError, DriverExport.Reason(Io(2), false, _usb));
     }
 
+    // ---- a driver signed by its maker ----
+
+    [Fact]
+    public async Task Export_writes_cert_and_certutil_lines_for_vendor_driver()
+    {
+        var (whql, _) = Add("Máy WHQL", "w");
+        var (cat, thumb) = DriverFixture.RealCat();
+        var dir = DriverFixture.Folder(_tmp, new() { ["hp.inf"] = DriverFixture.PrinterInf().Replace("HP LaserJet 1020", "Canon LBP") }, "hpdrv.dll");
+        File.Copy(cat, Path.Combine(dir, "hp.cat"));
+        var vendor = new VaultAdmin(_session).AddDriver(dir, c => DriverFixture.MsCat(c) with { Microsoft = false, Signer = "CN=Canon Inc.", Thumbprint = thumb });
+        Assert.Equal(thumb, vendor.VendorThumbprint);
+
+        var r = await Run([vendor.PackageId, whql.PackageId]);
+        Assert.All(r, x => Assert.Equal(DriverExportState.Done, x.State));
+        using (var cer = new X509Certificate2(File.ReadAllBytes(Path.Combine(r[0].Folder!, DriverExport.CertName))))
+            Assert.Equal(thumb, cer.Thumbprint);
+        var s = File.ReadAllText(Path.Combine(r[0].Folder!, DriverExport.InstallerName));
+        Assert.Contains($@"certutil.exe"" -store TrustedPublisher {thumb} >nul 2>&1 || (", s);
+        Assert.Contains(@"certutil.exe"" -addstore TrustedPublisher ""%~dp0chu-ky-hang.cer"" >nul && set ""SI_TRUST=1"")", s);
+        Assert.Contains($@"if defined SI_TRUST ""%SystemRoot%\System32\certutil.exe"" -delstore TrustedPublisher {thumb} >nul", s);
+
+        Assert.False(File.Exists(Path.Combine(r[1].Folder!, DriverExport.CertName)));
+        Assert.DoesNotContain("certutil", File.ReadAllText(Path.Combine(r[1].Folder!, DriverExport.InstallerName)));
+    }
+
+    [Fact]
+    public async Task Export_of_vendor_driver_whose_cat_lost_the_signer_fails()
+    {
+        var (d, _) = Add();
+        var drv = d with { VendorThumbprint = new string('A', 40) };
+        _session.Catalog.Drivers![0] = drv;
+        Assert.Equal(Strings.DriverSignerChanged, (await One(d.PackageId)).Message);
+    }
+
+    [Theory]
+    [InlineData(1, true)]    // not in the store: added, then removed
+    [InlineData(0, false)]   // already there: left alone
+    public void Install_script_removes_only_the_certificate_it_added(int storeExit, bool added)
+    {
+        var log = Path.Combine(_tmp, "certutil.log");
+        File.WriteAllText(Path.Combine(_tmp, "certutil.cmd"), $"@echo %1 >> \"{log}\"\r\n@if \"%1\"==\"-store\" exit /b {storeExit}\r\n@exit /b 0\r\n");
+        var cmd = StubbedScript("@exit /b 0", thumbprint: "AB12");
+        File.WriteAllText(cmd, File.ReadAllText(cmd).Replace(@"""%SystemRoot%\System32\certutil.exe""", $"call \"{Path.Combine(_tmp, "certutil.cmd")}\""));
+        var (code, o) = Cmd($"/d /s /c \"\"{cmd}\" admin\"");
+        Assert.Equal(0, code);
+        Assert.Contains("XONG", o);
+        var calls = File.ReadAllLines(log).Select(l => l.Trim()).ToArray();
+        Assert.Equal(added ? new[] { "-store", "-addstore", "-delstore" } : new[] { "-store" }, calls);
+    }
+
     // ---- CAI-DRIVER.cmd ----
 
     [Fact]
@@ -426,14 +477,14 @@ public class DriverExportTests : IDisposable
     }
 
     /// <summary>Writes the script beside two drivers in a folder cmd.exe finds hard, with a stub in place of pnputil: no driver is touched.</summary>
-    string StubbedScript(string pnputil, string folder = "Dự án (1) & 2", string main = "hp.inf")
+    string StubbedScript(string pnputil, string folder = "Dự án (1) & 2", string main = "hp.inf", string? thumbprint = null)
     {
         var dir = Path.Combine(_tmp, folder);
         Directory.CreateDirectory(Path.Combine(dir, "x86"));
         foreach (var f in new[] { "hp.inf", "máy scan.inf", "x.info", @"x86\old.inf" }) File.WriteAllText(Path.Combine(dir, f), "");
         File.WriteAllText(Path.Combine(_tmp, "stub.cmd"), $"@echo GOT %*\r\n{pnputil}\r\n");
         // Elevation is replaced too: "no rights yet", and the restart without the Windows prompt.
-        var script = DriverExport.InstallScript("drv-0123456789ab", main)
+        var script = DriverExport.InstallScript("drv-0123456789ab", main, thumbprint: thumbprint)
             .Replace(@"""%SystemRoot%\System32\pnputil.exe""", $"call \"{Path.Combine(_tmp, "stub.cmd")}\"")
             .Replace("fltmc.exe", "khong-co.exe").Replace("-Verb RunAs", "-NoNewWindow -Wait");
         Assert.DoesNotContain("pnputil.exe", script);

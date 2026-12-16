@@ -46,6 +46,7 @@ public class DevicesWiringTests : IDisposable
         public int ForceDriver(string infPath, string hardwareId, out bool reboot) { reboot = false; return 0; }
         public IReadOnlyList<string> DevicesWith(string hardwareId) => Array.Empty<string>();
         public (DateTime? Date, Version? Version) InstalledDriver(string deviceId) => (null, null);
+        public IDisposable? Trust(string folder, string thumbprint) => null;
     }
 
     AppServices App(string? root = null) => new(root ?? _root)

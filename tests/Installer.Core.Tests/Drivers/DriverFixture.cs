@@ -1,5 +1,6 @@
 using System.IO;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Installer.Core.Drivers;
 
 namespace Installer.Core.Tests.Drivers;
@@ -48,6 +49,19 @@ static class DriverFixture
 
     public static string Printer(string parent) =>
         Folder(parent, new() { ["hp.inf"] = PrinterInf() }, "hp.cat", "hpdrv.dll");
+
+    /// <summary>A really signed .cat of this Windows (its leaf is Microsoft's, which matters not: it stands for a maker's) and its signer thumbprint.</summary>
+    public static (string Cat, string Thumb) RealCat()
+    {
+        foreach (var f in Directory.EnumerateFiles(Path.Combine(Environment.SystemDirectory, "CatRoot", "{F750E6C3-38EE-11D1-85E5-00C04FC295EE}"), "*.cat"))
+            try
+            {
+                using var c = new X509Certificate2(X509Certificate.CreateFromSignedFile(f));
+                return (f, c.Thumbprint);
+            }
+            catch (CryptographicException) { }
+        throw new InvalidOperationException("no signed .cat in CatRoot");
+    }
 
     public static string Sha(string file) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file))).ToLowerInvariant();
 }

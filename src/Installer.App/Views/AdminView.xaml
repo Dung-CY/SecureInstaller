@@ -1238,7 +1238,14 @@
                                         <TextBlock Text="{Binding Stt}" FontSize="13" FontWeight="Medium" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
                                         <CheckBox Grid.Column="1" Style="{StaticResource RowCheck}" HorizontalAlignment="Left" VerticalAlignment="Center"
                                                   IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding Name, StringFormat='Chọn {0}'}"/>
-                                        <TextBlock Grid.Column="2" Text="{Binding Name}" FontWeight="Bold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" ToolTip="{Binding Name}"/>
+                                        <DockPanel Grid.Column="2" Margin="0,0,12,0">
+                                            <!-- a maker-signed driver: Windows trusts that maker only while it installs -->
+                                            <Border DockPanel.Dock="Right" Style="{StaticResource Pill}" Background="{StaticResource WarnBgBrush}" Padding="8,1,8,2" Margin="6,0,0,0"
+                                                    Visibility="{Binding Info.VendorSigned, Converter={StaticResource BoolToVisibility}}" ToolTip="{Binding Info.Signer}">
+                                                <TextBlock Text="Chữ ký hãng" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource WarnBrush}"/>
+                                            </Border>
+                                            <TextBlock Text="{Binding Name}" FontWeight="Bold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+                                        </DockPanel>
                                         <TextBlock Grid.Column="3" Text="{Binding KindText}" VerticalAlignment="Center"/>
                                         <TextBlock Grid.Column="4" Text="{Binding Provider}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"/>
                                         <TextBlock Grid.Column="5" Text="{Binding Version}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"/>

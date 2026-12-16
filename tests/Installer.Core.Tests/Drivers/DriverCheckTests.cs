@@ -35,9 +35,41 @@ public class DriverCheckTests : IDisposable
         Assert.Equal(Ms.Signer, d.Signer);
     }
 
+    const string Thumb = "AB12CD34EF56AB12CD34EF56AB12CD34EF56AB12";
+    static Func<string, CatSignature> Vendor(string thumb) => p => MsCat(p) with { Signer = "CN=Canon Inc.", Microsoft = false, Thumbprint = thumb };
+
     [Fact]
-    public void Refuses_vendor_signed_cat() =>
-        Assert.Equal(Strings.DriverNotMicrosoft, Refused(Printer(_tmp), _ => new CatSignature(true, "CN=HP Inc.", false)));
+    public void Check_accepts_vendor_signed_and_keeps_thumbprint()
+    {
+        var d = DriverCheck.Check(Printer(_tmp), Vendor(Thumb));
+        Assert.Equal(Thumb, d.VendorThumbprint);
+        Assert.True(d.VendorSigned);
+        Assert.Equal("CN=Canon Inc.", d.Signer);
+    }
+
+    [Fact]
+    public void Check_still_accepts_whql_with_null_thumbprint()
+    {
+        var d = DriverCheck.Check(Printer(_tmp), p => MsCat(p) with { Thumbprint = "MS" });
+        Assert.Null(d.VendorThumbprint);
+        Assert.False(d.VendorSigned);
+    }
+
+    [Fact]
+    public void Check_refuses_unsigned()
+    {
+        Assert.Equal(Strings.DriverUnsigned, Refused(Printer(_tmp), p => MsCat(p) with { Valid = false, Microsoft = false, Thumbprint = Thumb }));
+        Assert.Equal(Strings.DriverUnsigned, Refused(Printer(_tmp), p => MsCat(p) with { Microsoft = false }));   // signer certificate unreadable
+    }
+
+    [Fact]
+    public void Check_refuses_two_vendor_signers()
+    {
+        var dot4 = PrinterInf(cls: "Dot4", cat: "dot4.cat");
+        var dir = Folder(_tmp, new() { ["dot4.inf"] = dot4, ["hp.inf"] = PrinterInf() }, "hp.cat", "hpdrv.dll", "dot4.cat");
+        Assert.Equal(Strings.DriverTwoSigners, Refused(dir, p => Vendor(Path.GetFileName(p) == "dot4.cat" ? "FF" + Thumb[2..] : Thumb)(p)));
+        Assert.Equal(Strings.DriverTwoSigners, Refused(dir, p => Path.GetFileName(p) == "dot4.cat" ? Vendor(Thumb)(p) : MsCat(p)));   // WHQL beside a vendor
+    }
 
     [Fact]
     public void Refuses_missing_source_file()
@@ -146,14 +178,6 @@ public class DriverCheckTests : IDisposable
         Assert.Equal("drv-" + Sha(Path.Combine(dir, "hp.cat"))[..12], d.PackageId);   // the printer INF's cat, not the companion's
         Assert.Contains(@"DOT4\VID_03F0&PID_2B17&DOT4", d.HardwareIds);
         Assert.Contains(@"USB\VID_03F0&PID_2B17", d.HardwareIds);
-    }
-
-    [Fact]
-    public void Companion_with_vendor_cat_is_refused()
-    {
-        var dot4 = PrinterInf(cls: "Dot4", cat: "dot4.cat");
-        var dir = Folder(_tmp, new() { ["dot4.inf"] = dot4, ["hp.inf"] = PrinterInf() }, "hp.cat", "hpdrv.dll", "dot4.cat");
-        Assert.Equal(Strings.DriverNotMicrosoft, Refused(dir, p => Path.GetFileName(p) == "dot4.cat" ? new CatSignature(true, "CN=HP", false) : MsCat(p)));
     }
 
     [Fact]

@@ -259,12 +259,12 @@ public class DriverFetchTests
     }
 
     [Fact]
-    public async Task Fetch_vendor_signed_cat_is_error()
+    public async Task Fetch_unsigned_cat_is_error()
     {
         var page = CatalogPages.Search(CatalogPages.Row(A, "HP - Printer", "Windows 10 and later drivers", "5/1/2024", "6.2.1.0"));
-        var (f, _, _) = Make(new() { [Hw] = page }, Cab(Good), cat: _ => new CatSignature(true, "CN=HP Inc.", false));
+        var (f, _, _) = Make(new() { [Hw] = page }, Cab(Good), cat: _ => new CatSignature(false, null, false));
         var r = await f.FetchAsync(Want(), default);
-        Assert.Equal("Lỗi: " + Strings.DriverNotMicrosoft, r.State);
+        Assert.Equal("Lỗi: " + Strings.DriverUnsigned, r.State);
         Assert.Null(r.Folder);
         Assert.Null(r.Info);
     }

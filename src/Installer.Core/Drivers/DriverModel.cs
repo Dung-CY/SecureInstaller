@@ -5,9 +5,14 @@ namespace Installer.Core.Drivers;
 /// <summary>A USB printer/scanner driver stored as a hidden Zip package (PackageId). Class: "Printer" | "Image".
 /// DriverVer is the INF's raw "mm/dd/yyyy,version"; Signer is the .cat's Authenticode signer.
 /// Multi: the package drives the printer and the scanner of a multifunction device.
-/// ScanAppPicked: the admin chose ScanAppId (or none); otherwise <see cref="DriverIds.LinkScanApps"/> fills it.</summary>
+/// ScanAppPicked: the admin chose ScanAppId (or none); otherwise <see cref="DriverIds.LinkScanApps"/> fills it.
+/// VendorThumbprint: SHA-1 thumbprint of the maker's certificate that signs every .cat; null = Microsoft WHQL.</summary>
 public record DriverInfo(string PackageId, string Name, string Class, string? Provider, string? DriverVer,
-    List<string> HardwareIds, List<string> Models, string CatSha256, string Signer, string? ScanAppId = null, bool Multi = false, bool ScanAppPicked = false);
+    List<string> HardwareIds, List<string> Models, string CatSha256, string Signer, string? ScanAppId = null, bool Multi = false, bool ScanAppPicked = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? VendorThumbprint = null)
+{
+    public bool VendorSigned => VendorThumbprint != null;
+}
 
 public static class DriverIds
 {

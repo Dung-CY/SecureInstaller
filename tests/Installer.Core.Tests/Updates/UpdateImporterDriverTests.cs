@@ -103,12 +103,12 @@ public class UpdateImporterDriverTests : IDisposable
     }
 
     [Fact]
-    public async Task Vendor_signed_driver_skipped()
+    public async Task Unsigned_driver_skipped()
     {
         var (a, p) = NewVault();
-        p.Cat = _ => new CatSignature(true, "CN=HP Inc.", false);
+        p.Cat = _ => new CatSignature(false, null, false);
         var r = await Importer(a).ImportZipAsync(DriverZip(), NoAsk, default);
-        Assert.Contains(r.Skipped, s => s.Contains(Strings.DriverNotMicrosoft));
+        Assert.Contains(r.Skipped, s => s.Contains(Strings.DriverUnsigned));
         Assert.Empty(a.Catalog.Drivers ?? new());
         Assert.Empty(a.Catalog.Packages);
     }

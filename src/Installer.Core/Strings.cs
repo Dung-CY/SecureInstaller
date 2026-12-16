@@ -117,7 +117,9 @@ public static class Strings
     public const string DriverNoDeviceInf = "Không thấy driver máy in hoặc máy scan trong thư mục này.";
     public const string DriverNoX64 = "Driver không có phần cho Windows 64-bit.";
     public const string DriverMissingFile = "Driver thiếu tệp {0} mà tệp .inf cần.";
-    public const string DriverNotMicrosoft = "Driver chưa được Microsoft kiểm định: tệp .cat không mang chữ ký WHQL của Microsoft.";
+    public const string DriverUnsigned = "Driver không có chữ ký hợp lệ: tệp .cat chưa được ký hoặc chữ ký đã hỏng.";
+    public const string DriverTwoSigners = "Driver có nhiều chữ ký khác nhau: mỗi driver chỉ nhận một hãng ký.";
+    public const string DriverSignerChanged = "Chữ ký của driver đã đổi so với lúc đưa vào kho: không cài.";
     public const string DriverInfChanged = "Tệp .inf đã bị sửa so với bản Microsoft kiểm định: {0}.";
     public const string DriverExists = "Driver này đã có trong kho.";
     public const string DriverNotTaken = "Đã cài driver nhưng thiết bị vẫn chưa nhận. Hãy rút cáp USB, cắm lại rồi bấm Cài ngay lần nữa.";

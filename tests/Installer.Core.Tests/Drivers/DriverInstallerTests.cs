@@ -36,6 +36,7 @@ public class DriverInstallerTests : IDisposable
 
         public Task<int> AddDriverAsync(string infPath, CancellationToken ct)
         {
+            Events.Add("add");
             InfExisted &= File.Exists(infPath);
             Added.Add(Path.GetRelativePath(Path.GetDirectoryName(Path.GetDirectoryName(infPath)!)!, infPath));
             return Task.FromResult(Exit(Path.GetFileName(infPath)));
@@ -47,6 +48,7 @@ public class DriverInstallerTests : IDisposable
         public int ForceResult;
         public int ForceDriver(string infPath, string hardwareId, out bool reboot)
         {
+            Events.Add("force");
             Forced.Add((Path.GetFileName(infPath), hardwareId));
             reboot = false;
             return Path.GetFileName(infPath) == "hp.inf" ? ForceResult : 259;   // the companion INF does not know the id
@@ -56,6 +58,18 @@ public class DriverInstallerTests : IDisposable
         public (DateTime?, Version?) Installed = (new DateTime(2020, 1, 1), new Version(1, 0));
         public IReadOnlyList<string> DevicesWith(string hardwareId) => Holders ?? throw new InvalidOperationException("wmi");
         public (DateTime? Date, Version? Version) InstalledDriver(string deviceId) => Installed;
+        /// <summary>trust/untrust around add/force, in order.</summary>
+        public List<string> Events { get; } = new();
+        public List<(string Folder, string Thumb)> Trusted { get; } = new();
+        public bool CatCarriesIt = true;
+        public IDisposable? Trust(string folder, string thumbprint)
+        {
+            Trusted.Add((folder, thumbprint));
+            if (!CatCarriesIt) return null;
+            Events.Add("trust");
+            return new Undo(() => Events.Add("untrust"));
+        }
+        sealed class Undo(Action a) : IDisposable { public void Dispose() => a(); }
     }
 
     sealed class Env
@@ -74,7 +88,7 @@ public class DriverInstallerTests : IDisposable
     }
 
     /// <summary>A vault holding one driver: hp.inf (Printer, main) beside z-usb.inf (USB class) and a sub\deep.inf never installed.</summary>
-    Env NewVault()
+    Env NewVault(Func<string, CatSignature>? cat = null)
     {
         var root = Path.Combine(_tmp, "Kho Dự án " + _vaults++);
         VaultStore.Create(root, "admin", "pw-1");
@@ -88,7 +102,7 @@ public class DriverInstallerTests : IDisposable
         }, "hp.cat", "hpdrv.dll", "usb.cat", "usbdrv.dll");
         Directory.CreateDirectory(Path.Combine(dir, "sub"));
         File.WriteAllText(Path.Combine(dir, "sub", "deep.inf"), "[Version]");
-        var d = new VaultAdmin(s).AddDriver(dir, DriverFixture.MsCat);
+        var d = new VaultAdmin(s).AddDriver(dir, cat ?? DriverFixture.MsCat);
         return new Env
         {
             Root = root, Session = s, Drv = d, Pkg = s.Catalog.Packages.Single(p => p.Id == d.PackageId),
@@ -126,6 +140,59 @@ public class DriverInstallerTests : IDisposable
         Assert.Equal("UBND", rep.Unit);
         Assert.Equal(Device.Key, rep.Device.Key);
         Assert.Contains("HP LaserJet 1020", rep.Note);
+        Assert.True(e.Ws!.Deleted);
+    }
+
+    const string Thumb = "AB12CD34EF56AB12CD34EF56AB12CD34EF56AB12";
+    Env VendorVault() => NewVault(c => DriverFixture.MsCat(c) with { Microsoft = false, Signer = "CN=HP Inc.", Thumbprint = Thumb });
+
+    [Fact]
+    public async Task Install_trusts_vendor_cert_around_pnputil()
+    {
+        var e = VendorVault();
+        Assert.Equal(Thumb, e.Drv.VendorThumbprint);
+        var p = new FakePlatform();
+        Assert.Equal(InstallStatus.Success, (await Run(e, p)).Status);
+        Assert.Equal(new[] { "trust", "add", "add", "untrust" }, p.Events);
+        var (folder, thumb) = Assert.Single(p.Trusted);
+        Assert.Equal(Thumb, thumb);
+        Assert.Equal("installer", Path.GetFileName(folder));
+
+        p = new FakePlatform { Exit = inf => inf == "z-usb.inf" ? 5 : 0 };
+        Assert.Equal(InstallStatus.Failed, (await Run(e, p)).Status);
+        Assert.Equal(new[] { "trust", "add", "untrust" }, p.Events);
+
+        p = new FakePlatform { Exit = _ => throw new OperationCanceledException() };
+        Assert.Equal(InstallStatus.Failed, (await Run(e, p)).Status);
+        Assert.Equal(new[] { "trust", "add", "untrust" }, p.Events);
+
+        // a repair forces the driver over a working one: still inside the trust
+        e.Drv = e.Drv with { DriverVer = "01/01/2021,1.0", HardwareIds = new() { @"USB\VID_03F0&PID_2B17" } };
+        p = new FakePlatform { CodeBefore = 43, Holders = new() { Device.DeviceId } };
+        var ins = e.Installer(p);
+        var o = await ins.ReinstallAsync(new DriverReinstall(ins, e.Pkg, e.Drv, "u", Hw, null), Device, new[] { Device.DeviceId }, new Progress<InstallProgress>(), default);
+        Assert.Equal(InstallStatus.Success, o.Status);
+        Assert.Equal(new[] { "trust", "add", "add", "force", "force", "untrust" }, p.Events);   // the companion INF, then hp.inf
+    }
+
+    [Fact]
+    public async Task Install_of_whql_driver_trusts_nothing()
+    {
+        var e = NewVault();
+        Assert.Null(e.Drv.VendorThumbprint);
+        var p = new FakePlatform();
+        Assert.Equal(InstallStatus.Success, (await Run(e, p)).Status);
+        Assert.Empty(p.Trusted);
+    }
+
+    [Fact]
+    public async Task Install_fails_when_no_cat_carries_the_thumbprint()
+    {
+        var e = VendorVault();
+        var p = new FakePlatform { CatCarriesIt = false };
+        var r = await Run(e, p);
+        Assert.Equal((InstallStatus.Failed, Strings.DriverSignerChanged), (r.Status, r.Message));
+        Assert.Empty(p.Added);
         Assert.True(e.Ws!.Deleted);
     }
 
