@@ -1,6 +1,6 @@
 ﻿# Tạo kho bản chính thức 1.0 trong một thư mục SecureInstaller đã build (build-portable.ps1, KHÔNG -InitVault).
 # Chỉ đọc bộ cài (bảng MSI, chữ ký số), không chạy file nào. Kho tạo ở đây rồi đưa lên máy chủ bằng DUA-KHO-LEN.cmd.
-# Việc làm tay sau đó (cần giao diện): "Tạo tài khoản cho các đơn vị" sau khi đưa kho lên máy chủ.
+# Việc làm tay sau đó (cần giao diện): Quản trị › "Nhập gói cập nhật…" chọn gói driver phổ biến (CapNhat-*.zip, 33 driver); "Tạo tài khoản cho các đơn vị" sau khi đưa kho lên máy chủ.
 param(
     [Parameter(Mandatory = $true)][string]$Root,          # ...\SecureInstaller (có tools\SecureInstaller.Packager.exe)
     [Parameter(Mandatory = $true)][string]$KscAddress,    # địa chỉ máy chủ Kaspersky Security Center
@@ -156,6 +156,6 @@ try {
 
     Write-Host ''
     Write-Host "Xong. Mã kho: $((& $packager fingerprint $Root | Out-String).Trim())"
-    Write-Host 'Còn lại: "Tạo tài khoản cho các đơn vị" sau khi đưa kho lên máy chủ.'
+    Write-Host 'Còn lại: Quản trị › "Nhập gói cập nhật…" chọn gói driver phổ biến CapNhat-*.zip (33 driver); "Tạo tài khoản cho các đơn vị" sau khi đưa kho lên máy chủ.'
 }
 finally { $AdminPassword = $null }
