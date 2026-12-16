@@ -26,6 +26,7 @@
     <Grid Margin="26,22,26,20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
@@ -90,10 +91,23 @@
             </StackPanel>
         </Grid>
 
-        <TabControl Grid.Row="1" Style="{StaticResource ReportTabs}" SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}">
+        <!-- Four groups; the tab row below shows only the open group's tabs -->
+        <Border Grid.Row="1" Background="{StaticResource SubtleBrush}" CornerRadius="12" Padding="4" HorizontalAlignment="Left" Margin="0,0,0,10">
+            <ItemsControl ItemsSource="{Binding Groups}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Button Content="{Binding Label}" Command="{Binding DataContext.SelectGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding Index}" Style="{StaticResource SegTab}" Padding="12,7" Tag="{Binding Tag}"/>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Border>
+
+        <TabControl Grid.Row="2" Style="{StaticResource ReportTabs}" SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}">
 
             <!-- 0: Phần mềm -->
-            <TabItem Header="Phần mềm" Style="{StaticResource AdminTab}">
+            <TabItem Header="Phần mềm" Style="{StaticResource AdminTab}" Visibility="{Binding SelectedGroup, Converter={StaticResource TabIs}, ConverterParameter=0}">
                 <DockPanel>
                     <!-- search on the left; the count and the rarely used actions on the right -->
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
@@ -284,7 +298,7 @@
             </TabItem>
 
             <!-- 1: Bộ cài đặt — list on the left, editor on the right -->
-            <TabItem Header="Bộ cài đặt" Style="{StaticResource AdminTab}">
+            <TabItem Header="Bộ cài đặt" Style="{StaticResource AdminTab}" Visibility="{Binding SelectedGroup, Converter={StaticResource TabIs}, ConverterParameter=0}">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="320"/>
@@ -410,7 +424,7 @@
             </TabItem>
 
             <!-- 2: Người dùng -->
-            <TabItem Header="Người dùng" Style="{StaticResource AdminTab}">
+            <TabItem Header="Người dùng" Style="{StaticResource AdminTab}" Visibility="{Binding SelectedGroup, Converter={StaticResource TabIs}, ConverterParameter=1}">
                 <Grid>
                 <!-- folder vault: the tab as before -->
                 <Grid>
@@ -816,7 +830,7 @@
                 </Grid>
             </TabItem>
 
-            <TabItem Header="Đơn vị" Style="{StaticResource AdminTab}">
+            <TabItem Header="Đơn vị" Style="{StaticResource AdminTab}" Visibility="{Binding SelectedGroup, Converter={StaticResource TabIs}, ConverterParameter=1}">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="300"/>
@@ -912,7 +926,7 @@
             </TabItem>
 
             <!-- 3: Cấu hình quét -->
-            <TabItem Header="Cấu hình quét" Style="{StaticResource AdminTab}">
+            <TabItem Header="Cấu hình quét" Style="{StaticResource AdminTab}" Visibility="{Binding SelectedGroup, Converter={StaticResource TabIs}, ConverterParameter=3}">
                 <!-- three cards by topic; "Lưu cấu hình" sits in the header -->
                 <ScrollViewer Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <Grid>
@@ -981,7 +995,7 @@
             </TabItem>
 
             <!-- 4: Log -->
-            <TabItem Header="Nhật ký" Style="{StaticResource AdminTab}">
+            <TabItem Header="Nhật ký" Style="{StaticResource AdminTab}" Visibility="{Binding SelectedGroup, Converter={StaticResource TabIs}, ConverterParameter=2}">
                 <DockPanel>
                     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                         <TextBlock Text="Từ" Style="{StaticResource FilterLabel}"/>
@@ -1077,7 +1091,7 @@
             </TabItem>
 
             <!-- 5: Lịch sử quét (index = AdminViewModel.HistoryTabIndex) -->
-            <TabItem Header="Lịch sử quét" Style="{StaticResource AdminTab}">
+            <TabItem Header="Lịch sử quét" Style="{StaticResource AdminTab}" Visibility="{Binding SelectedGroup, Converter={StaticResource TabIs}, ConverterParameter=2}">
                 <DockPanel>
                     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                         <TextBlock Text="Từ" Style="{StaticResource FilterLabel}"/>
@@ -1140,7 +1154,7 @@
             </TabItem>
 
             <!-- 7: Máy chủ (server only, approved shot 232): two cards of equal width, the main buttons at their bottom right -->
-            <TabItem Header="Máy chủ" Style="{StaticResource AdminTab}" Tag="Bare" Visibility="{Binding IsServer, Converter={StaticResource BoolToVisibility}}">
+            <TabItem Header="Máy chủ" Style="{StaticResource AdminTab}" Tag="Bare" Visibility="{Binding ShowServerTab, Converter={StaticResource BoolToVisibility}}">
                 <ScrollViewer Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
                         <TextBlock Text="{Binding ServerTabError}" Style="{StaticResource ErrorText}" TextWrapping="Wrap" Margin="0,0,0,12"
@@ -1200,7 +1214,7 @@
             </TabItem>
 
             <!-- 8: Driver (approved mockup b): USB printer/scanner drivers of the vault -->
-            <TabItem Header="Driver" Style="{StaticResource AdminTab}" Tag="Bare">
+            <TabItem Header="Driver" Style="{StaticResource AdminTab}" Tag="Bare" Visibility="{Binding SelectedGroup, Converter={StaticResource TabIs}, ConverterParameter=0}">
                 <ContentControl Style="{StaticResource Raised}" Padding="20,18" VerticalAlignment="Top">
                     <DockPanel>
                         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
@@ -1285,7 +1299,7 @@
             </TabItem>
 
             <!-- 9: Thiết bị cần xử lý (approved mockup 5): devices with an error, or without a vault driver, reported in the last 90 days -->
-            <TabItem Header="{Binding MissingDriversTitle}" Style="{StaticResource AdminTab}" Tag="Bare">
+            <TabItem Header="{Binding MissingDriversTitle}" Style="{StaticResource AdminTab}" Tag="Bare" Visibility="{Binding SelectedGroup, Converter={StaticResource TabIs}, ConverterParameter=2}">
                 <ContentControl Style="{StaticResource Raised}" Padding="20,18" VerticalAlignment="Top">
                     <DockPanel>
                         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
@@ -1367,7 +1381,7 @@
             </TabItem>
 
             <!-- 10: Lỗi (approved mockup 7, 13-12): the faults of every PC grouped by cause, without saying which PCs -->
-            <TabItem Header="{Binding ErrorsTitle}" Style="{StaticResource AdminTab}" Tag="Bare">
+            <TabItem Header="{Binding ErrorsTitle}" Style="{StaticResource AdminTab}" Tag="Bare" Visibility="{Binding SelectedGroup, Converter={StaticResource TabIs}, ConverterParameter=2}">
                 <ContentControl Style="{StaticResource Raised}" Padding="20,18" VerticalAlignment="Top">
                     <DockPanel>
                         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">

@@ -878,11 +878,39 @@ public partial class AdminViewModel : ObservableObject
 
     partial void OnSelectedTabIndexChanged(int value)
     {
+        OnPropertyChanged(nameof(SelectedGroup)); OnPropertyChanged(nameof(Groups)); OnPropertyChanged(nameof(ShowServerTab));
         if (value == UsersTabIndex && !IsBusy) _ = RefreshUsersAsync();   // sessions change while the admin screen is open
         if (value == MissingDriversTabIndex) MissingDriversLoad = LoadMissingDriversAsync();   // new reports arrive while the screen is open
     }
 
     public const int UsersTabIndex = 2;
+
+    /// <summary>A group of the tab bar: its tab indexes in AdminView order (Máy chủ drops out in folder mode); <see cref="Label"/> carries the summed red counts.</summary>
+    public sealed record AdminGroup(int Index, string Name, string Label, int[] Tabs, bool Active)
+    {
+        public string? Tag => Active ? "active" : null;
+    }
+
+    private static readonly (string Name, int[] Tabs)[] GroupDefs =
+    {
+        ("Kho phần mềm", new[] { 0, 1, DriverTabIndex }), ("Người dùng", new[] { UsersTabIndex, 3 }),
+        ("Theo dõi", new[] { 5, HistoryTabIndex, MissingDriversTabIndex, ErrorsTabIndex }), ("Cài đặt", new[] { 4, 7 }),
+    };
+
+    public IReadOnlyList<AdminGroup> Groups => GroupDefs.Select((g, i) =>
+    {
+        var tabs = IsServer ? g.Tabs : g.Tabs.Where(t => t != 7).ToArray();
+        var red = g.Tabs.Sum(t => t == MissingDriversTabIndex ? RedCount(MissingDriversTitle) : t == ErrorsTabIndex ? RedCount(ErrorsTitle) : 0);
+        return new AdminGroup(i, g.Name, red > 0 ? $"{g.Name} {red}" : g.Name, tabs, i == SelectedGroup);
+    }).ToList();
+
+    private static int RedCount(string title) => int.TryParse(title[(title.IndexOf('(') + 1)..].TrimEnd(')'), out var n) && title.Contains('(') ? n : 0;
+
+    /// <summary>The group of the open tab: every jump to a tab selects its group through this.</summary>
+    public int SelectedGroup => Math.Max(0, Array.FindIndex(GroupDefs, g => g.Tabs.Contains(SelectedTabIndex)));
+    public bool ShowServerTab => IsServer && SelectedGroup == 3;
+
+    [RelayCommand] private void SelectGroup(int group) { if (SelectedGroup != group) SelectedTabIndex = Groups[group].Tabs[0]; }
 
     [RelayCommand(CanExecute = nameof(CanBack))]
     private async Task UnlockSession(AdminUserRow? row)

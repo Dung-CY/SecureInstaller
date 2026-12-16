@@ -29,7 +29,7 @@ public class SelfCheckTests
         Assert.Null(Application.Current);
     }
 
-    /// <summary>Only the binding of the tab: what IsServer is in each mode is tested in AdminViewModelTests.</summary>
+    /// <summary>Only the binding of the tab (ShowServerTab = IsServer and the Cài đặt group open): what IsServer is in each mode is tested in AdminViewModelTests.</summary>
     [Fact]
     public void The_server_tab_is_shown_only_when_IsServer()
     {
@@ -42,7 +42,7 @@ public class SelfCheckTests
             seen = (tab.Header, b?.Path.Path, b?.Converter is BooleanToVisibilityConverter);
             Dispatcher.CurrentDispatcher.InvokeShutdown();
         });
-        Assert.Equal(("Máy chủ", "IsServer", true), seen);
+        Assert.Equal(("Máy chủ", "ShowServerTab", true), seen);
         Assert.Null(Application.Current);
     }
 

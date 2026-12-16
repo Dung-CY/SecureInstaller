@@ -72,7 +72,7 @@ public partial class AdminViewModel
             if (!ReferenceEquals(log, _allLogs)) return;   // loaded again meanwhile
             var ticked = (_allErrors ?? new()).Where(r => r.IsChecked).Select(r => r.Row.Key).ToHashSet();
             _allErrors = rows.Select(r => new ErrorRowViewModel(r) { IsChecked = ticked.Contains(r.Key) }).ToList();
-            OnPropertyChanged(nameof(ErrorsTitle));
+            OnPropertyChanged(nameof(ErrorsTitle)); OnPropertyChanged(nameof(Groups));
             FilterErrors();
         }
         catch (Exception ex) { Error = ErrorText.ForUser(ex); }

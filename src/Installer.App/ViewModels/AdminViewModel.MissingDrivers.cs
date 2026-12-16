@@ -88,7 +88,7 @@ public partial class AdminViewModel
             _allMissing = rows;
             MissingDriverUnits = UnitPick.Count(rows.SelectMany(r => r.Row.Units));
             OnPropertyChanged(nameof(MissingDriverUnits));
-            OnPropertyChanged(nameof(MissingDriversTitle));
+            OnPropertyChanged(nameof(MissingDriversTitle)); OnPropertyChanged(nameof(Groups));
             FilterMissingDrivers();
         }
         catch (Exception ex) { if (seq == _missingSeq) Error = ErrorText.ForUser(ex); }
