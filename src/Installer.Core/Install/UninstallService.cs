@@ -173,6 +173,13 @@ public sealed class UninstallService(IRepositorySource repo, InstallMarker marke
         }
     }
 
+    const string Removing = "Đang gỡ…";
+
+    private sealed class Relabel(IProgress<InstallProgress> inner, string step) : IProgress<InstallProgress>
+    {
+        public void Report(InstallProgress value) => inner.Report(value with { Step = step });
+    }
+
     /// <summary>
     /// Runs BCU-console on a one-entry list: quiet uninstaller where one exists (/Q), no prompts (/U), then leftover files
     /// and registry entries at its safest confidence (/J=VeryGood). Through a PowerShell script so non-ASCII paths are
@@ -188,19 +195,30 @@ public sealed class UninstallService(IRepositorySource repo, InstallMarker marke
         File.WriteAllText(list, BcuList(row), new System.Text.UnicodeEncoding(false, true));
         static string Q(string s) => "'" + s.Replace("'", "''") + "'";
         var script = Path.Combine(ws.Path, "go-bcu.ps1");
-        File.WriteAllText(script, $"& {Q(bcu)} uninstall {Q(list)} /Q /U /J=VeryGood\r\nexit $LASTEXITCODE\r\n", new System.Text.UTF8Encoding(true));
-        progress.Report(new InstallProgress(null, "Đang gỡ bằng Bulk Crap Uninstaller"));
-        var o = await exeRunner(InstallerType.Script).RunAsync(new InstallRequest(InstallerType.Script, script, "", null, timeout), progress, ct)
-            .ConfigureAwait(false);
+        File.WriteAllText(script, $"$p = Start-Process -FilePath {Q(bcu)} -ArgumentList @('uninstall', {Q(list)}, '/Q', '/U', '/J=VeryGood') -WindowStyle Hidden -Wait -PassThru\r\nexit $p.ExitCode\r\n", new System.Text.UTF8Encoding(true));
+        progress.Report(new InstallProgress(null, Removing));
+        // ScriptRunner says "Đang chạy script"; the user is removing a program, so every runner report shows the same text.
+        var o = await exeRunner(InstallerType.Script).RunAsync(new InstallRequest(InstallerType.Script, script, "", null, timeout),
+                new Relabel(progress, Removing), ct).ConfigureAwait(false);
         if (keyExists == null || o.Status == InstallStatus.Timeout) return o;
+        progress.Report(new InstallProgress(null, "Đang dọn file còn sót…"));
         return await WaitGoneAsync(row, installed, TimeSpan.FromSeconds(Math.Min(timeout.TotalSeconds, 120)), ct).ConfigureAwait(false)
             ? new InstallOutcome(InstallStatus.Success, o.ExitCode, Strings.Uninstalled)   // BCU's English console text helps only with a failure
             : new InstallOutcome(InstallStatus.Failed, o.ExitCode, Strings.UninstallIncomplete, o.Detail);
     }
 
     /// <summary>Removes exactly this visible HKLM Uninstall row through BCU (success = its key disappeared); logged as "uninstall".</summary>
-    public async Task<InstallOutcome> RemoveEntryAsync(PackageEntry pkg, InstalledApp row, string username, HardwareInfo hw,
-        IProgress<InstallProgress> progress, CancellationToken ct)
+    public Task<InstallOutcome> RemoveEntryAsync(PackageEntry pkg, InstalledApp row, string username, HardwareInfo hw,
+        IProgress<InstallProgress> progress, CancellationToken ct) =>
+        RemoveRowAsync(pkg.Id, row.DisplayVersion ?? pkg.Version, pkg.TimeoutSec, row, username, hw, progress, ct);
+
+    /// <summary>Removes a program that is not in the vault (the Gỡ tab); logged as "uninstall" under the program's own name.</summary>
+    public Task<InstallOutcome> RemoveProgramAsync(InstalledApp row, string username, HardwareInfo hw,
+        IProgress<InstallProgress> progress, CancellationToken ct) =>
+        RemoveRowAsync(row.DisplayName, row.DisplayVersion, 1800, row, username, hw, progress, ct);
+
+    private async Task<InstallOutcome> RemoveRowAsync(string logId, string? logVersion, int timeoutSec, InstalledApp row, string username,
+        HardwareInfo hw, IProgress<InstallProgress> progress, CancellationToken ct)
     {
         InstallOutcome outcome;
         string? detail = null;
@@ -211,7 +229,7 @@ public sealed class UninstallService(IRepositorySource repo, InstallMarker marke
             if (row.PerUser || row.IsMarker) outcome = new InstallOutcome(InstallStatus.Blocked, null, Strings.NoUninstall);
             else
             {
-                outcome = await RunBcuAsync(row, new[] { row }, TimeSpan.FromSeconds(pkg.TimeoutSec), progress, ct).ConfigureAwait(false);
+                outcome = await RunBcuAsync(row, new[] { row }, TimeSpan.FromSeconds(timeoutSec), progress, ct).ConfigureAwait(false);
                 if (outcome.Status == InstallStatus.Success) outcome = outcome with { Message = Strings.Uninstalled };
                 else if (outcome.Status == InstallStatus.Timeout) outcome = outcome with { Message = Strings.UninstallTimeout };
             }
@@ -231,7 +249,7 @@ public sealed class UninstallService(IRepositorySource repo, InstallMarker marke
         try
         {
             repo.WriteLog(new LogEntry(Clock.Now, username, hw.Hostname, hw.BiosSerial, "uninstall",
-                pkg.Id, row.DisplayVersion ?? pkg.Version, outcome.Status.ToString(), outcome.ExitCode, string.Join("; ", parts)));
+                logId, logVersion, outcome.Status.ToString(), outcome.ExitCode, string.Join("; ", parts)));
         }
         catch { }
         if (cancelled != null) throw cancelled;

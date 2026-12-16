@@ -238,8 +238,9 @@ public class UninstallServiceTests : IDisposable
         var o = await svc.UninstallAsync(foxit, new List<InstalledApp> { row }, "u", Hw, NoProgress, CancellationToken.None);
 
         Assert.Equal(InstallStatus.Success, o.Status);
-        Assert.Contains($"& '{_bcu}' uninstall '", script);
-        Assert.Contains("' /Q /U /J=VeryGood", script);
+        Assert.Contains($"Start-Process -FilePath '{_bcu}' -ArgumentList @('uninstall', '", script);
+        Assert.Contains("'/Q', '/U', '/J=VeryGood') -WindowStyle Hidden -Wait -PassThru", script);
+        Assert.Contains("exit $p.ExitCode", script);
         var doc = System.Xml.Linq.XDocument.Parse(list!);
         var conds = doc.Descendants("FilterCondition").Select(c => (c.Element("TargetPropertyId")!.Value, c.Element("ComparisonMethod")!.Value, c.Element("FilterText")!.Value)).ToList();
         Assert.Equal(new[] { ("RegistryKeyName", "Equals", "{ABCD-1}"), ("DisplayName", "Equals", "Foxit PDF Reader") }, conds);
@@ -448,5 +449,62 @@ public class UninstallServiceTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             svc.RemoveEntryAsync(Pkg(InstallerType.Exe), new("App", "0.9", "K", true, false), "u", Hw, NoProgress, default));
         Assert.Single(repo.Logs);
+    }
+
+    sealed class SyncProgress : IProgress<InstallProgress>
+    {
+        public List<string> Steps { get; } = new();
+        public void Report(InstallProgress v) => Steps.Add(v.Step);
+    }
+
+    sealed class ChattyRunner : IInstallerRunner
+    {
+        public Task<InstallOutcome> RunAsync(InstallRequest req, IProgress<InstallProgress> progress, CancellationToken ct)
+        {
+            progress.Report(new InstallProgress(null, "Đang chạy script"));
+            return Task.FromResult(new InstallOutcome(InstallStatus.Success, 0, "OK"));
+        }
+    }
+
+    static readonly InstalledApp Winrar = new("WinRAR 7.01 (64-bit)", "7.01", "WinRAR archiver", true, false);
+
+    [Fact]
+    public async Task RemoveProgram_logs_one_entry_named_by_the_program()
+    {
+        var (svc, repo) = MkRemove(new FakeRunner(), _ => false);
+        var o = await svc.RemoveProgramAsync(Winrar, "u", Hw, NoProgress, default);
+        Assert.Equal(InstallStatus.Success, o.Status);
+        var l = Assert.Single(repo.Logs);
+        Assert.Equal("uninstall", l.Action);
+        Assert.Equal("WinRAR 7.01 (64-bit)", l.PackageId);
+        Assert.Equal("7.01", l.PackageVersion);
+        Assert.Equal(InstallStatus.Success.ToString(), l.Status);
+        Assert.StartsWith(Strings.Uninstalled, l.Detail);
+    }
+
+    [Fact]
+    public async Task RemoveProgram_logs_failure_once()
+    {
+        var (svc, repo) = MkRemove(new FakeRunner(), _ => true);
+        var o = await svc.RemoveProgramAsync(Winrar, "u", Hw, NoProgress, default);
+        Assert.Equal(InstallStatus.Failed, o.Status);
+        Assert.Equal(Strings.UninstallIncomplete, o.Message);
+        Assert.Single(repo.Logs);
+    }
+
+    [Fact]
+    public async Task Bcu_progress_never_says_script()
+    {
+        var reg = new FakeRegistry();
+        var svc = new UninstallService(new Repo(), new InstallMarker(reg, reg), _ => new ChattyRunner(), _ => false, (_, _) => Task.CompletedTask,
+            workspaceFactory: Ws, bcuConsole: _bcu);
+        var p1 = new SyncProgress(); var p2 = new SyncProgress();
+        await svc.RemoveEntryAsync(Pkg(InstallerType.Exe), new("App", "0.9", "K", true, false), "u", Hw, p1, default);
+        await svc.RemoveProgramAsync(Winrar, "u", Hw, p2, default);
+        foreach (var steps in new[] { p1.Steps, p2.Steps })
+        {
+            Assert.NotEmpty(steps);
+            Assert.All(steps, t => Assert.Contains(t, new[] { "Đang gỡ…", "Đang dọn file còn sót…" }));
+        }
     }
 }
