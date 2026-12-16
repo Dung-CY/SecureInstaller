@@ -3,6 +3,7 @@ using Installer.Core.Errors;
 using Installer.Core.Install;
 using Installer.Core.Logging;
 using Installer.Core.Model;
+using Installer.Core.Notices;
 using Installer.Core.Scanning;
 using Installer.Core.Server;
 using Installer.Core.Vault;
@@ -147,4 +148,17 @@ internal sealed class FakeServerAdmin : IAdminBackend
     }
     public ServerConfig ReadServerConfig() => Config;
     public void SaveServerConfig(List<string> addresses, int port) => Calls.Add($"SaveConfig {string.Join(",", addresses)} {port}");
+
+    // ---- Thông báo ----
+    public List<NoticeAdminRow> Notices { get; } = new();
+    public List<NoticeDraft> Sent { get; } = new();
+    public IReadOnlyList<NoticeAdminRow> ListNotices() => Notices.ToList();
+    public Notice SendNotice(NoticeDraft d)
+    {
+        Sent.Add(d);
+        var n = new Notice("n" + Sent.Count, d.Title, d.Body, d.Important, d.From, d.To, d.Units, DateTimeOffset.Now, "sadmin");
+        Notices.Insert(0, new(n, 0, 0));
+        return n;
+    }
+    public void RevokeNotice(string id) { Calls.Add("RevokeNotice " + id); Notices.RemoveAll(r => r.Notice.Id == id); }
 }

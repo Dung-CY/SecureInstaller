@@ -1,6 +1,7 @@
 using Installer.Core.Install;
 using Installer.Core.Logging;
 using Installer.Core.Model;
+using Installer.Core.Notices;
 using Installer.Core.Scanning;
 using Installer.Core.Server;
 
@@ -94,4 +95,7 @@ public sealed class FolderAdminBackend : IAdminBackend
     public AppRelease PublishAppRelease(string zipPath, string version, IProgress<long>? progress = null) => throw new NotSupportedException();
     public ServerConfig ReadServerConfig() => throw new NotSupportedException();
     public void SaveServerConfig(List<string> addresses, int port) => throw new NotSupportedException();
+    public IReadOnlyList<NoticeAdminRow> ListNotices() => throw new NotSupportedException();
+    public Notice SendNotice(NoticeDraft d) => throw new NotSupportedException();
+    public void RevokeNotice(string id) => throw new NotSupportedException();
 }

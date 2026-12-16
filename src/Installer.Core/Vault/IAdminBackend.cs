@@ -1,6 +1,7 @@
 using Installer.Core.Install;
 using Installer.Core.Logging;
 using Installer.Core.Model;
+using Installer.Core.Notices;
 using Installer.Core.Scanning;
 using Installer.Core.Server;
 
@@ -78,4 +79,9 @@ public interface IAdminBackend
     /// <summary>The server's address list, else the installed server.json.</summary>
     ServerConfig ReadServerConfig();
     void SaveServerConfig(List<string> addresses, int port);
+
+    // Thông báo (plan 3h), server only: folder mode throws NotSupportedException.
+    IReadOnlyList<NoticeAdminRow> ListNotices();
+    Notice SendNotice(NoticeDraft d);
+    void RevokeNotice(string id);
 }

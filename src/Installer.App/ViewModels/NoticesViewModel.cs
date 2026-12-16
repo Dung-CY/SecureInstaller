@@ -28,12 +28,16 @@ public sealed partial class NoticesViewModel : ObservableObject
     public string? Unit { get; }
     /// <summary>True once the session that made this page is over: a late answer then writes nothing.</summary>
     public Func<bool> Stale { get; set; } = () => false;
-    /// <summary>Task 7 shows the send form and the sent list for the server admin in the same view.</summary>
+    /// <summary>The server admin's page: the send form and the sent list (mockup 29a), driven by <see cref="Admin"/>.</summary>
     public bool IsAdminPage { get; set; }
+    /// <summary>Makes the admin side of the page; called once, when the page first opens.</summary>
+    public Func<AdminViewModel>? CreateAdmin { get; set; }
+    [ObservableProperty] private AdminViewModel? _admin;
     public ObservableCollection<NoticeBannerViewModel> Cards { get; } = new();
     public ObservableCollection<NoticeBannerViewModel> Banners { get; }
 
-    public string Subtitle => (Unit is { Length: > 0 } u ? $"Thông báo quản trị gửi tới đơn vị {u}" : "Thông báo quản trị gửi tới máy này") + " trong 30 ngày gần nhất. Chưa đọc nằm trên cùng.";
+    public string Subtitle => IsAdminPage ? "Gửi thông báo tới máy trạm. Máy nhận ở lần chạy ngầm kế tiếp (tối đa 4 giờ) hoặc khi mở chương trình."
+        : (Unit is { Length: > 0 } u ? $"Thông báo quản trị gửi tới đơn vị {u}" : "Thông báo quản trị gửi tới máy này") + " trong 30 ngày gần nhất. Chưa đọc nằm trên cùng.";
     public bool IsEmpty => Cards.Count == 0;
     public int UnreadCount => Cards.Count(c => !c.IsRead);
     /// <summary>The side badge: the unread count, null when none.</summary>
@@ -43,6 +47,12 @@ public sealed partial class NoticesViewModel : ObservableObject
 
     public async Task LoadAsync()
     {
+        if (IsAdminPage)
+        {
+            if (Admin is null && CreateAdmin is { } make) Admin = make();
+            if (Admin is { } a && !Stale()) await a.LoadNoticesAsync();
+            return;
+        }
         IReadOnlyList<Notice> page, current;
         try
         {

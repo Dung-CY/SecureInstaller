@@ -108,7 +108,7 @@ public sealed partial class LogRow(LogEntry entry) : ObservableObject, ITickRow
         "driver-add" => "Thêm driver", "driver-remove" => "Xóa driver", "driver-scan-app" => "Đặt phần mềm scan", "driver-install" => "Cài driver", "driver-export" => Core.Strings.DriverExportLabel,
         "driver-missing" => "Thiết bị chưa có driver", "driver-seen" => "Kho chưa có driver",
         "driver-problem" => "Thiết bị có lỗi", "driver-problem-done" => "Đã xử lý thiết bị", "driver-problem-fixed" => "Thiết bị đã hết lỗi",
-        "key" => "Lấy khóa gói", "app-error" => "Chương trình báo lỗi", "error-fixed" => "Đánh dấu đã sửa lỗi", var a => a };
+        "notice-send" => "Gửi thông báo", "notice-revoke" => "Thu hồi thông báo", "key" => "Lấy khóa gói", "app-error" => "Chương trình báo lỗi", "error-fixed" => "Đánh dấu đã sửa lỗi", var a => a };
     public string PackageText => entry.PackageId is { Length: > 0 } id ? $"{id} {entry.PackageVersion}".Trim() : "—";
     /// <summary>The result pill: ok (green), warn (amber), bad (red).</summary>
     public string StatusKind => KindOf(entry.Status);
@@ -300,7 +300,7 @@ public partial class AdminViewModel : ObservableObject
         nameof(ShowTickedToGuestCommand), nameof(ClearUnitAndGuestCommand),
         nameof(PickReleaseCommand), nameof(PublishReleaseCommand), nameof(SaveAddressesCommand), nameof(ImportUpdatesCommand),
         nameof(AddDriverCommand), nameof(RemoveDriversCommand), nameof(ExportMissingDriversCommand), nameof(MarkProblemsDoneCommand),
-        nameof(MarkErrorsFixedCommand), nameof(PackErrorsCommand))]
+        nameof(MarkErrorsFixedCommand), nameof(PackErrorsCommand), nameof(SendNoticeCommand), nameof(RevokeNoticesCommand))]
     [NotifyPropertyChangedFor(nameof(BusyMessage))]
     private bool _isBusy;
 

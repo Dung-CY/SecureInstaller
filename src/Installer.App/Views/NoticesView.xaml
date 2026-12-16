@@ -3,11 +3,16 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ctl="clr-namespace:Installer.App.Controls"
              xmlns:vm="clr-namespace:Installer.App.ViewModels">
-    <!-- "Thông báo" (mockup 29b, 16-12): the notices of the last 30 days, unread on top. Task 7 adds the server admin's variant
-         (send form + sent list, mockup 29a) beside this one: switch on NoticesViewModel.IsAdminPage. -->
+    <!-- "Thông báo" (mockup 29b, 16-12): the notices of the last 30 days, unread on top. The server admin sees the send form and
+         the sent list instead (mockup 29a): switch on NoticesViewModel.IsAdminPage, bound to its Admin (an AdminViewModel). -->
     <DockPanel>
         <ctl:Heading DockPanel.Dock="Top" Style="{StaticResource ScreenHeading}" Text="Thông báo" Glyph="&#xE7E7;" Subtitle="{Binding Subtitle}" Margin="0,0,0,16"/>
-        <ScrollViewer Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" Focusable="False">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+            <ScrollViewer.Style>
+                <Style TargetType="ScrollViewer" BasedOn="{StaticResource OverlayScroll}">
+                    <Style.Triggers><DataTrigger Binding="{Binding IsAdminPage}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+                </Style>
+            </ScrollViewer.Style>
             <StackPanel>
                 <TextBlock Text="{x:Static vm:NoticesViewModel.Empty}" Style="{StaticResource Muted}" Margin="4,8,0,0"
                            Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}"/>
@@ -63,5 +68,120 @@
                 </ItemsControl>
             </StackPanel>
         </ScrollViewer>
+        <Grid DataContext="{Binding Admin}" Visibility="{Binding DataContext.IsAdminPage, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}}">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <!-- send form -->
+            <ContentControl Style="{StaticResource Raised}" Background="{StaticResource RaisedBrush}" Padding="20,16" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Text="Tiêu đề" Style="{StaticResource FieldLabel}" Margin="0,0,0,6"/>
+                    <TextBox Text="{Binding NoticeTitle, UpdateSourceTrigger=PropertyChanged}" MaxLength="80" AutomationProperties.Name="Tiêu đề"/>
+                    <TextBlock Text="Nội dung" Style="{StaticResource FieldLabel}" Margin="0,12,0,6"/>
+                    <TextBox Text="{Binding NoticeBody, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AcceptsReturn="True" TextWrapping="Wrap" MinLines="2" MaxLines="4"
+                             VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Nội dung"/>
+                    <Grid Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Gửi tới" Style="{StaticResource FieldLabel}" Margin="0,0,0,6"/>
+                            <ToggleButton x:Name="UnitsToggle" IsChecked="{Binding NoticeUnitsOpen, Mode=TwoWay}" Cursor="Hand" AutomationProperties.Name="Gửi tới"
+                                          IsHitTestVisible="{Binding NoticeUnitsOpen, Converter={StaticResource Not}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border Background="White" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1" CornerRadius="10" Padding="14,9">
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Right" Text="▾" Foreground="{StaticResource MutedBrush}" Margin="8,0,0,0"/>
+                                                <TextBlock Text="{Binding NoticeUnitsText}" TextTrimming="CharacterEllipsis"/>
+                                            </DockPanel>
+                                        </Border>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <Popup PlacementTarget="{Binding ElementName=UnitsToggle}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" IsOpen="{Binding NoticeUnitsOpen, Mode=TwoWay}">
+                                <Border Background="{StaticResource RaisedBrush}" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,4,0,0"
+                                        MinWidth="{Binding ActualWidth, ElementName=UnitsToggle}" MaxHeight="280">
+                                    <ScrollViewer Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" Focusable="False">
+                                        <StackPanel>
+                                            <CheckBox Style="{StaticResource LabeledCheck}" Content="Tất cả đơn vị" IsChecked="{Binding NoticeAllUnits}" Margin="0,0,0,8"/>
+                                            <ItemsControl ItemsSource="{Binding NoticeUnits}" IsEnabled="{Binding NoticeAllUnits, Converter={StaticResource Not}}" Focusable="False">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate><CheckBox Style="{StaticResource LabeledCheck}" Content="{Binding Name}" IsChecked="{Binding IsChecked}" Margin="0,0,0,6"/></DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Hiện từ ngày" Style="{StaticResource FieldLabel}" Margin="0,0,0,6"/>
+                            <DatePicker Style="{StaticResource AppDatePicker}" SelectedDate="{Binding NoticeFrom}" AutomationProperties.Name="Hiện từ ngày"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="4">
+                            <TextBlock Text="Đến ngày" Style="{StaticResource FieldLabel}" Margin="0,0,0,6"/>
+                            <DatePicker Style="{StaticResource AppDatePicker}" SelectedDate="{Binding NoticeTo}" AutomationProperties.Name="Đến ngày"/>
+                        </StackPanel>
+                    </Grid>
+                    <DockPanel Margin="0,14,0,0">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Content="Hủy" Command="{Binding CancelNoticeCommand}" Style="{StaticResource SecondaryButton}" Width="130" Padding="0,10" Margin="0,0,10,0"/>
+                            <Button Content="Gửi thông báo" Command="{Binding SendNoticeCommand}" Width="160" Padding="0,10"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="Mức" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                            <RadioButton Content="Quan trọng" IsChecked="{Binding NoticeImportant}" GroupName="NoticeLevel" VerticalAlignment="Center" Margin="0,0,18,0" AutomationProperties.Name="Mức quan trọng"/>
+                            <RadioButton Content="Thường" IsChecked="{Binding NoticeImportant, Converter={StaticResource Not}}" GroupName="NoticeLevel" VerticalAlignment="Center" AutomationProperties.Name="Mức thường"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <Border Background="{StaticResource WarnBgBrush}" CornerRadius="10" Padding="12,8" Margin="0,12,0,0">
+                        <TextBlock Text="Không ghi mật khẩu hay thông tin mật: máy nào trong mạng nội bộ cũng đọc được thông báo." Foreground="{StaticResource WarnBrush}" FontSize="13" TextWrapping="Wrap"/>
+                    </Border>
+                    <TextBlock Text="{Binding Error}" Foreground="{StaticResource DangerBrush}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="{Binding Error, Converter={StaticResource NullToCollapsed}}"/>
+                </StackPanel>
+            </ContentControl>
+            <!-- sent list -->
+            <ContentControl Grid.Row="1" Style="{StaticResource Raised}" Background="{StaticResource RaisedBrush}" Padding="6,14,6,8">
+                <DockPanel>
+                    <Grid DockPanel.Dock="Top" Margin="14,0,14,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="34"/><ColumnDefinition Width="36"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="130"/><ColumnDefinition Width="100"/>
+                        </Grid.ColumnDefinitions>
+                        <CheckBox Style="{StaticResource RowCheck}" HorizontalAlignment="Left" IsThreeState="True" IsChecked="{Binding NoticeTicks.AllChecked}" ToolTip="Chọn tất cả" AutomationProperties.Name="Chọn tất cả thông báo"/>
+                        <TextBlock Grid.Column="1" Text="STT" Style="{StaticResource ColumnHeader}"/>
+                        <TextBlock Grid.Column="2" Text="Đã gửi" Style="{StaticResource ColumnHeader}"/>
+                        <TextBlock Grid.Column="3" Text="Tới" Style="{StaticResource ColumnHeader}"/>
+                        <TextBlock Grid.Column="4" Text="Thời gian" Style="{StaticResource ColumnHeader}"/>
+                        <TextBlock Grid.Column="5" Text="Đã đọc" Style="{StaticResource ColumnHeader}"/>
+                    </Grid>
+                    <ListBox ItemsSource="{Binding NoticeTicks.Rows}" ItemContainerStyle="{StaticResource TickRow}" Style="{StaticResource SoftList}"
+                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Danh sách thông báo đã gửi">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:NoticeRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="34"/><ColumnDefinition Width="36"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="130"/><ColumnDefinition Width="100"/>
+                                    </Grid.ColumnDefinitions>
+                                    <CheckBox Style="{StaticResource RowCheck}" HorizontalAlignment="Left" VerticalAlignment="Center" IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}"
+                                              AutomationProperties.Name="{Binding Title}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Stt}" FontSize="13" FontWeight="Medium" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                                    <DockPanel Grid.Column="2" Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <Border DockPanel.Dock="Right" Style="{StaticResource Pill}" Background="{StaticResource DangerBgBrush}" Margin="8,0,0,0"
+                                                Visibility="{Binding Important, Converter={StaticResource BoolToVisibility}}">
+                                            <TextBlock Text="Quan trọng" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource DangerBrush}"/>
+                                        </Border>
+                                        <TextBlock Text="{Binding Title}" FontWeight="Bold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
+                                    </DockPanel>
+                                    <TextBlock Grid.Column="3" Text="{Binding UnitsText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" ToolTip="{Binding UnitsText}"/>
+                                    <TextBlock Grid.Column="4" Text="{Binding TimeText}" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="5" Text="{Binding ReadText}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </ContentControl>
+            <DockPanel Grid.Row="2" Margin="4,12,0,0">
+                <Button DockPanel.Dock="Right" Content="Thu hồi" Command="{Binding RevokeNoticesCommand}" Style="{StaticResource SoftButton}" Width="130" Padding="0,10"/>
+                <TextBlock Text="{Binding NoticeTicks.Rows.Count, StringFormat={}{0} thông báo}" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
+            </DockPanel>
+        </Grid>
     </DockPanel>
 </UserControl>

@@ -923,7 +923,7 @@ public sealed class AppServices
         list.DevicesPage = WireDevices(session, report, list, drivers, repair, serverAdmin);
         if (_serverMode && _client is { } noticeClient)
             list.Notices = WireNotices(_info?.Unit ?? report.Unit, MachineSystemCompare.PositionalIds(report.Hardware), noticeClient.GetNoticesAsync, noticeClient.SendNoticeReadAsync,
-                NoticeFile.DefaultDir, serverAdmin).Banners;
+                NoticeFile.DefaultDir, serverAdmin, serverAdmin ? () => NewNoticeAdmin(session) : null).Banners;
         list.CanInstall = !serverAdmin;                          // a server admin never installs ("Cài phần mềm" hidden)
         Main.Home = list;                                        // the side panel follows this session's list
         if (session.Repo is ServerRepositorySource sr) sr.Waiting = w => { list.Current?.SetWaiting(w); list.DevicesPage.SetWaiting(w); };   // "Chờ mạng…" on the queue step
@@ -952,7 +952,7 @@ public sealed class AppServices
     private static bool _noticesAsked = Environment.GetCommandLineArgs().Contains("--thong-bao");
 
     /// <summary>"Thông báo" of the session (kept while the user is on other screens, like the devices page); the first call fetches in the background.</summary>
-    internal NoticesViewModel WireNotices(string? unit, string ids, Func<string?, string, int, CancellationToken, Task<Notice[]>> get, Func<NoticeRead, Task> send, string dir, bool serverAdmin)
+    internal NoticesViewModel WireNotices(string? unit, string ids, Func<string?, string, int, CancellationToken, Task<Notice[]>> get, Func<NoticeRead, Task> send, string dir, bool serverAdmin, Func<AdminViewModel>? admin = null)
     {
         // "Đổi đơn vị" shows the list again with another unit: its notices are not the old unit's
         if (Main.Notices is { } have && string.Equals(have.Unit, unit, StringComparison.OrdinalIgnoreCase)) return have;
@@ -964,12 +964,16 @@ public sealed class AppServices
                 try { await Task.Run(() => { NoticeFile.EnsureMarksDir(dir); if (NoticeFile.MarksDirTrusted(Path.Combine(dir, NoticeFile.MarksDir))) File.WriteAllText(Path.Combine(dir, NoticeFile.MarksDir, n.Id + ".doc"), ""); }).ConfigureAwait(false); }
                 catch (Exception) { }
                 await send(new(ids, new List<string> { n.Id })).ConfigureAwait(false);
-            }) { IsAdminPage = serverAdmin, Stale = () => gen != _gen };
+            }) { IsAdminPage = serverAdmin, CreateAdmin = admin, Stale = () => gen != _gen };
         Main.Notices = page;
         if (_noticesAsked) { _noticesAsked = false; Main.OpenNoticesAfterLogin = true; }
-        if (!Main.OpenNoticesAfterLogin) _ = page.LoadAsync();   // else "Thông báo" opens next and loads
+        if (!Main.OpenNoticesAfterLogin && !serverAdmin) _ = page.LoadAsync();   // else "Thông báo" opens next and loads (the admin's list loads when its page opens)
         return page;
     }
+
+    /// <summary>The server Admin's Thông báo page: the same screen model as Quản trị, kept for the session; Back is never shown.</summary>
+    private AdminViewModel NewNoticeAdmin(ClientSession s) =>
+        new(AdminBackend(s)!, PickFolder, PickSavePath, ConfirmYesNo, () => { }, deferLoad: true) { ShowDialog = Views.DialogWindow.Show };
 
     /// <summary>A server admin has no list to land on: the login card stays until Tổng quan is read.</summary>
     private Task _landing = Task.CompletedTask;

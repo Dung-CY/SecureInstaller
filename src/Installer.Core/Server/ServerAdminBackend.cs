@@ -5,6 +5,7 @@ using Installer.Core.Errors;
 using Installer.Core.Install;
 using Installer.Core.Logging;
 using Installer.Core.Model;
+using Installer.Core.Notices;
 using Installer.Core.Platform;
 using Installer.Core.Scanning;
 using Installer.Core.Vault;
@@ -410,6 +411,10 @@ public sealed class ServerAdminBackend : IAdminBackend, IDisposable
         catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.BadRequest) { throw new UserMessageException(Strings.ServerListRefused); }
         catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.Conflict) { throw new UserMessageException(Strings.ServerListConflict); }
     }
+
+    public IReadOnlyList<NoticeAdminRow> ListNotices() => Run(_client.ListNoticesAsync());
+    public Notice SendNotice(NoticeDraft d) => Run(_client.SendNoticeAsync(d));
+    public void RevokeNotice(string id) => Run(_client.RevokeNoticeAsync(id));
 
     public void Dispose() { _stage?.Dispose(); CryptographicOperations.ZeroMemory(_key); }
 
