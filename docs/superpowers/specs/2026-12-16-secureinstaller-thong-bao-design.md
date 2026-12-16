@@ -2,6 +2,8 @@
 
 Bản nháp chờ người dùng duyệt, 2026-12-16. Ảnh mẫu đã duyệt 2026-12-15: `D:\SecureInstaller-3.1-anh-duyet\15-12\mau-25a…25d`. Chỉ có ở bản máy chủ.
 
+**Bổ sung 2026-12-16 (ảnh mẫu 29a–29d đã duyệt):** "Thông báo" là một mục ở thanh bên cho mọi tài khoản (quản trị: soạn, gửi, thu hồi; tài khoản khác: xem lại thông báo của đơn vị trong 30 ngày, nút "Đã đọc", số chưa đọc ở thanh bên), không phải tab Quản trị. Các tab Quản trị gom thành 4 nhóm: Kho phần mềm, Người dùng, Theo dõi, Cài đặt. Chỗ nào dưới đây khác thì theo kế hoạch `docs/superpowers/plans/2026-12-16-secureinstaller-thong-bao-3h.md`.
+
 ## 1. Mục đích
 
 Máy trạm không mở cả SecureInstaller khi bật Windows (4–5 nghìn máy sẽ cùng hiện UAC — người dùng, 2026-12-15). Thay vào đó, **chỉ khi có việc** mới hiện một ô nhỏ ở góc phải dưới:
