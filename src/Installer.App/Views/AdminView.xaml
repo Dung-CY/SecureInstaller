@@ -1037,7 +1037,7 @@
                                     <ContentControl Grid.Column="5" Focusable="False"><Border CornerRadius="10" Padding="10,3" HorizontalAlignment="Left" VerticalAlignment="Center" x:Name="Act" Background="{StaticResource SubtleBrush}">
                                             <TextBlock Text="{Binding ActionText}" x:Name="ActT" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                                         </Border></ContentControl>
-                                    <TextBlock Grid.Column="6" Text="{Binding PackageText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"/>
+                                    <TextBlock Grid.Column="6" Text="{Binding PackageText}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding PackageText}" Margin="0,0,10,0"/>
                                     <ContentControl Grid.Column="7" Focusable="False"><Border CornerRadius="10" Padding="10,3" HorizontalAlignment="Left" VerticalAlignment="Center" x:Name="Res" Background="{StaticResource SubtleBrush}">
                                             <TextBlock Text="{Binding StatusText}" x:Name="ResT" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                                         </Border></ContentControl>
