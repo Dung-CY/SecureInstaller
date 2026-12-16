@@ -32,7 +32,8 @@ public class DeviceRowsTests
             List = new PackageListViewModel(cat, Report, _ => new List<InstalledApp>(),
                 (p, _, _) => { Installs.Add(p.Id); return Task.FromResult(new InstallOutcome(InstallStatus.Success, 0, "ok")); },
                 (_, _, _) => Task.FromResult(""), _ => true, _ => { }, Nav.Add,
-                (_, _, _, _) => Task.FromResult(new InstallOutcome(InstallStatus.Success, 0, "ok")), (_, _) => true, () => { }, rescan: () => { });
+                (_, _, _, _) => Task.FromResult(new InstallOutcome(InstallStatus.Success, 0, "ok")), () => Array.Empty<InstalledApp>(),
+                (_, _, _) => Task.FromResult(new InstallOutcome(InstallStatus.Success, 0, "ok")), () => { }, rescan: () => { });
             List.CreateQueueVm = (t, items, run, back, running) =>
                 new QueueInstallViewModel(t, items, run, back, a => new QueueInstallViewModelTests.SyncProgress(a), running);
             Page = new DevicesViewModel

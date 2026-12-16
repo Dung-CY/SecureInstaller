@@ -15,6 +15,7 @@ public partial class DialogWindow : Window
         if (vm is SignInViewModel) { Width = 900; MinWidth = 0; MinHeight = 0; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; }
         if (vm is DriverMachinesViewModel) { Width = 720; Height = 560; MinWidth = 0; }   // two columns: no need for the wide list window
         if (vm is SupportPackViewModel) { Width = 900; Height = 700; }
+        if (vm is ConfirmRemoveViewModel) { Width = 600; MinWidth = 0; MinHeight = 0; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; }
         if (vm is RepairResultViewModel) Background = (System.Windows.Media.Brush)FindResource("CardBrush");   // its soft rows need the lighter surface
         var closed = false;   // Esc reaches both an IsCancel button and the handler below: close once
         vm.Close = ok => { if (closed) return; closed = true; DialogResult = ok; };

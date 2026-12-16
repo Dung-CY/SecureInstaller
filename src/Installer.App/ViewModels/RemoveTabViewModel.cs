@@ -1,0 +1,123 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Installer.Core.Model;
+using Installer.Core.Versioning;
+
+namespace Installer.App.ViewModels;
+
+/// <summary>Tab "Gỡ": every program of the PC (HKLM, visible), ticked and removed through the main list's uninstall queue.</summary>
+public sealed partial class RemoveTabViewModel : ObservableObject
+{
+    private readonly Action<IReadOnlyList<RemoveRow>> _start;
+    private readonly Func<bool> _locked;
+    private bool _bulk;
+
+    internal RemoveTabViewModel(IReadOnlyList<InstalledApp> apps, Func<InstalledApp, (PackageEntry? Package, IReadOnlyList<InstalledApp> Matches)> vault,
+        Action<IReadOnlyList<RemoveRow>> start, Func<bool> locked)
+    {
+        _start = start; _locked = locked;
+        Rows = apps.Select(a => { var (p, m) = vault(a); return new RemoveRow(a, p, m, this); }).ToList();
+        ApplyFilter();
+    }
+
+    public List<RemoveRow> Rows { get; }
+    public ObservableCollection<RemoveRow> VisibleRows { get; } = new();
+    public string NameHeader => $"Phần mềm · {Rows.Count} trên máy";
+    internal bool IsLocked => _locked();
+
+    /// <summary>Name or publisher; case and Vietnamese marks do not matter.</summary>
+    [ObservableProperty] private string _searchText = "";
+    partial void OnSearchTextChanged(string value) => ApplyFilter();
+    [RelayCommand] private void ClearSearch() => SearchText = "";
+
+    private void ApplyFilter()
+    {
+        var q = (SearchText ?? "").Trim();
+        VisibleRows.Clear();
+        var n = 0;
+        foreach (var r in Rows.Where(r => q.Length == 0 || MachinesViewModel.Has(r.Name, q) || MachinesViewModel.Has(r.Publisher, q)))
+        {
+            r.Stt = ++n;
+            VisibleRows.Add(r);
+        }
+        OnPropertyChanged(nameof(AllSelected));
+    }
+
+    /// <summary>Header box: ticks every shown row (rows hidden by the search are cleared).</summary>
+    public bool AllSelected
+    {
+        get => VisibleRows.Count > 0 && VisibleRows.All(r => r.IsSelected);
+        set
+        {
+            _bulk = true;
+            var shown = VisibleRows.ToHashSet();
+            foreach (var r in Rows) r.IsSelected = value && shown.Contains(r);
+            _bulk = false;
+            OnTicked();
+        }
+    }
+
+    private List<RemoveRow> Selected => Rows.Where(r => r.IsSelected).ToList();
+    public int SelectedCount => Rows.Count(r => r.IsSelected);
+    public string BatchLabel => SelectedCount > 0 ? $"Gỡ {SelectedCount} phần mềm đã chọn" : "Gỡ phần mềm đã chọn";
+    public string SelectedSummary => SelectedCount == 0 ? "" : "Đã chọn: " + string.Join(", ", Selected.Select(r => r.Name));
+
+    private bool CanRemoveSelected() => SelectedCount > 0 && !IsLocked;
+    [RelayCommand(CanExecute = nameof(CanRemoveSelected))]
+    private void RemoveSelected() => _start(Selected);
+
+    private bool CanClear() => !IsLocked;
+    [RelayCommand(CanExecute = nameof(CanClear))]
+    private void ClearSelection() => AllSelected = false;
+
+    internal void Start(RemoveRow row) => _start(new[] { row });
+
+    internal void OnTicked()
+    {
+        if (_bulk) return;
+        OnPropertyChanged(nameof(AllSelected));
+        OnPropertyChanged(nameof(SelectedCount));
+        OnPropertyChanged(nameof(BatchLabel));
+        OnPropertyChanged(nameof(SelectedSummary));
+        RemoveSelectedCommand.NotifyCanExecuteChanged();
+    }
+
+    internal void LockChanged()
+    {
+        RemoveSelectedCommand.NotifyCanExecuteChanged();
+        ClearSelectionCommand.NotifyCanExecuteChanged();
+        foreach (var r in Rows) r.RemoveCommand.NotifyCanExecuteChanged();
+    }
+}
+
+public sealed partial class RemoveRow : ObservableObject
+{
+    private readonly RemoveTabViewModel _owner;
+
+    internal RemoveRow(InstalledApp app, PackageEntry? package, IReadOnlyList<InstalledApp> matches, RemoveTabViewModel owner)
+    {
+        App = app; Package = package; Matches = matches; _owner = owner;
+    }
+
+    public InstalledApp App { get; }
+    /// <summary>The newest vault package that found this exact Uninstall key: removed the package's way.</summary>
+    public PackageEntry? Package { get; }
+    /// <summary>That package's own matches, handed to the uninstaller.</summary>
+    internal IReadOnlyList<InstalledApp> Matches { get; }
+    public bool IsInVault => Package != null;
+    public string Name => App.DisplayName;
+    public string Publisher => App.Publisher ?? "";
+    public string Version => App.DisplayVersion ?? "";
+    public string SizeText => App.SizeKb is { } kb ? PackageRowViewModel.Size(kb * 1024) : "";
+    public string DateText => App.InstallDate?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "";
+
+    [ObservableProperty] private int _stt;
+    [ObservableProperty] private bool _isSelected;
+    partial void OnIsSelectedChanged(bool value) => _owner.OnTicked();
+
+    private bool CanRemove() => !_owner.IsLocked;
+    [RelayCommand(CanExecute = nameof(CanRemove))]
+    private void Remove() => _owner.Start(this);
+}

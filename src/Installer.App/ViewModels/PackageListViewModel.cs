@@ -10,6 +10,8 @@ using Installer.Core.Versioning;
 
 namespace Installer.App.ViewModels;
 
+public enum ListTab { All, Bundles, Remove }
+
 public partial class PackageListViewModel : ObservableObject
 {
     public const string InstallQueueTitle = "Cài đặt";
@@ -20,6 +22,9 @@ public partial class PackageListViewModel : ObservableObject
     private readonly ScanReport _scan;
     private readonly Func<PackageEntry, IProgress<InstallProgress>, CancellationToken, Task<InstallOutcome>> _install;
     private readonly Func<PackageEntry, IReadOnlyList<InstalledApp>, IProgress<InstallProgress>, CancellationToken, Task<InstallOutcome>> _uninstall;
+    private readonly Func<PackageEntry, IReadOnlyList<InstalledApp>> _findInstalled;
+    private readonly Func<IReadOnlyList<InstalledApp>> _listPrograms;
+    private readonly Func<InstalledApp, IProgress<InstallProgress>, CancellationToken, Task<InstallOutcome>> _removeProgram;
     private readonly Func<PackageEntry, string, CancellationToken, Task<string>> _extractDoc;
     private readonly Func<string, bool> _confirm;
     private readonly Action<string> _openFile;
@@ -31,7 +36,8 @@ public partial class PackageListViewModel : ObservableObject
         Func<PackageEntry, string, CancellationToken, Task<string>> extractDoc,
         Func<string, bool> confirm, Action<string> openFile, Action<object> navigate,
         Func<PackageEntry, IReadOnlyList<InstalledApp>, IProgress<InstallProgress>, CancellationToken, Task<InstallOutcome>> uninstall,
-        Func<PackageEntry, IReadOnlyList<InstalledApp>, bool> canUninstall,
+        Func<IReadOnlyList<InstalledApp>> listPrograms,
+        Func<InstalledApp, IProgress<InstallProgress>, CancellationToken, Task<InstallOutcome>> removeProgram,
         Action? openAdmin = null, string? machineText = null, Action? rescan = null, Action? openRepair = null, string? username = null, Action? changePassword = null,
         Action? openMachines = null, Action? openApproval = null)
     {
@@ -50,17 +56,19 @@ public partial class PackageListViewModel : ObservableObject
         ChangePasswordCommand = new RelayCommand(() => changePassword?.Invoke());
         OpenRepairCommand = new RelayCommand(() => openRepair?.Invoke());
         _catalog = catalog; _scan = scan; _install = install; _uninstall = uninstall; _extractDoc = extractDoc; _confirm = confirm;
+        _findInstalled = findInstalled; _listPrograms = listPrograms; _removeProgram = removeProgram;
         _openFile = openFile; _navigate = navigate;
-        var byVersionDesc = Comparer<string>.Create((a, b) => VersionComparer.Compare(b, a) ?? string.CompareOrdinal(b, a));
         // Packages the admin hid never reach the main screen.
         var sorted = catalog.Packages.Where(p => !p.Hidden)
             .OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)
-            .ThenBy(p => p.Version, byVersionDesc);
-        foreach (var p in sorted) Rows.Add(new PackageRowViewModel(p, scan, findInstalled, canUninstall, this));
+            .ThenBy(p => p.Version, ByVersionDesc);
+        foreach (var p in sorted) Rows.Add(new PackageRowViewModel(p, scan, findInstalled, this));
         Bundles = catalog.Bundles ?? new();
         BundleCards = Bundles.Select(b => new BundleCardViewModel(b, this)).ToList();
         ApplyFilter();
     }
+
+    private static readonly Comparer<string> ByVersionDesc = Comparer<string>.Create((a, b) => VersionComparer.Compare(b, a) ?? string.CompareOrdinal(b, a));
 
     // ---------- Filter, counts and sort ----------
 
@@ -165,10 +173,36 @@ public partial class PackageListViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanUpdateAll))]
     private void UpdateAll() => StartInstall(Updatable.ToList());
 
-    /// <summary>Tab "Bộ cài đặt" (else "Tất cả phần mềm").</summary>
-    [ObservableProperty] private bool _showBundles;
-    [RelayCommand] private void ShowAllTab() => ShowBundles = false;
-    [RelayCommand] private void ShowBundlesTab() => ShowBundles = true;
+    /// <summary>Tabs "Tất cả phần mềm", "Bộ cài đặt", "Gỡ".</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowAll), nameof(ShowBundles), nameof(ShowRemove))] private ListTab _tab;
+    public bool ShowAll => Tab == ListTab.All;
+    public bool ShowBundles => Tab == ListTab.Bundles;
+    public bool ShowRemove => Tab == ListTab.Remove;
+    [RelayCommand] private void ShowAllTab() => Tab = ListTab.All;
+    [RelayCommand] private void ShowBundlesTab() => Tab = ListTab.Bundles;
+    [RelayCommand] private void ShowRemoveTab() { RemoveTab ??= BuildRemoveTab(); Tab = ListTab.Remove; }
+
+    /// <summary>Tab "Gỡ": built on first open and again after every queue (the PC's programs changed).</summary>
+    [ObservableProperty] private RemoveTabViewModel? _removeTab;
+
+    private RemoveTabViewModel BuildRemoveTab()
+    {
+        IReadOnlyList<InstalledApp> apps;
+        try { apps = _listPrograms() ?? Array.Empty<InstalledApp>(); }
+        catch (Exception) { apps = Array.Empty<InstalledApp>(); }
+        IReadOnlyList<InstalledApp> MatchesOf(PackageEntry p)
+        {
+            if (Rows.FirstOrDefault(r => ReferenceEquals(r.Package, p)) is { } row) return row.Matches;
+            try { return _findInstalled(p) ?? Array.Empty<InstalledApp>(); } catch (Exception) { return Array.Empty<InstalledApp>(); }
+        }
+        // newest first, so a key found by several versions of a package goes to the newest one
+        var vault = _catalog.Packages.OrderBy(p => p.Version, ByVersionDesc).Select(p => (Package: p, Matches: MatchesOf(p)))
+            .Where(x => x.Matches.Count > 0).ToList();
+        return new RemoveTabViewModel(apps, a => vault.FirstOrDefault(x => x.Matches.Any(m => !m.PerUser && !m.IsMarker && m.Is64Bit == a.Is64Bit
+                && string.Equals(m.KeyName, a.KeyName, StringComparison.OrdinalIgnoreCase))) is { Package: { } p } hit
+                ? (p, hit.Matches) : (null, Array.Empty<InstalledApp>()),
+            StartRemove, () => IsLocked);
+    }
 
     /// <summary>"Đã chọn: A, B, C và 2 phần mềm khác, khoảng 222 MB" beside the install button.</summary>
     public string SelectedSummary
@@ -276,6 +310,7 @@ public partial class PackageListViewModel : ObservableObject
         OnPropertyChanged(nameof(AdminTip));
         foreach (var r in Rows) r.NotifyInstallingChanged();
         foreach (var c in BundleCards) c.Refresh();
+        RemoveTab?.LockChanged();
     }
 
     internal void OnSelectionChanged()
@@ -408,18 +443,33 @@ public partial class PackageListViewModel : ObservableObject
                "\n\nVẫn cài các phần mềm này? Nếu không đồng ý, các phần mềm trên sẽ được bỏ khỏi hàng đợi.";
     }
 
-    internal void StartUninstall(PackageRowViewModel row)
+    /// <summary>Tab "Gỡ": asks once (mockup 27b), then removes the rows one by one: a vault package its own way, any other program
+    /// through <c>removeProgram</c> (BCU).</summary>
+    internal void StartRemove(IReadOnlyList<RemoveRow> rows)
     {
-        if (IsLocked || !row.CanUninstall) return;
-        var pkg = row.Package;
-        // Name the program(s) Windows will actually remove, so a wrong detection is visible before confirming.
-        var targets = row.Matches.Where(a => !a.PerUser && !a.IsMarker).Select(a => a.DisplayName).Distinct().ToList();
-        var detail = targets.Count == 0 ? "" : "\n\nChương trình trên máy: " + string.Join(", ", targets);
-        if (!_confirm($"Gỡ {pkg.Name} {row.InstalledVersionRaw ?? pkg.Version} khỏi máy?{detail}")) return;
-        // Only this package's own matches are handed to the uninstaller.
-        var matches = row.Matches;
-        RunQueue(UninstallQueueTitle, new[] { pkg }, (p, pr, ct) => _uninstall(p, matches, pr, ct),
-            QueueInstallViewModel.UninstallRunningText);
+        if (IsLocked || rows.Count == 0) return;
+        if (ShowDialog?.Invoke(new ConfirmRemoveViewModel(rows)) != true) return;
+        var routes = new Dictionary<PackageEntry, Func<IProgress<InstallProgress>, CancellationToken, Task<InstallOutcome>>>(ReferenceEqualityComparer.Instance);
+        var items = new List<PackageEntry>();
+        foreach (var r in rows)
+        {
+            PackageEntry item;
+            if (r.Package is { } pkg)
+            {
+                if (routes.ContainsKey(pkg)) continue;   // its x64 and x86 rows: one uninstall handles every match
+                var matches = r.Matches;
+                routes[item = pkg] = (pr, ct) => _uninstall(pkg, matches, pr, ct);
+            }
+            else
+            {
+                var app = r.App;
+                item = new PackageEntry("khac:" + (app.Is64Bit ? "64|" : "32|") + app.KeyName, app.DisplayName, app.DisplayVersion ?? "",
+                    default, "", "", null, 0, new DetectRule(null, null), new(), new(), new(), "", "", "");
+                routes[item] = (pr, ct) => _removeProgram(app, pr, ct);
+            }
+            items.Add(item);
+        }
+        RunQueue(UninstallQueueTitle, items, (p, pr, ct) => routes[p](pr, ct), QueueInstallViewModel.UninstallRunningText);
     }
 
     /// <summary>Set by the app: shows a minimised queue in the corner card.</summary>
@@ -459,6 +509,7 @@ public partial class PackageListViewModel : ObservableObject
             OnPropertyChanged(nameof(AllInstallableSelected));
             IsInstalling = false;
             Current = null;
+            RemoveTab = ShowRemove ? BuildRemoveTab() : null;   // programs came and went: list them again
             _ = DevicesPage?.RefreshAsync(true);   // a driver may have just been installed
             // Closed from the corner card: the user stays on whatever screen they are on.
             if (vm?.IsMinimized != true) _navigate(from ?? this);

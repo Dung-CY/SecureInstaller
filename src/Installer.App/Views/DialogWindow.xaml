@@ -60,6 +60,9 @@
         <DataTemplate DataType="{x:Type vm:MarkFixedViewModel}">
             <v:MarkFixedView/>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ConfirmRemoveViewModel}">
+            <v:ConfirmRemoveView/>
+        </DataTemplate>
     </Window.Resources>
     <ContentControl Content="{Binding}" Margin="20"/>
 </Window>

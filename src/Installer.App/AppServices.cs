@@ -891,7 +891,8 @@ public sealed class AppServices
             Live<object>(Main.NavigateTo),
             // `matches` is FindForPackage(pkg) for this package only (captured by the row).
             (pkg, matches, progress, ct) => uninstallService.UninstallAsync(pkg, matches, session.Username, report.Hardware, progress, ct),
-            uninstallService.CanUninstall,
+            apps.ListVisible,
+            (row, progress, ct) => uninstallService.RemoveProgramAsync(row, session.Username, report.Hardware, progress, ct),
             session.IsAdmin ? () => ShowAdmin(session, report) : null,
             MachineText(report),
             () => Scan(session, Cache(session)),

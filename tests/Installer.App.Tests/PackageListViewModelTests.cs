@@ -37,7 +37,7 @@ public class PackageListViewModelTests
     {
         static void Nop() { }
         return new(Cat(), Report() with { Unit = "LamThao" }, _ => Apps("", null), (_, _, _) => Task.FromResult(Ok), (_, _, _) => Task.FromResult(""), _ => true, _ => { }, _ => { },
-            (_, _, _, _) => Task.FromResult(Ok), (_, _) => true, openAdmin: Nop, rescan: Nop, openRepair: Nop, username: "admin", changePassword: Nop, openMachines: Nop, openApproval: Nop)
+            (_, _, _, _) => Task.FromResult(Ok), () => Array.Empty<InstalledApp>(), (_, _, _) => Task.FromResult(Ok), openAdmin: Nop, rescan: Nop, openRepair: Nop, username: "admin", changePassword: Nop, openMachines: Nop, openApproval: Nop)
         { OpenDashboard = Nop };
     }
 
@@ -54,7 +54,6 @@ public class PackageListViewModelTests
         public PackageListViewModel Vm = null!;
         public Func<PackageEntry, string?> Installed = p => null;
         public Func<PackageEntry, IReadOnlyList<InstalledApp>>? InstalledApps;
-        public Func<PackageEntry, IReadOnlyList<InstalledApp>, bool> CanUninstall = (p, m) => true;
         public Func<PackageEntry, IProgress<InstallProgress>, CancellationToken, Task<InstallOutcome>> Install = null!;
         public Func<PackageEntry, string, CancellationToken, Task<string>> Extract = (p, d, c) => Task.FromResult(@"C:\x\" + d);
 
@@ -71,7 +70,7 @@ public class PackageListViewModelTests
                 path => h.Opened.Add(path),
                 vm => h.Nav.Add(vm),
                 (p, m, pr, ct) => { h.Uninstalls.Add((p.Name, m.Count)); return Task.FromResult(new InstallOutcome(InstallStatus.Success, 0, "Đã gỡ cài đặt")); },
-                (p, m) => h.CanUninstall(p, m));
+                () => Array.Empty<InstalledApp>(), (a, pr, ct) => Task.FromResult(Ok));
             h.Vm.CreateQueueVm = (t, items, run, back, running) =>
                 new QueueInstallViewModel(t, items, run, back, a => new QueueInstallViewModelTests.SyncProgress(a), running);
             return h;
@@ -259,55 +258,6 @@ public class PackageListViewModelTests
         var row = h.Vm.Rows[0];
         Assert.Equal("23.01 (x64), 22.01 (x86)", row.InstalledVersion);
         Assert.Equal("Cần cập nhật", row.StatusText);
-    }
-
-    [Fact]
-    public void Uninstall_hidden_when_cannot_and_runs_queue_when_can()
-    {
-        var h = Harness.Create(Cat(Pkg("A", "1.0"), Pkg("B", "1.0"), Pkg("C", "1.0")), Report(), x =>
-        {
-            x.Installed = p => p.Name == "C" ? null : "0.9";
-            x.CanUninstall = (p, m) => p.Name == "A";
-        });
-        var (a, b, c) = (h.Vm.Rows[0], h.Vm.Rows[1], h.Vm.Rows[2]);
-        Assert.True(a.CanUninstall);
-        Assert.True(a.IsInstalled);
-        Assert.False(b.CanUninstall);
-        Assert.True(b.IsInstalled);
-        Assert.Equal(Installer.Core.Strings.NoUninstall, b.UninstallToolTip);
-        Assert.False(b.UninstallCommand.CanExecute(null));
-        Assert.False(c.IsInstalled);
-        Assert.False(c.CanUninstall);
-        Assert.False(c.UninstallCommand.CanExecute(null));
-
-        h.Confirm = _ => false;
-        a.UninstallCommand.Execute(null);
-        Assert.Equal("Gỡ A 0.9 khỏi máy?\n\nChương trình trên máy: A", Assert.Single(h.Confirms));
-        Assert.Empty(h.Nav);
-
-        h.Confirm = _ => true;
-        a.UninstallCommand.Execute(null);
-        var q = Assert.IsType<QueueInstallViewModel>(Assert.Single(h.Nav));
-        Assert.Equal("Gỡ cài đặt", q.Title);
-        Assert.Equal(new[] { ("A", 1) }, h.Uninstalls);
-        Assert.Equal("Thành công", q.Items[0].Status);
-    }
-
-    [Fact]
-    public async Task Uninstall_running_text_is_dang_go()
-    {
-        var gate = new TaskCompletionSource<InstallOutcome>();
-        var h = Harness.Create(Cat(Pkg("A", "1.0")), Report(), x => x.Installed = _ => "1.0");
-        h.Vm = new PackageListViewModel(Cat(Pkg("A", "1.0")), Report(), p => Apps("A", "1.0"),
-            (p, pr, ct) => Task.FromResult(Ok), (p, d, ct) => Task.FromResult(""), _ => true, _ => { }, h.Nav.Add,
-            (p, m, pr, ct) => gate.Task, (p, m) => true);
-        h.Vm.CreateQueueVm = (t, items, run, back, running) =>
-            new QueueInstallViewModel(t, items, run, back, a => new QueueInstallViewModelTests.SyncProgress(a), running);
-        h.Vm.Rows[0].UninstallCommand.Execute(null);
-        var q = (QueueInstallViewModel)h.Nav[0];
-        Assert.Equal("Đang gỡ", q.Items[0].Status);
-        gate.SetResult(new(InstallStatus.Success, 0, "ok"));
-        await q.Completion;
     }
 
     [Fact]
@@ -548,7 +498,6 @@ public class PackageListViewModelTests
         Assert.True(h.Vm.IsInstalling);
         Assert.False(a.InstallCommand.CanExecute(null));
         Assert.False(b.InstallCommand.CanExecute(null));
-        Assert.False(b.UninstallCommand.CanExecute(null));
         Assert.False(h.Vm.InstallSelectedCommand.CanExecute(null));
         gate.SetResult(Ok);
         var q = (QueueInstallViewModel)h.Nav[0];

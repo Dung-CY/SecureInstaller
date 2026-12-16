@@ -15,14 +15,12 @@ public partial class PackageRowViewModel : ObservableObject
 {
     private readonly ScanReport _scan;
     private readonly Func<PackageEntry, IReadOnlyList<InstalledApp>> _findInstalled;
-    private readonly Func<PackageEntry, IReadOnlyList<InstalledApp>, bool> _canUninstallFn;
     private readonly PackageListViewModel _owner;
 
     internal PackageRowViewModel(PackageEntry package, ScanReport scan,
-        Func<PackageEntry, IReadOnlyList<InstalledApp>> findInstalled,
-        Func<PackageEntry, IReadOnlyList<InstalledApp>, bool> canUninstall, PackageListViewModel owner)
+        Func<PackageEntry, IReadOnlyList<InstalledApp>> findInstalled, PackageListViewModel owner)
     {
-        Package = package; _scan = scan; _findInstalled = findInstalled; _canUninstallFn = canUninstall; _owner = owner;
+        Package = package; _scan = scan; _findInstalled = findInstalled; _owner = owner;
         Icon = DecodeIcon(package.IconPngB64);
         Refresh();
     }
@@ -46,20 +44,16 @@ public partial class PackageRowViewModel : ObservableObject
     /// <summary>Row number on the main list after the filters.</summary>
     [ObservableProperty] private int _stt;
     [ObservableProperty] private string _statusText = "";
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(NeedsInstall), nameof(InstallText)), NotifyCanExecuteChangedFor(nameof(InstallCommand))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(NeedsInstall), nameof(ActionDash), nameof(InstallText)), NotifyCanExecuteChangedFor(nameof(InstallCommand))]
     private VersionStatus _status;
 
     /// <summary>False once the machine has this version or a newer one: the install button stays visible but greyed out.</summary>
     public bool NeedsInstall => Status is not (VersionStatus.Equal or VersionStatus.Newer);
+    /// <summary>The machine has this version or a newer one: Thao tác shows "—" (removing is on tab "Gỡ").</summary>
+    public bool ActionDash => !NeedsInstall;
     [ObservableProperty, NotifyCanExecuteChangedFor(nameof(InstallCommand))] private bool _allowed;
     [ObservableProperty] private string _reasonsText = "";
     [ObservableProperty] private bool _needsDowngradeConfirm;
-    [ObservableProperty] private bool _isInstalled;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(UninstallToolTip)), NotifyCanExecuteChangedFor(nameof(UninstallCommand))]
-    private bool _canUninstall;
-
-    /// <summary>Why the Gỡ button is grey: the package cannot be removed automatically, or something is running.</summary>
-    public string? UninstallToolTip => CanUninstall ? _owner.LockReason : Strings.NoUninstall;
 
     internal string? InstalledVersionRaw { get; private set; }
     internal IReadOnlyList<InstalledApp> Matches { get; private set; } = Array.Empty<InstalledApp>();
@@ -94,11 +88,6 @@ public partial class PackageRowViewModel : ObservableObject
         Allowed = rule.Allowed;
         ReasonsText = string.Join("; ", rule.Reasons);
         NeedsDowngradeConfirm = rule.NeedsDowngradeConfirm;
-        IsInstalled = matches.Count > 0;
-        bool can;
-        try { can = IsInstalled && _canUninstallFn(Package, matches); }
-        catch (Exception) { can = false; }
-        CanUninstall = can;
         if (!Allowed && _isSelected) IsSelected = false;
     }
 
@@ -128,19 +117,12 @@ public partial class PackageRowViewModel : ObservableObject
     internal void NotifyInstallingChanged()
     {
         InstallCommand.NotifyCanExecuteChanged();
-        UninstallCommand.NotifyCanExecuteChanged();
-        OnPropertyChanged(nameof(UninstallToolTip));
     }
 
     private bool CanInstall() => Allowed && NeedsInstall && !_owner.IsLocked;
 
     [RelayCommand(CanExecute = nameof(CanInstall))]
     private void Install() => _owner.StartInstall(new[] { this });
-
-    private bool CanRunUninstall() => CanUninstall && !_owner.IsLocked;
-
-    [RelayCommand(CanExecute = nameof(CanRunUninstall))]
-    private void Uninstall() => _owner.StartUninstall(this);
 
     [RelayCommand]
     private Task OpenDocAsync(string? doc) => doc is null ? Task.CompletedTask : _owner.OpenDocAsync(this, doc);
