@@ -119,8 +119,8 @@ public sealed partial class RemoveRow : ObservableObject
     public string NoRouteText => Installer.Core.Strings.NoUninstall;
     public string Name => App.DisplayName;
     public string Publisher => App.Publisher ?? "";
-    /// <summary>Publisher, and for a vault package also what it is for (the version has its own column).</summary>
-    public string SubLine => string.Join(" · ", new[] { Publisher, Package?.Description ?? "" }.Where(x => !string.IsNullOrWhiteSpace(x)));
+    /// <summary>Publisher only: the Gỡ tab shows no "Công dụng" (user, 2026-12-16).</summary>
+    public string SubLine => Publisher;
     public string Version => App.DisplayVersion ?? "";
     public string SizeText => App.SizeKb is { } kb ? PackageRowViewModel.Size(kb * 1024) : "";
     public string DateText => App.InstallDate?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "";

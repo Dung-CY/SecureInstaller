@@ -12,7 +12,7 @@ User decisions of 2026-12-16 (Vietnamese conversation):
 
 ## Implementation notes
 
-- BCU is started hidden: `Start-Process -WindowStyle Hidden` with its output redirected into files that go to the log (no taskbar flash).
+- BCU is started hidden: `Start-Process -WindowStyle Hidden` with its output redirected into files that go to the log. Its helpers (OculusHelper, StoreAppHelper, UninstallerAutomatizer) still flash a taskbar button for about 2 s; BCU-console has no switch for it, accepted by the user 2026-12-16 (a hidden desktop was the alternative).
 - The registry list of the Gỡ tab is read on the UI thread (accepted: short).
 - `PackageEntry.Description` is inherited by new versions.
 - Maker-signed drivers are also accepted by "Nhập gói cập nhật" (shared `DriverCheck`, intended).
@@ -25,3 +25,4 @@ User decisions of 2026-12-16 (Vietnamese conversation):
 - Accepted risk: a pre-3g client that has not self-updated yet cannot install a maker-signed driver, and an old admin exe saving the catalog drops `Description` / `VendorThumbprint`; self-update before login makes both unlikely.
 - Accepted risk: a repair and a queued install of two drivers of the same maker at the same time can remove the certificate under the other run (rare). A failed removal in `TrustedPublisher.Dispose` is swallowed: the certificate may stay trusted, a done install never turns into a failure.
 - Ricoh `cong-usb` (Ports class) is left out of the 1.0 vault; check on real hardware (checklist item 13).
+- The Gỡ tab shows no "Công dụng": `RemoveRow.SubLine` is the publisher only (user, 2026-12-16). The empty-list texts and the `DriverInfChanged` wording were approved the same day.

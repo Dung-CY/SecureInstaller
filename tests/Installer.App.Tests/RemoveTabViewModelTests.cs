@@ -64,14 +64,14 @@ public class RemoveTabViewModelTests
     static RemoveRow Row(RemoveTabViewModel t, InstalledApp a) => t.Rows.Single(r => r.App == a);
 
     [Fact]
-    public void SubLine_is_publisher_and_description_without_version()
+    public void SubLine_is_publisher_only_never_the_description()
     {
         var h = H.Create();
         var t = h.Open();
         Assert.Equal("Igor Pavlov", Row(t, Zip).SubLine);
         var described = h.Seven with { Description = "Nén tệp" };
-        Assert.Equal("Igor Pavlov · Nén tệp", new RemoveRow(Zip, described, new List<InstalledApp>(), t).SubLine);
-        Assert.Equal("Nén tệp", new RemoveRow(Zip with { Publisher = null }, described, new List<InstalledApp>(), t).SubLine);
+        Assert.Equal("Igor Pavlov", new RemoveRow(Zip, described, new List<InstalledApp>(), t).SubLine);
+        Assert.Equal("", new RemoveRow(Zip with { Publisher = null }, described, new List<InstalledApp>(), t).SubLine);
     }
 
     [Fact]

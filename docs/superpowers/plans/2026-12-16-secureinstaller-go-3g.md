@@ -95,7 +95,7 @@
 - Test: `tests/Installer.Core.Tests/Vault/PackageBuilderTests.cs`, `tests/Installer.App.Tests/PackageRowViewModelTests.cs`
 
 **Interfaces:**
-- Produces: `PackageEntry.Description` (`string?`, last parameter, `JsonIgnore WhenWritingNull`); `PackageDraft.Description` (`string?`, null = keep the stored value, "" = clear); `PackageRowViewModel.SubLine` = `"Phiên bản {v}"` or `"Phiên bản {v} · {Description}"`; `RemoveRow.SubLine` the same for a vault row, Publisher for others.
+- Produces: `PackageEntry.Description` (`string?`, last parameter, `JsonIgnore WhenWritingNull`); `PackageDraft.Description` (`string?`, null = keep the stored value, "" = clear); `PackageRowViewModel.SubLine` = `"Phiên bản {v}"` or `"Phiên bản {v} · {Description}"`; `RemoveRow.SubLine` = Publisher only (user, 2026-12-16: no "Công dụng" in the Gỡ tab).
 
 - [ ] **Step 1: Failing tests:** `Manifest_description_reaches_the_entry` (manifest `"description": "Gõ tiếng Việt"` → entry.Description); `New_version_inherits_description`; `Empty_description_clears_it`; `Old_catalog_without_description_reads_null`; `SubLine_shows_version_and_description` ("Phiên bản 4.6.2 · Gõ tiếng Việt"; null → "Phiên bản 4.6.2").
 - [ ] **Step 2:** Run the two test classes → FAIL.
