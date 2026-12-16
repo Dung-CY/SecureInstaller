@@ -67,7 +67,8 @@ Mở chương trình thì thông báo chưa đọc nằm trên cùng danh sách 
 
 ## 6. Cài đặt, cập nhật, gỡ
 
-- `SecureInstaller.ThongBao.exe` (project mới `src/Installer.Notifier`, WPF, asInvoker, self-contained cùng bản phát hành) nằm cạnh `SecureInstaller.exe`, đi cùng gói tự cập nhật và MSI.
+- `SecureInstaller.ThongBao.exe` (project mới `src/Installer.Notifier`, WPF, asInvoker) nằm cạnh `SecureInstaller.exe`, đi cùng gói tự cập nhật và MSI.
+- **Viết trên .NET Framework 4.6.2** (có sẵn trong mọi Windows 10 1607+ và Windows 11, đúng mức tối thiểu của .NET 8), không phải .NET 8 tự chứa: chương trình hiện ~110 MB, ngân sách 120 MB, một exe WPF .NET 8 tự chứa thêm ~60 MB; bản .NET Framework chỉ vài trăm KB (thử 2026-12-16: 5 KB, cộng font ~1 MB). Vì vậy nó không dùng được `Installer.Core`: chỉ đọc `thong-bao.json` (định dạng cố định, `DataContractJsonSerializer`), ghi tệp dấu, hiện ô góc. Mọi tính toán (đếm cập nhật, lọc thông báo) do phần chạy ngầm làm sẵn. Quyết định của người lập thiết kế, 2026-12-16.
 - Tác vụ hẹn giờ đăng ký cùng chỗ với tác vụ chạy ngầm (`Background.Register`, chỉ bản đã cài vào Program Files); MSI gỡ thì xóa cả hai tác vụ và `thong-bao.json`, `thong-bao-da-doc\`.
 - Phải chạy trên mọi bản Windows 10/11 (`docs/compatibility.md`).
 
