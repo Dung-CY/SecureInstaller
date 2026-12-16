@@ -303,4 +303,18 @@ public sealed class BackgroundRunTests : IDisposable
         Assert.False((File.GetAttributes(link) & FileAttributes.ReparsePoint) != 0);   // a fresh folder took its place
         Assert.True(NoticeFile.MarksDirTrusted(link));
     }
+
+    [Fact]
+    public void An_untrusted_marks_folder_is_moved_aside_not_secured_in_place()
+    {
+        // the owner check cannot be made to fail unelevated, so the verdict goes in through the seam
+        var marks = Path.Combine(NoticeDir, NoticeFile.MarksDir);
+        Directory.CreateDirectory(marks);
+        File.WriteAllText(Path.Combine(marks, "planted.doc"), "");
+        NoticeFile.EnsureMarksDir(NoticeDir, _ => false);
+        Assert.True(NoticeFile.MarksDirTrusted(marks));
+        Assert.Empty(Directory.GetFiles(marks));
+        var aside = Assert.Single(Directory.GetDirectories(NoticeDir, NoticeFile.MarksDir + ".cu-*"));
+        Assert.True(File.Exists(Path.Combine(aside, "planted.doc")));
+    }
 }

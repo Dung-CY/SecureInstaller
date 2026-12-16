@@ -961,7 +961,7 @@ public sealed class AppServices
             async n =>
             {
                 // the app runs elevated; a mark that cannot be written must not stop the send, and a failed send leaves the mark for the background run
-                try { await Task.Run(() => { NoticeFile.EnsureMarksDir(dir); File.WriteAllText(Path.Combine(dir, NoticeFile.MarksDir, n.Id + ".doc"), ""); }).ConfigureAwait(false); }
+                try { await Task.Run(() => { NoticeFile.EnsureMarksDir(dir); if (NoticeFile.MarksDirTrusted(Path.Combine(dir, NoticeFile.MarksDir))) File.WriteAllText(Path.Combine(dir, NoticeFile.MarksDir, n.Id + ".doc"), ""); }).ConfigureAwait(false); }
                 catch (Exception) { }
                 await send(new(ids, new List<string> { n.Id })).ConfigureAwait(false);
             }) { IsAdminPage = serverAdmin, Stale = () => gen != _gen };

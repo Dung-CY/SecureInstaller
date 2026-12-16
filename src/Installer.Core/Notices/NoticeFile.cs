@@ -69,29 +69,28 @@ public static class NoticeFile
         catch (Exception) { return false; }
     }
 
-    public static void EnsureMarksDir(string dir)
+    /// <param name="trusted">test seam: the verdict on an existing folder (default <see cref="MarksDirTrusted"/>).</param>
+    public static void EnsureMarksDir(string dir, Func<string, bool>? trusted = null)
     {
         try
         {
             var path = Path.Combine(dir, MarksDir);
-            var admins = Sid(WellKnownSidType.BuiltinAdministratorsSid);
             if (Directory.Exists(path))
             {
                 if (IsLink(path)) Directory.Delete(path);   // without recursion: removes the link itself, never what it points to
-                else if (MarksDirTrusted(path)) return;      // the ACL is set once, when the folder is made
-                else if (!SecureDirectory.IsElevated()) return;
-                else { Secure(path, admins); return; }
+                else if ((trusted ?? MarksDirTrusted)(path)) return;   // the ACL is set once, when the folder is made
+                // never re-secured in place (its owner could swap it for a junction meanwhile): a move takes it as it is, and is left aside
+                else Directory.Move(path, path + ".cu-" + Guid.NewGuid().ToString("N"));
             }
             Directory.CreateDirectory(path);
-            Secure(path, null);
+            if (MarksDirTrusted(path)) Secure(path);   // made by us a moment ago, so nobody else owns it
         }
         catch (Exception) { }
     }
 
-    static void Secure(string path, SecurityIdentifier? owner)
+    static void Secure(string path)
     {
         var sec = new DirectorySecurity();
-        if (owner != null) sec.SetOwner(owner);
         sec.SetAccessRuleProtection(true, false);
         const InheritanceFlags inh = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
         sec.AddAccessRule(new(Sid(WellKnownSidType.LocalSystemSid), FileSystemRights.FullControl, inh, PropagationFlags.None, AccessControlType.Allow));
