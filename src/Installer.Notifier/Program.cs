@@ -55,8 +55,12 @@ namespace Installer.Notifier
                 Action later = () => win.Close();
                 Action open = () =>
                 {
-                    if (pick.Kind != Kind.Updates) Write(pick.NoticeId, NoticePick.ReadExt);
-                    try { Process.Start(new ProcessStartInfo(exe, pick.Kind == Kind.Updates ? "" : "--thong-bao") { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) }); }
+                    // a cancelled UAC throws: the notice then stays unread
+                    try
+                    {
+                        Process.Start(new ProcessStartInfo(exe, pick.Kind == Kind.Updates ? "" : "--thong-bao") { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) });
+                        if (pick.Kind != Kind.Updates) Write(pick.NoticeId, NoticePick.ReadExt);
+                    }
                     catch (Exception) { }
                     win.Close();
                 };

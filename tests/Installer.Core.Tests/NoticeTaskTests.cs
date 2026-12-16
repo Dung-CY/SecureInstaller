@@ -27,6 +27,8 @@ public class NoticeTaskTests
         var x = XDocument.Parse(NoticeTask.Xml(Exe));
         string One(string n) => x.Descendants().First(e => e.Name.LocalName == n).Value;
         Assert.Equal(("S-1-5-32-545", "LeastPrivilege", Exe, "PT4H"), (One("GroupId"), One("RunLevel"), One("Command"), One("Interval")));
+        Assert.Equal("PT4H", One("ExecutionTimeLimit"));   // a Quan trọng box stays until pressed
+        Assert.Contains("v2 ", One("Description"));
         Assert.Contains(x.Descendants(), e => e.Name.LocalName == "LogonTrigger");
         Assert.DoesNotContain(x.Descendants(), e => e.Name.LocalName == "Arguments");
     }

@@ -86,6 +86,7 @@ public class NoticePickTests
             var p = NoticePick.Choose(File.ReadAllText(Path.Combine(dir, NoticeFile.FileName)), _ => false, _ => false, Today, null)!;
             Assert.Equal("abc", p.NoticeId); Assert.Equal("Cập nhật Kaspersky", p.Title);
             Assert.Equal(NoticePick.FileName, NoticeFile.FileName); Assert.Equal(NoticePick.MarksDir, NoticeFile.MarksDir);
+            Assert.Equal(NoticePick.ReadExt, NoticeFile.ReadExt); Assert.Equal(NoticePick.ShownExt, NoticeFile.ShownExt);
         }
         finally { try { Directory.Delete(dir, true); } catch { } }
     }

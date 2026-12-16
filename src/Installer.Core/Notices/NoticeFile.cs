@@ -9,7 +9,7 @@ namespace Installer.Core.Notices;
 /// <summary>thong-bao.json: what the separate notifier exe shows. Its property names are fixed (the notifier reads them with DataContractJsonSerializer).</summary>
 public static class NoticeFile
 {
-    public const string FileName = "thong-bao.json", MarksDir = "thong-bao-da-doc";
+    public const string FileName = "thong-bao.json", MarksDir = "thong-bao-da-doc", ReadExt = ".doc", ShownExt = ".hien";
 
     static SecurityIdentifier Sid(WellKnownSidType t) => new(t, null);
 
@@ -28,13 +28,14 @@ public static class NoticeFile
             {
                 w.WriteStartObject();
                 w.WriteString("id", n.Id); w.WriteString("title", n.Title); w.WriteString("body", n.Body); w.WriteBoolean("important", n.Important);
-                w.WriteString("to", n.To.ToString("yyyy-MM-dd")); w.WriteString("sent", DateOnly.FromDateTime(n.SentAt.DateTime).ToString("yyyy-MM-dd"));
+                w.WriteString("to", n.To.ToString("yyyy-MM-dd")); w.WriteString("sent", DateOnly.FromDateTime(n.SentAt.ToLocalTime().DateTime).ToString("yyyy-MM-dd"));
                 w.WriteEndObject();
             }
             w.WriteEndArray();
             w.WriteEndObject();
         }
         Directory.CreateDirectory(dir);
+        if (!SecureDirectory.VerifyChain(dir, SecureDirectory.IsElevated())) return;
         var path = Path.Combine(dir, FileName);
         AtomicCopy.Write(path, ms.ToArray());
         try
@@ -119,6 +120,10 @@ public static class NoticeFile
         }
         catch (Exception) { }
     }
+
+    /// <summary>The path of a mark file, or null when the id is not a plain file name (the notifier keeps its own copy of this rule).</summary>
+    public static string? MarkPath(string dir, string id, string ext) =>
+        string.IsNullOrEmpty(id) || id != Path.GetFileName(id) || id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ? null : Path.Combine(dir, MarksDir, id + ext);
 
     public static IReadOnlyList<string> ReadMarks(string dir)
     {

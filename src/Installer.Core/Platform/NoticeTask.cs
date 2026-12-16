@@ -11,7 +11,7 @@ public static class NoticeTask
     /// <summary>build\may-tram.wxs deletes it by this name.</summary>
     public const string Name = "SecureInstaller - Thong bao";
     /// <summary>Raise it when the task below changes: installed PCs then register it again.</summary>
-    const string Version = "v1";
+    const string Version = "v2";
 
     public static void Ensure(string exe, Func<string[], (int Code, string Text)>? run = null, string? workDir = null)
     {
@@ -41,7 +41,7 @@ public static class NoticeTask
             <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
             <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
             <StartWhenAvailable>true</StartWhenAvailable>
-            <ExecutionTimeLimit>PT10M</ExecutionTimeLimit>
+            <ExecutionTimeLimit>PT4H</ExecutionTimeLimit>
           </Settings>
           <Actions Context="Users"><Exec><Command>{SecurityElement.Escape(exe)}</Command></Exec></Actions>
         </Task>

@@ -30,6 +30,13 @@ public class NoticeBannerTests
     }
 
     [Fact]
+    public void Header_shows_the_local_date_of_a_utc_send()
+    {
+        var sent = new DateTimeOffset(2026, 12, 15, 20, 0, 0, TimeSpan.Zero);   // already the 16th in Vietnam
+        Assert.EndsWith(sent.ToLocalTime().ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture), new NoticeBannerViewModel(N("a", sent), false, _ => Task.CompletedTask).Header);
+    }
+
+    [Fact]
     public void Header_has_sent_date()
     {
         var n = N("a", Dec15, important: true);

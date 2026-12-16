@@ -39,7 +39,7 @@
                 <StackPanel Margin="12,0,0,0">
                     <TextBlock x:Name="LabelText" FontSize="11" FontWeight="SemiBold"/>
                     <TextBlock x:Name="TitleText" FontSize="15" FontWeight="SemiBold" Foreground="#1F2A3D" TextWrapping="Wrap" Margin="0,2,0,2"/>
-                    <TextBlock x:Name="BodyText" Foreground="#1F2A3D" TextWrapping="Wrap" MaxHeight="130" TextTrimming="CharacterEllipsis"/>
+                    <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto"><TextBlock x:Name="BodyText" Foreground="#1F2A3D" TextWrapping="Wrap"/></ScrollViewer>
                 </StackPanel>
             </Grid>
             <Grid>

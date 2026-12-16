@@ -58,6 +58,16 @@ public class ClientInstallTests : IDisposable
     }
 
     [Fact]
+    public void Copies_the_notifier_beside_the_exe()
+    {
+        Write("SecureInstaller.exe", "1.0"); Config(Src); Write("SecureInstaller.ThongBao.exe", "tb"); Write("SecureInstaller.ThongBao.exe.config", "cfg");
+        ClientInstall.CopyProgram(Src, Dst);
+        Assert.Equal("tb", File.ReadAllText(Path.Combine(Dst, "SecureInstaller.ThongBao.exe")));
+        Assert.True(File.Exists(Path.Combine(Dst, "SecureInstaller.ThongBao.exe.config")));
+        Assert.Contains(ClientInstall.ProgramFiles(Src, Dst, false), f => Path.GetFileName(f.Source) == "SecureInstaller.ThongBao.exe");   // what a self-update applies
+    }
+
+    [Fact]
     public void Second_copy_overwrites_changed_files_even_read_only_ones()
     {
         Write("SecureInstaller.exe", "v1"); Write("wpfgfx_cor3.dll", "a"); Config(Src);

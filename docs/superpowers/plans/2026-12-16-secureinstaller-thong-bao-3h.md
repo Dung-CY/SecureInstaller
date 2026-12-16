@@ -116,7 +116,7 @@
 - Test: `tests/Installer.Core.Tests/NoticeTaskTests.cs`
 
 **Interfaces:**
-- Produces: `NoticeTask.Name = "SecureInstaller - Thong bao"`, `NoticeTask.Ensure(string exe, Func<string[], (int, string)>? run = null, string? workDir = null)` like `BackgroundTask.Ensure` (version mark, re-register when the exe path changes). XML: `LogonTrigger` (any user, delay PT1M) + `TimeTrigger` repeating PT4H; principal `<GroupId>S-1-5-32-545</GroupId>` with `<RunLevel>LeastPrivilege</RunLevel>`; `MultipleInstancesPolicy IgnoreNew`; `ExecutionTimeLimit PT10M`; no arguments.
+- Produces: `NoticeTask.Name = "SecureInstaller - Thong bao"`, `NoticeTask.Ensure(string exe, Func<string[], (int, string)>? run = null, string? workDir = null)` like `BackgroundTask.Ensure` (version mark, re-register when the exe path changes). XML: `LogonTrigger` (any user, delay PT1M) + `TimeTrigger` repeating PT4H; principal `<GroupId>S-1-5-32-545</GroupId>` with `<RunLevel>LeastPrivilege</RunLevel>`; `MultipleInstancesPolicy IgnoreNew`; `ExecutionTimeLimit PT4H (a Quan trọng box stays until pressed)`; no arguments.
 
 - [ ] **Step 1: Failing tests:** `Xml_runs_for_users_without_elevation` (GroupId S-1-5-32-545, LeastPrivilege, LogonTrigger, PT4H); `Ensure_skips_when_same_exe`; `Ensure_recreates_when_exe_moved`.
 - [ ] **Step 2–4:** red → implement → green; `build-portable.ps1 -Out <tmp>` succeeds and prints a size ≤ 120 MB with the notifier beside the exe.

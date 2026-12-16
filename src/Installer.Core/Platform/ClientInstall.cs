@@ -16,6 +16,8 @@ public static class ClientInstall
     {
         "D3DCompiler_47_cor3.dll", "PenImc_cor3.dll", "PresentationNative_cor3.dll", "vcruntime140_cor3.dll", "wpfgfx_cor3.dll",
         "HUONG-DAN-SU-DUNG.txt",
+        // not in RequiredFiles: a running notifier may lock its exe, and Apply then skips it and logs
+        "SecureInstaller.ThongBao.exe", "SecureInstaller.ThongBao.exe.config",
     };
 
     static string Full(string p) => Path.GetFullPath(p).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);

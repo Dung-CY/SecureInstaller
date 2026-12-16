@@ -217,6 +217,19 @@ public sealed class BackgroundRunTests : IDisposable
     }
 
     [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    public async Task A_refused_fetch_still_writes_the_file_with_the_outdated_list(HttpStatusCode answer)
+    {
+        _notices = _ => new(answer);
+        Settings.Save(Catalog.Empty() with { Packages = [Pkg("z", "Zalo", "2.0")] });
+        await Run();
+        var root = JsonDocument.Parse(File.ReadAllText(Path.Combine(NoticeDir, NoticeFile.FileName))).RootElement;
+        Assert.Equal("Zalo", Assert.Single(root.GetProperty("updates").EnumerateArray()).GetProperty("name").GetString());
+        Assert.Equal(1, _scans);
+    }
+
+    [Theory]
     [InlineData(HttpStatusCode.NotFound)]
     [InlineData(HttpStatusCode.BadRequest)]
     public async Task A_refused_read_send_does_not_stop_the_fetch_and_the_file(HttpStatusCode answer)

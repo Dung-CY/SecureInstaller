@@ -85,7 +85,7 @@ public static class BackgroundRun
                 // after the send and only with a fresh answer: marks of notices still active stay, whatever their age
                 NoticeFile.PruneMarks(dir, Clock.Now, notices.Select(n => n.Id).ToHashSet());
             }
-            catch (Exception ex) when (ex is ServerUnreachableException or TimeoutException) { notices = Previous(dir); }
+            catch (Exception ex) when (!ct.IsCancellationRequested) { Note(ex); notices = Previous(dir); }   // any fetch error: keep the old notices, still write the file
             NoticeFile.Write(dir, Outdated.List(pc.Settings.Packages(), pc.FindInstalled ?? (_ => [])), notices);
         }).ConfigureAwait(false);
 
@@ -181,7 +181,11 @@ public sealed class BackgroundSettings(Guid vaultId, byte[] machineKey, string? 
         try
         {
             AtomicCopy.Write(FilePath, Crypto.PackageCrypto.EncryptBytes(JsonSerializer.SerializeToUtf8Bytes(new Stored(c.KeywordScan, c.CrackSignatures, c.Drivers,
-                c.Packages.Select(p => p with { KeyB64 = "", DocsKeyB64 = null, Scripts = null, IconPngB64 = null }).ToList()), Json.Options), machineKey));
+                c.Packages.Select(p => p with
+                {
+                    KeyB64 = "", DocsKeyB64 = null, Scripts = null, IconPngB64 = null, InstallerFile = "", BlobFile = "", Sha256 = "", SilentArgs = "", TargetDir = null,
+                    PreScript = null, PostScript = null, UninstallScript = null, Uninstall = null, Extras = null, Data = null, PostActions = new(), Rules = new(), Docs = new(),
+                }).ToList()), Json.Options), machineKey));
         }
         catch (Exception) { }
     }

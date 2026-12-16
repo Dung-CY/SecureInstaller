@@ -29,7 +29,7 @@ public sealed partial class NoticeBannerViewModel : ObservableObject
     {
         get
         {
-            var h = "THÔNG BÁO TỪ QUẢN TRỊ · " + Notice.SentAt.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+            var h = "THÔNG BÁO TỪ QUẢN TRỊ · " + Notice.SentAt.ToLocalTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
             return !_page ? h : IsRead ? h + " · ĐÃ ĐỌC" : IsImportant ? h + " · QUAN TRỌNG" : h;
         }
     }

@@ -46,6 +46,17 @@ public class NoticeTests : IDisposable
     }
 
     [Fact]
+    public void File_shows_the_local_sent_date_and_mark_names_must_be_plain()
+    {
+        var sent = new DateTimeOffset(2026, 12, 15, 20, 0, 0, TimeSpan.Zero);   // 03:00 next day in Vietnam
+        NoticeFile.Write(_tmp, new List<(string, string)>(), new[] { new Notice("n1", "T", "B", false, D, D, null, sent, "") });
+        var o = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(_tmp, NoticeFile.FileName))).RootElement.GetProperty("notices")[0];
+        Assert.Equal(sent.ToLocalTime().ToString("yyyy-MM-dd"), o.GetProperty("sent").GetString());
+        Assert.Equal(Path.Combine(_tmp, NoticeFile.MarksDir, "n1.doc"), NoticeFile.MarkPath(_tmp, "n1", ".doc"));
+        foreach (var bad in new[] { "", "..\\x", "a/b", "a:b", "x*" }) Assert.Null(NoticeFile.MarkPath(_tmp, bad, ".doc"));
+    }
+
+    [Fact]
     public void Marks_are_the_doc_file_ids()
     {
         NoticeFile.EnsureMarksDir(Path.Combine(_tmp, "acl"));   // the locked-down folder itself is only checked not to throw (its files could not be cleaned up)
@@ -80,6 +91,8 @@ public class NoticeTests : IDisposable
         Assert.Equal("", p.KeyB64);
         Assert.Null(p.DocsKeyB64);
         Assert.Null(p.IconPngB64);
+        Assert.Equal(("", "", "", null, null, null), (p.InstallerFile, p.BlobFile, p.Sha256, p.TargetDir, p.PreScript, p.Data));
+        Assert.Empty(p.PostActions);
         var plain = Encoding.UTF8.GetString(PackageCrypto.DecryptBytes(File.ReadAllBytes(Directory.GetFiles(_tmp, "background-*.enc")[0]), mk));
         Assert.DoesNotContain("SECRET-KEY-VALUE", plain);
         Assert.NotNull(s.Load());
