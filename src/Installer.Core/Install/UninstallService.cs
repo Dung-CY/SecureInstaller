@@ -195,7 +195,10 @@ public sealed class UninstallService(IRepositorySource repo, InstallMarker marke
         File.WriteAllText(list, BcuList(row), new System.Text.UnicodeEncoding(false, true));
         static string Q(string s) => "'" + s.Replace("'", "''") + "'";
         var script = Path.Combine(ws.Path, "go-bcu.ps1");
-        File.WriteAllText(script, $"$p = Start-Process -FilePath {Q(bcu)} -ArgumentList @('uninstall', {Q(list)}, '/Q', '/U', '/J=VeryGood') -WindowStyle Hidden -Wait -PassThru\r\nexit $p.ExitCode\r\n", new System.Text.UTF8Encoding(true));
+        // Start-Process joins -ArgumentList with spaces unquoted (5.1), so the list path carries its own quotes; output goes to files and is echoed back for the log.
+        File.WriteAllText(script, $"$o = Join-Path $PSScriptRoot 'bcu-out.txt'; $e = Join-Path $PSScriptRoot 'bcu-err.txt'\r\n" +
+            $"$p = Start-Process -FilePath {Q(bcu)} -ArgumentList @('uninstall', ('\"' + {Q(list)} + '\"'), '/Q', '/U', '/J=VeryGood') -RedirectStandardOutput $o -RedirectStandardError $e -WindowStyle Hidden -Wait -PassThru\r\n" +
+            "Get-Content -LiteralPath $o, $e -ErrorAction SilentlyContinue\r\nexit $p.ExitCode\r\n", new System.Text.UTF8Encoding(true));
         progress.Report(new InstallProgress(null, Removing));
         // ScriptRunner says "Đang chạy script"; the user is removing a program, so every runner report shows the same text.
         var o = await exeRunner(InstallerType.Script).RunAsync(new InstallRequest(InstallerType.Script, script, "", null, timeout),

@@ -238,8 +238,9 @@ public class UninstallServiceTests : IDisposable
         var o = await svc.UninstallAsync(foxit, new List<InstalledApp> { row }, "u", Hw, NoProgress, CancellationToken.None);
 
         Assert.Equal(InstallStatus.Success, o.Status);
-        Assert.Contains($"Start-Process -FilePath '{_bcu}' -ArgumentList @('uninstall', '", script);
-        Assert.Contains("'/Q', '/U', '/J=VeryGood') -WindowStyle Hidden -Wait -PassThru", script);
+        Assert.Contains($"Start-Process -FilePath '{_bcu}' -ArgumentList @('uninstall', ('\"' + '", script);
+        Assert.Contains("'/Q', '/U', '/J=VeryGood') -RedirectStandardOutput $o -RedirectStandardError $e -WindowStyle Hidden -Wait -PassThru", script);
+        Assert.Contains("Get-Content -LiteralPath $o, $e", script);
         Assert.Contains("exit $p.ExitCode", script);
         var doc = System.Xml.Linq.XDocument.Parse(list!);
         var conds = doc.Descendants("FilterCondition").Select(c => (c.Element("TargetPropertyId")!.Value, c.Element("ComparisonMethod")!.Value, c.Element("FilterText")!.Value)).ToList();
