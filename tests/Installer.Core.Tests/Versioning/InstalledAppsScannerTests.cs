@@ -240,4 +240,50 @@ public class InstalledAppsScannerTests
         var row = Assert.Single(s.FindForPackage(Pk("ultra", "UltraViewer", "6.6.50", "^nothing")));
         Assert.Equal("6.6.112", row.DisplayVersion);                                               // then compared: newer on the machine
     }
+
+    [Fact]
+    public void ListVisible_skips_hidden_patches_and_self()
+    {
+        var reg = new FakeRegistry();
+        var v = RegistryView.Registry64;
+        reg.AddKey(RegistryHive.LocalMachine, v, U + @"\a", V("7-Zip", "22.01"));
+        reg.AddKey(RegistryHive.LocalMachine, v, U + @"\b", new() { ["DisplayName"] = "Hidden", ["SystemComponent"] = 1 });
+        reg.AddKey(RegistryHive.LocalMachine, v, U + @"\c", new() { ["DisplayName"] = "Patch", ["ParentKeyName"] = "OperatingSystem" });
+        reg.AddKey(RegistryHive.LocalMachine, v, U + @"\d", V("SecureInstaller", "1.0"));
+        Assert.Equal("7-Zip", Assert.Single(new InstalledAppsScanner(reg).ListVisible()).DisplayName);
+    }
+
+    [Fact]
+    public void ListVisible_keeps_both_views()
+    {
+        var reg = new FakeRegistry();
+        reg.AddKey(RegistryHive.LocalMachine, RegistryView.Registry64, U + @"\a", V("Foo", "1"));
+        reg.AddKey(RegistryHive.LocalMachine, RegistryView.Registry32, U + @"\a", V("Foo", "1"));
+        var r = new InstalledAppsScanner(reg).ListVisible();
+        Assert.Equal(2, r.Count);
+        Assert.Contains(r, a => a.Is64Bit);
+        Assert.Contains(r, a => !a.Is64Bit);
+    }
+
+    [Fact]
+    public void ListVisible_reads_size_date_publisher()
+    {
+        var reg = new FakeRegistry();
+        reg.AddKey(RegistryHive.LocalMachine, RegistryView.Registry64, U + @"\a", new()
+            { ["DisplayName"] = "7-Zip", ["EstimatedSize"] = 6144, ["InstallDate"] = "20261216", ["Publisher"] = "Igor Pavlov" });
+        var a = Assert.Single(new InstalledAppsScanner(reg).ListVisible());
+        Assert.Equal(6144, a.SizeKb);
+        Assert.Equal(new DateOnly(2026, 12, 16), a.InstallDate);
+        Assert.Equal("Igor Pavlov", a.Publisher);
+    }
+
+    [Fact]
+    public void ListVisible_reads_bad_size_and_date_as_null()
+    {
+        var reg = new FakeRegistry();
+        reg.AddKey(RegistryHive.LocalMachine, RegistryView.Registry64, U + @"\a", new() { ["DisplayName"] = "Foo", ["InstallDate"] = "0" });
+        var a = Assert.Single(new InstalledAppsScanner(reg).ListVisible());
+        Assert.Null(a.SizeKb);
+        Assert.Null(a.InstallDate);
+    }
 }

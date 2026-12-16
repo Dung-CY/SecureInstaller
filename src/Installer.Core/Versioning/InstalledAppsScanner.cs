@@ -7,7 +7,8 @@ using Microsoft.Win32;
 namespace Installer.Core.Versioning;
 
 public record InstalledApp(string DisplayName, string? DisplayVersion, string KeyName, bool Is64Bit, bool PerUser,
-    string? UninstallString = null, string? QuietUninstallString = null, string? DisplayIcon = null, bool IsMarker = false, bool SystemComponent = false);
+    string? UninstallString = null, string? QuietUninstallString = null, string? DisplayIcon = null, bool IsMarker = false, bool SystemComponent = false,
+    string? Publisher = null, long? SizeKb = null, DateOnly? InstallDate = null);
 
 public sealed class InstalledAppsScanner
 {
@@ -110,7 +111,29 @@ public sealed class InstalledAppsScanner
             Str(RegistryHive.LocalMachine, view, path, "UninstallString"),
             Str(RegistryHive.LocalMachine, view, path, "QuietUninstallString"),
             Str(RegistryHive.LocalMachine, view, path, "DisplayIcon"),
-            SystemComponent: _reg.GetValue(RegistryHive.LocalMachine, view, path, "SystemComponent") is 1);
+            SystemComponent: _reg.GetValue(RegistryHive.LocalMachine, view, path, "SystemComponent") is 1,
+            Publisher: Str(RegistryHive.LocalMachine, view, path, "Publisher"),
+            SizeKb: _reg.GetValue(RegistryHive.LocalMachine, view, path, "EstimatedSize") switch { int i and > 0 => i, long l and > 0 => l, _ => null },
+            InstallDate: _reg.GetValue(RegistryHive.LocalMachine, view, path, "InstallDate") is string d
+                && DateOnly.TryParseExact(d, "yyyyMMdd", null, System.Globalization.DateTimeStyles.None, out var dt) ? dt : null);
+    }
+
+    /// <summary>Programs of the PC for the uninstall tab: HKLM rows of both views, without hidden components, updates/patches and this program.</summary>
+    public IReadOnlyList<InstalledApp> ListVisible()
+    {
+        var list = new List<InstalledApp>();
+        foreach (var k in SnapshotMachineKeys())
+            try
+            {
+                if (FindByKey(k) is not { SystemComponent: false } a
+                    || a.DisplayName.StartsWith("SecureInstaller", StringComparison.OrdinalIgnoreCase)) continue;
+                var view = a.Is64Bit ? RegistryView.Registry64 : RegistryView.Registry32;
+                if (_reg.GetValue(RegistryHive.LocalMachine, view, UninstallPath + "\\" + a.KeyName, "ParentKeyName") is not null) continue;
+                list.Add(a);
+            }
+            catch (Exception) { /* a bad entry must never break the list */ }
+        var vi = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
+        return list.OrderBy(a => a.DisplayName, StringComparer.Create(vi, true)).ToList();
     }
 
     public bool KeyExists(InstalledApp app) => !app.PerUser && !app.IsMarker && FindByKey(KeyOf(app.Is64Bit, app.KeyName)) != null;
