@@ -107,6 +107,7 @@ public sealed class VaultAdmin
             Signer = entry.Signer ?? prior.AsEnumerable().Reverse().Select(p => p.Signer).FirstOrDefault(s => s != null),
             UpgradeCode = entry.UpgradeCode ?? prior.AsEnumerable().Reverse().Select(p => p.UpgradeCode).FirstOrDefault(s => s != null),
             UninstallBelow = (entry.UninstallBelow ?? prior.AsEnumerable().Reverse().Select(p => p.UninstallBelow).FirstOrDefault(s => s != null)) is { Length: > 0 } below ? below : null,
+            Description = (entry.Description ?? prior.AsEnumerable().Reverse().Select(p => p.Description).FirstOrDefault(s => s != null)) is { Length: > 0 } desc ? desc : null,
             Order = manifest.OrderGiven || prior.Count == 0 ? entry.Order : prior[0].Order
         };
         entry = NoManual(entry);

@@ -24,6 +24,13 @@ public class PackageListViewModelTests
             (rules ?? Array.Empty<string>()).Select(r => new RuleSpec(r)).ToList(), "b.enc", "00", "AA==",
             IconPngB64: icon);
 
+    [Fact]
+    public void SubLine_shows_version_and_description()
+    {
+        Assert.Equal("Phiên bản 4.6.2 · Gõ tiếng Việt", PackageRowViewModel.SubLineOf(Pkg("U", "4.6.2") with { Description = "Gõ tiếng Việt" }));
+        Assert.Equal("Phiên bản 4.6.2", PackageRowViewModel.SubLineOf(Pkg("U", "4.6.2")));
+    }
+
     static Catalog Cat(params PackageEntry[] p) =>
         Catalog.Empty() with { Packages = p.ToList() };
 

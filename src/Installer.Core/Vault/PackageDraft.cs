@@ -13,7 +13,9 @@ public record PackageDraft(string Id, string Name, string Version, InstallerType
     List<ExtraFile>? ExtraEntries = null, PackageEdit? Edit = null, DataCopy? Data = null,
     InstallOrder Order = InstallOrder.Normal, bool Hidden = false,
     // null = keep the stored value (an update inherits it); UninstallBelow "" = switched off
-    string? UpdateSource = null, string? UninstallBelow = null);
+    string? UpdateSource = null, string? UninstallBelow = null,
+    // one line "what it is for": null = keep the stored value, "" = clear
+    string? Description = null);
 
 /// <summary>An extra file with the relative path (forward slashes) it keeps under installer.</summary>
 public record ExtraFile(string Source, string Rel);
@@ -39,7 +41,8 @@ public static class PackageSource
         InstallOrder InstallOrder,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Hidden,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? UpdateSource,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? UninstallBelow);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? UninstallBelow,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Description);
 
     /// <summary>Writes installer\, docs\, scripts\, icon.png and manifest.json into <paramref name="tempDir"/> and returns it.</summary>
     public static string Create(PackageDraft d, string tempDir)
@@ -73,7 +76,7 @@ public static class PackageSource
         var manifest = new ManifestOut(d.Id, d.Name, d.Version, d.Type, installerFile, d.SilentArgs, d.TargetDir,
             d.TimeoutSec, d.Detect, docs, postActions, d.Rules, d.Uninstall, pre, post,
             scripts.Count > 0 ? d.ScriptTimeoutSec : null, d.Kind,
-            d.UninstallScriptPath is null ? null : Path.GetFileName(d.UninstallScriptPath), d.Data, d.Order, d.Hidden, d.UpdateSource, d.UninstallBelow);
+            d.UninstallScriptPath is null ? null : Path.GetFileName(d.UninstallScriptPath), d.Data, d.Order, d.Hidden, d.UpdateSource, d.UninstallBelow, d.Description);
         File.WriteAllBytes(Path.Combine(tempDir, "manifest.json"), JsonSerializer.SerializeToUtf8Bytes(manifest, Json.Options));
         return tempDir;
     }
@@ -144,6 +147,7 @@ public static class PackageSource
         ScriptTimeoutSec = d.ScriptTimeoutSec > 0 ? d.ScriptTimeoutSec : e.ScriptTimeoutSec, Kind = d.Kind,
         IconPngB64 = d.IconPath is null ? d.KeepIconPngB64 : e.IconPngB64, Data = d.Data, Order = d.Order,
         UpdateSource = d.UpdateSource ?? e.UpdateSource,
+        Description = d.Description is null ? e.Description : string.IsNullOrWhiteSpace(d.Description) ? null : d.Description.Trim(),
         UninstallBelow = d.UninstallBelow is null ? e.UninstallBelow : string.IsNullOrWhiteSpace(d.UninstallBelow) ? null : d.UninstallBelow.Trim()
     };
 }

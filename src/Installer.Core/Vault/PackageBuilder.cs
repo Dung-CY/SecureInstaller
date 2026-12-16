@@ -39,6 +39,8 @@ public static class PackageBuilder
         public string? UpdateSource { get; set; }
         /// <summary>"" = switched off in the editor, so an update does not inherit the stored value.</summary>
         public string? UninstallBelow { get; set; }
+        /// <summary>"" = cleared in the editor, so an update does not inherit the stored line.</summary>
+        public string? Description { get; set; }
     }
 
     /// <summary>OrderGiven: the manifest named install_order (otherwise an update keeps the stored one, like Hidden).</summary>
@@ -114,7 +116,7 @@ public static class PackageBuilder
             string.IsNullOrEmpty(m.UninstallScript) ? null : m.UninstallScript, Data: m.Data,
             Scripts: Texts(sourceFolder, isScript ? m.InstallerFile : null, m.PreScript, m.PostScript, m.UninstallScript),
             Order: m.InstallOrder ?? Model.InstallOrder.Normal, Hidden: m.Hidden ?? false,
-            UpdateSource: string.IsNullOrWhiteSpace(m.UpdateSource) ? null : m.UpdateSource.Trim(), UninstallBelow: m.UninstallBelow?.Trim());
+            UpdateSource: string.IsNullOrWhiteSpace(m.UpdateSource) ? null : m.UpdateSource.Trim(), UninstallBelow: m.UninstallBelow?.Trim(), Description: m.Description?.Trim());
         return new Manifest(entry, docs, m.InstallOrder is not null);
     }
 

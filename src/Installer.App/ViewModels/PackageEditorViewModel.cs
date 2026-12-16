@@ -207,7 +207,7 @@ public partial class PackageEditorViewModel : ObservableObject
         _postActions = existing.PostActions?.ToList() ?? new();
         _existingDocs = existing.Docs?.ToList() ?? new();
         _keepIconPngB64 = existing.IconPngB64;
-        _id = existing.Id; _name = existing.Name; _version = existing.Version; _type = existing.InstallerType; _kind = existing.Kind;
+        _id = existing.Id; _description = existing.Description ?? ""; _name = existing.Name; _version = existing.Version; _type = existing.InstallerType; _kind = existing.Kind;
         _silentArgs = existing.SilentArgs; _targetDir = existing.TargetDir; _timeoutText = existing.TimeoutSec.ToString();
         _productCode = existing.Detect?.ProductCode; _loadedRegex = existing.Detect?.DisplayNameRegex; _displayNameText = _loadedText = TextOf(_loadedRegex);
         var rules = (existing.Rules ?? new()).Select(r => r?.Type).ToHashSet();
@@ -248,6 +248,7 @@ public partial class PackageEditorViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(PickDataFilesCommand), nameof(OpenDataFolderCommand))]
     private string _id = "";
     [ObservableProperty] private string _name = "";
+    [ObservableProperty] private string _description = "";
     [ObservableProperty] private string _version = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(InstallerFileName), nameof(InstallerSubtitle), nameof(TypeLabel), nameof(KeepOldEnabled), nameof(KeepOldHint))]
     private string? _installerPath;
@@ -576,7 +577,7 @@ public partial class PackageEditorViewModel : ObservableObject
             Opt(TargetDir), timeout, new DetectRule(Opt(_productCode), Opt(DisplayNameRegex)), extras,
             docs, IconPath, pre, post, scriptTimeout, rules, _uninstall,
             _postActions.ToList(), IconPath is null ? KeepIconPngB64 : null, kind, uninst, entries, edit, data, InstallOrder,
-            UpdateSource: _fixedSource ?? UpdateSource ?? UpdateSources.Manual, UninstallBelow: UninstallBelowOn ? UninstallBelowText.Trim() : "");
+            UpdateSource: _fixedSource ?? UpdateSource ?? UpdateSources.Manual, UninstallBelow: UninstallBelowOn ? UninstallBelowText.Trim() : "", Description: Description.Trim());
         return null;
     }
 

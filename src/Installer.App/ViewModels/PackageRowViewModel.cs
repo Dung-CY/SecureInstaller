@@ -28,6 +28,9 @@ public partial class PackageRowViewModel : ObservableObject
     public PackageEntry Package { get; }
     public string Name => Package.Name;
     public string PackageVersion => Package.Version;
+    /// <summary>"Phiên bản X" or "Phiên bản X · what it is for".</summary>
+    public string SubLine => SubLineOf(Package);
+    internal static string SubLineOf(PackageEntry p) => $"Phiên bản {p.Version}" + (string.IsNullOrWhiteSpace(p.Description) ? "" : " · " + p.Description);
     public IReadOnlyList<string> Docs => Package.Docs ?? new();
     public bool HasDocs => Docs.Count > 0;
     /// <summary>"112 MB" (the encrypted package, close to the installer's size); empty when unknown.</summary>

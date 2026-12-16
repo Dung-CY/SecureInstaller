@@ -218,11 +218,23 @@
                     <ContentControl Grid.Column="0" Style="{StaticResource Raised}" Padding="22,18" VerticalAlignment="Top">
                         <StackPanel>
                             <ctl:Heading Style="{StaticResource SectionBand}" Text="Thông tin phần mềm" Glyph="&#xE8EC;" Margin="0,0,0,14"/>
-                            <StackPanel Style="{StaticResource Field}">
-                                <TextBlock Text="Tên phần mềm" Style="{StaticResource Label}"/>
-                                <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
-                                         AutomationProperties.Name="Tên phần mềm"/>
-                            </StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="12"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Style="{StaticResource Field}">
+                                    <TextBlock Text="Tên phần mềm" Style="{StaticResource Label}"/>
+                                    <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
+                                             AutomationProperties.Name="Tên phần mềm"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Style="{StaticResource Field}">
+                                    <TextBlock Style="{StaticResource Label}"><Run Text="Công dụng"/><Run Text=" (một dòng ngắn, hiện dưới tên)" FontWeight="Normal" Foreground="{StaticResource MutedBrush}"/></TextBlock>
+                                    <TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" MaxLength="80"
+                                             AutomationProperties.Name="Công dụng"/>
+                                </StackPanel>
+                            </Grid>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>

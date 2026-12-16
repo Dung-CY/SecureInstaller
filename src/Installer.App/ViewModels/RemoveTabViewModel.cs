@@ -109,6 +109,8 @@ public sealed partial class RemoveRow : ObservableObject
     public bool IsInVault => Package != null;
     public string Name => App.DisplayName;
     public string Publisher => App.Publisher ?? "";
+    /// <summary>A vault package shows its version and what it is for, any other program its publisher.</summary>
+    public string SubLine => Package is { } p ? PackageRowViewModel.SubLineOf(p) : Publisher;
     public string Version => App.DisplayVersion ?? "";
     public string SizeText => App.SizeKb is { } kb ? PackageRowViewModel.Size(kb * 1024) : "";
     public string DateText => App.InstallDate?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "";

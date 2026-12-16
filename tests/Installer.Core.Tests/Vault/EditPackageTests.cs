@@ -149,6 +149,37 @@ public class EditPackageTests : IDisposable
     }
 
     [Fact]
+    public void Manifest_description_reaches_the_entry()
+    {
+        File.WriteAllText(Path.Combine(_tmp, "x.zip"), "z");
+        var folder = PackageSource.Create(new PackageDraft("a", "A", "1.0", InstallerType.Zip, Path.Combine(_tmp, "x.zip"), "", null, 60,
+            new DetectRule(null, "^A$"), new(), new(), null, null, null, 600, new(), null, Description: "  Gõ tiếng Việt "), Path.Combine(_tmp, "m"));
+        Assert.Equal("Gõ tiếng Việt", PackageBuilder.ReadManifest(folder).Entry.Description);
+    }
+
+    [Fact]
+    public void New_version_inherits_description_and_an_empty_one_clears_it()
+    {
+        var (_, s, a) = NewVault();
+        var v1 = a.AddPackage(SamplePackage.Create(_tmp));
+        v1 = a.UpdatePackageInfo(v1.Id, v1.Version, v1 with { Description = "Gõ tiếng Việt" });
+        Assert.Equal("Gõ tiếng Việt", a.UpdatePackage(v1.Id, SamplePackage.Create(_tmp, version: "2.0"), keepOld: true).Description);
+        var cleared = PackageSource.ApplyMeta(v1, Draft(v1, new KeptFiles("setup.exe", null, new(), null, null, null)) with { Description = "" });
+        Assert.Null(cleared.Description);
+        Assert.Equal("Gõ tiếng Việt", PackageSource.ApplyMeta(v1, Draft(v1, new KeptFiles("setup.exe", null, new(), null, null, null))).Description);
+    }
+
+    [Fact]
+    public void Old_catalog_without_description_reads_null()
+    {
+        var e = new PackageEntry("a", "A", "1.0", InstallerType.Zip, "a.zip", "", null, 60, new DetectRule(null, "^A$"),
+            new(), new(), new(), "b.enc", "00", "AA==");
+        var json = System.Text.Json.JsonSerializer.Serialize(e, Json.Options);
+        Assert.DoesNotContain("description", json);
+        Assert.Null(System.Text.Json.JsonSerializer.Deserialize<PackageEntry>(json, Json.Options)!.Description);
+    }
+
+    [Fact]
     public async Task Repacking_one_version_keeps_the_other_versions()
     {
         var (_, s, a) = NewVault();
