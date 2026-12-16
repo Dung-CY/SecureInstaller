@@ -42,7 +42,7 @@ Lỗi tìm ra trong lần chạy và đã sửa: xem `docs/superpowers/backlog-3
 - Quyền: `thong-bao.json` Users chỉ đọc; `thong-bao-da-doc` Users chỉ `RX,WD` (tạo tệp, không xóa). Gỡ `.msi`: không còn tác vụ nào, `thong-bao.json`, `thong-bao-da-doc` hay thư mục chương trình.
 - Khác với bước ghi trong mục: tác vụ `SecureInstaller - Thong bao` được chạy tay (`Start-ScheduledTask`) thay cho đăng xuất/đăng nhập Windows, và tài khoản Windows dùng thử là quản trị; quyền thư mục được đọc bằng `icacls`, chưa thử xóa từ một tài khoản thường.
 - Lỗi tìm ra và đã sửa: mục **Thông báo** ở thanh bên luôn ẩn (`2973053`).
-- Ghi nhận: ô chọn đơn vị ở "Gửi tới" không có ô tìm, danh sách dài phải cuộn.
+- Ghi nhận: ô chọn đơn vị ở "Gửi tới" không có ô tìm; đã thêm ô tìm sau lần chạy (`663c4fa`).
 
 Mỗi mục tick sau khi đạt; ghi lại lỗi và `crash.log` (`%LOCALAPPDATA%\SecureInstaller\crash.log` của tài khoản quản trị UAC) nếu không đạt.
 

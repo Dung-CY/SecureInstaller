@@ -26,5 +26,5 @@ User decisions of 2026-12-16 (Vietnamese conversation):
 ## Open
 
 - The corner box on a real Windows logon (the run started the task by hand) and deleting a mark from a standard Windows account (only read with `icacls`).
-- The "Gửi tới" unit pop-up has no search box; with many units the admin scrolls a long list.
+- Done (663c4fa): the "Gửi tới" unit pop-up has a search box (same matching as the unit filter, marks ignored; ticks kept while hidden; cleared on close).
 - `%ProgramData%\SecureInstaller` itself is not protected by the program; a standard user who creates it before the first install could plant a junction at the parent level. Checked in the final review.
