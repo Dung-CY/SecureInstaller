@@ -36,7 +36,7 @@ public class AdminGroupsTests
     public async Task Group_label_sums_red_counts()
     {
         var b = new FakeServerAdmin();
-        Assert.Equal("Theo dõi", New(b).Groups[2].Label);
+        Assert.Equal(("Theo dõi", 0), (New(b).Groups[2].Name, New(b).Groups[2].Count));
         b.Logs.Add(ErrorReports.ToLog(new("app", "x", "IOException", "System.IOException: a\n   at A.B()"), DateTimeOffset.Now.AddHours(-1), "u", "pc1"));
         b.Logs.Add(ErrorReports.ToLog(new("app", "x", "NullReferenceException", "System.NullReferenceException: b\n   at A.C()"), DateTimeOffset.Now.AddHours(-1), "u", "pc1"));
         var d = new UsbDevice("USB\\VID_1&PID_2", "VID_1&PID_2", DeviceKind.Printer, "HP", new() { "USB\\VID_1&PID_2" }, new(), 28);
@@ -48,8 +48,8 @@ public class AdminGroupsTests
         await vm.ErrorsLoad;
         Assert.Equal("Lỗi (2)", vm.ErrorsTitle);
         Assert.Equal("Thiết bị cần xử lý (1)", vm.MissingDriversTitle);
-        Assert.Equal("Theo dõi 3", vm.Groups[2].Label);
-        Assert.Equal("Kho phần mềm", vm.Groups[0].Label);
+        Assert.Equal(("Theo dõi", 3), (vm.Groups[2].Name, vm.Groups[2].Count));
+        Assert.Equal((2, 1, 0), (vm.ErrorsCount, vm.MissingDriversCount, vm.Groups[0].Count));
     }
 
     [Fact]

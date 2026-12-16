@@ -37,7 +37,7 @@ public class SelfCheckTests
         OnWpfThread(() =>
         {
             new App().InitializeComponent();   // resources only: the dispatcher never runs, so OnStartup does not either (nor do bindings)
-            var tab = ((Grid)new AdminView().Content).Children.OfType<TabControl>().Single().Items.OfType<TabItem>().Single(t => (string)t.Header == "Máy chủ");   // tabs follow it (Driver)
+            var tab = ((Grid)new AdminView().Content).Children.OfType<TabControl>().Single().Items.OfType<TabItem>().Single(t => t.Header as string == "Máy chủ");   // tabs follow it (Driver)
             var b = BindingOperations.GetBinding(tab, UIElement.VisibilityProperty);
             seen = (tab.Header, b?.Path.Path, b?.Converter is BooleanToVisibilityConverter);
             Dispatcher.CurrentDispatcher.InvokeShutdown();
@@ -184,7 +184,7 @@ public class SelfCheckTests
         {
             new App().InitializeComponent();
             var tabs = ((Grid)new AdminView().Content).Children.OfType<TabControl>().Single().Items.OfType<TabItem>();
-            var card = (ContentControl)tabs.Single(t => (string)t.Header == "Driver").Content;
+            var card = (ContentControl)tabs.Single(t => t.Header as string == "Driver").Content;
             var row = (Grid)((DockPanel)card.Content).Children.OfType<ListBox>().Single().ItemTemplate.LoadContent();
             var host = row.Children.OfType<Grid>().Single();
             var box = host.Children.OfType<ComboBox>().Single();

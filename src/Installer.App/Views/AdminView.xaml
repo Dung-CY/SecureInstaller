@@ -9,6 +9,14 @@
         <conv:ActiveIf x:Key="ActiveIf"/>
         <!-- eleven tabs on one line beside the open side panel -->
         <Style x:Key="AdminTab" TargetType="TabItem" BasedOn="{StaticResource ReportTab}"><Setter Property="Padding" Value="10,8"/></Style>
+        <!-- the red count pill of the side panel's badge; absent at 0 -->
+        <Style x:Key="RedCount" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource DangerBgBrush}"/>
+            <Setter Property="CornerRadius" Value="9"/>
+            <Setter Property="Padding" Value="8,1"/>
+            <Setter Property="Margin" Value="7,0,0,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
         <!-- Shown while logs are decrypted on the worker thread -->
         <Style x:Key="LoadingHint" TargetType="TextBlock" BasedOn="{StaticResource Muted}">
             <Setter Property="VerticalAlignment" Value="Center"/>
@@ -97,8 +105,13 @@
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Button Content="{Binding Label}" Command="{Binding DataContext.SelectGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                CommandParameter="{Binding Index}" Style="{StaticResource SegTab}" Padding="12,7" Tag="{Binding Tag}"/>
+                        <Button Command="{Binding DataContext.SelectGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding Index}" Style="{StaticResource SegTab}" Padding="12,7" Tag="{Binding Tag}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding Name}"/>
+                                <Border Style="{StaticResource RedCount}"><Border.Visibility><Binding Path="Count" Converter="{StaticResource ZeroHides}"/></Border.Visibility><TextBlock Text="{Binding Count}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource DangerBrush}"/></Border>
+                            </StackPanel>
+                        </Button>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
@@ -1299,7 +1312,8 @@
             </TabItem>
 
             <!-- 9: Thiết bị cần xử lý (approved mockup 5): devices with an error, or without a vault driver, reported in the last 90 days -->
-            <TabItem Header="{Binding MissingDriversTitle}" Style="{StaticResource AdminTab}" Tag="Bare" Visibility="{Binding SelectedGroup, Converter={StaticResource TabIs}, ConverterParameter=2}">
+            <TabItem Style="{StaticResource AdminTab}" Tag="Bare" Visibility="{Binding SelectedGroup, Converter={StaticResource TabIs}, ConverterParameter=2}">
+                <TabItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="Thiết bị cần xử lý"/><Border Style="{StaticResource RedCount}"><Border.Visibility><Binding Path="MissingDriversCount" Converter="{StaticResource ZeroHides}"/></Border.Visibility><TextBlock Text="{Binding MissingDriversCount}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource DangerBrush}"/></Border></StackPanel></TabItem.Header>
                 <ContentControl Style="{StaticResource Raised}" Padding="20,18" VerticalAlignment="Top">
                     <DockPanel>
                         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
@@ -1381,7 +1395,8 @@
             </TabItem>
 
             <!-- 10: Lỗi (approved mockup 7, 13-12): the faults of every PC grouped by cause, without saying which PCs -->
-            <TabItem Header="{Binding ErrorsTitle}" Style="{StaticResource AdminTab}" Tag="Bare" Visibility="{Binding SelectedGroup, Converter={StaticResource TabIs}, ConverterParameter=2}">
+            <TabItem Style="{StaticResource AdminTab}" Tag="Bare" Visibility="{Binding SelectedGroup, Converter={StaticResource TabIs}, ConverterParameter=2}">
+                <TabItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="Lỗi"/><Border Style="{StaticResource RedCount}"><Border.Visibility><Binding Path="ErrorsCount" Converter="{StaticResource ZeroHides}"/></Border.Visibility><TextBlock Text="{Binding ErrorsCount}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource DangerBrush}"/></Border></StackPanel></TabItem.Header>
                 <ContentControl Style="{StaticResource Raised}" Padding="20,18" VerticalAlignment="Top">
                     <DockPanel>
                         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">

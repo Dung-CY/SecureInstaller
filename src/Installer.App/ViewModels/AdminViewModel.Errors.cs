@@ -37,7 +37,8 @@ public partial class AdminViewModel
     });
     private List<ErrorRowViewModel>? _allErrors;
     /// <summary>The header counts what is still to be done, whatever the filters show.</summary>
-    public string ErrorsTitle => _allErrors?.Count(r => r.Row.State != ErrorRow.Fixed) is { } n ? $"Lỗi ({n})" : "Lỗi";
+    public int ErrorsCount => _allErrors?.Count(r => r.Row.State != ErrorRow.Fixed) ?? 0;
+    public string ErrorsTitle => _allErrors is null ? "Lỗi" : $"Lỗi ({ErrorsCount})";
     public string? ErrorsEmptyText => _allErrors is null || ErrorTicks.Rows.Count > 0 ? null
         : _allErrors.Count == 0 ? "Không có lỗi nào trong 90 ngày gần nhất." : "Không có lỗi nào khớp bộ lọc.";
     public string PackErrorsLabel => ErrorTicks.TickedCount > 0 ? $"Đóng gói gửi hỗ trợ… ({ErrorTicks.TickedCount})" : "Đóng gói gửi hỗ trợ…";

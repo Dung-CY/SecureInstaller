@@ -885,8 +885,8 @@ public partial class AdminViewModel : ObservableObject
 
     public const int UsersTabIndex = 2;
 
-    /// <summary>A group of the tab bar: its tab indexes in AdminView order (Máy chủ drops out in folder mode); <see cref="Label"/> carries the summed red counts.</summary>
-    public sealed record AdminGroup(int Index, string Name, string Label, int[] Tabs, bool Active)
+    /// <summary>A group of the tab bar: its tab indexes in AdminView order (Máy chủ drops out in folder mode); <see cref="AdminGroup.Count"/> is the sum of its tabs' red counts.</summary>
+    public sealed record AdminGroup(int Index, string Name, int Count, int[] Tabs, bool Active)
     {
         public string? Tag => Active ? "active" : null;
     }
@@ -900,11 +900,10 @@ public partial class AdminViewModel : ObservableObject
     public IReadOnlyList<AdminGroup> Groups => GroupDefs.Select((g, i) =>
     {
         var tabs = IsServer ? g.Tabs : g.Tabs.Where(t => t != 7).ToArray();
-        var red = g.Tabs.Sum(t => t == MissingDriversTabIndex ? RedCount(MissingDriversTitle) : t == ErrorsTabIndex ? RedCount(ErrorsTitle) : 0);
-        return new AdminGroup(i, g.Name, red > 0 ? $"{g.Name} {red}" : g.Name, tabs, i == SelectedGroup);
+        var red = g.Tabs.Sum(t => t == MissingDriversTabIndex ? MissingDriversCount : t == ErrorsTabIndex ? ErrorsCount : 0);
+        return new AdminGroup(i, g.Name, red, tabs, i == SelectedGroup);
     }).ToList();
 
-    private static int RedCount(string title) => int.TryParse(title[(title.IndexOf('(') + 1)..].TrimEnd(')'), out var n) && title.Contains('(') ? n : 0;
 
     /// <summary>The group of the open tab: every jump to a tab selects its group through this.</summary>
     public int SelectedGroup => Math.Max(0, Array.FindIndex(GroupDefs, g => g.Tabs.Contains(SelectedTabIndex)));

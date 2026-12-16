@@ -50,7 +50,8 @@ public partial class AdminViewModel
     public List<MissingDriverRow> MissingDrivers => MissingDriverTicks.Rows;
     private List<MissingDriverRow>? _allMissing;
     /// <summary>The tab's header: the count of every row (not of the filters) once they are loaded.</summary>
-    public string MissingDriversTitle => _allMissing is null ? "Thiết bị cần xử lý" : $"Thiết bị cần xử lý ({_allMissing.Count})";
+    public int MissingDriversCount => _allMissing?.Count ?? 0;
+    public string MissingDriversTitle => _allMissing is null ? "Thiết bị cần xử lý" : $"Thiết bị cần xử lý ({MissingDriversCount})";
     /// <summary>Shown in place of the rows; null while there are rows or nothing has been loaded yet.</summary>
     public string? MissingDriversEmptyText => _allMissing is null || MissingDrivers.Count > 0 ? null
         : _allMissing.Count == 0 ? "Không có thiết bị nào cần xử lý." : "Không có thiết bị nào khớp bộ lọc.";
