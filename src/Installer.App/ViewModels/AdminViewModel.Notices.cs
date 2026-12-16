@@ -80,7 +80,7 @@ public partial class AdminViewModel
     {
         await InitialLoad;
         if (!_ready) return;
-        if (NoticeTitle.Length == 0 && NoticeBody.Length == 0) { NoticeFrom = Clock.Now.Date; NoticeTo = Clock.Now.Date.AddDays(7); }   // a session can span midnight
+        if (NoticeFrom is null) { NoticeFrom = Clock.Now.Date; NoticeTo = Clock.Now.Date.AddDays(7); }   // first load only; Hủy and a send reset them (a session can span midnight)
         var ticked = NoticeUnits.Where(u => u.IsChecked).Select(u => u.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var u in NoticeUnits) u.PropertyChanged -= OnNoticeUnitChanged;
         NoticeUnits.Clear();

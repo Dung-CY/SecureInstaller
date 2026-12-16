@@ -80,6 +80,22 @@ public class AdminNoticesTests
     }
 
     [Fact]
+    public async Task Dates_are_set_on_the_first_load_only_and_ticking_a_unit_leaves_all()
+    {
+        var vm = await Open();
+        var picked = Clock.Now.Date.AddDays(30);
+        vm.NoticeTo = picked;
+        await vm.LoadNoticesAsync();   // the page is opened again
+        Assert.Equal(picked, vm.NoticeTo);
+        vm.CancelNoticeCommand.Execute(null);
+        Assert.Equal(Clock.Now.Date.AddDays(7), vm.NoticeTo);
+
+        Assert.True(vm.NoticeAllUnits);
+        vm.NoticeUnits[0].IsChecked = true;
+        Assert.False(vm.NoticeAllUnits);
+    }
+
+    [Fact]
     public async Task Revoke_asks_and_logs()
     {
         _b.Notices.Add(new(N("a", "Một", null), 1, 0)); _b.Notices.Add(new(N("b", "Hai", null), 1, 0));

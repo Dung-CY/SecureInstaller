@@ -68,8 +68,7 @@
                 </ItemsControl>
             </StackPanel>
         </ScrollViewer>
-        <ScrollViewer Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="{Binding IsAdminPage, Converter={StaticResource BoolToVisibility}}">
-        <Grid DataContext="{Binding Admin}" MinHeight="560">
+        <Grid DataContext="{Binding Admin}" Visibility="{Binding DataContext.IsAdminPage, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}}">
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <!-- send form -->
             <ContentControl Style="{StaticResource Raised}" Background="{StaticResource RaisedBrush}" Padding="20,16" Margin="0,0,0,16">
@@ -185,6 +184,5 @@
                 <TextBlock Text="{Binding NoticeTicks.Rows.Count, StringFormat={}{0} thông báo}" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
             </DockPanel>
         </Grid>
-        </ScrollViewer>
     </DockPanel>
 </UserControl>
