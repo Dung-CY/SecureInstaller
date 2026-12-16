@@ -49,22 +49,55 @@ public static class NoticeFile
         catch (Exception) { }
     }
 
-    public static void EnsureMarksDir(string dir)
+    static bool IsLink(string path)
     {
-        var path = Path.Combine(dir, MarksDir);
-        if (Directory.Exists(path)) return;   // the ACL is set once, when the folder is made
-        Directory.CreateDirectory(path);
+        try { return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0; }
+        catch (Exception) { return false; }
+    }
+
+    /// <summary>The marks folder is real, not a junction or link, and owned by Administrators, SYSTEM or the user running this process. A standard user can
+    /// make the folder first (or a junction to elsewhere); the SYSTEM task must neither read nor delete through it.</summary>
+    public static bool MarksDirTrusted(string path)
+    {
         try
         {
-            var sec = new DirectorySecurity();
-            sec.SetAccessRuleProtection(true, false);
-            const InheritanceFlags inh = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
-            sec.AddAccessRule(new(Sid(WellKnownSidType.LocalSystemSid), FileSystemRights.FullControl, inh, PropagationFlags.None, AccessControlType.Allow));
-            sec.AddAccessRule(new(Sid(WellKnownSidType.BuiltinAdministratorsSid), FileSystemRights.FullControl, inh, PropagationFlags.None, AccessControlType.Allow));
-            sec.AddAccessRule(new(Sid(WellKnownSidType.BuiltinUsersSid), FileSystemRights.ReadAndExecute | FileSystemRights.CreateFiles, inh, PropagationFlags.None, AccessControlType.Allow));
-            new DirectoryInfo(path).SetAccessControl(sec);
+            if (!Directory.Exists(path) || IsLink(path)) return false;
+            var owner = new DirectoryInfo(path).GetAccessControl().GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
+            return owner != null && (owner.Equals(Sid(WellKnownSidType.BuiltinAdministratorsSid)) || owner.Equals(Sid(WellKnownSidType.LocalSystemSid))
+                || owner.Equals(WindowsIdentity.GetCurrent().User));
+        }
+        catch (Exception) { return false; }
+    }
+
+    public static void EnsureMarksDir(string dir)
+    {
+        try
+        {
+            var path = Path.Combine(dir, MarksDir);
+            var admins = Sid(WellKnownSidType.BuiltinAdministratorsSid);
+            if (Directory.Exists(path))
+            {
+                if (IsLink(path)) Directory.Delete(path);   // without recursion: removes the link itself, never what it points to
+                else if (MarksDirTrusted(path)) return;      // the ACL is set once, when the folder is made
+                else if (!SecureDirectory.IsElevated()) return;
+                else { Secure(path, admins); return; }
+            }
+            Directory.CreateDirectory(path);
+            Secure(path, null);
         }
         catch (Exception) { }
+    }
+
+    static void Secure(string path, SecurityIdentifier? owner)
+    {
+        var sec = new DirectorySecurity();
+        if (owner != null) sec.SetOwner(owner);
+        sec.SetAccessRuleProtection(true, false);
+        const InheritanceFlags inh = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
+        sec.AddAccessRule(new(Sid(WellKnownSidType.LocalSystemSid), FileSystemRights.FullControl, inh, PropagationFlags.None, AccessControlType.Allow));
+        sec.AddAccessRule(new(Sid(WellKnownSidType.BuiltinAdministratorsSid), FileSystemRights.FullControl, inh, PropagationFlags.None, AccessControlType.Allow));
+        sec.AddAccessRule(new(Sid(WellKnownSidType.BuiltinUsersSid), FileSystemRights.ReadAndExecute | FileSystemRights.CreateFiles, inh, PropagationFlags.None, AccessControlType.Allow));
+        new DirectoryInfo(path).SetAccessControl(sec);
     }
 
     /// <summary>Where thong-bao.json and the marks folder live (the background task, the notifier and the program share it).</summary>
@@ -78,7 +111,9 @@ public static class NoticeFile
     {
         try
         {
-            foreach (var f in Directory.EnumerateFiles(Path.Combine(dir, MarksDir)))
+            var marks = Path.Combine(dir, MarksDir);
+            if (!MarksDirTrusted(marks)) return;
+            foreach (var f in Directory.EnumerateFiles(marks))
                 if (!active.Contains(Path.GetFileNameWithoutExtension(f)) && (f.EndsWith(".doc", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".hien", StringComparison.OrdinalIgnoreCase))
                     && now - new DateTimeOffset(File.GetLastWriteTimeUtc(f), TimeSpan.Zero) > TimeSpan.FromDays(MarkDays))
                     try { File.Delete(f); } catch (Exception) { }
@@ -88,7 +123,7 @@ public static class NoticeFile
 
     public static IReadOnlyList<string> ReadMarks(string dir)
     {
-        try { return Directory.EnumerateFiles(Path.Combine(dir, MarksDir), "*.doc").Select(f => Path.GetFileNameWithoutExtension(f)).ToList(); }
+        try { return !MarksDirTrusted(Path.Combine(dir, MarksDir)) ? Array.Empty<string>() : Directory.EnumerateFiles(Path.Combine(dir, MarksDir), "*.doc").Select(f => Path.GetFileNameWithoutExtension(f)).ToList(); }
         catch (Exception) { return Array.Empty<string>(); }
     }
 }

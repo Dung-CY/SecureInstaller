@@ -267,4 +267,40 @@ public sealed class BackgroundRunTests : IDisposable
         await Run();
         Assert.True(File.Exists(Path.Combine(dir, "a.doc")));
     }
+
+    /// <summary>A junction from the marks folder to a folder with an old file in it (the target is what a standard user could aim the SYSTEM task at).</summary>
+    string Junction(out string target)
+    {
+        target = Path.Combine(_tmp, "target");
+        Directory.CreateDirectory(target);
+        var victim = Path.Combine(target, "victim.doc");
+        File.WriteAllText(victim, "");
+        File.SetLastWriteTimeUtc(victim, Clock.Now.UtcDateTime.AddDays(-61));
+        Directory.CreateDirectory(NoticeDir);
+        var link = Path.Combine(NoticeDir, NoticeFile.MarksDir);
+        var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"") { CreateNoWindow = true, UseShellExecute = false })!;
+        p.WaitForExit();
+        Assert.True((File.GetAttributes(link) & FileAttributes.ReparsePoint) != 0);
+        return link;
+    }
+
+    [Fact]
+    public void Prune_and_read_do_nothing_through_a_junction()
+    {
+        Junction(out var target);
+        Assert.False(NoticeFile.MarksDirTrusted(Path.Combine(NoticeDir, NoticeFile.MarksDir)));
+        NoticeFile.PruneMarks(NoticeDir, Clock.Now, new HashSet<string>());
+        Assert.True(File.Exists(Path.Combine(target, "victim.doc")));
+        Assert.Empty(NoticeFile.ReadMarks(NoticeDir));
+    }
+
+    [Fact]
+    public async Task A_junction_is_removed_and_the_target_survives_the_run()
+    {
+        var link = Junction(out var target);
+        await Run();
+        Assert.True(File.Exists(Path.Combine(target, "victim.doc")));
+        Assert.False((File.GetAttributes(link) & FileAttributes.ReparsePoint) != 0);   // a fresh folder took its place
+        Assert.True(NoticeFile.MarksDirTrusted(link));
+    }
 }
