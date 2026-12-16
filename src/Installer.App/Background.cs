@@ -1,10 +1,12 @@
 using System.IO;
 using Installer.App.Converters;
 using Installer.Core.Drivers;
+using Installer.Core.Install;
 using Installer.Core.Platform;
 using Installer.Core.Scanning;
 using Installer.Core.Server;
 using Installer.Core.Vault;
+using Installer.Core.Versioning;
 
 namespace Installer.App;
 
@@ -29,7 +31,8 @@ internal static class Background
             var pc = new BackgroundPc(() => new HardwareScanner(wmi, new SystemInfo(), new DeviceDates()).Scan(),
                 c => MachineScanner.ForThisPc().ScanAsync(c, null, default), () => UsbDevices.Scan(wmi), new DeviceHealth(wmi, reg, events).Read,
                 ComputerName.PendingName, DisplayText.Of, new LastScanCache(cfg.VaultId, key), new BackgroundSettings(cfg.VaultId, key),
-                Path.Combine(DataDir, DriverReports.StateFile));
+                Path.Combine(DataDir, DriverReports.StateFile),
+                new InstalledAppsScanner(reg, new InstallMarker(reg, new RegistryWriter())).FindForPackage, DataDir);
             using (client) BackgroundRun.RunAsync(client, cfg, pc, UpdateHost.Real(Log), Log).GetAwaiter().GetResult();
             return 0;
         }

@@ -135,6 +135,7 @@ public class SelfUpdateTests : IDisposable
         var client = new ServerClient(Http(p =>
         {
             if (p == "/api/presence") return new(HttpStatusCode.NoContent);
+            if (p.StartsWith("/api/notices")) return new(HttpStatusCode.NotFound);
             if (p == "/api/app/latest") { var (json, sig) = AppRelease.Sign(rel, _key.Priv); return new(HttpStatusCode.OK) { Content = JsonContent.Create(new SignedJson(json, sig)) }; }
             downloads++;
             return new(HttpStatusCode.OK) { Content = new ByteArrayContent(zip) };
@@ -142,8 +143,9 @@ public class SelfUpdateTests : IDisposable
         var hw = new Installer.Core.Scanning.HardwareInfo("PC", null, null, "S1", new(), new(), new(), new());
         var (id, key, dir) = (Guid.NewGuid(), new byte[32], Path.Combine(_tmp, "cache"));
         var pc = new BackgroundPc(() => hw, _ => throw new InvalidOperationException("quét lỗi"), () => [], () => null, () => null, _ => "",
-            new(id, key, dir), new(id, key, dir), Path.Combine(dir, "r.json"));
-        Task Background() => BackgroundRun.RunAsync(client, ServerConfig.TryLoad(Install)!, pc, Host, _log.Add, Path.Combine(_tmp, "state"));
+            new(id, key, dir), new(id, key, dir), Path.Combine(dir, "r.json"), null, Path.Combine(dir, "tb"));
+        int runs = 0;   // thong-bao.json is locked to SYSTEM/admins: each run gets its own folder
+        Task Background() => BackgroundRun.RunAsync(client, ServerConfig.TryLoad(Install)!, pc with { NoticeDir = Path.Combine(dir, "tb" + runs++) }, Host, _log.Add, Path.Combine(_tmp, "state"));
 
         _others = true;                       // a window is open: downloaded, left for the next run
         await Background();

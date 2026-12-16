@@ -2,15 +2,21 @@ using System.Text.Json;
 using Installer.Core.Drivers;
 using Installer.Core.Logging;
 using Installer.Core.Model;
+using Installer.Core.Notices;
 using Installer.Core.Platform;
 using Installer.Core.Scanning;
 using Installer.Core.Vault;
+using Installer.Core.Versioning;
 
 namespace Installer.Core.Server;
 
 /// <summary>What the background start reads on this PC (tests pass their own).</summary>
 public sealed record BackgroundPc(Func<HardwareInfo> Hardware, Func<Catalog, Task<ScanReport>> Scan, Func<IReadOnlyList<UsbDevice>> Usb,
-    Func<IReadOnlyList<DeviceState>?> Devices, Func<string?> PendingName, Func<ScanReport, string> ScanText, LastScanCache Cache, BackgroundSettings Settings, string ReportFile);
+    Func<IReadOnlyList<DeviceState>?> Devices, Func<string?> PendingName, Func<ScanReport, string> ScanText, LastScanCache Cache, BackgroundSettings Settings, string ReportFile,
+    Func<PackageEntry, IReadOnlyList<InstalledApp>>? FindInstalled = null, string? NoticeDir = null)
+{
+    public string NoticeFolder => NoticeDir ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SecureInstaller");
+}
 
 /// <summary>"SecureInstaller.exe --background", started by a scheduled task without anybody signed in: tells the server this PC is on, scans
 /// it again once the last scan is 7 days old, reports USB devices without a driver, and takes a new release. Never shows anything, never
@@ -61,6 +67,20 @@ public static class BackgroundRun
 
         await Job(async () =>
         {
+            var dir = pc.NoticeFolder;
+            NoticeFile.EnsureMarksDir(dir);
+            var marks = NoticeFile.ReadMarks(dir);
+            if (marks.Count > 0)
+                try { await client.SendNoticeReadAsync(new(ids, marks.ToList())).WaitAsync(TimeSpan.FromMinutes(1), ct).ConfigureAwait(false); }
+                catch (Exception ex) when (ex is ServerUnreachableException or TimeoutException) { }   // marks stay; sent next run
+            IReadOnlyList<Notice> notices;
+            try { notices = await client.GetNoticesAsync(cached?.Unit, ids, 0, ct).WaitAsync(TimeSpan.FromMinutes(1), ct).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is ServerUnreachableException or TimeoutException) { notices = Previous(dir); }
+            NoticeFile.Write(dir, Outdated.List(pc.Settings.Packages(), pc.FindInstalled ?? (_ => [])), notices);
+        }).ConfigureAwait(false);
+
+        await Job(async () =>
+        {
             var age = Clock.Now - (cached?.ScannedAt ?? DateTimeOffset.MinValue);
             if (age >= TimeSpan.Zero && age < ScanEvery) return;
             var report = await pc.Scan(pc.Settings.Load() ?? Catalog.Empty()).ConfigureAwait(false);
@@ -86,6 +106,19 @@ public static class BackgroundRun
         }).ConfigureAwait(false);
 
         await Job(() => UpdateAsync(client, key, host, log, stateDir, ct)).ConfigureAwait(false);
+    }
+
+    /// <summary>The notices of the file the last run wrote (a failed fetch keeps them); none when it is missing or unreadable.</summary>
+    static List<Notice> Previous(string dir)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(dir, NoticeFile.FileName)));
+            return doc.RootElement.GetProperty("notices").EnumerateArray().Select(n => new Notice(n.GetProperty("id").GetString()!, n.GetProperty("title").GetString()!,
+                n.GetProperty("body").GetString()!, n.GetProperty("important").GetBoolean(), default, DateOnly.Parse(n.GetProperty("to").GetString()!), null,
+                new DateTimeOffset(DateOnly.Parse(n.GetProperty("sent").GetString()!).ToDateTime(TimeOnly.MinValue)), "")).ToList();
+        }
+        catch (Exception) { return new(); }
     }
 
     /// <summary>Downloads a newer release once and applies it only while no window is open; the updater then starts nothing.</summary>

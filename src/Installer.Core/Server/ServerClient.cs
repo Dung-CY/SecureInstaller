@@ -2,6 +2,7 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Installer.Core.Logging;
+using Installer.Core.Notices;
 using Installer.Core.Vault;
 
 namespace Installer.Core.Server;
@@ -236,6 +237,20 @@ public sealed class ServerClient : IDisposable
         Bounded(ct => Ok(() => Http.DeleteAsync($"api/repairs/{Uri.EscapeDataString(id)}", ct), ct));
     public Task<Installer.Core.Scanning.ScanBookEntry[]> GetScanBookAsync() => List<Installer.Core.Scanning.ScanBookEntry>("api/scanbook");
     public Task AppendScanBookAsync(Installer.Core.Scanning.ScanBookEntry e) => PostJson("api/scanbook", e);
+
+    // ---- Notices (plan 3h). An old server answers 404 to every one of them. ----
+    public Task<Notice[]> GetNoticesAsync(string? unit, string ids, int days, CancellationToken ct = default) => Bounded(async t =>
+        await OrNull<Notice[]>($"api/notices?unit={Uri.EscapeDataString(unit ?? "")}&ids={Uri.EscapeDataString(ids)}&days={days}", t).ConfigureAwait(false) ?? [], ct);
+    public Task SendNoticeReadAsync(NoticeRead r) => PostJson("api/notices/read", r);
+    public Task<NoticeAdminRow[]> ListNoticesAsync() => List<NoticeAdminRow>("api/admin/notices");
+    public Task<Notice> SendNoticeAsync(NoticeDraft d) => Bounded(async ct =>
+    {
+        using var r = await Send(() => Http.PostAsJsonAsync("api/admin/notices", d, ct)).ConfigureAwait(false);
+        await Check(r, ct).ConfigureAwait(false);
+        return (await r.Content.ReadFromJsonAsync<Notice>(ct).ConfigureAwait(false))!;
+    });
+    public Task RevokeNoticeAsync(string id) =>
+        Bounded(ct => Ok(() => Http.DeleteAsync($"api/admin/notices/{Uri.EscapeDataString(id)}", ct), ct));
 
     /// <summary>null when the server holds no Dữ liệu tổng yet (404).</summary>
     public Task<MasterBlob?> GetMasterAsync() => GetOr404<MasterBlob>("api/master");

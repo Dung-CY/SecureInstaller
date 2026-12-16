@@ -5,6 +5,8 @@ using Installer.Core.Crypto;
 using Installer.Core.Drivers;
 using Installer.Core.Licensing;
 using Installer.Core.Model;
+using Installer.Core.Notices;
+using Installer.Core.Versioning;
 using Installer.Core.Platform;
 using Installer.Core.Scanning;
 using Installer.Core.Server;
@@ -24,6 +26,13 @@ public sealed class BackgroundRunTests : IDisposable
     bool _window;
     Catalog? _scannedWith;
     Action? _whileScanning;
+    Func<HttpRequestMessage, HttpResponseMessage> _notices = _ => new(HttpStatusCode.NotFound);
+    readonly List<NoticeRead> _reads = new();
+    readonly List<string> _queries = new();
+    string NoticeDir => Path.Combine(_tmp, "thong-bao");
+    static readonly Notice N1 = new("n1", "Họp", "Mai 8h", true, new(2026, 12, 1), new(2026, 12, 30), null, new(2026, 12, 15, 9, 0, 0, TimeSpan.Zero), "");
+    static PackageEntry Pkg(string id, string name, string version) =>
+        new(id, name, version, InstallerType.Msi, "a.msi", "", null, 900, new DetectRule(null, null), new(), new(), new(), "b", "s", "k");
 
     static readonly HardwareInfo Hw = new("PC-1", "Dell", "Vostro", "S1", new() { new("SSD", "D1", "SATA") }, new() { new("Lan", "AA-BB-CC-00-00-01", "PCI\\1") }, new(), new());
     static ScanReport Report(DateTimeOffset at, string? unit = null)
@@ -48,6 +57,8 @@ public sealed class BackgroundRunTests : IDisposable
     {
         using var client = new ServerClient(new HttpClient(new Handler(async r =>
         {
+            if (r.RequestUri!.AbsolutePath == "/api/notices/read") { _reads.Add((await r.Content!.ReadFromJsonAsync<NoticeRead>())!); return new(HttpStatusCode.NoContent); }
+            if (r.RequestUri.AbsolutePath == "/api/notices") { _queries.Add(r.RequestUri.Query); return _notices(r); }
             if (r.RequestUri!.AbsolutePath != "/api/presence") return new(HttpStatusCode.NotFound);
             var p = (await r.Content!.ReadFromJsonAsync<PresenceReport>())!;
             var code = _answer(p);
@@ -56,7 +67,8 @@ public sealed class BackgroundRunTests : IDisposable
             return new(code);
         })) { BaseAddress = new Uri("https://may-chu/") });
         var pc = new BackgroundPc(() => Hw, c => { _scans++; _scannedWith = c; _whileScanning?.Invoke(); return Task.FromResult(Report(Clock.Now)); },
-            () => new[] { NoDriver }, () => null, () => pending, _ => "văn bản", Cache, Settings, Path.Combine(_tmp, "reports.json"));
+            () => new[] { NoDriver }, () => null, () => pending, _ => "văn bản", Cache, Settings, Path.Combine(_tmp, "reports.json"),
+            p => p.Id == "z" ? new List<InstalledApp> { new(p.Name, "1.0", "K", true, false) } : new List<InstalledApp>(), NoticeDir);
         var host = new UpdateHost(_tmp, _tmp, _ => Assert.Fail("không được mở gì"), () => _window, (_, _) => true) { UpdaterRuns = () => true };
         await BackgroundRun.RunAsync(client, new(new() { "may-chu" }, 8443, "pin", _vault, Convert.ToBase64String(_key.Pub)), pc, host, _log.Add, Path.Combine(_tmp, "state"));
     }
@@ -151,5 +163,55 @@ public sealed class BackgroundRunTests : IDisposable
         _answer = r => r.Logs is { Length: > 0 } ? 0 : HttpStatusCode.NoContent;
         await Run();
         Assert.Equal(new[] { "scan", "scanbook" }, State.UnsentLogs.Select(l => l.Entry.Action).Order().ToArray());
+    }
+
+    [Fact]
+    public async Task Writes_updates_and_notices_after_attendance()
+    {
+        Cache.Save(Report(Clock.Now, "Lâm Thao"));
+        Settings.Save(Catalog.Empty() with { Packages = [Pkg("z", "Zalo", "2.0"), Pkg("y", "Chưa cài", "1.0")] });
+        _notices = _ => new(HttpStatusCode.OK) { Content = JsonContent.Create(new[] { N1 }) };
+        await Run();
+        var root = JsonDocument.Parse(File.ReadAllText(Path.Combine(NoticeDir, NoticeFile.FileName))).RootElement;
+        Assert.Equal("Zalo", Assert.Single(root.GetProperty("updates").EnumerateArray()).GetProperty("name").GetString());
+        Assert.Equal("n1", Assert.Single(root.GetProperty("notices").EnumerateArray()).GetProperty("id").GetString());
+        Assert.Contains("unit=L%C3%A2m%20Thao", Assert.Single(_queries));
+        Assert.True(Directory.Exists(Path.Combine(NoticeDir, NoticeFile.MarksDir)));
+    }
+
+    [Fact]
+    public async Task Old_server_404_writes_no_notices_and_run_goes_on()
+    {
+        await Run();
+        var root = JsonDocument.Parse(File.ReadAllText(Path.Combine(NoticeDir, NoticeFile.FileName))).RootElement;
+        Assert.Empty(root.GetProperty("notices").EnumerateArray());
+        Assert.Equal(1, _scans);
+        Assert.Empty(_log);
+    }
+
+    [Fact]
+    public async Task Read_marks_are_sent()
+    {
+        NoticeFile.EnsureMarksDir(NoticeDir);
+        File.WriteAllText(Path.Combine(NoticeDir, NoticeFile.MarksDir, "n1.doc"), "");
+        await Run();
+        var r = Assert.Single(_reads);
+        Assert.Equal(new[] { "n1" }, r.Notices);
+        Assert.Contains("AA-BB-CC-00-00-01", r.Ids);
+    }
+
+    [Fact]
+    public async Task Unreachable_server_keeps_previous_notices()
+    {
+        Directory.CreateDirectory(NoticeDir);   // plain file: NoticeFile.Write locks it to SYSTEM/admins, which a test user may not rewrite
+        File.WriteAllText(Path.Combine(NoticeDir, NoticeFile.FileName), "{\"at\":\"x\",\"updates\":[],\"notices\":[{\"id\":\"n1\",\"title\":\"Họp\",\"body\":\"Mai 8h\",\"important\":true,\"to\":\"2026-12-30\",\"sent\":\"2026-12-15\"}]}");
+        _notices = _ => throw new HttpRequestException("mất mạng");
+        Settings.Save(Catalog.Empty() with { Packages = [Pkg("z", "Zalo", "2.0")] });
+        await Run();
+        var root = JsonDocument.Parse(File.ReadAllText(Path.Combine(NoticeDir, NoticeFile.FileName))).RootElement;
+        var n = Assert.Single(root.GetProperty("notices").EnumerateArray());
+        Assert.Equal(("n1", "Họp", "2026-12-30"), (n.GetProperty("id").GetString(), n.GetProperty("title").GetString(), n.GetProperty("to").GetString()));
+        Assert.Equal("Zalo", Assert.Single(root.GetProperty("updates").EnumerateArray()).GetProperty("name").GetString());
+        Assert.Equal(1, _scans);
     }
 }
