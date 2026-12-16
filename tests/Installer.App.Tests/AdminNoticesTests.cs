@@ -96,6 +96,21 @@ public class AdminNoticesTests
     }
 
     [Fact]
+    public async Task Unit_search_filters_the_list_and_keeps_ticks()
+    {
+        var vm = await Open();
+        var hoa = vm.NoticeUnits.Single(u => u.Name == "HoaBinh");
+        hoa.IsChecked = true;
+        vm.NoticeUnitSearch = "lâm";                            // marks and case ignored
+        Assert.True(vm.NoticeUnits.Single(u => u.Name == "LamThao").Shown);
+        Assert.False(hoa.Shown);
+        Assert.True(hoa.IsChecked);
+        vm.NoticeUnitsOpen = true; vm.NoticeUnitsOpen = false;  // closing clears the search
+        Assert.Equal("", vm.NoticeUnitSearch);
+        Assert.All(vm.NoticeUnits, u => Assert.True(u.Shown));
+    }
+
+    [Fact]
     public async Task Revoke_asks_and_logs()
     {
         _b.Notices.Add(new(N("a", "Một", null), 1, 0)); _b.Notices.Add(new(N("b", "Hai", null), 1, 0));

@@ -13,6 +13,7 @@ public sealed partial class NoticeUnitRow(string name) : ObservableObject
 {
     public string Name => name;
     [ObservableProperty] private bool _isChecked;
+    [ObservableProperty] private bool _shown = true;
 }
 
 /// <summary>One sent notice of the Admin's list.</summary>
@@ -52,6 +53,15 @@ public partial class AdminViewModel
     [ObservableProperty, NotifyCanExecuteChangedFor(nameof(SendNoticeCommand))] private DateTime? _noticeTo;
     [ObservableProperty] private bool _noticeImportant = true;
     [ObservableProperty] private bool _noticeUnitsOpen;
+    [ObservableProperty] private string _noticeUnitSearch = "";
+
+    // same matching as the unit filter of the other lists; hidden units keep their tick
+    partial void OnNoticeUnitSearchChanged(string value)
+    {
+        foreach (var u in NoticeUnits) u.Shown = value.Trim() is not { Length: > 0 } q || MachinesViewModel.Has(u.Name, q);
+    }
+
+    partial void OnNoticeUnitsOpenChanged(bool value) { if (!value) NoticeUnitSearch = ""; }
 
     public string NoticeUnitsText => NoticeAllUnits ? "Tất cả đơn vị"
         : NoticeUnits.Where(u => u.IsChecked).Select(u => u.Name).ToList() is { Count: > 0 } n ? string.Join(", ", n) : "Chọn đơn vị…";

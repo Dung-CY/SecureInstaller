@@ -106,19 +106,25 @@
                                     </ControlTemplate>
                                 </ToggleButton.Template>
                             </ToggleButton>
-                            <Popup PlacementTarget="{Binding ElementName=UnitsToggle}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" IsOpen="{Binding NoticeUnitsOpen, Mode=TwoWay}">
+                            <Popup PlacementTarget="{Binding ElementName=UnitsToggle}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" IsOpen="{Binding NoticeUnitsOpen, Mode=TwoWay}"
+                                   Opened="UnitsPopup_Opened">
                                 <Border Background="{StaticResource RaisedBrush}" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,4,0,0"
-                                        MinWidth="{Binding ActualWidth, ElementName=UnitsToggle}" MaxHeight="280">
-                                    <ScrollViewer Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" Focusable="False">
-                                        <StackPanel>
-                                            <CheckBox Style="{StaticResource LabeledCheck}" Content="Tất cả đơn vị" IsChecked="{Binding NoticeAllUnits}" Margin="0,0,0,8"/>
-                                            <ItemsControl ItemsSource="{Binding NoticeUnits}" Focusable="False">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate><CheckBox Style="{StaticResource LabeledCheck}" Content="{Binding Name}" IsChecked="{Binding IsChecked}" Margin="0,0,0,6"/></DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </StackPanel>
-                                    </ScrollViewer>
+                                        MinWidth="{Binding ActualWidth, ElementName=UnitsToggle}" MaxHeight="320">
+                                    <DockPanel>
+                                        <TextBox x:Name="UnitSearch" DockPanel.Dock="Top" Style="{StaticResource SearchBox}" Tag="Gõ để tìm đơn vị" Margin="0,0,0,10"
+                                                 Text="{Binding NoticeUnitSearch, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tìm đơn vị"/>
+                                        <ScrollViewer Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" Focusable="False">
+                                            <StackPanel>
+                                                <CheckBox Style="{StaticResource LabeledCheck}" Content="Tất cả đơn vị" IsChecked="{Binding NoticeAllUnits}" Margin="0,0,0,8"/>
+                                                <ItemsControl ItemsSource="{Binding NoticeUnits}" Focusable="False">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate><CheckBox Style="{StaticResource LabeledCheck}" Content="{Binding Name}" IsChecked="{Binding IsChecked}" Margin="0,0,0,6"
+                                                                                Visibility="{Binding Shown, Converter={StaticResource BoolToVisibility}}"/></DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </ScrollViewer>
+                                    </DockPanel>
                                 </Border>
                             </Popup>
                         </StackPanel>
