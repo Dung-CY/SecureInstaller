@@ -70,11 +70,16 @@ public static class BackgroundRun
             var dir = pc.NoticeFolder;
             NoticeFile.EnsureMarksDir(dir);
             var marks = NoticeFile.ReadMarks(dir);
-            if (marks.Count > 0)
-                try { await client.SendNoticeReadAsync(new(ids, marks.ToList())).WaitAsync(TimeSpan.FromMinutes(1), ct).ConfigureAwait(false); }
-                catch (Exception ex) when (ex is ServerUnreachableException or TimeoutException) { }   // marks stay; sent next run
+            // a refused send must never stop the fetch and the file: the marks stay and the next run tries again (50 ids is the server's limit)
+            foreach (var part in marks.Chunk(Batch))
+                try { await client.SendNoticeReadAsync(new(ids, part.ToList())).WaitAsync(TimeSpan.FromMinutes(1), ct).ConfigureAwait(false); }
+                catch (Exception ex) when (!ct.IsCancellationRequested)
+                {
+                    if (ex is not HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound }) Note(ex);   // an old server has no such route
+                    break;
+                }
             IReadOnlyList<Notice> notices;
-            try { notices = await client.GetNoticesAsync(cached?.Unit, ids, 0, ct).WaitAsync(TimeSpan.FromMinutes(1), ct).ConfigureAwait(false); }
+            try { notices = await client.GetNoticesAsync(cached?.Unit, ids, 0 /* 0 = active today; the program's page asks for 30 */, ct).WaitAsync(TimeSpan.FromMinutes(1), ct).ConfigureAwait(false); }
             catch (Exception ex) when (ex is ServerUnreachableException or TimeoutException) { notices = Previous(dir); }
             NoticeFile.Write(dir, Outdated.List(pc.Settings.Packages(), pc.FindInstalled ?? (_ => [])), notices);
         }).ConfigureAwait(false);
@@ -114,9 +119,10 @@ public static class BackgroundRun
         try
         {
             using var doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(dir, NoticeFile.FileName)));
-            return doc.RootElement.GetProperty("notices").EnumerateArray().Select(n => new Notice(n.GetProperty("id").GetString()!, n.GetProperty("title").GetString()!,
-                n.GetProperty("body").GetString()!, n.GetProperty("important").GetBoolean(), default, DateOnly.Parse(n.GetProperty("to").GetString()!), null,
-                new DateTimeOffset(DateOnly.Parse(n.GetProperty("sent").GetString()!).ToDateTime(TimeOnly.MinValue)), "")).ToList();
+            return doc.RootElement.GetProperty("notices").EnumerateArray().Select(n => new Notice(Id: n.GetProperty("id").GetString()!, Title: n.GetProperty("title").GetString()!,
+                Body: n.GetProperty("body").GetString()!, Important: n.GetProperty("important").GetBoolean(), From: default,
+                To: DateOnly.Parse(n.GetProperty("to").GetString()!), Units: null,
+                SentAt: new DateTimeOffset(DateOnly.Parse(n.GetProperty("sent").GetString()!).ToDateTime(TimeOnly.MinValue)), SentBy: "")).ToList();
         }
         catch (Exception) { return new(); }
     }

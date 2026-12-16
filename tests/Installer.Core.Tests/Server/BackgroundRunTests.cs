@@ -27,6 +27,7 @@ public sealed class BackgroundRunTests : IDisposable
     Catalog? _scannedWith;
     Action? _whileScanning;
     Func<HttpRequestMessage, HttpResponseMessage> _notices = _ => new(HttpStatusCode.NotFound);
+    HttpStatusCode _readAnswer = HttpStatusCode.NoContent;
     readonly List<NoticeRead> _reads = new();
     readonly List<string> _queries = new();
     string NoticeDir => Path.Combine(_tmp, "thong-bao");
@@ -57,7 +58,7 @@ public sealed class BackgroundRunTests : IDisposable
     {
         using var client = new ServerClient(new HttpClient(new Handler(async r =>
         {
-            if (r.RequestUri!.AbsolutePath == "/api/notices/read") { _reads.Add((await r.Content!.ReadFromJsonAsync<NoticeRead>())!); return new(HttpStatusCode.NoContent); }
+            if (r.RequestUri!.AbsolutePath == "/api/notices/read") { _reads.Add((await r.Content!.ReadFromJsonAsync<NoticeRead>())!); return new(_readAnswer); }
             if (r.RequestUri.AbsolutePath == "/api/notices") { _queries.Add(r.RequestUri.Query); return _notices(r); }
             if (r.RequestUri!.AbsolutePath != "/api/presence") return new(HttpStatusCode.NotFound);
             var p = (await r.Content!.ReadFromJsonAsync<PresenceReport>())!;
@@ -213,5 +214,30 @@ public sealed class BackgroundRunTests : IDisposable
         Assert.Equal(("n1", "Họp", "2026-12-30"), (n.GetProperty("id").GetString(), n.GetProperty("title").GetString(), n.GetProperty("to").GetString()));
         Assert.Equal("Zalo", Assert.Single(root.GetProperty("updates").EnumerateArray()).GetProperty("name").GetString());
         Assert.Equal(1, _scans);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.BadRequest)]
+    public async Task A_refused_read_send_does_not_stop_the_fetch_and_the_file(HttpStatusCode answer)
+    {
+        _readAnswer = answer;
+        _notices = _ => new(HttpStatusCode.OK) { Content = JsonContent.Create(new[] { N1 }) };
+        NoticeFile.EnsureMarksDir(NoticeDir);
+        File.WriteAllText(Path.Combine(NoticeDir, NoticeFile.MarksDir, "n1.doc"), "");
+        await Run();
+        Assert.Single(_queries);
+        Assert.Equal("n1", Assert.Single(JsonDocument.Parse(File.ReadAllText(Path.Combine(NoticeDir, NoticeFile.FileName))).RootElement.GetProperty("notices").EnumerateArray()).GetProperty("id").GetString());
+        Assert.Equal(1, _scans);
+        Assert.Equal(answer == HttpStatusCode.BadRequest ? 1 : 0, _log.Count);   // 404 = old server, not an error
+    }
+
+    [Fact]
+    public async Task Read_marks_go_in_chunks_of_50()
+    {
+        NoticeFile.EnsureMarksDir(NoticeDir);
+        for (var i = 0; i < 120; i++) File.WriteAllText(Path.Combine(NoticeDir, NoticeFile.MarksDir, $"n{i}.doc"), "");
+        await Run();
+        Assert.Equal(new[] { 50, 50, 20 }, _reads.Select(r => r.Notices.Count).ToArray());
     }
 }
