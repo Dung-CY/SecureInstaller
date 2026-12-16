@@ -26,6 +26,8 @@ public sealed partial class NoticesViewModel : ObservableObject
     }
 
     public string? Unit { get; }
+    /// <summary>True once the session that made this page is over: a late answer then writes nothing.</summary>
+    public Func<bool> Stale { get; set; } = () => false;
     /// <summary>Task 7 shows the send form and the sent list for the server admin in the same view.</summary>
     public bool IsAdminPage { get; set; }
     public ObservableCollection<NoticeBannerViewModel> Cards { get; } = new();
@@ -48,6 +50,7 @@ public sealed partial class NoticesViewModel : ObservableObject
             (page, current) = (await a, await b);
         }
         catch (Exception) { return; }   // an old server, no network: no box and no error
+        if (Stale()) return;
         var done = _marks().ToHashSet();
         _read.UnionWith(done);
         Cards.Clear(); Banners.Clear();

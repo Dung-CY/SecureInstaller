@@ -52,6 +52,7 @@ public static class NoticeFile
     public static void EnsureMarksDir(string dir)
     {
         var path = Path.Combine(dir, MarksDir);
+        if (Directory.Exists(path)) return;   // the ACL is set once, when the folder is made
         Directory.CreateDirectory(path);
         try
         {
@@ -61,8 +62,6 @@ public static class NoticeFile
             sec.AddAccessRule(new(Sid(WellKnownSidType.LocalSystemSid), FileSystemRights.FullControl, inh, PropagationFlags.None, AccessControlType.Allow));
             sec.AddAccessRule(new(Sid(WellKnownSidType.BuiltinAdministratorsSid), FileSystemRights.FullControl, inh, PropagationFlags.None, AccessControlType.Allow));
             sec.AddAccessRule(new(Sid(WellKnownSidType.BuiltinUsersSid), FileSystemRights.ReadAndExecute | FileSystemRights.CreateFiles, inh, PropagationFlags.None, AccessControlType.Allow));
-            // whoever made a mark may delete it (the pruning also runs as an ordinary user in tests)
-            sec.AddAccessRule(new(Sid(WellKnownSidType.CreatorOwnerSid), FileSystemRights.FullControl, InheritanceFlags.ObjectInherit, PropagationFlags.InheritOnly, AccessControlType.Allow));
             new DirectoryInfo(path).SetAccessControl(sec);
         }
         catch (Exception) { }
@@ -73,13 +72,14 @@ public static class NoticeFile
 
     public const int MarkDays = 60;
 
-    /// <summary>Drops .doc / .hien marks last written over <see cref="MarkDays"/> days ago (a notice lives 30 days on the page at most).</summary>
-    public static void PruneMarks(string dir, DateTimeOffset now)
+    /// <summary>Drops .doc / .hien marks last written over <see cref="MarkDays"/> days ago, except the marks of <paramref name="active"/> notices
+    /// (nothing caps a notice's From..To, and a dropped read mark would bring its banner back).</summary>
+    public static void PruneMarks(string dir, DateTimeOffset now, IReadOnlySet<string> active)
     {
         try
         {
             foreach (var f in Directory.EnumerateFiles(Path.Combine(dir, MarksDir)))
-                if ((f.EndsWith(".doc", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".hien", StringComparison.OrdinalIgnoreCase))
+                if (!active.Contains(Path.GetFileNameWithoutExtension(f)) && (f.EndsWith(".doc", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".hien", StringComparison.OrdinalIgnoreCase))
                     && now - new DateTimeOffset(File.GetLastWriteTimeUtc(f), TimeSpan.Zero) > TimeSpan.FromDays(MarkDays))
                     try { File.Delete(f); } catch (Exception) { }
         }

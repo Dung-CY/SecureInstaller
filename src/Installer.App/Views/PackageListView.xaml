@@ -137,7 +137,16 @@
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Content="Đã đọc" Command="{Binding MarkReadCommand}" Style="{StaticResource SoftButton}" Width="90" VerticalAlignment="Center" Margin="16,0,0,0"/>
                                 <StackPanel>
-                                    <TextBlock Text="{Binding Header}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource DangerBrush}"/>
+                                    <TextBlock Text="{Binding Header}" FontSize="12" FontWeight="Bold">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsImportant}" Value="True"><Setter Property="Foreground" Value="{StaticResource DangerBrush}"/></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
                                     <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="Bold" Margin="0,2,0,0"/>
                                     <TextBlock Text="{Binding Body}" FontSize="14"/>
                                 </StackPanel>

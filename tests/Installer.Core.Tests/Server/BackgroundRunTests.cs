@@ -246,12 +246,25 @@ public sealed class BackgroundRunTests : IDisposable
     {
         var dir = Path.Combine(NoticeDir, NoticeFile.MarksDir);
         Directory.CreateDirectory(dir);   // a plain folder: EnsureMarksDir's ACL (SYSTEM/admins delete) would shut a non-elevated test user out of its own files
-        string[] old = ["a.doc", "b.hien"], fresh = ["c.doc", "d.hien"];
+        _notices = _ => new(HttpStatusCode.OK) { Content = JsonContent.Create(new[] { N1 }) };   // n1 stays active
+        string[] old = ["a.doc", "b.hien", "n1.doc", "n1.hien"], fresh = ["c.doc", "d.hien"];
         foreach (var f in old.Concat(fresh)) File.WriteAllText(Path.Combine(dir, f), "");
         foreach (var f in old) File.SetLastWriteTimeUtc(Path.Combine(dir, f), Clock.Now.UtcDateTime.AddDays(-61));
         foreach (var f in fresh) File.SetLastWriteTimeUtc(Path.Combine(dir, f), Clock.Now.UtcDateTime.AddDays(-59));
         await Run();
-        Assert.Equal(fresh.Order(), Directory.GetFiles(dir).Select(Path.GetFileName).Order());
-        Assert.Equal(new[] { "a", "c" }, Assert.Single(_reads).Notices.Order());   // sent first, then pruned
+        Assert.Equal(fresh.Concat(["n1.doc", "n1.hien"]).Order(), Directory.GetFiles(dir).Select(Path.GetFileName).Order());   // an active notice keeps its old marks
+        Assert.Equal(new[] { "a", "c", "n1" }, Assert.Single(_reads).Notices.Order());   // sent first, then pruned
+    }
+
+    [Fact]
+    public async Task Old_marks_stay_when_the_notice_fetch_failed()
+    {
+        var dir = Path.Combine(NoticeDir, NoticeFile.MarksDir);
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "a.doc"), "");
+        File.SetLastWriteTimeUtc(Path.Combine(dir, "a.doc"), Clock.Now.UtcDateTime.AddDays(-61));
+        _notices = _ => throw new HttpRequestException("mất mạng");
+        await Run();
+        Assert.True(File.Exists(Path.Combine(dir, "a.doc")));
     }
 }

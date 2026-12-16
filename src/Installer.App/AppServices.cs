@@ -921,7 +921,9 @@ public sealed class AppServices
         if (session.Data is { } data && (session.IsAdmin || (vault is null && books)))
             list.OpenDashboard = () => _ = ShowDashboard(data, list, session.IsAdmin ? AdminBackend(session) : null);
         list.DevicesPage = WireDevices(session, report, list, drivers, repair, serverAdmin);
-        if (_serverMode && _client is { } noticeClient) list.Notices = WireNotices(noticeClient, report, serverAdmin).Banners;
+        if (_serverMode && _client is { } noticeClient)
+            list.Notices = WireNotices(_info?.Unit ?? report.Unit, MachineSystemCompare.PositionalIds(report.Hardware), noticeClient.GetNoticesAsync, noticeClient.SendNoticeReadAsync,
+                NoticeFile.DefaultDir, serverAdmin).Banners;
         list.CanInstall = !serverAdmin;                          // a server admin never installs ("Cài phần mềm" hidden)
         Main.Home = list;                                        // the side panel follows this session's list
         if (session.Repo is ServerRepositorySource sr) sr.Waiting = w => { list.Current?.SetWaiting(w); list.DevicesPage.SetWaiting(w); };   // "Chờ mạng…" on the queue step
@@ -950,22 +952,22 @@ public sealed class AppServices
     private static bool _noticesAsked = Environment.GetCommandLineArgs().Contains("--thong-bao");
 
     /// <summary>"Thông báo" of the session (kept while the user is on other screens, like the devices page); the first call fetches in the background.</summary>
-    private NoticesViewModel WireNotices(ServerClient client, ScanReport report, bool serverAdmin)
+    internal NoticesViewModel WireNotices(string? unit, string ids, Func<string?, string, int, CancellationToken, Task<Notice[]>> get, Func<NoticeRead, Task> send, string dir, bool serverAdmin)
     {
-        if (Main.Notices is { } have) return have;
-        var dir = NoticeFile.DefaultDir;
-        var unit = _info?.Unit ?? report.Unit;
-        var ids = MachineSystemCompare.PositionalIds(report.Hardware);
-        var page = new NoticesViewModel(unit, async days => await client.GetNoticesAsync(unit, ids, days).ConfigureAwait(false), () => NoticeFile.ReadMarks(dir),
+        // "Đổi đơn vị" shows the list again with another unit: its notices are not the old unit's
+        if (Main.Notices is { } have && string.Equals(have.Unit, unit, StringComparison.OrdinalIgnoreCase)) return have;
+        var gen = _gen;
+        var page = new NoticesViewModel(unit, async days => await get(unit, ids, days, default).ConfigureAwait(false), () => NoticeFile.ReadMarks(dir),
             async n =>
             {
-                // the app runs elevated; the mark stays when the send fails and the background run sends it
-                await Task.Run(() => { NoticeFile.EnsureMarksDir(dir); File.WriteAllText(Path.Combine(dir, NoticeFile.MarksDir, n.Id + ".doc"), ""); }).ConfigureAwait(false);
-                await client.SendNoticeReadAsync(new(ids, new List<string> { n.Id })).ConfigureAwait(false);
-            }) { IsAdminPage = serverAdmin };
+                // the app runs elevated; a mark that cannot be written must not stop the send, and a failed send leaves the mark for the background run
+                try { await Task.Run(() => { NoticeFile.EnsureMarksDir(dir); File.WriteAllText(Path.Combine(dir, NoticeFile.MarksDir, n.Id + ".doc"), ""); }).ConfigureAwait(false); }
+                catch (Exception) { }
+                await send(new(ids, new List<string> { n.Id })).ConfigureAwait(false);
+            }) { IsAdminPage = serverAdmin, Stale = () => gen != _gen };
         Main.Notices = page;
         if (_noticesAsked) { _noticesAsked = false; Main.OpenNoticesAfterLogin = true; }
-        _ = page.LoadAsync();   // the network calls inside it run off the UI thread; it never throws
+        if (!Main.OpenNoticesAfterLogin) _ = page.LoadAsync();   // else "Thông báo" opens next and loads
         return page;
     }
 

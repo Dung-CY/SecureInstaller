@@ -150,4 +150,75 @@ public class NoticeBannerTests
         }
         finally { try { Directory.Delete(tmp, true); } catch { } }
     }
+
+    static AppServices ServerApp(out string tmp)
+    {
+        tmp = Path.Combine(Path.GetTempPath(), "SI_notice_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tmp);
+        File.WriteAllText(Path.Combine(tmp, ServerConfig.FileName),
+            """{"addresses":["127.0.0.1"],"port":1,"pin_sha256_b64":"AA==","vault_id":"5f0c1d2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f","signing_public_key_b64":"AA=="}""");
+        return new AppServices(tmp);
+    }
+
+    [Fact]
+    public async Task Changing_the_unit_loads_that_units_notices()
+    {
+        var app = ServerApp(out var tmp);
+        try
+        {
+            Task<Notice[]> Get(string? unit, string ids, int days, CancellationToken ct) =>
+                Task.FromResult(new[] { N(unit == "LamThao" ? "lt" : "hb", Dec15) });
+            var a = app.WireNotices("LamThao", "x", Get, _ => Task.CompletedTask, tmp, false);
+            await a.LoadAsync();
+            Assert.Same(a, app.WireNotices("lamthao", "x", Get, _ => Task.CompletedTask, tmp, false));   // same unit, other spelling: kept
+            var b = app.WireNotices("HoaBinh", "x", Get, _ => Task.CompletedTask, tmp, false);
+            await b.LoadAsync();
+            Assert.NotSame(a, b);
+            Assert.Same(b, app.Main.Notices);
+            Assert.Equal("hb", Assert.Single(b.Cards).Notice.Id);
+            Assert.Contains("HoaBinh", b.Subtitle);
+        }
+        finally { try { Directory.Delete(tmp, true); } catch { } }
+    }
+
+    [Fact]
+    public async Task A_mark_that_cannot_be_written_still_sends_the_read()
+    {
+        var app = ServerApp(out var tmp);
+        try
+        {
+            var plainFile = Path.Combine(tmp, "file");
+            File.WriteAllText(plainFile, "");   // a file where the folder should be: the mark cannot be written
+            var sent = new List<NoticeRead>();
+            var n = N("a", Dec15);
+            var page = app.WireNotices("U", "x", (_, _, _, _) => Task.FromResult(new[] { n }), r => { sent.Add(r); return Task.CompletedTask; }, plainFile, false);
+            await page.LoadAsync();
+            await page.MarkReadAsync(n);
+            Assert.Equal(new[] { "a" }, Assert.Single(sent).Notices);
+        }
+        finally { try { Directory.Delete(tmp, true); } catch { } }
+    }
+
+    [Fact]
+    public async Task A_late_load_after_the_session_ended_writes_nothing()
+    {
+        var gone = false;
+        var vm = new NoticesViewModel("U", d => Task.FromResult<IReadOnlyList<Notice>>(new[] { N("a", Dec15) }), () => Array.Empty<string>(), _ => Task.CompletedTask) { Stale = () => gone };
+        gone = true;
+        await vm.LoadAsync();
+        Assert.Empty(vm.Cards);
+        Assert.Empty(vm.Banners);
+    }
+
+    [Fact]
+    public void Dates_ignore_the_culture()
+    {
+        var old = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new("th-TH");   // Buddhist year
+            Assert.EndsWith("15/12/2026", new NoticeBannerViewModel(N("a", Dec15), false, _ => Task.CompletedTask).Header);
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = old; }
+    }
 }

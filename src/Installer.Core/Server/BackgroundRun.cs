@@ -78,9 +78,13 @@ public static class BackgroundRun
                     if (ex is not HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound }) Note(ex);   // an old server has no such route
                     break;
                 }
-            NoticeFile.PruneMarks(dir, Clock.Now);   // after the send: a mark that old is long past being worth resending
             IReadOnlyList<Notice> notices;
-            try { notices = await client.GetNoticesAsync(cached?.Unit, ids, 0 /* 0 = active today; the program's page asks for 30 */, ct).WaitAsync(TimeSpan.FromMinutes(1), ct).ConfigureAwait(false); }
+            try
+            {
+                notices = await client.GetNoticesAsync(cached?.Unit, ids, 0 /* 0 = active today; the program's page asks for 30 */, ct).WaitAsync(TimeSpan.FromMinutes(1), ct).ConfigureAwait(false);
+                // after the send and only with a fresh answer: marks of notices still active stay, whatever their age
+                NoticeFile.PruneMarks(dir, Clock.Now, notices.Select(n => n.Id).ToHashSet());
+            }
             catch (Exception ex) when (ex is ServerUnreachableException or TimeoutException) { notices = Previous(dir); }
             NoticeFile.Write(dir, Outdated.List(pc.Settings.Packages(), pc.FindInstalled ?? (_ => [])), notices);
         }).ConfigureAwait(false);

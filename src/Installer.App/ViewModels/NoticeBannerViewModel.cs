@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using System.Globalization;
 using Installer.Core.Notices;
 
 namespace Installer.App.ViewModels;
@@ -28,7 +29,7 @@ public sealed partial class NoticeBannerViewModel : ObservableObject
     {
         get
         {
-            var h = "THÔNG BÁO TỪ QUẢN TRỊ · " + Notice.SentAt.ToString("dd/MM/yyyy");
+            var h = "THÔNG BÁO TỪ QUẢN TRỊ · " + Notice.SentAt.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
             return !_page ? h : IsRead ? h + " · ĐÃ ĐỌC" : IsImportant ? h + " · QUAN TRỌNG" : h;
         }
     }
