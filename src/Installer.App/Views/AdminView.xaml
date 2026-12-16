@@ -108,7 +108,9 @@
                         <Button Command="{Binding DataContext.SelectGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                 CommandParameter="{Binding Index}" Style="{StaticResource SegTab}" Padding="12,7" Tag="{Binding Tag}">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="{Binding Name}"/>
+                                <!-- the implicit TextBlock style would hide the tab's muted/bold look: take it from the presenter -->
+                                <TextBlock Text="{Binding Name}" Foreground="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=ContentPresenter}}"
+                                           FontWeight="{Binding (TextElement.FontWeight), RelativeSource={RelativeSource AncestorType=ContentPresenter}}"/>
                                 <Border Style="{StaticResource RedCount}"><Border.Visibility><Binding Path="Count" Converter="{StaticResource ZeroHides}"/></Border.Visibility><TextBlock Text="{Binding Count}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource DangerBrush}"/></Border>
                             </StackPanel>
                         </Button>

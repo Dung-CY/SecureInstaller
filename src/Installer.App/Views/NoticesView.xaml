@@ -1,13 +1,15 @@
-<UserControl x:Class="Installer.App.Views.NoticesView" Language="vi-VN"
+﻿<UserControl x:Class="Installer.App.Views.NoticesView" Language="vi-VN"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ctl="clr-namespace:Installer.App.Controls"
              xmlns:vm="clr-namespace:Installer.App.ViewModels">
     <!-- "Thông báo" (mockup 29b, 16-12): the notices of the last 30 days, unread on top. The server admin sees the send form and
          the sent list instead (mockup 29a): switch on NoticesViewModel.IsAdminPage, bound to its Admin (an AdminViewModel). -->
-    <DockPanel>
+    <DockPanel Margin="26,24,26,18">
         <ctl:Heading DockPanel.Dock="Top" Style="{StaticResource ScreenHeading}" Text="Thông báo" Glyph="&#xE7E7;" Subtitle="{Binding Subtitle}" Margin="0,0,0,16"/>
-        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <!-- one cell for both variants: in the DockPanel only the last child fills -->
+        <Grid>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
             <ScrollViewer.Style>
                 <Style TargetType="ScrollViewer" BasedOn="{StaticResource OverlayScroll}">
                     <Style.Triggers><DataTrigger Binding="{Binding IsAdminPage}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
@@ -43,10 +45,18 @@
                                     <Button DockPanel.Dock="Right" Content="Đã đọc" Command="{Binding MarkReadCommand}" Style="{StaticResource SoftButton}" Width="90" VerticalAlignment="Center" Margin="16,0,0,0"
                                             Visibility="{Binding CanMarkRead, Converter={StaticResource BoolToVisibility}}"/>
                                     <StackPanel>
-                                        <TextBlock Text="{Binding Header}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource MutedBrush}">
+                                        <TextBlock Text="{Binding Header}" FontSize="12" FontWeight="Bold">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                    <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
                                                     <Style.Triggers>
+                                                        <MultiDataTrigger>
+                                                            <MultiDataTrigger.Conditions>
+                                                                <Condition Binding="{Binding IsRead}" Value="False"/>
+                                                                <Condition Binding="{Binding IsImportant}" Value="False"/>
+                                                            </MultiDataTrigger.Conditions>
+                                                            <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                                                        </MultiDataTrigger>
                                                         <MultiDataTrigger>
                                                             <MultiDataTrigger.Conditions>
                                                                 <Condition Binding="{Binding IsRead}" Value="False"/>
@@ -183,6 +193,7 @@
                 <Button DockPanel.Dock="Right" Content="Thu hồi" Command="{Binding RevokeNoticesCommand}" Style="{StaticResource SoftButton}" Width="130" Padding="0,10"/>
                 <TextBlock Text="{Binding NoticeTicks.Rows.Count, StringFormat={}{0} thông báo}" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
             </DockPanel>
+        </Grid>
         </Grid>
     </DockPanel>
 </UserControl>

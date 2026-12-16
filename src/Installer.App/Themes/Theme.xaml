@@ -1013,15 +1013,16 @@
                             <Border.Effect><DropShadowEffect Color="{StaticResource ShadowColor}" BlurRadius="8" ShadowDepth="1" Opacity="0.12" Direction="270"/></Border.Effect>
                         </Border>
                         <Border x:Name="Bd" CornerRadius="10" Background="Transparent" Padding="{TemplateBinding Padding}">
-                            <TextBlock x:Name="Tx" Text="{TemplateBinding Content}" FontSize="14" FontWeight="Medium" Foreground="{StaticResource MutedBrush}" TextWrapping="NoWrap"/>
+                            <!-- a presenter, not a TextBlock: a group label carries a count pill beside its text -->
+                            <ContentPresenter x:Name="Tx" TextElement.FontSize="14" TextElement.FontWeight="Medium" TextElement.Foreground="{StaticResource MutedBrush}"/>
                         </Border>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="Tag" Value="active">
                             <Setter TargetName="Shadow" Property="Visibility" Value="Visible"/>
                             <Setter TargetName="Bd" Property="Background" Value="{StaticResource RaisedBrush}"/>
-                            <Setter TargetName="Tx" Property="Foreground" Value="{StaticResource TextBrush}"/>
-                            <Setter TargetName="Tx" Property="FontWeight" Value="Bold"/>
+                            <Setter TargetName="Tx" Property="TextElement.Foreground" Value="{StaticResource TextBrush}"/>
+                            <Setter TargetName="Tx" Property="TextElement.FontWeight" Value="Bold"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
