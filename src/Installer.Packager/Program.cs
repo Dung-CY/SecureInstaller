@@ -25,6 +25,7 @@ public static class Program
           SecureInstaller.Packager export-logs <root> <out.csv> --user <u> [--password <pw>]
           SecureInstaller.Packager import-units <root> <units.csv> --user <u> [--password <pw>]
           SecureInstaller.Packager show-all <root> --user <u> [--password <pw>]
+          SecureInstaller.Packager add-driver <root> <thư mục driver|.zip|.cab> --user <u> [--password <pw>]
           SecureInstaller.Packager list <root> --user <u> [--password <pw>]
           SecureInstaller.Packager fingerprint <root>
           SecureInstaller.Packager push-server <root> --server <địa chỉ> [--port 8443] --pin <b64> --user <admin> --server-user <admin máy chủ> --out-passwords <tệp.csv>
@@ -192,6 +193,20 @@ public static class Program
                 admin.UpdateUnits(units);
                 Console.WriteLine($"Đã nhập {read.Count} đơn vị ({units.Count - before.Count} đơn vị mới), tổng {units.Count}");
                 return 0;
+            }
+            case "add-driver":
+            {
+                // Thư mục hoặc .zip/.cab được bung vào thư mục làm việc rồi DriverCheck kiểm (WHQL hoặc chữ ký hãng).
+                Need(2);
+                var admin = OpenAdmin(p, pos[0]);
+                var work = Path.Combine(Path.GetTempPath(), "SI_drv_" + Guid.NewGuid().ToString("N"));   // the CLI may run unelevated, so no ProgramData workspace
+                try
+                {
+                    var d = admin.AddDriver(Installer.Core.Drivers.DriverSource.Prepare(pos[1], Path.Combine(work, "driver")));
+                    Console.WriteLine($"Đã thêm driver {d.Name} ({d.PackageId})");
+                    return 0;
+                }
+                finally { try { Directory.Delete(work, true); } catch { } }
             }
             case "show-all":
             {

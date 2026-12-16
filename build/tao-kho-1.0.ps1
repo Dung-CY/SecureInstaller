@@ -1,6 +1,6 @@
 ﻿# Tạo kho bản chính thức 1.0 trong một thư mục SecureInstaller đã build (build-portable.ps1, KHÔNG -InitVault).
 # Chỉ đọc bộ cài (bảng MSI, chữ ký số), không chạy file nào. Kho tạo ở đây rồi đưa lên máy chủ bằng DUA-KHO-LEN.cmd.
-# Việc làm tay sau đó (cần giao diện): Quản trị › "Nhập gói cập nhật…" chọn gói driver (CapNhat-*.zip).
+# Việc làm tay sau đó (cần giao diện): "Tạo tài khoản cho các đơn vị" sau khi đưa kho lên máy chủ.
 param(
     [Parameter(Mandatory = $true)][string]$Root,          # ...\SecureInstaller (có tools\SecureInstaller.Packager.exe)
     [Parameter(Mandatory = $true)][string]$KscAddress,    # địa chỉ máy chủ Kaspersky Security Center
@@ -53,8 +53,17 @@ function Get-MsiProp([string]$msi, [string]$name) {
     $r = $v.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $v, $null)
     $r.GetType().InvokeMember('StringData', 'GetProperty', $null, $r, @(1))
 }
+# "Công dụng" dưới tên gói (manifest: description), theo mã gói.
+$Desc = @{
+    '7zip' = 'Nén, giải nén file (zip, rar, 7z)'; 'chrome' = 'Trình duyệt web'; 'edge' = 'Trình duyệt web của Windows'
+    'libreoffice' = 'Soạn văn bản, bảng tính, trình chiếu'; 'unikey' = 'Gõ tiếng Việt'; 'rustdesk' = 'Điều khiển máy tính từ xa'
+    'teamviewer' = 'Điều khiển máy tính từ xa'; 'vgca-sign-service' = 'Ký số văn bản bằng chứng thư số'
+    'bit4id-xpki' = 'Nhận USB token chữ ký số'; 'naps2' = 'Quét tài liệu từ máy scan ra PDF'
+    'kaspersky-network-agent' = 'Nối máy về máy chủ quản lý Kaspersky (KSC)'; 'kaspersky-kes' = 'Diệt virus, bảo vệ máy'
+}
 # $files: tên trong gói (installer\... hoặc scripts\...) => đường dẫn nguồn; một thư mục được chép cả cây.
 function Add-Pkg([hashtable]$m, [hashtable]$files) {
+    if ($Desc[$m.id]) { $m.description = $Desc[$m.id] }
     $t = Join-Path ([IO.Path]::GetTempPath()) ('SI_kho_' + [guid]::NewGuid().ToString('N'))
     try {
         foreach ($k in $files.Keys) {
@@ -138,15 +147,15 @@ try {
                                    items = @(@{ package_id = 'kaspersky-network-agent' }, @{ package_id = 'kaspersky-kes' }) } | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding $false))
     try { Invoke-Packager add-bundle $Root $b } finally { Remove-Item -LiteralPath $b -Force -ErrorAction SilentlyContinue }
 
-    # 5. Hai driver chỉ có chữ ký của hãng (Canon LBP 243dw, Ricoh SP 230DNw).
-    Get-ChildItem -LiteralPath $Drivers -Directory | ForEach-Object { Invoke-Packager add-package $Root $_.FullName }
-
-    # 6. Danh sách đơn vị; mọi phần mềm hiện cho cán bộ đơn vị và khách (quản trị viên, 2026-12-16).
+    # 5. Danh sách đơn vị; mọi phần mềm hiện cho cán bộ đơn vị và khách (quản trị viên, 2026-12-16).
     Invoke-Packager import-units $Root $Units
+
+    # 6. Hai driver chỉ có chữ ký của hãng (Canon LBP 243dw, Ricoh SP 230DNw) vào tab Driver như driver thường.
+    foreach ($d in 'driver-canon-lbp243', 'driver-ricoh-sp230dnw') { Invoke-Packager add-driver $Root "$Drivers\$d\scripts\driver" }
     Invoke-Packager show-all $Root
 
     Write-Host ''
     Write-Host "Xong. Mã kho: $((& $packager fingerprint $Root | Out-String).Trim())"
-    Write-Host 'Còn lại: Quản trị › "Nhập gói cập nhật…" chọn gói driver CapNhat-*.zip; "Tạo tài khoản cho các đơn vị" sau khi đưa kho lên máy chủ.'
+    Write-Host 'Còn lại: "Tạo tài khoản cho các đơn vị" sau khi đưa kho lên máy chủ.'
 }
 finally { $AdminPassword = $null }

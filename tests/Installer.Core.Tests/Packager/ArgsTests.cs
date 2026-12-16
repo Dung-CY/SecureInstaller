@@ -86,6 +86,20 @@ public class ArgsTests : IDisposable
     }
 
     [Fact]
+    public void Add_driver_cli_refuses_an_unsigned_driver_with_its_message()
+    {
+        var root = Path.Combine(_tmp, "kho driver");
+        Assert.Equal(0, Program.Run(new[] { "init", root, "--user", "admin", "--password", "pw-123456" }));
+        var old = Console.Error;
+        var sw = new StringWriter();
+        Console.SetError(sw);
+        try { Assert.Equal(1, Program.Run(new[] { "add-driver", root, Installer.Core.Tests.Drivers.DriverFixture.Printer(_tmp), "--user", "admin", "--password", "pw-123456" })); }
+        finally { Console.SetError(old); }
+        Assert.Contains(Installer.Core.Strings.DriverUnsigned, sw.ToString());
+        Assert.Equal(2, Program.Run(new[] { "add-driver", root }));
+    }
+
+    [Fact]
     public void Core_argument_exception_returns_1()
     {
         var root = Path.Combine(_tmp, "kho");
