@@ -973,7 +973,7 @@ public sealed class AppServices
 
     /// <summary>The server Admin's Thông báo page: the same screen model as Quản trị, kept for the session; Back is never shown.</summary>
     private AdminViewModel NewNoticeAdmin(ClientSession s) =>
-        new(AdminBackend(s)!, PickFolder, PickSavePath, ConfirmYesNo, () => { }, deferLoad: true) { ShowDialog = Views.DialogWindow.Show };
+        new(AdminBackend(s)!, PickFolder, PickSavePath, ConfirmYesNo, () => { }, noticesOnly: true) { ShowDialog = Views.DialogWindow.Show };
 
     /// <summary>A server admin has no list to land on: the login card stays until Tổng quan is read.</summary>
     private Task _landing = Task.CompletedTask;

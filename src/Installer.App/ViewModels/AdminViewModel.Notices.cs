@@ -32,6 +32,15 @@ public sealed partial class NoticeRow(NoticeAdminRow row) : ObservableObject, IT
 /// <see cref="NoticesViewModel"/> (side item), which owns one of these per session.</summary>
 public partial class AdminViewModel
 {
+    public const string NoticesLoadFailed = "Không tải được danh sách thông báo. Mở lại mục Thông báo để thử lại.";
+
+    /// <summary>The notices page only needs the unit list: no packages, users, logs or server tab are read.</summary>
+    private async Task LoadNoticesOnlyAsync()
+    {
+        try { await Task.Run(() => _ = _backend.Catalog); _ready = true; }
+        catch (Exception) { Error = NoticesLoadFailed; }   // _ready stays false: the page builds a new one when it opens again
+    }
+
     private TickSet<NoticeRow>? _noticeTicks;
     public TickSet<NoticeRow> NoticeTicks => _noticeTicks ??= new(() => RevokeNoticesCommand.NotifyCanExecuteChanged());
     public ObservableCollection<NoticeUnitRow> NoticeUnits { get; } = new();
@@ -39,8 +48,8 @@ public partial class AdminViewModel
     [ObservableProperty, NotifyCanExecuteChangedFor(nameof(SendNoticeCommand))] private string _noticeTitle = "";
     [ObservableProperty, NotifyCanExecuteChangedFor(nameof(SendNoticeCommand))] private string _noticeBody = "";
     [ObservableProperty, NotifyCanExecuteChangedFor(nameof(SendNoticeCommand)), NotifyPropertyChangedFor(nameof(NoticeUnitsText))] private bool _noticeAllUnits = true;
-    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(SendNoticeCommand))] private DateTime? _noticeFrom = Clock.Now.Date;
-    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(SendNoticeCommand))] private DateTime? _noticeTo = Clock.Now.Date.AddDays(7);
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(SendNoticeCommand))] private DateTime? _noticeFrom;
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(SendNoticeCommand))] private DateTime? _noticeTo;
     [ObservableProperty] private bool _noticeImportant = true;
     [ObservableProperty] private bool _noticeUnitsOpen;
 
@@ -62,6 +71,7 @@ public partial class AdminViewModel
 
     private void OnNoticeUnitChanged(object? s, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if (s is NoticeUnitRow { IsChecked: true } && NoticeAllUnits) NoticeAllUnits = false;   // ticking one unit leaves "Tất cả đơn vị"
         OnPropertyChanged(nameof(NoticeUnitsText)); SendNoticeCommand.NotifyCanExecuteChanged();
     }
 
@@ -70,6 +80,7 @@ public partial class AdminViewModel
     {
         await InitialLoad;
         if (!_ready) return;
+        if (NoticeTitle.Length == 0 && NoticeBody.Length == 0) { NoticeFrom = Clock.Now.Date; NoticeTo = Clock.Now.Date.AddDays(7); }   // a session can span midnight
         var ticked = NoticeUnits.Where(u => u.IsChecked).Select(u => u.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var u in NoticeUnits) u.PropertyChanged -= OnNoticeUnitChanged;
         NoticeUnits.Clear();

@@ -99,6 +99,35 @@ public class AdminNoticesTests
     }
 
     [Fact]
+    public async Task Notices_only_reads_no_logs_and_does_not_discard()
+    {
+        var vm = new AdminViewModel(_b, () => null, () => null, _ => true, () => { }, noticesOnly: true);
+        await vm.InitialLoad; await vm.LoadNoticesAsync();
+        Assert.Equal((0, 0), (_b.LogReads, _b.Discards));
+        Assert.Equal(2, vm.NoticeUnits.Count);
+    }
+
+    [Fact]
+    public async Task A_failed_first_load_is_retried_by_a_new_page_model()
+    {
+        _b.CatalogGate = null;
+        var made = 0;
+        var page = new NoticesViewModel("x", _ => Task.FromResult<IReadOnlyList<Notice>>(new List<Notice>()), () => new List<string>(), _ => Task.CompletedTask)
+        {
+            IsAdminPage = true,
+            CreateAdmin = () => { made++; return new AdminViewModel(_b, () => null, () => null, _ => true, () => { }, noticesOnly: true); },
+        };
+        _b.FailCatalog = true;
+        await page.LoadAsync();
+        Assert.Equal(AdminViewModel.NoticesLoadFailed, page.Admin!.Error);
+        _b.FailCatalog = false;
+        await page.LoadAsync();
+        Assert.Equal(2, made);
+        Assert.Null(page.Admin!.Error);
+        Assert.Equal(2, page.Admin.NoticeUnits.Count);
+    }
+
+    [Fact]
     public void Folder_mode_has_no_notices_item()
     {
         IAdminBackend folder = (FolderAdminBackend)RuntimeHelpers.GetUninitializedObject(typeof(FolderAdminBackend));

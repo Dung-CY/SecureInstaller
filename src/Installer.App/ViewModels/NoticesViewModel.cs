@@ -49,6 +49,8 @@ public sealed partial class NoticesViewModel : ObservableObject
     {
         if (IsAdminPage)
         {
+            // a failed first load leaves the page unusable: build it again
+            if (Admin is { InitialLoad.IsCompleted: true, IsLoaded: false }) Admin = null;
             if (Admin is null && CreateAdmin is { } make) Admin = make();
             if (Admin is { } a && !Stale()) await a.LoadNoticesAsync();
             return;

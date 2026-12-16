@@ -68,7 +68,8 @@
                 </ItemsControl>
             </StackPanel>
         </ScrollViewer>
-        <Grid DataContext="{Binding Admin}" Visibility="{Binding DataContext.IsAdminPage, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}}">
+        <ScrollViewer Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="{Binding IsAdminPage, Converter={StaticResource BoolToVisibility}}">
+        <Grid DataContext="{Binding Admin}" MinHeight="560">
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <!-- send form -->
             <ContentControl Style="{StaticResource Raised}" Background="{StaticResource RaisedBrush}" Padding="20,16" Margin="0,0,0,16">
@@ -82,6 +83,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <StackPanel>
                             <TextBlock Text="Gửi tới" Style="{StaticResource FieldLabel}" Margin="0,0,0,6"/>
+                            <!-- not clickable while open: the popup closes on the outside click, which would otherwise reopen it at once -->
                             <ToggleButton x:Name="UnitsToggle" IsChecked="{Binding NoticeUnitsOpen, Mode=TwoWay}" Cursor="Hand" AutomationProperties.Name="Gửi tới"
                                           IsHitTestVisible="{Binding NoticeUnitsOpen, Converter={StaticResource Not}}">
                                 <ToggleButton.Template>
@@ -101,7 +103,7 @@
                                     <ScrollViewer Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" Focusable="False">
                                         <StackPanel>
                                             <CheckBox Style="{StaticResource LabeledCheck}" Content="Tất cả đơn vị" IsChecked="{Binding NoticeAllUnits}" Margin="0,0,0,8"/>
-                                            <ItemsControl ItemsSource="{Binding NoticeUnits}" IsEnabled="{Binding NoticeAllUnits, Converter={StaticResource Not}}" Focusable="False">
+                                            <ItemsControl ItemsSource="{Binding NoticeUnits}" Focusable="False">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate><CheckBox Style="{StaticResource LabeledCheck}" Content="{Binding Name}" IsChecked="{Binding IsChecked}" Margin="0,0,0,6"/></DataTemplate>
                                                 </ItemsControl.ItemTemplate>
@@ -127,8 +129,8 @@
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock Text="Mức" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,14,0"/>
-                            <RadioButton Content="Quan trọng" IsChecked="{Binding NoticeImportant}" GroupName="NoticeLevel" VerticalAlignment="Center" Margin="0,0,18,0" AutomationProperties.Name="Mức quan trọng"/>
-                            <RadioButton Content="Thường" IsChecked="{Binding NoticeImportant, Converter={StaticResource Not}}" GroupName="NoticeLevel" VerticalAlignment="Center" AutomationProperties.Name="Mức thường"/>
+                            <RadioButton Style="{StaticResource SoftRadio}" Content="Quan trọng" IsChecked="{Binding NoticeImportant}" GroupName="NoticeLevel" VerticalAlignment="Center" Margin="0,0,18,0" AutomationProperties.Name="Mức quan trọng"/>
+                            <RadioButton Style="{StaticResource SoftRadio}" Content="Thường" IsChecked="{Binding NoticeImportant, Converter={StaticResource Not}}" GroupName="NoticeLevel" VerticalAlignment="Center" AutomationProperties.Name="Mức thường"/>
                         </StackPanel>
                     </DockPanel>
                     <Border Background="{StaticResource WarnBgBrush}" CornerRadius="10" Padding="12,8" Margin="0,12,0,0">
@@ -183,5 +185,6 @@
                 <TextBlock Text="{Binding NoticeTicks.Rows.Count, StringFormat={}{0} thông báo}" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
             </DockPanel>
         </Grid>
+        </ScrollViewer>
     </DockPanel>
 </UserControl>

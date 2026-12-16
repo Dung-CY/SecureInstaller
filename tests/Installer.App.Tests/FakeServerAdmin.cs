@@ -20,9 +20,10 @@ internal sealed class FakeServerAdmin : IAdminBackend
     /// <summary>Holds catalog reads (the first load) until set; every reading thread is recorded first.</summary>
     public ManualResetEventSlim? CatalogGate { get; set; }
     public System.Collections.Concurrent.ConcurrentBag<int> CatalogReaders { get; } = new();
+    public bool FailCatalog { get; set; }
     public Catalog Catalog
     {
-        get { CatalogReaders.Add(Environment.CurrentManagedThreadId); CatalogGate?.Wait(TimeSpan.FromSeconds(5)); return _catalog; }
+        get { if (FailCatalog) throw new System.IO.IOException("x"); CatalogReaders.Add(Environment.CurrentManagedThreadId); CatalogGate?.Wait(TimeSpan.FromSeconds(5)); return _catalog; }
         set => _catalog = value;
     }
     public string Username { get; set; } = "sadmin";
@@ -125,7 +126,8 @@ internal sealed class FakeServerAdmin : IAdminBackend
     public List<LogEntry> Logs { get; } = new();
     /// <summary>Runs at the start of every log read, on the reading thread (tests hold a read there).</summary>
     public Action? OnReadLogs { get; set; }
-    public IReadOnlyList<LogEntry> ReadLogs(LogQuery q) { var now = Logs.ToList(); OnReadLogs?.Invoke(); return now; }
+    public int LogReads { get; private set; }
+    public IReadOnlyList<LogEntry> ReadLogs(LogQuery q) { LogReads++; var now = Logs.ToList(); OnReadLogs?.Invoke(); return now; }
 
     /// <summary>Runs before an entry is stored; throwing = the write failed.</summary>
     public Action? OnWriteLog { get; set; }

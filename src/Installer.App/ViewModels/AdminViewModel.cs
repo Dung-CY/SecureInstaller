@@ -215,14 +215,14 @@ public partial class AdminViewModel : ObservableObject
         Action<object>? navigate = null,
         Func<string?>? pickFile = null, Func<IReadOnlyList<string>>? pickFiles = null,
         Func<Installer.Core.Install.TempWorkspace>? workspaceFactory = null, Func<string, string?>? pickSaveAs = null,
-        string? masterDir = null, bool deferLoad = false)
+        string? masterDir = null, bool deferLoad = false, bool noticesOnly = false)
     {
         _masterDir = masterDir;
         _pickSaveAs = pickSaveAs ?? (_ => pickSavePath());
         _navigate = navigate; _pickFile = pickFile; _pickFiles = pickFiles;
         _workspaceFactory = workspaceFactory ?? (() => Installer.Core.Install.TempWorkspace.Create());
         _backend = backend;
-        backend.DiscardDuLieu();   // an editor left through the side panel never ran its Cancel
+        if (!noticesOnly) backend.DiscardDuLieu();   // an editor left through the side panel never ran its Cancel
         _pickFolder = pickFolder; _pickSavePath = pickSavePath; _confirm = confirm; _onBack = onBack;
         IsReadOnly = backend.IsReadOnly;
         VaultFingerprint = $"Mã kho: {backend.Fingerprint}";
@@ -231,6 +231,7 @@ public partial class AdminViewModel : ObservableObject
         HistoryTicks = new(() => { OnPropertyChanged(nameof(ExportHistoryCsvLabel)); OnPropertyChanged(nameof(ExportHistoryTextLabel)); });
         UnitTicks = new(UnitsTicked);
         UserTicks = new();
+        if (noticesOnly) { _ready = false; InitialLoad = LoadNoticesOnlyAsync(); return; }
         if (deferLoad) { _ready = false; InitialLoad = LoadDeferredAsync(); return; }
         RefreshUnitRows();
 
