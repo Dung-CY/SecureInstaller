@@ -46,6 +46,8 @@ public sealed class ServerDb
             CREATE TABLE IF NOT EXISTS repairs(id TEXT PRIMARY KEY, json TEXT);
             CREATE TABLE IF NOT EXISTS scanbook(ts TEXT, username TEXT, json TEXT);
             CREATE TABLE IF NOT EXISTS presence(machine TEXT, day TEXT, json TEXT, PRIMARY KEY(machine, day));
+            CREATE TABLE IF NOT EXISTS notices(id TEXT PRIMARY KEY, json TEXT);
+            CREATE TABLE IF NOT EXISTS notice_seen(id TEXT, machine TEXT, read INT, PRIMARY KEY(id, machine));
             CREATE INDEX IF NOT EXISTS presence_day ON presence(day);
             CREATE INDEX IF NOT EXISTS ignored_ids_at ON ignored(ids, at);
             CREATE INDEX IF NOT EXISTS removed_at ON removed(at);

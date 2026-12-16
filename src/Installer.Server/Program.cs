@@ -53,6 +53,7 @@ app.MapClientEndpoints();
 app.MapLogEndpoints();
 app.MapMachineEndpoints();
 app.MapPresence();
+app.MapNotices();
 app.MapMasterEndpoints();
 app.MapAccountAdmin();
 app.MapLogRead();
