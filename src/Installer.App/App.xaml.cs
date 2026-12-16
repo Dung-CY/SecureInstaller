@@ -14,6 +14,9 @@ public partial class App : Application
 
     private async void OnStartup(object sender, StartupEventArgs e)
     {
+        // Installers that reset the display (KES 14.2 restarts DWM) kill WPF's GPU render thread for good
+        // (UCEERR_RENDERTHREADFAILURE, blank window); software rendering survives it. Seen on the VM 2026-12-16.
+        System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
         DispatcherUnhandledException += (_, a) =>
         {
             ReportCrash(a.Exception);

@@ -13,11 +13,11 @@
     "id": "chrome",
     "display_regex": "^Google Chrome$",
     "name": "Google Chrome",
-    "version": "157.0.8103.79",
+    "version": "159.0.8154.108",
     "kind": "Msi",
     "url": "https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise64.msi",
-    "sha256": "385a8817ec8513536e57e7177acf226104e7f13910d83ea1bbfe39c3d9ac2d03",
-    "file": "googlechromestandaloneenterprise64.msi"
+    "sha256": "d5659ce5fff6c59a2a74a5e7c3c8ae5d0d353a1fb8700240b9a01090ba17e701",
+    "file": "googlechromestandaloneenterprise64-159.0.8154.108.msi"
   },
   {
     "id": "edge",
@@ -53,12 +53,12 @@
     "id": "rustdesk",
     "display_regex": "^RustDesk",
     "name": "RustDesk",
-    "version": "1.5.3",
+    "version": "1.5.5",
     "kind": "Exe",
     "silent_args": "--silent-install",
-    "url": "https://github.com/rustdesk/rustdesk/releases/download/1.5.3/rustdesk-1.5.3-x86_64.exe",
-    "sha256": "523ba0efbf62a21739961b62c7daaffb44d3da86139c546b364fd4e1333ed249",
-    "file": "rustdesk-1.5.3-x86_64.exe",
+    "url": "https://github.com/rustdesk/rustdesk/releases/download/1.5.5/rustdesk-1.5.5-x86_64.exe",
+    "sha256": "24102101febd3cecd44a31b015c36221bb21bd5369a580435252b43353888cd9",
+    "file": "rustdesk-1.5.5-x86_64.exe",
     "pre_script": "rustdesk-clean-local.cmd",
     "post_script": "rustdesk-direct-ip.ps1"
   },
@@ -66,11 +66,11 @@
     "id": "teamviewer",
     "display_regex": "^TeamViewer$",
     "name": "TeamViewer",
-    "version": "15.83.7",
+    "version": "15.84.8",
     "kind": "Nsis",
-    "url": "https://download.teamviewer.com/download/TeamViewer_Setup_x64.exe",
-    "sha256": "d18de864f9c5dc9bf469f7352a0ec0b0ba8a47b4e0da147f69389b321bbf20dd",
-    "file": "TeamViewer_Setup_x64-15.83.7.exe",
+    "url": "https://download.teamviewer.com/download/version_15x/TeamViewer_Setup_x64_15.84.8.exe",
+    "sha256": "f896363c27bb548295089fae19cb374ac1c8b6fe1a343f70d844c1abebcc8af6",
+    "file": "TeamViewer_Setup_x64-15.84.8.exe",
     "post_script": "teamviewer-lan-accept.cmd"
   }
 ]
